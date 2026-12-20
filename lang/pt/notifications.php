@@ -98,6 +98,9 @@ return [
         'subject'     => 'Novo documento no arquivo a aprovar',
         'greeting'    => 'Olá :name',
         'line_1'      => 'O utilizador :user criou um novo documento no arquivo do condomínio.',
+        // Il documento tornato da approvare per un file nuovo cambiato dal portale (19/12/2026).
+        'subject_file' => 'Documento no arquivo a aprovar de novo: o ficheiro mudou',
+        'line_1_file' => 'O utilizador :user alterou o ficheiro de um documento do arquivo que já estava aprovado: está de novo à espera de aprovação.',
         'line_2'      => 'O documento está à espera de aprovação porque o utilizador que o enviou não tem permissões suficientes para o publicar.',
         'title'       => 'Título',
         'description' => 'Descrição',
@@ -122,6 +125,29 @@ return [
         'object'    => 'Assunto',
         'priority'  => 'Prioridade',
         'action'    => 'Ver comunicação',
+    ],
+
+    // Uma comunicação nova que pede a confirmação de leitura (1.13.0-beta.5, etapa 12): enviada em vez de `new_communication`.
+    'communication_to_confirm' => [
+        'subject'   => 'Comunicação por confirmar',
+        'greeting'  => 'Olá :name',
+        'line_1'    => 'O utilizador :user publicou uma comunicação no quadro de avisos do condomínio e pede para confirmar que a leu.',
+        'object'    => 'Assunto',
+        'priority'  => 'Prioridade',
+        'line_2'    => 'Abra a comunicação e carregue em «Confirmo que li».',
+        'action'    => 'Abrir a comunicação',
+    ],
+
+    // O resultado da transferência comunicada a partir do portal (1.13.0-beta.5, etapa 12).
+    'transfer_reviewed' => [
+        'subject_registrato' => 'A sua transferência foi registada',
+        'subject_rifiutato'  => 'A transferência que comunicou não consta',
+        'greeting'           => 'Olá :name',
+        'line_registrato'    => 'A administração registou a transferência que comunicou para «:rata».',
+        'line_rifiutato'     => 'A administração não encontrou a transferência que comunicou para «:rata».',
+        'motivo'             => 'Motivo',
+        'line_di_nuovo'      => 'Quando tiver feito a transferência, pode comunicá-la de novo a partir da agenda do portal.',
+        'action'             => 'Abrir a agenda',
     ],
 
     // Relatório aprovado (ApprovedSegnalazioneNotification)
@@ -182,7 +208,7 @@ return [
     // Novo comentário
     'new_ticket_comment' => [
         'subject'  => 'Novo comentário em: :entity',
-        'greeting' => 'Olá!',
+        'greeting' => 'Olá :name',
         'line_1'   => ':user deixou um novo comentário:',
         'action'   => 'Ver a notificação',
         'line_2'   => 'Está a receber este email porque está envolvido nesta notificação.',
@@ -237,7 +263,7 @@ return [
     // Comentários em comunicações
     'new_communication_comment' => [
         'subject'  => 'Novo comentário em: :entity',
-        'greeting' => 'Olá!',
+        'greeting' => 'Olá :name',
         'line_1'   => ':user deixou um novo comentário:',
         'action'   => 'Ver a comunicação',
         'line_2'   => 'Está a receber este email porque está envolvido nesta comunicação.',
@@ -389,5 +415,69 @@ return [
         'line_1_nobody' => ':user removeu a atribuição do ticket ":title", que estava ao seu encargo.',
         'line_1_self' => ':user assumiu o ticket ":title", que estava ao seu encargo.',
         'action' => 'Ver ticket',
+    ],
+    // A procuração dada no portal (1.13.0-beta.5, etapa 15, decisão 1541): o email ao procurador e ao escritório, com a procuração anexada.
+    'delega_portale' => [
+        'delegato' => [
+            'subject' => ':delegante deu-lhe a procuração para a assembleia',
+            'greeting' => 'Caro(a) :nome,',
+            'line_data' => ':delegante deu-lhe a procuração para :assemblea, :punti.',
+            'line_allegata' => 'A procuração está anexada: leve-a consigo para a assembleia, impressa ou no telemóvel.',
+            'line_cambia' => 'Se a procuração mudar ou for revogada, voltamos a escrever-lhe.',
+            'subject_revocata' => 'A procuração de :delegante já não é válida',
+            'line_revocata' => 'A procuração que :delegante lhe tinha dado para :assemblea já não é válida: na assembleia não o representa.',
+            'action' => 'Abrir a assembleia',
+        ],
+        'studio' => [
+            'subject' => 'Procuração do portal: :delegante a :delegato',
+            'line_data' => ':delegante deu no portal a procuração a :delegato para :assemblea, :punti, :firma.',
+            'firma_accesso' => 'assinada com o seu acesso',
+            'firma_mano' => 'assinada à mão (o ficheiro está anexado)',
+            'line_valida' => 'Está entre as procurações recebidas da assembleia, com a contagem do quinto.',
+            'line_da_decidere' => 'Ultrapassa o quinto: decide o presidente na abertura da sessão.',
+            'line_rifiutata' => 'Não foi aceite: :motivo',
+            'line_email_si' => 'O email com a procuração foi enviado também a :delegato.',
+            'line_email_no' => ':delegato não recebeu o email: avisa-o quem dá a procuração.',
+            // Il delegato con l'account che ha spento «Aggiornamento delega» (decisione 1554 (2)).
+            'line_email_portale' => ':delegato escolheu não receber os emails das procurações: encontra-a no portal, em «Também representa».',
+            // La delega oltre il quinto da decidere dal presidente non parte al delegato (tappa 16, dopo la decisione 1554).
+            'line_email_da_decidere' => 'O email com a procuração não foi enviado a :delegato, porque a procuração aguarda a decisão do presidente.',
+            'subject_revocata' => 'Procuração revogada no portal: :delegante',
+            'line_revocata' => ':delegante revogou no portal a procuração a :delegato para :assemblea.',
+            'action' => 'Abrir a assembleia',
+        ],
+        'tutti_i_punti' => 'para todos os pontos',
+        'il_punto' => 'para o ponto :punti',
+        'i_punti' => 'para os pontos :punti',
+        'assemblea' => 'a assembleia :tipo de :condominio de :giorno',
+        // Il :tipo di «assemblea» nella lingua dell'email (tappa 16, dopo la decisione 1554).
+        'tipi' => [
+            'ordinaria' => 'ordinária',
+            'straordinaria' => 'extraordinária',
+        ],
+    ],
+    // Os dois emails do portal sobre as assembleias (1.13.0-beta.5, etapa 16, decisão 1554 (3)): «Nova assembleia no portal» quando a administração mostra
+    // a assembleia aos convocados, «Ata publicada» quando publica no portal a cópia registada; só da primeira vez.
+    'assemblee_portale' => [
+        'nuova' => [
+            'subject' => 'Nova assembleia no portal: :condominio, :giorno',
+            'greeting' => 'Olá :name',
+            'line_1' => 'A administração colocou no portal dos condóminos a assembleia :tipo de :condominio de :giorno.',
+            'line_pagina' => 'Na página da assembleia encontra as datas, o local e os pontos da ordem de trabalhos para os quais está convocado.',
+            'line_delega' => 'Se não puder estar presente, pode dar a procuração a partir daí.',
+            'line_convocazione' => 'Este email é apenas um aviso: a convocatória só é válida se chegar por correio eletrónico certificado, carta registada, fax ou em mão.',
+            'action' => 'Abrir a assembleia',
+        ],
+        'verbale' => [
+            'subject' => 'Ata publicada: :condominio, assembleia de :giorno',
+            'greeting' => 'Olá :name',
+            'line_1' => 'A administração publicou no portal dos condóminos a ata da assembleia :tipo de :condominio de :giorno.',
+            'line_pagina' => 'Na página da assembleia encontra a cópia registada, o resultado de cada ponto e como participou.',
+            'action' => 'Abrir a assembleia',
+        ],
+        'tipi' => [
+            'ordinaria' => 'ordinária',
+            'straordinaria' => 'extraordinária',
+        ],
     ],
 ];

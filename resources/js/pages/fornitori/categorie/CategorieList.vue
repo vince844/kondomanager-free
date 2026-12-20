@@ -5,474 +5,415 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 -->
 <script setup lang="ts">
 /**
- * La pagina che gestisce le categorie di fornitore.
+ * Le categorie dei fornitori a card (decisione 947), sul modello delle categorie dell'archivio dei documenti.
  *
- * ## ⚠️ Perché non è una copia della pagina delle categorie documenti
+ * - In alto: «‹ Fornitori» a sinistra; «Nuova categoria», «Storia» e «Guida», ultima.
+ * - La barra: ricerca per nome o descrizione, il conteggio e l'ordine.
+ * - Ogni categoria: il nome apre l'elenco dei fornitori filtrato su di lei; «N fornitori» apre una finestrella con i
+ *   fornitori, ognuno con il collegamento alla sua scheda; il menu «…» ha «Modifica» ed «Elimina».
  *
- * Quella monta una tabella TanStack con paginazione e ordinamento **serviti dal server**, cioè
- * quattro file di impalcatura per un elenco che qui parte da diciannove righe e che nessuno farà
- * crescere di mille. Qui l'elenco arriva intero e il filtro è locale: si vede tutto senza pagine, e
- * non c'è una richiesta al server per scrivere una lettera nella casella di ricerca.
+ * ⚠️ L'elenco arriva **intero**, e la ricerca e l'ordine sono locali: sono una ventina di righe che nessuno farà crescere
+ * di mille, e i fornitori di ogni categoria servono già alla finestrella e al rifiuto dell'eliminazione.
  *
- * L'aspetto è lo stesso — stessa intestazione, stessa scheda bordata, stesse azioni per riga — ma
- * la macchina sotto è quella che serve a questo elenco, non quella che serviva a un altro.
+ * I permessi sono quelli del server (`CategoriaFornitorePolicy`, Coda 402): si crea con «Crea» o «Modifica anagrafiche»,
+ * si rinomina e si elimina con «Modifica anagrafiche».
  */
 import { computed, ref } from 'vue';
-import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
-import AppLayout from '@/layouts/AppLayout.vue';
-import PageHeaderGuide from '@/components/PageHeaderGuide.vue';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
+import { trans, transChoice } from 'laravel-vue-i18n';
+import { BookOpen, ChevronLeft, ChevronRight, Ellipsis, FilePenLine, Plus, Search, Tag, Tags, Trash2, X } from 'lucide-vue-next';
 import Alert from '@/components/Alert.vue';
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
-import AnagraficheStack from '@/components/AnagraficheStack.vue';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import FinestraCategoriaFornitore from '@/components/fornitori/FinestraCategoriaFornitore.vue';
+import GuidaSchedaFornitore from '@/components/fornitori/GuidaSchedaFornitore.vue';
+import MenuFiltroSelect, { type OpzioneFiltroSelect } from '@/components/MenuFiltroSelect.vue';
+import StoriaDellaScheda from '@/components/registroModifiche/StoriaDellaScheda.vue';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger,
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import {
-  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
-} from '@/components/ui/dialog';
-import { ArrowLeft, ChevronRight, FilePenLine, MoreHorizontal, Plus, ShieldCheck, Tags, Trash2, Wrench } from 'lucide-vue-next';
-import { trans, transChoice } from 'laravel-vue-i18n';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { usePermission } from '@/composables/permissions';
-import { Permission } from '@/enums/Permission';
 import { useConfermaEliminazione } from '@/composables/useConfermaEliminazione';
+import { Permission } from '@/enums/Permission';
+import AppLayout from '@/layouts/AppLayout.vue';
 import type { Flash } from '@/types/flash';
-import type { BreadcrumbItem } from '@/types';
+
+interface FornitoreDellaCategoria {
+    id: number;
+    nome: string;
+    indirizzo: string | null;
+    comune?: string | null;
+    url: string;
+}
 
 interface CategoriaFornitore {
-  id: number;
-  name: string;
-  description: string | null;
-  fornitori_count: number;
-  /** La forma che `AnagraficheStack` si aspetta: l'adattamento lo fa il controller. */
-  fornitori: Array<{ id: number; nome: string; indirizzo: string | null; url: string }>;
+    id: number;
+    name: string;
+    description: string | null;
+    fornitori_count: number;
+    fornitori: FornitoreDellaCategoria[];
 }
 
 const props = defineProps<{ categorie: CategoriaFornitore[] }>();
 
-const page = usePage<{ flash: { message?: Flash } }>();
-const flashMessage = computed(() => page.props.flash.message);
+const page = usePage<{ flash?: { message?: Flash } }>();
+const flashMessage = computed(() => page.props.flash?.message);
 
-// Una categoria si crea con «Crea» o con «Modifica anagrafiche» (come dal «+» del modulo «Nuovo fornitore»); si rinomina
-// e si elimina con «Modifica anagrafiche» (`CategoriaFornitorePolicy`, Coda 402): senza il permesso i comandi non compaiono.
 const { generateRoute, hasPermission } = usePermission();
 const puoCreare = computed(() => hasPermission([Permission.CREATE_ANAGRAFICHE, Permission.EDIT_ANAGRAFICHE]));
 const puoModificare = computed(() => hasPermission([Permission.EDIT_ANAGRAFICHE]));
 
-const breadcrumbs = computed<BreadcrumbItem[]>(() => [
-  { title: trans('fornitori.header.list_fornitori_head'), href: route(generateRoute('fornitori.index')) },
-  { title: trans('fornitori.categorie.head'), href: '#' },
-]);
+const guidaAperta = ref(false);
 
-const pageGuides = computed(() => [
-  {
-    title: trans('fornitori.categorie.guides.own_title'),
-    description: trans('fornitori.categorie.guides.own_desc'),
-    icon: Tags,
-    colorVariant: 'blue' as const,
-  },
-  {
-    title: trans('fornitori.categorie.guides.use_title'),
-    description: trans('fornitori.categorie.guides.use_desc'),
-    icon: Wrench,
-    colorVariant: 'emerald' as const,
-  },
-  {
-    title: trans('fornitori.categorie.guides.safe_title'),
-    description: trans('fornitori.categorie.guides.safe_desc'),
-    icon: ShieldCheck,
-    colorVariant: 'amber' as const,
-  },
-]);
+// ── Ricerca e ordine, locali ─────────────────────────────────────────────────────────────────────────────────────
+const ricerca = ref('');
 
-/* ------------------------------------------------------------------ filtro */
-
-const filtro = ref('');
+const opzioniOrdine: OpzioneFiltroSelect[] = [
+    { value: 'name:asc', label: 'Nome (A–Z)' },
+    { value: 'name:desc', label: 'Nome (Z–A)' },
+    { value: 'description:asc', label: 'Descrizione (A–Z)' },
+    { value: 'description:desc', label: 'Descrizione (Z–A)' },
+];
+const ordine = ref('name:asc');
 
 const elenco = computed(() => {
-  const cercato = filtro.value.trim().toLowerCase();
+    const cercato = ricerca.value.trim().toLowerCase();
+    // Anche sulla descrizione: chi cerca «caldaia» trova «Termotecnico» se la parola è rimasta solo lì.
+    const filtrate = cercato
+        ? props.categorie.filter((c) => c.name.toLowerCase().includes(cercato) || (c.description ?? '').toLowerCase().includes(cercato))
+        : [...props.categorie];
 
-  if (cercato === '') {
-    return props.categorie;
-  }
-
-  // Anche sulla descrizione: chi cerca «caldaia» deve trovare «Termotecnico e caldaie» pure se ha
-  // rinominato la categoria e la parola è rimasta solo nella descrizione.
-  return props.categorie.filter(
-    (c) => c.name.toLowerCase().includes(cercato) || (c.description ?? '').toLowerCase().includes(cercato),
-  );
+    const [colonna, verso] = ordine.value.split(':');
+    const segno = verso === 'desc' ? -1 : 1;
+    const testo = (c: CategoriaFornitore) => (colonna === 'description' ? (c.description ?? '') : c.name);
+    return filtrate.sort((a, b) => testo(a).localeCompare(testo(b), 'it', { sensitivity: 'base' }) * segno);
 });
 
-/* ------------------------------------------------------- creazione e modifica */
+// Il numero segue la ricerca: con «idraul» dice «1 categoria», non tutte.
+const etichettaConteggio = computed(() => (elenco.value.length === 1 ? '1 categoria' : `${elenco.value.length} categorie`));
+const cercaAttiva = computed(() => ricerca.value.trim() !== '');
 
-const formNuova = useForm({ name: '', description: '' });
-const nuovaAperta = ref(false);
-
-function apriNuova() {
-  formNuova.reset();
-  formNuova.clearErrors();
-  nuovaAperta.value = true;
+function etichettaFornitori(n: number): string {
+    if (n === 0) return 'Nessun fornitore';
+    return n === 1 ? '1 fornitore' : `${n} fornitori`;
 }
 
-function creaCategoria() {
-  formNuova
-    .transform((dati) => ({ ...dati, description: dati.description.trim() || null }))
-    .post(route(generateRoute('categorie-fornitore.store')), {
-      preserveScroll: true,
-      onSuccess: () => {
-        formNuova.reset();
-        nuovaAperta.value = false;
-      },
-    });
+function urlElenco(categoria: CategoriaFornitore): string {
+    return route(generateRoute('fornitori.index'), { categoria_id: [categoria.id] });
 }
 
-const inModifica = ref<CategoriaFornitore | null>(null);
-const formModifica = useForm({ name: '', description: '' });
+// ── Nuova e Modifica ─────────────────────────────────────────────────────────────────────────────────────────────
+const finestraAperta = ref(false);
+const daModificare = ref<CategoriaFornitore | null>(null);
 
-function apriModifica(categoria: CategoriaFornitore) {
-  inModifica.value = categoria;
-  formModifica.clearErrors();
-  formModifica.name = categoria.name;
-  formModifica.description = categoria.description ?? '';
+function nuova(): void {
+    daModificare.value = null;
+    finestraAperta.value = true;
 }
 
-function salvaModifica() {
-  if (inModifica.value === null) return;
-
-  formModifica
-    .transform((dati) => ({ ...dati, description: dati.description.trim() || null }))
-    .put(route(generateRoute('categorie-fornitore.update'), { categoria: inModifica.value.id }), {
-      preserveScroll: true,
-      onSuccess: () => {
-        inModifica.value = null;
-      },
-    });
+function modifica(categoria: CategoriaFornitore): void {
+    daModificare.value = categoria;
+    finestraAperta.value = true;
 }
 
-/* ---------------------------------------------------------------- eliminazione */
-
+// ── Eliminazione ─────────────────────────────────────────────────────────────────────────────────────────────────
 /**
- * Il ciclo della conferma vive in `useConfermaEliminazione`, non qui — stessa ragione della scheda
- * documenti dell'anagrafica, dove il difetto è stato trovato: tenendo il dato e l'interruttore
- * della finestra nella stessa variabile, la chiusura del dialogo azzerava il dato prima che la
- * conferma lo leggesse, e **la categoria non veniva eliminata**. Prove in
- * `resources/js/composables/useConfermaEliminazione.test.ts`.
+ * Il ciclo della conferma vive in `useConfermaEliminazione` (prove in `useConfermaEliminazione.test.ts`). La conferma si
+ * apre solo se la categoria è libera: se qualcuno la usa si apre l'altra finestra, quella che dice chi, perché il server
+ * la rifiuterebbe comunque.
  */
 const eliminazione = useConfermaEliminazione<CategoriaFornitore>();
 
-function chiediConferma(categoria: CategoriaFornitore) {
-  // La conferma si apre **solo** se la categoria è libera: se qualcuno la usa si apre l'altra
-  // finestra, quella che dice chi — e a quella la categoria serve lo stesso, per elencarli.
-  eliminazione.chiedi(categoria, categoria.fornitori_count === 0);
+function elimina(categoria: CategoriaFornitore): void {
+    eliminazione.chiedi(categoria, categoria.fornitori_count === 0);
 }
 
-function eliminaCategoria() {
-  eliminazione.conferma((categoria) => {
-    router.delete(route(generateRoute('categorie-fornitore.destroy'), { categoria: categoria.id }), {
-      preserveScroll: true,
-      onFinish: () => eliminazione.conclusa(),
+function eliminaCategoria(): void {
+    eliminazione.conferma((categoria) => {
+        router.delete(route(generateRoute('categorie-fornitore.destroy'), { categoria: categoria.id }), {
+            preserveScroll: true,
+            only: ['categorie', 'flash'],
+            onFinish: () => eliminazione.conclusa(),
+        });
     });
-  });
 }
+
+const bloccata = computed(() => {
+    const c = eliminazione.daEliminare.value;
+    return c && c.fornitori_count > 0 ? c : null;
+});
 </script>
 
 <template>
-  <Head :title="trans('fornitori.categorie.head')" />
+    <Head title="Categorie dei fornitori" />
 
-  <AppLayout>
-    <div class="px-6 py-8 space-y-6">
-      <PageHeaderGuide
-        :storia="{ tipo: 'categorie_fornitori' }"
-        :page-title="trans('fornitori.categorie.title')"
-        :page-subtitle="trans('fornitori.categorie.description')"
-        :breadcrumbs="breadcrumbs"
-        :guides="pageGuides"
-      >
-        <template #actions>
-          <Link
-            :href="route(generateRoute('fornitori.index'))"
-            class="inline-flex items-center justify-center gap-2 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm text-sm font-medium text-slate-700 dark:text-slate-300 px-3 py-1.5 h-8 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
-          >
-            <ArrowLeft class="w-4 h-4 text-slate-500" />
-            <span>{{ trans('fornitori.categorie.back') }}</span>
-          </Link>
-        </template>
-      </PageHeaderGuide>
+    <AppLayout sfondo="grigio">
+        <div class="min-h-full">
+            <div class="mx-auto w-full max-w-7xl space-y-5 px-4 py-6 sm:px-6">
+                <h1 class="sr-only">Categorie dei fornitori</h1>
 
-      <div v-if="flashMessage">
-        <Alert :message="flashMessage.message" :type="flashMessage.type" />
-      </div>
+                <div v-if="flashMessage">
+                    <Alert :message="flashMessage.message" :type="flashMessage.type" />
+                </div>
 
-      <div class="border border-slate-200 dark:border-slate-800 rounded-2xl bg-white dark:bg-slate-950 overflow-hidden shadow-sm p-4 mt-2">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4">
-          <Input
-            v-model="filtro"
-            :placeholder="trans('fornitori.categorie.filter')"
-            class="h-8 w-full sm:max-w-xs"
-          />
+                <!-- RIGA 1: ‹ Fornitori a sinistra; Nuova categoria, Storia e Guida (ultima) a destra -->
+                <div class="sm:min-h-[38px] flex flex-wrap items-center justify-between gap-3">
+                    <Link
+                        :href="route(generateRoute('fornitori.index'))"
+                        prefetch
+                        data-azione="torna-fornitori"
+                        class="inline-flex h-[30px] shrink-0 items-center gap-1.5 rounded-lg border border-neutral-300 dark:border-neutral-700 dark:bg-neutral-800 dark:hover:bg-neutral-700 bg-card px-2.5 text-xs font-semibold text-foreground shadow-2xs transition-colors hover:bg-muted/70"
+                    >
+                        <ChevronLeft class="size-3.5 shrink-0" aria-hidden="true" />
+                        <span>Fornitori</span>
+                    </Link>
 
-          <Button v-if="puoCreare" size="sm" class="h-8 shrink-0" @click="apriNuova">
-            <!-- Icona verde, come il «+» di «Crea fornitori»: è la convenzione delle azioni che
-                 creano qualcosa. -->
-            <Plus class="w-4 h-4 text-green-500" />
-            {{ trans('fornitori.categorie.new') }}
-          </Button>
+                    <div
+                        class="flex flex-wrap items-center gap-2 [&_button[data-testid='pulsante-storia']]:h-[30px] [&_button[data-testid='pulsante-storia']]:rounded-lg [&_button[data-testid='pulsante-storia']]:border-neutral-300 [&_button[data-testid='pulsante-storia']]:dark:border-neutral-700 [&_button[data-testid='pulsante-storia']]:dark:bg-neutral-800 [&_button[data-testid='pulsante-storia']]:dark:hover:bg-neutral-700 [&_button[data-testid='pulsante-storia']]:bg-card [&_button[data-testid='pulsante-storia']]:px-2.5 [&_button[data-testid='pulsante-storia']]:text-xs [&_button[data-testid='pulsante-storia']]:font-medium [&_button[data-testid='pulsante-storia']]:text-foreground [&_button[data-testid='pulsante-storia']]:shadow-2xs [&_button[data-testid='pulsante-storia']]:hover:bg-muted/70"
+                    >
+                        <button
+                            v-if="puoCreare"
+                            type="button"
+                            data-azione="nuova-categoria"
+                            class="inline-flex h-[30px] cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-neutral-950 px-3 text-xs font-semibold whitespace-nowrap text-white shadow-2xs transition-colors hover:bg-neutral-800 dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200"
+                            @click="nuova"
+                        >
+                            <Plus class="size-3.5 shrink-0" aria-hidden="true" />
+                            <span>Nuova categoria</span>
+                        </button>
+
+                        <StoriaDellaScheda tipo="categorie_fornitori" />
+
+                        <button
+                            type="button"
+                            data-azione="guida"
+                            class="inline-flex h-[30px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-neutral-950 px-2.5 text-xs font-semibold whitespace-nowrap text-white shadow-2xs transition-colors hover:bg-neutral-800 dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200"
+                            @click="guidaAperta = true"
+                        >
+                            <BookOpen class="size-3.5 shrink-0" aria-hidden="true" />
+                            <span>Guida</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- RIGA 2: ricerca, conteggio e ordine -->
+                <div
+                    data-card-ricerca
+                    class="flex flex-col gap-2.5 rounded-xl border border-border bg-card px-3.5 py-2.5 shadow-2xs sm:flex-row sm:items-center sm:justify-between"
+                >
+                    <div class="relative w-full sm:max-w-[280px]">
+                        <Search class="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                        <input
+                            v-model="ricerca"
+                            type="text"
+                            autocomplete="off"
+                            data-campo="cerca-categorie"
+                            placeholder="Cerca categoria o descrizione…"
+                            aria-label="Cerca categoria per nome o descrizione"
+                            class="h-8 w-full rounded-md border border-border bg-card pr-8 pl-8 text-[13px] text-foreground placeholder:text-muted-foreground focus:border-foreground focus:outline-none"
+                        />
+                        <button
+                            v-if="ricerca"
+                            type="button"
+                            class="absolute top-1/2 right-1.5 inline-flex size-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded text-muted-foreground hover:text-foreground"
+                            aria-label="Svuota la ricerca"
+                            @click="ricerca = ''"
+                        >
+                            <X class="size-3.5" aria-hidden="true" />
+                        </button>
+                    </div>
+
+                    <div class="flex items-center justify-between gap-3 sm:justify-end">
+                        <span data-conteggio-categorie class="text-xs font-medium whitespace-nowrap text-muted-foreground tabular-nums">
+                            {{ etichettaConteggio }}
+                        </span>
+                        <div class="w-[175px] max-w-full shrink-0">
+                            <MenuFiltroSelect
+                                :model-value="ordine"
+                                :options="opzioniOrdine"
+                                placeholder="Ordina elenco"
+                                aria-label="Ordina le categorie"
+                                :searchable="false"
+                                :clearable="false"
+                                compatto
+                                @update:model-value="ordine = $event ?? 'name:asc'"
+                            />
+                        </div>
+                    </div>
+                </div>
+
+                <!-- RIGA 3: le categorie, oppure lo stato vuoto -->
+                <div v-if="elenco.length > 0" class="space-y-2.5">
+                    <article
+                        v-for="categoria in elenco"
+                        :key="categoria.id"
+                        :data-categoria-card="categoria.id"
+                        class="rounded-xl border border-border bg-card shadow-2xs"
+                    >
+                        <div class="flex items-center gap-3 px-4 py-3.5 sm:gap-4 md:px-5">
+                            <div
+                                class="hidden size-10 shrink-0 items-center justify-center rounded-lg border border-border bg-background text-foreground sm:flex"
+                                aria-hidden="true"
+                            >
+                                <Tag class="size-[18px]" />
+                            </div>
+
+                            <div class="min-w-0 flex-1">
+                                <Link
+                                    :href="urlElenco(categoria)"
+                                    data-nome-categoria
+                                    class="text-sm font-semibold break-words text-foreground underline-offset-2 hover:underline"
+                                >
+                                    {{ categoria.name }}
+                                </Link>
+                                <p v-if="categoria.description" class="mt-0.5 text-[13px] leading-snug break-words text-muted-foreground">
+                                    {{ categoria.description }}
+                                </p>
+                            </div>
+
+                            <Popover v-if="categoria.fornitori_count > 0">
+                                <PopoverTrigger as-child>
+                                    <button
+                                        type="button"
+                                        data-conteggio-fornitori-categoria
+                                        class="inline-flex shrink-0 cursor-pointer items-center rounded-md border border-border bg-muted/60 px-2 py-0.5 text-xs font-semibold whitespace-nowrap text-foreground/90 tabular-nums transition-colors hover:bg-muted"
+                                    >
+                                        {{ etichettaFornitori(categoria.fornitori_count) }}
+                                    </button>
+                                </PopoverTrigger>
+                                <PopoverContent align="end" class="w-72 p-0" data-fornitori-della-categoria>
+                                    <p class="border-b border-border/70 px-3.5 py-2.5 text-xs font-semibold text-muted-foreground">
+                                        {{ etichettaFornitori(categoria.fornitori_count) }} in questa categoria
+                                    </p>
+                                    <ul class="max-h-64 overflow-y-auto py-1">
+                                        <li v-for="fornitore in categoria.fornitori" :key="fornitore.id">
+                                            <Link
+                                                :href="fornitore.url"
+                                                class="flex items-center justify-between gap-3 px-3.5 py-2 text-sm transition-colors hover:bg-muted"
+                                            >
+                                                <span class="min-w-0">
+                                                    <span class="block truncate font-medium text-foreground">{{ fornitore.nome }}</span>
+                                                    <span v-if="fornitore.comune || fornitore.indirizzo" class="block truncate text-xs text-muted-foreground">
+                                                        {{ fornitore.comune || fornitore.indirizzo }}
+                                                    </span>
+                                                </span>
+                                                <ChevronRight class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                                            </Link>
+                                        </li>
+                                    </ul>
+                                </PopoverContent>
+                            </Popover>
+                            <span v-else class="shrink-0 text-xs whitespace-nowrap text-muted-foreground">{{ etichettaFornitori(0) }}</span>
+
+                            <DropdownMenu v-if="puoModificare">
+                                <DropdownMenuTrigger as-child>
+                                    <button
+                                        type="button"
+                                        data-azione="menu-categoria"
+                                        :aria-label="`Azioni per ${categoria.name}`"
+                                        class="inline-flex size-[30px] shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                    >
+                                        <Ellipsis class="size-4" aria-hidden="true" />
+                                    </button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end" class="w-[175px]">
+                                    <DropdownMenuItem data-azione-menu="modifica" class="cursor-pointer" @select="modifica(categoria)">
+                                        <FilePenLine class="size-4 shrink-0" aria-hidden="true" />
+                                        <span>Modifica</span>
+                                    </DropdownMenuItem>
+                                    <DropdownMenuSeparator />
+                                    <DropdownMenuItem
+                                        data-azione-menu="elimina"
+                                        class="cursor-pointer text-red-600 focus:text-red-600 dark:text-red-400"
+                                        @select="elimina(categoria)"
+                                    >
+                                        <Trash2 class="size-4 shrink-0" aria-hidden="true" />
+                                        <span>Elimina</span>
+                                    </DropdownMenuItem>
+                                </DropdownMenuContent>
+                            </DropdownMenu>
+                        </div>
+                    </article>
+                </div>
+
+                <div v-else data-stato-vuoto class="rounded-xl border border-dashed border-border bg-card px-6 py-12 text-center shadow-2xs">
+                    <div class="mx-auto mb-3 flex size-11 items-center justify-center rounded-xl bg-muted text-muted-foreground">
+                        <Search v-if="cercaAttiva" class="size-5" aria-hidden="true" />
+                        <Tags v-else class="size-5" aria-hidden="true" />
+                    </div>
+                    <h2 class="text-sm font-semibold text-foreground">
+                        {{ cercaAttiva ? 'Nessuna categoria con questo nome' : 'Nessuna categoria ancora' }}
+                    </h2>
+                    <p v-if="cercaAttiva" class="mx-auto mt-1 max-w-xl text-[13px] text-muted-foreground">Prova con un’altra parola.</p>
+                    <p v-else-if="puoCreare" class="mx-auto mt-1 max-w-xl text-[13px] text-muted-foreground">
+                        «Nuova categoria» in alto crea la prima.
+                    </p>
+                </div>
+            </div>
         </div>
 
-        <div class="border rounded-md">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>{{ trans('fornitori.categorie.name') }}</TableHead>
-                <TableHead>{{ trans('fornitori.categorie.description_label') }}</TableHead>
-                <TableHead class="w-32">{{ trans('fornitori.categorie.used_by') }}</TableHead>
-                <TableHead v-if="puoModificare" class="w-16 text-right">{{ trans('fornitori.categorie.actions') }}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              <TableRow v-for="categoria in elenco" :key="categoria.id">
-                <TableCell>
-                  <!--
-                    Il nome porta ai **fornitori di questa categoria**, non a una scheda della
-                    categoria: una categoria non ha una pagina di dettaglio, e la domanda che uno ha
-                    in mente leggendo «Idraulico» è «chi sono». È la stessa forma dell'archivio
-                    documenti, dove il nome della categoria porta ai documenti di quella.
-                    La barra dei filtri di là si reidrata da `filters`, così la pagina che si apre
-                    **dichiara** di essere filtrata invece di esserlo in silenzio.
-                  -->
-                  <Link
-                    :href="route(generateRoute('fornitori.index'), { categoria_id: [categoria.id] })"
-                    class="font-bold hover:text-zinc-500 transition-colors duration-150"
-                  >
-                    {{ categoria.name }}
-                  </Link>
-                </TableCell>
-                <TableCell class="text-slate-600 dark:text-slate-400">{{ categoria.description }}</TableCell>
-                <TableCell>
-                  <!--
-                    ⚠️ **Le iniziali, non un numero.** Qui c'era «1 fornitore» scritto in chiaro, e
-                    diceva *quanti* senza dire *quali*: con tre fornitori uno sapeva che erano tre e
-                    doveva poi cercarseli da qualche altra parte — dove peraltro il programma non
-                    sa rispondere, perché l'elenco fornitori non mostra né filtra la categoria.
+        <FinestraCategoriaFornitore v-model:open="finestraAperta" :categoria="daModificare" />
 
-                    `AnagraficheStack` è lo stesso componente dell'elenco condomini e di quello
-                    delle unità: mostra le prime tre iniziali più un «+N», e aperto elenca tutti con
-                    l'indirizzo. Ogni riga porta alla scheda del fornitore, cioè **al posto dove si
-                    cambia la categoria** — che è esattamente quello che serve fare prima di poter
-                    eliminare la categoria.
-                  -->
-                  <AnagraficheStack
-                    :anagrafiche="categoria.fornitori"
-                    :title="trans('fornitori.categorie.suppliers_title')"
-                    :description="trans('fornitori.categorie.suppliers_desc', { categoria: categoria.name })"
-                  />
-                </TableCell>
-                <TableCell v-if="puoModificare" class="text-right whitespace-nowrap">
-                  <!--
-                    Tre puntini e menù a tendina, non due icone in fila: è la forma che hanno tutte
-                    le altre tabelle del programma, e un'eccezione qui si leggerebbe come «questa
-                    schermata funziona in un altro modo».
-                  -->
-                  <DropdownMenu>
-                    <DropdownMenuTrigger as-child>
-                      <Button
-                        variant="ghost"
-                        class="w-8 h-8 p-0"
-                        :aria-label="trans('fornitori.categorie.actions')"
-                      >
-                        <MoreHorizontal class="w-4 h-4" />
-                      </Button>
-                    </DropdownMenuTrigger>
+        <ConfirmDialog
+            :model-value="eliminazione.confermaAperta.value"
+            title="Eliminare la categoria?"
+            :description="`«${eliminazione.daEliminare.value?.name ?? ''}» sparisce dall’elenco: nessun fornitore la usa.`"
+            confirm-text="Elimina"
+            variant="destructive"
+            :loading="eliminazione.inCorso.value"
+            @update:model-value="eliminazione.suCambioApertura"
+            @confirm="eliminaCategoria"
+        />
 
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuLabel>{{ trans('fornitori.categorie.actions') }}</DropdownMenuLabel>
+        <!-- La categoria che qualcuno usa: il server la rifiuterebbe, quindi si dice chi la usa e si porta alla sua scheda. -->
+        <Dialog :open="bloccata !== null" @update:open="(v: boolean) => { if (!v) eliminazione.conclusa(); }">
+            <DialogContent class="sm:max-w-md" data-finestra-bloccata>
+                <DialogHeader class="text-left">
+                    <DialogTitle>{{ trans('fornitori.categorie.blocked_title') }}</DialogTitle>
+                    <DialogDescription>
+                        {{
+                            transChoice('fornitori.categorie.blocked_intro', bloccata?.fornitori_count ?? 0, {
+                                count: String(bloccata?.fornitori_count ?? 0),
+                                categoria: bloccata?.name ?? '',
+                            })
+                        }}
+                    </DialogDescription>
+                </DialogHeader>
 
-                      <DropdownMenuItem @click="apriModifica(categoria)">
-                        <FilePenLine class="w-4 h-4" />
-                        {{ trans('fornitori.categorie.edit') }}
-                      </DropdownMenuItem>
+                <ul class="max-h-64 space-y-1 overflow-y-auto">
+                    <li v-for="f in bloccata?.fornitori ?? []" :key="f.id">
+                        <Link
+                            :href="f.url"
+                            class="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2 text-sm transition-colors hover:bg-muted"
+                        >
+                            <span class="min-w-0">
+                                <span class="block truncate font-semibold">{{ f.nome }}</span>
+                                <span v-if="f.comune || f.indirizzo" class="block truncate text-xs text-muted-foreground">{{ f.comune || f.indirizzo }}</span>
+                            </span>
+                            <ChevronRight class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                        </Link>
+                    </li>
+                </ul>
 
-                      <!--
-                        ⚠️ **La voce resta attiva anche quando la categoria è in uso.** Era spenta,
-                        col motivo in un `title`: ma una voce spenta è un vicolo cieco — non si sa
-                        perché lo è, e il `title` di un elemento disabilitato molti browser non lo
-                        mostrano nemmeno. Cliccandola si apre invece una modale che dice **chi** la
-                        sta usando e ci porta dentro. Idea di Vincenzo.
-                      -->
-                      <DropdownMenuItem @click="chiediConferma(categoria)">
-                        <Trash2 class="w-4 h-4" />
-                        {{ trans('fornitori.categorie.delete') }}
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </TableCell>
-              </TableRow>
+                <p class="text-xs text-muted-foreground">{{ trans('fornitori.categorie.blocked_how') }}</p>
 
-              <TableRow v-if="elenco.length === 0">
-                <TableCell :colspan="puoModificare ? 4 : 3" class="h-24 text-center text-slate-500">
-                  {{ categorie.length === 0
-                    ? trans('fornitori.categorie.empty')
-                    : trans('fornitori.categorie.no_results') }}
-                </TableCell>
-              </TableRow>
-            </TableBody>
-          </Table>
-        </div>
-      </div>
-    </div>
+                <div class="flex justify-end">
+                    <button
+                        type="button"
+                        class="inline-flex h-[30px] cursor-pointer items-center gap-1.5 rounded-lg border border-neutral-300 dark:border-neutral-700 dark:bg-neutral-800 dark:hover:bg-neutral-700 bg-card px-3 text-xs font-semibold text-foreground shadow-2xs transition-colors hover:bg-muted/70"
+                        @click="eliminazione.conclusa()"
+                    >
+                        {{ trans('fornitori.categorie.blocked_close') }}
+                    </button>
+                </div>
+            </DialogContent>
+        </Dialog>
 
-    <!-- Nuova categoria -->
-    <Sheet v-model:open="nuovaAperta">
-      <SheetContent side="right" class="p-6">
-        <SheetHeader class="mt-4 p-0">
-          <SheetTitle>{{ trans('fornitori.categorie.new_title') }}</SheetTitle>
-          <SheetDescription>{{ trans('fornitori.categorie.new_description') }}</SheetDescription>
-        </SheetHeader>
-
-        <form class="mt-6 space-y-4" @submit.prevent="creaCategoria">
-          <div>
-            <Label for="categoria-nuova-nome">{{ trans('fornitori.categorie.name') }}</Label>
-            <Input
-              id="categoria-nuova-nome"
-              v-model="formNuova.name"
-              :class="{ 'border-red-500': formNuova.errors.name }"
-              :placeholder="trans('fornitori.categorie.name_placeholder')"
-              class="w-full mt-1"
-            />
-            <p v-if="formNuova.errors.name" class="text-red-500 text-sm mt-1">{{ formNuova.errors.name }}</p>
-          </div>
-
-          <div>
-            <Label for="categoria-nuova-descrizione">{{ trans('fornitori.categorie.description_label') }}</Label>
-            <Textarea
-              id="categoria-nuova-descrizione"
-              v-model="formNuova.description"
-              :class="{ 'border-red-500': formNuova.errors.description }"
-              :placeholder="trans('fornitori.categorie.description_placeholder')"
-              class="w-full mt-1 min-h-[120px]"
-            />
-            <p v-if="formNuova.errors.description" class="text-red-500 text-sm mt-1">{{ formNuova.errors.description }}</p>
-            <p v-else class="text-xs text-slate-500 mt-1">{{ trans('fornitori.categorie.description_hint') }}</p>
-          </div>
-
-          <div class="flex justify-end">
-            <Button type="submit" :disabled="formNuova.processing || !formNuova.name.trim()">
-              {{ trans('fornitori.categorie.save') }}
-            </Button>
-          </div>
-        </form>
-      </SheetContent>
-    </Sheet>
-
-    <!-- Modifica categoria -->
-    <Sheet :open="inModifica !== null" @update:open="(v: boolean) => { if (!v) inModifica = null }">
-      <SheetContent side="right" class="p-6">
-        <SheetHeader class="mt-4 p-0">
-          <SheetTitle>
-            {{ trans('fornitori.categorie.edit_title', { categoria: inModifica?.name?.toLowerCase() ?? '' }) }}
-          </SheetTitle>
-          <SheetDescription>{{ trans('fornitori.categorie.edit_description') }}</SheetDescription>
-        </SheetHeader>
-
-        <form class="mt-6 space-y-4" @submit.prevent="salvaModifica">
-          <div>
-            <Label for="categoria-nome">{{ trans('fornitori.categorie.name') }}</Label>
-            <Input
-              id="categoria-nome"
-              v-model="formModifica.name"
-              :class="{ 'border-red-500': formModifica.errors.name }"
-              :placeholder="trans('fornitori.categorie.name_placeholder')"
-              class="w-full mt-1"
-            />
-            <p v-if="formModifica.errors.name" class="text-red-500 text-sm mt-1">{{ formModifica.errors.name }}</p>
-          </div>
-
-          <div>
-            <Label for="categoria-descrizione">{{ trans('fornitori.categorie.description_label') }}</Label>
-            <Textarea
-              id="categoria-descrizione"
-              v-model="formModifica.description"
-              :class="{ 'border-red-500': formModifica.errors.description }"
-              :placeholder="trans('fornitori.categorie.description_placeholder')"
-              class="w-full mt-1 min-h-[120px]"
-            />
-            <p v-if="formModifica.errors.description" class="text-red-500 text-sm mt-1">{{ formModifica.errors.description }}</p>
-            <p v-else class="text-xs text-slate-500 mt-1">{{ trans('fornitori.categorie.description_hint') }}</p>
-          </div>
-
-          <div class="flex justify-end">
-            <Button type="submit" :disabled="formModifica.processing || !formModifica.name.trim()">
-              {{ trans('fornitori.categorie.save') }}
-            </Button>
-          </div>
-        </form>
-      </SheetContent>
-    </Sheet>
-
-    <!--
-      ⚠️ **Due dialoghi, non uno con il pulsante spento.** Un «Elimina» disabilitato dentro la
-      finestra sposta il vicolo cieco di un passo invece di toglierlo. Qui la domanda e la
-      spiegazione sono due schermate diverse perché sono due situazioni diverse: nella prima si
-      decide, nella seconda non c'è niente da decidere e c'è qualcosa da fare.
-    -->
-    <ConfirmDialog
-      :model-value="eliminazione.confermaAperta.value"
-      :title="trans('fornitori.categorie.delete_title')"
-      :description="trans('fornitori.categorie.delete_description')"
-      variant="destructive"
-      :loading="eliminazione.inCorso.value"
-      @update:model-value="eliminazione.suCambioApertura"
-      @confirm="eliminaCategoria"
-    />
-
-    <Dialog
-      :open="eliminazione.daEliminare.value !== null && eliminazione.daEliminare.value.fornitori_count > 0"
-      @update:open="(v: boolean) => { if (!v) eliminazione.conclusa() }"
-    >
-      <DialogContent class="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{{ trans('fornitori.categorie.blocked_title') }}</DialogTitle>
-          <DialogDescription>
-            {{ transChoice('fornitori.categorie.blocked_intro', eliminazione.daEliminare.value?.fornitori_count ?? 0, {
-              count: String(eliminazione.daEliminare.value?.fornitori_count ?? 0),
-              categoria: eliminazione.daEliminare.value?.name ?? '',
-            }) }}
-          </DialogDescription>
-        </DialogHeader>
-
-        <!--
-          L'elenco è **cliccabile**: la modale non si limita a dire di no, porta dove si risolve.
-          I dati ci sono già — sono gli stessi che disegnano le iniziali nella colonna — quindi non
-          costa una richiesta in più.
-        -->
-        <ul class="max-h-64 space-y-1 overflow-y-auto">
-          <li v-for="f in eliminazione.daEliminare.value?.fornitori ?? []" :key="f.id">
-            <Link
-              :href="f.url"
-              class="flex items-center justify-between gap-3 rounded-lg border border-slate-200 dark:border-slate-800 px-3 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-900 transition-colors"
-            >
-              <span class="min-w-0">
-                <span class="block font-semibold truncate">{{ f.nome }}</span>
-                <span v-if="f.indirizzo" class="block text-xs text-slate-500 truncate">{{ f.indirizzo }}</span>
-              </span>
-              <ChevronRight class="w-4 h-4 shrink-0 text-slate-400" />
-            </Link>
-          </li>
-        </ul>
-
-        <p class="text-xs text-slate-500">{{ trans('fornitori.categorie.blocked_how') }}</p>
-
-        <DialogFooter>
-          <Button variant="outline" @click="eliminazione.conclusa()">
-            {{ trans('fornitori.categorie.blocked_close') }}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  </AppLayout>
+        <GuidaSchedaFornitore :open="guidaAperta" variante="categorie" @update:open="guidaAperta = $event" />
+    </AppLayout>
 </template>

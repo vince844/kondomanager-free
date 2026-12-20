@@ -16,6 +16,7 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { shallowMount } from '@vue/test-utils';
 import Alert from '@/components/Alert.vue';
+import { cronologia } from '@/test/cronologiaFinta';
 
 const pagina = vi.hoisted(() => ({ props: {} as Record<string, unknown> }));
 // I permessi di chi apre la pagina: `null` = tutti (l'amministratore), altrimenti l'elenco dei concessi.
@@ -27,6 +28,7 @@ vi.mock('@inertiajs/vue3', async (importOriginal) => ({
     Link: { template: '<a><slot /></a>' },
     InfiniteScroll: { template: '<div><slot /></div>' },
     usePage: () => pagina,
+    useRemember: (await import('@/test/cronologiaFinta')).useRememberFinto,
 }));
 vi.mock('@/composables/permissions', () => ({
     usePermission: () => ({
@@ -41,6 +43,7 @@ const Dashboard = (await import('./Dashboard.vue')).default;
 
 beforeEach(() => {
     permessi.concessi = null;
+    cronologia.clear();
 });
 
 function monta(flash: Record<string, unknown>) {
@@ -137,7 +140,7 @@ describe('Dashboard del pannello — un blocco che il server non manda', () => {
 
 describe('Dashboard del pannello — il pulsante della casella delle attività (Coda 402)', () => {
     // `shallowMount` mette uno stub al posto del collegamento e ne disegna il contenuto: il pulsante c'è se c'è il suo testo.
-    const pulsante = (w: ReturnType<typeof monta>) => w.text().split('Action inbox').length - 1;
+    const pulsante = (w: ReturnType<typeof monta>) => w.text().split('Da fare').length - 1;
 
     test('con «Visualizza scadenze in agenda», come i ruoli di serie, il pulsante porta alla casella', () => {
         permessi.concessi = null;

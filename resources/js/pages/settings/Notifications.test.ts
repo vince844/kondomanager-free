@@ -78,6 +78,8 @@ const mocks = { route: (nome: string) => `/${nome}` };
 
 const stubs = {
     AppLayout: { template: '<div><slot /></div>' },
+    // Dal giro di correzioni 1 del compito 2 del portale le impostazioni hanno il telaio secondo chi entra: finto anche lui.
+    TelaioSecondoIlRuolo: { template: '<div><slot /></div>' },
     SettingsLayout: { template: '<div><slot /></div>' },
     HeadingSmall: { template: '<div />' },
     Alert: { template: '<div />' },

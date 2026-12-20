@@ -100,7 +100,8 @@ describe('Coda 720 — la guida e il registro delle email', () => {
 
     test('il registro delle email dice «Presa dall\'hosting» e filtra il modo', () => {
         const registro = readFileSync('resources/js/pages/impostazioni/impostazioniLogs.vue', 'utf8');
-        expect(registro).toContain('<span class="text-xs leading-tight">Presa dall\'hosting</span>');
-        expect(registro).toContain('<SelectItem value="phpmail">Posta dell\'hosting</SelectItem>');
+        // Nella grafica nuova (decisione 1046) lo stato è un badge e il modo si sceglie in «Invio con».
+        expect(registro).toContain("if (log.status === 'sent' && log.mailer === 'phpmail') return { testo: 'Presa dall\\'hosting'");
+        expect(registro).toContain("phpmail: 'Posta dell\\'hosting'");
     });
 });

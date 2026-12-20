@@ -21,10 +21,13 @@ namespace App\Services\Import;
  * proprio ciò che non si vuole. Gli avvisi stanno nella sezione richiudibile sotto, con il loro
  * numero.
  *
- * ## Perché il conteggio è per riga e non per rilievo
+ * ## Che cosa conta ognuno
  *
- * Una riga può accumulare tre rilievi. Contarli tutti direbbe «tre errori» dove l'amministratore
- * vede una riga da sistemare, e lo manderebbe a cercare tre problemi invece di uno.
+ * «Valide» conta le **righe** del file. «Da decidere» ed «errori» contano le **cose** che si
+ * leggono sotto, una per una: i riquadri della schermata filtrano l'elenco, e il numero deve
+ * essere quello di ciò che si trova cliccando. Fino alla Coda 1028 contavano anche loro le
+ * righe, e le decisioni senza una riga (il condominio, l'esercizio e le persone che ci sono già
+ * in archivio) finivano tutte nella stessa riga zero: 5 nel riquadro, 12 nell'elenco.
  */
 final readonly class EsitoVerifica
 {
@@ -36,29 +39,42 @@ final readonly class EsitoVerifica
         public array $rilievi = [],
     ) {}
 
-    /** Righe con almeno un rilievo bloccante di tipo errore. */
+    /** Gli errori da correggere, uno per uno. */
     public function errori(): int
     {
-        return count($this->righeConSeverita(Severita::Errore));
+        return count($this->perSeverita(Severita::Errore));
     }
 
-    /** Righe che aspettano una decisione dell'utente, e nessun errore. */
+    /**
+     * Le decisioni da prendere. Una decisione con la sua chiave si conta una volta sola, anche quando la stessa cosa torna su più righe
+     * del file: la coppia in un campo solo che possiede tre unità si divide, o si lascia com'è, una volta.
+     */
     public function daDecidere(): int
     {
-        $conErrore = $this->righeConSeverita(Severita::Errore);
+        $viste = [];
 
-        return count(array_diff($this->righeConSeverita(Severita::DaDecidere), $conErrore));
+        foreach ($this->perSeverita(Severita::DaDecidere) as $i => $rilievo) {
+            $viste[$rilievo->chiaveDecisione === null ? $i : $rilievo->codice.'|'.$rilievo->chiaveDecisione] = true;
+        }
+
+        return count($viste);
     }
 
     /**
      * Righe pronte a entrare in archivio. Un avviso non toglie validità.
+     *
+     * Le toglie un errore o una decisione **su quella riga**. Una decisione che non sta su nessuna riga (una persona che c'è già in
+     * archivio) non rende sbagliata nessuna riga del file; un errore senza riga invece è sul file intero, e ne toglie una.
      */
     public function valide(): int
     {
-        $bloccate = array_unique(array_merge(
-            $this->righeConSeverita(Severita::Errore),
-            $this->righeConSeverita(Severita::DaDecidere),
-        ));
+        $bloccate = [];
+
+        foreach ($this->rilievi as $rilievo) {
+            if ($rilievo->severita === Severita::Errore || ($rilievo->severita === Severita::DaDecidere && $rilievo->riga !== null)) {
+                $bloccate[$rilievo->foglio.'|'.($rilievo->riga ?? 0)] = true;
+            }
+        }
 
         return max(0, $this->righeTotali - count($bloccate));
     }
@@ -119,25 +135,5 @@ final readonly class EsitoVerifica
             'confermabile' => $this->confermabile(),
             'rilievi' => array_map(fn (Rilievo $r) => $r->toArray(), $this->rilievi),
         ];
-    }
-
-    /**
-     * I numeri di riga toccati da una severità. Le righe `null` (rilievi sul file nel suo
-     * insieme, non su una riga) contano come una pseudo-riga zero: un errore sul file blocca
-     * la conferma come lo bloccherebbe un errore su una riga.
-     *
-     * @return list<int>
-     */
-    private function righeConSeverita(Severita $severita): array
-    {
-        $righe = [];
-
-        foreach ($this->rilievi as $rilievo) {
-            if ($rilievo->severita === $severita) {
-                $righe[] = $rilievo->riga ?? 0;
-            }
-        }
-
-        return array_values(array_unique($righe));
     }
 }

@@ -4,20 +4,16 @@ Copyright (C) Vincenzo Vecchio — KondoManager, https://github.com/vince844/kon
 Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 -->
 <script setup lang="ts">
-import AppLogoIcon from '@/components/AppLogoIcon.vue';
+/** Il logo delle intestazioni in alto: l'icona dello studio se c'è, altrimenti il «Km» (decisione 1341). */
+import IconaDelloStudio from '@/components/IconaDelloStudio.vue';
 
-interface Props {
-    class?: string;
-}
-
-defineProps<Props>();
+// La classe che passano le intestazioni resta una proprietà, come prima: non arriva al logo, che si vede a ogni larghezza.
+defineProps<{ class?: string }>();
 </script>
 
 <template>
-    <div class="flex aspect-square size-8 items-center justify-center rounded-md bg-sidebar-primary text-sidebar-primary-foreground">
-        <AppLogoIcon class="size-5 fill-current text-white dark:text-black" />
-    </div>
-   <!--  <div class="ml-1 grid flex-1 text-left text-sm">
-        <span class="mb-0.5 truncate font-semibold leading">KondoManager</span>
-    </div> -->
+    <IconaDelloStudio
+        classe="flex aspect-square size-8 items-center justify-center rounded-md bg-sidebar-primary text-sidebar-primary-foreground"
+        classe-km="size-5 fill-current text-white dark:text-black"
+    />
 </template>

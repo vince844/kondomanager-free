@@ -205,8 +205,33 @@ function ccmScheda($test, User $user, Comunicazione $comunicazione, string $port
         return null;
     }
     $risposta->assertOk();
+    $props = json_decode(json_encode($risposta->viewData('page')['props']), true);
 
-    return json_decode(json_encode($risposta->viewData('page')['props']), true);
+    // Dalla 1.13.0-beta.5 la scheda del portale manda una discussione sola, `discussione` (contratto `DiscussioneDellaComunicazione`, `null` con i
+    // commenti chiusi e nessun commento), con il testo in `testo`. Le prove la leggono nella forma di prima, `discussioni`:
+    // - la chiave è quella che il server mette in `manda_url` (la discussione con tutti, o quella della persona con lo studio);
+    // - il titolo è quello che la pagina scrive per il tipo: nessuno per tutti, «Con lo studio» per la persona; `puo_scrivere` è `manda_url`;
+    // - ogni commento ha `corpo`, `stato` (pubblicato o il proprio in attesa: il portale non manda altro), `created_at` (giorno e ora) e le `azioni`
+    //   che la pagina offre: «Modifica» ed «Elimina» dai loro indirizzi; approvare, nascondere e mostrare nel portale non ci sono.
+    if ($porta === 'user' && array_key_exists('discussione', $props) && ! array_key_exists('discussioni', $props)) {
+        $d = $props['discussione'];
+        $props['discussioni'] = [];
+        if ($d !== null) {
+            parse_str((string) parse_url((string) ($d['manda_url'] ?? ''), PHP_URL_QUERY), $query);
+            $d['chiave'] = $query['discussione'] ?? ($d['tipo'] === 'tutti' ? ccmChiaveUnica() : ccmChiavePersona($user));
+            $d['titolo'] = $d['tipo'] === 'tutti' ? '' : 'Con lo studio';
+            $d['puo_scrivere'] = $d['manda_url'] !== null;
+            $d['commenti'] = array_map(fn (array $c) => $c + [
+                'corpo' => $c['testo'],
+                'stato' => $c['in_attesa'] ? 'in_attesa' : 'pubblicato',
+                'created_at' => trim($c['giorno'] . ' ' . ($c['ora'] ?? '')),
+                'azioni' => ['modifica' => $c['modifica_url'] !== null, 'elimina' => $c['elimina_url'] !== null, 'approva' => false, 'nascondi' => false, 'mostra' => false],
+            ], $d['commenti']);
+            $props['discussioni'][] = $d;
+        }
+    }
+
+    return $props;
 }
 
 /** Le chiavi delle discussioni che la scheda mostra all'utente, in ordine. */

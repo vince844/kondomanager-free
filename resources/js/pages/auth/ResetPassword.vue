@@ -4,15 +4,13 @@ Copyright (C) Vincenzo Vecchio — KondoManager, https://github.com/vince844/kon
 Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 -->
 <script setup lang="ts">
-
-import InputError from '@/components/InputError.vue';
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import AuthLayout from '@/layouts/AuthLayout.vue';
 import { trans } from 'laravel-vue-i18n';
 import { Head, useForm } from '@inertiajs/vue3';
 import { LoaderCircle } from 'lucide-vue-next';
+import { AIUTO, CAMPO, CAMPO_FISSO, ETICHETTA, PULSANTE } from '@/lib/accesso/stile';
 
 interface Props {
     token: string;
@@ -38,64 +36,48 @@ const submit = () => {
 </script>
 
 <template>
-    <AuthLayout 
-        :title="trans('auth.header.reset_password.title')" 
-        :description="trans('auth.header.reset_password.description')"
-    >
-        <Head :title="trans('auth.header.reset_password.head')" />
+    <Head :title="trans('auth.header.reset_password.head')" />
 
-        <form @submit.prevent="submit">
-            <div class="grid gap-6">
-                <div class="grid gap-2">
-                    <Label for="email">{{ trans('auth.label.reset_password.email') }}</Label>
-                    <Input 
-                        id="email" 
-                        type="email" 
-                        name="email" 
-                        autocomplete="email" 
-                        v-model="form.email" 
-                        class="mt-1 block w-full" 
-                        readonly 
-                    />
-                    <InputError :message="form.errors.email" class="mt-2" />
-                </div>
-
-                <div class="grid gap-2">
-                    <Label for="password">{{ trans('auth.label.reset_password.password') }}</Label>
-                    <Input
-                        id="password"
-                        type="password"
-                        name="password"
-                        autocomplete="new-password"
-                        v-model="form.password"
-                        class="mt-1 block w-full"
-                        autofocus
-                        :placeholder="trans('auth.placeholder.reset_password.password')"
-                    />
-                    <p class="text-xs text-muted-foreground">{{ trans('auth.hint.password_min') }}</p>
-                    <InputError :message="form.errors.password" />
-                </div>
-
-                <div class="grid gap-2">
-                    <Label for="password_confirmation">{{ trans('auth.label.reset_password.password_confirmation') }}</Label>
-                    <Input
-                        id="password_confirmation"
-                        type="password"
-                        name="password_confirmation"
-                        autocomplete="new-password"
-                        v-model="form.password_confirmation"
-                        class="mt-1 block w-full"
-                        :placeholder="trans('auth.placeholder.reset_password.password_confirmation')"
-                    />
-                    <InputError :message="form.errors.password_confirmation" />
-                </div>
-
-                <Button type="submit" class="mt-4 w-full" :disabled="form.processing">
-                    <LoaderCircle v-if="form.processing" class="h-4 w-4 animate-spin" />
-                    {{ trans('auth.button.reset_password') }}
-                </Button>
+    <AuthLayout :title="trans('auth.header.reset_password.title')" :description="trans('auth.header.reset_password.description')">
+        <form class="flex flex-col gap-3.5" @submit.prevent="submit">
+            <div class="flex flex-col gap-1.5">
+                <Label for="email" :class="ETICHETTA">{{ trans('auth.label.reset_password.email') }}</Label>
+                <Input id="email" v-model="form.email" type="email" name="email" autocomplete="email" readonly :class="CAMPO_FISSO" />
+                <p v-if="form.errors.email" data-errore="email" class="text-[13px] text-destructive">{{ form.errors.email }}</p>
             </div>
-        </form>
+            <div class="flex flex-col gap-1.5">
+                <Label for="password" :class="ETICHETTA">{{ trans('auth.label.reset_password.password') }}</Label>
+                <Input
+                    id="password"
+                    v-model="form.password"
+                    type="password"
+                    name="password"
+                    autocomplete="new-password"
+                    autofocus
+                    :placeholder="trans('auth.placeholder.reset_password.password')"
+                    :class="CAMPO"
+                />
+                <p :class="AIUTO">{{ trans('auth.hint.password_min') }}</p>
+                <p v-if="form.errors.password" data-errore="password" class="text-[13px] text-destructive">{{ form.errors.password }}</p>
+            </div>
+            <div class="flex flex-col gap-1.5">
+                <Label for="password_confirmation" :class="ETICHETTA">{{ trans('auth.label.reset_password.password_confirmation') }}</Label>
+                <Input
+                    id="password_confirmation"
+                    v-model="form.password_confirmation"
+                    type="password"
+                    name="password_confirmation"
+                    autocomplete="new-password"
+                    :placeholder="trans('auth.placeholder.reset_password.password_confirmation')"
+                    :class="CAMPO"
+                />
+                <p v-if="form.errors.password_confirmation" data-errore="password_confirmation" class="text-[13px] text-destructive">{{ form.errors.password_confirmation }}</p>
+            </div>
 
+            <button type="submit" data-azione="salva-password" :class="PULSANTE" :disabled="form.processing">
+                <LoaderCircle v-if="form.processing" class="size-3.5 animate-spin" />
+                {{ trans('auth.button.reset_password') }}
+            </button>
+        </form>
     </AuthLayout>
 </template>

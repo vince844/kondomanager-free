@@ -8,14 +8,15 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
   standard delle finestre (decisione 608): ancorata in alto, i gruppi con il titolo piccolo e grigio, il contenuto che scorre dentro, il riepilogo e i
   pulsanti fissi in fondo, il pulsante principale nero. Gli avvisi in cima (chi, il ruolo, il condominio, quando, la nota); che cosa è successo; dove; le
   ultime dieci volte, quella cercata per prima ed evidenziata; il programma; la traccia, chiusa. «Copia il rapporto» e «Scarica il rapporto»: il rapporto è
-  senza password, dati dei moduli e valori delle query, ma i nomi scritti nei messaggi possono restare, e la riga in fondo lo dice (lo scrive il server,
-  `RapportoDellErrore`, `Ripulitura`). Al telefono a tutto schermo.
+  senza password, dati dei moduli e valori delle query, ma i nomi scritti nei messaggi possono restare, e lo dice l'ultima sezione del corpo, «Il rapporto»
+  (lo scrive il server, `RapportoDellErrore`, `Ripulitura`); il piede ha solo i pulsanti, a destra (decisione 1453). Al telefono a tutto schermo.
 -->
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { Check, ChevronDown, Copy, Download, MessageSquareText, Send, ShieldCheck } from 'lucide-vue-next';
+import { Check, ChevronDown, Copy, Download, MessageSquareText, Send, ShieldCheck, X } from 'lucide-vue-next';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { badgeDelloStato, testoVolte, type DettaglioErrore } from '@/lib/impostazioni/errori';
+import { CROCETTA } from '@/lib/finestre/pulsanti';
 
 const props = defineProps<{ dettaglio: DettaglioErrore | null; open: boolean }>();
 const emit = defineEmits<{ (e: 'update:open', v: boolean): void }>();
@@ -62,7 +63,7 @@ async function copiaIlRapporto() {
             class="top-0 flex h-[100dvh] max-h-[100dvh] w-full max-w-full translate-y-0 flex-col gap-0 overflow-hidden rounded-none p-0 sm:top-[6vh] sm:h-auto sm:max-h-[88vh] sm:max-w-[740px] sm:rounded-xl">
             <div class="flex items-start justify-between gap-3 border-b border-slate-100 px-5 pb-3 pt-4 dark:border-slate-800">
                 <div class="min-w-0">
-                    <DialogTitle class="flex flex-wrap items-center gap-2 text-[17px] font-semibold">
+                    <DialogTitle class="flex flex-wrap items-center gap-2">
                         Errore {{ d.volta?.codice }}
                         <span v-if="badge" class="inline-flex items-center gap-1 rounded-md border px-1.5 py-px text-xs font-medium" :class="badge.classi">
                             <Send v-if="d.stato === 'avvisato'" class="h-3 w-3" />{{ badge.testo }}
@@ -72,7 +73,7 @@ async function copiaIlRapporto() {
                         {{ d.classe.split('\\').pop() }} · {{ testoVolte(d.volte_in_tutto) }} dal {{ d.prima_volta }}, l'ultima il {{ d.ultima_volta }}
                     </DialogDescription>
                 </div>
-                <button type="button" class="inline-flex h-8 items-center rounded-md px-2 text-xs font-medium text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" @click="emit('update:open', false)">Chiudi</button>
+                <button type="button" data-testid="chiudi-errore" :class="CROCETTA" @click="emit('update:open', false)"><X class="size-4" aria-hidden="true" /><span class="sr-only">Chiudi</span></button>
             </div>
 
             <div class="min-h-0 flex-1 overflow-y-auto px-5 pb-2">
@@ -133,7 +134,7 @@ async function copiaIlRapporto() {
                     </dl>
                 </section>
 
-                <section v-if="d.traccia.length" data-gruppo="traccia" class="py-3.5">
+                <section v-if="d.traccia.length" data-gruppo="traccia" class="border-b border-slate-100 py-3.5 dark:border-slate-800">
                     <h3 class="mb-2 text-xs font-semibold text-slate-500 dark:text-slate-400">La traccia</h3>
                     <button type="button" class="inline-flex h-7 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 text-xs font-medium shadow-sm dark:border-slate-700 dark:bg-slate-900"
                         :aria-expanded="tracciaAperta" @click="tracciaAperta = !tracciaAperta">
@@ -142,12 +143,17 @@ async function copiaIlRapporto() {
                     </button>
                     <pre v-if="tracciaAperta" class="mt-2 whitespace-pre-wrap font-sans text-xs leading-relaxed text-slate-600 [overflow-wrap:anywhere] dark:text-slate-300">{{ d.traccia.join('\n') }}</pre>
                 </section>
+
+                <!-- Che cosa resta nel rapporto: l'ultima sezione del corpo, non più nel piede (decisione 1453). -->
+                <section data-gruppo="rapporto" class="py-3.5">
+                    <h3 class="mb-2 text-xs font-semibold text-slate-500 dark:text-slate-400">Il rapporto</h3>
+                    <p class="flex min-w-0 items-start gap-2 text-[13px] text-slate-600 dark:text-slate-300">
+                        <ShieldCheck class="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />Senza password, senza i dati dei moduli e i valori delle query; i nomi scritti nei messaggi possono restare: rileggilo prima di mandarlo.
+                    </p>
+                </section>
             </div>
 
-            <div class="flex flex-col gap-2.5 border-t border-slate-200 bg-slate-50 px-5 py-3 dark:border-slate-800 dark:bg-slate-900 sm:flex-row sm:items-center sm:justify-between">
-                <span class="flex min-w-0 items-start gap-2 text-[13px] text-slate-600 dark:text-slate-300 sm:flex-1">
-                    <ShieldCheck class="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />Senza password, senza i dati dei moduli e i valori delle query; i nomi scritti nei messaggi possono restare: rileggilo prima di mandarlo.
-                </span>
+            <div data-piede-errore class="flex flex-col gap-2.5 border-t border-slate-200 bg-slate-50 px-5 py-3 dark:border-slate-800 dark:bg-slate-900 sm:flex-row sm:items-center sm:justify-end">
                 <div class="grid grid-cols-2 gap-2 sm:flex sm:shrink-0">
                     <button type="button" class="hidden h-8 items-center whitespace-nowrap rounded-md border border-slate-200 bg-white px-3 text-[13px] font-medium shadow-sm dark:border-slate-700 dark:bg-slate-950 sm:inline-flex" @click="emit('update:open', false)">Chiudi</button>
                     <a v-if="d.rapporto_url" :href="d.rapporto_url" download data-testid="scarica-rapporto"

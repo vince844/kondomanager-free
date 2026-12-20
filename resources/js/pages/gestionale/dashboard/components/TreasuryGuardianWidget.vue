@@ -199,8 +199,8 @@ const fondiVuoti = computed(() => !!t.value.hasFondoRiserva && (t.value.disponib
                 <h3 class="text-xs font-bold uppercase tracking-widest text-slate-500">Tesoreria a 30 giorni</h3>
                 <TooltipProvider>
                     <Tooltip>
-                        <TooltipTrigger aria-label="Che cosa fa la tesoreria"><Info class="w-3.5 h-3.5 text-slate-300 hover:text-primary cursor-help" /></TooltipTrigger>
-                        <TooltipContent side="bottom" class="max-w-xs">
+                        <TooltipTrigger aria-label="Che cosa fa la tesoreria"><Info class="h-3.5 w-3.5 cursor-help text-muted-foreground transition-colors hover:text-foreground" /></TooltipTrigger>
+                        <TooltipContent side="bottom">
                             <p class="text-xs">Il denaro di oggi e le uscite e le entrate dei prossimi 30 giorni, giorno per giorno. Per esempio: con € 4.480,38 oggi e una fattura
                                 di € 5.000,00 che scade il 18/11, il saldo previsto va sotto zero il 18/11.</p>
                         </TooltipContent>
@@ -238,8 +238,8 @@ const fondiVuoti = computed(() => !!t.value.hasFondoRiserva && (t.value.disponib
                         Entrate attese
                         <TooltipProvider>
                             <Tooltip>
-                                <TooltipTrigger aria-label="Che cosa sono le entrate attese"><Info class="w-3 h-3 text-slate-300 hover:text-primary cursor-help" /></TooltipTrigger>
-                                <TooltipContent class="max-w-xs">
+                                <TooltipTrigger aria-label="Che cosa sono le entrate attese"><Info class="h-3.5 w-3.5 cursor-help text-muted-foreground transition-colors hover:text-foreground" /></TooltipTrigger>
+                                <TooltipContent>
                                     <p class="text-xs">Le rate dei condòmini già scadute ({{ euroSegno(t.incassiScadutiCents) }}) e quelle che scadono nei 30 giorni
                                         ({{ euroSegno(t.incassiInScadenzaCents) }}), al netto del credito di ognuno nella stessa gestione. Non sono nel saldo previsto: se arrivano,
                                         fra 30 giorni il saldo è {{ euroSegno(fra30ConEntrate) }}.</p>
@@ -257,8 +257,8 @@ const fondiVuoti = computed(() => !!t.value.hasFondoRiserva && (t.value.disponib
                         Uscite previste
                         <TooltipProvider>
                             <Tooltip>
-                                <TooltipTrigger aria-label="Che cosa sono le uscite previste"><Info class="w-3 h-3 text-slate-300 hover:text-primary cursor-help" /></TooltipTrigger>
-                                <TooltipContent class="max-w-xs">
+                                <TooltipTrigger aria-label="Che cosa sono le uscite previste"><Info class="h-3.5 w-3.5 cursor-help text-muted-foreground transition-colors hover:text-foreground" /></TooltipTrigger>
+                                <TooltipContent>
                                     <p class="text-xs">Le fatture da pagare che scadono nei 30 giorni, comprese quelle già scadute, che contano da oggi. Le fatture pregresse scadute
                                         stanno a parte, qui sotto.</p>
                                 </TooltipContent>

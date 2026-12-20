@@ -74,7 +74,8 @@ test('eliminare dalla scheda il commento pubblicato di un altro manda a lui l\'e
         ->and($mail->introLines[0])->toBe('Il tuo commento del 18/11/2026 sulla comunicazione "Lavori al tetto" è stato eliminato dall\'amministratore del condominio.')
         ->and($mail->introLines[1])->toBe('Il commento cominciava così: «Questo è fuori tema»')
         ->and($mail->actionText)->toBe('Visualizza comunicazione')
-        ->and($mail->actionUrl)->toBe(route('user.comunicazioni.show', $this->palazzi) . '#commenti');
+        // La scheda del portale non ha l'ancora dei commenti: l'email porta alla scheda (D3 della tappa 12 della 1.13.0-beta.5).
+        ->and($mail->actionUrl)->toBe(route('user.comunicazioni.show', $this->palazzi));
 });
 
 test('lo stesso per le segnalazioni, con «segnalazione» e il pulsante della scheda della segnalazione', function () {
@@ -86,7 +87,7 @@ test('lo stesso per le segnalazioni, con «segnalazione» e il pulsante della sc
     expect($mail->subject)->toBe('Un tuo commento è stato eliminato')
         ->and($mail->introLines[0])->toContain('sulla segnalazione "Il cancello non chiude" è stato eliminato dall\'amministratore del condominio.')
         ->and($mail->actionText)->toBe('Visualizza segnalazione')
-        ->and($mail->actionUrl)->toBe(route('user.segnalazioni.show', $this->segnalazione) . '#commenti');
+        ->and($mail->actionUrl)->toBe(route('user.segnalazioni.show', $this->segnalazione));
 });
 
 test('un commento ancora in attesa eliminato manda «non è stato pubblicato»', function () {
@@ -219,7 +220,8 @@ test('l\'email del commento nascosto ha il testo nuovo: oggetto, riga con data e
     expect($mail->subject)->toBe('Un tuo commento è stato nascosto')
         ->and($mail->introLines[0])->toBe('Il tuo commento del 17/11/2026 sulla comunicazione "Lavori al tetto" è stato nascosto dall\'amministratore del condominio: gli altri non lo vedono più.')
         ->and($mail->actionText)->toBe('Visualizza comunicazione')
-        ->and($mail->actionUrl)->toBe(route('user.comunicazioni.show', $this->palazzi) . '#commenti');
+        // La scheda del portale non ha l'ancora dei commenti: l'email porta alla scheda (D3 della tappa 12 della 1.13.0-beta.5).
+        ->and($mail->actionUrl)->toBe(route('user.comunicazioni.show', $this->palazzi));
     expect(mb_strtolower(implode(' ', [$mail->subject, ...$mail->introLines])))->not->toContain('rimosso');
 });
 

@@ -39,6 +39,8 @@ final class RiepilogoDellInbox
         $fasce ??= FasceDeiCompiti::oggi();
         $tipoSql = FasceDeiCompiti::sqlTipo();
         [$fasciaSql, $valori] = $fasce->sqlFascia($tipoSql);
+        // Da quanto aspetta un compito senza scadenza: il pezzo a righe della sua barra (la 982 del registro delle decisioni); per gli altri non serve, ma costa poco.
+        [$aspettaSql, $valoriAspetta] = $fasce->sqlDaQuandoAspetta();
         $condominioSql = $condominioId !== null
             ? (string) (int) $condominioId
             : '(SELECT MIN(ce.condominio_id) FROM condominio_evento ce WHERE ce.evento_id = eventi.id)';
@@ -49,17 +51,19 @@ final class RiepilogoDellInbox
             ->when($condominioId !== null, fn ($q) => $q->whereHas('condomini', fn ($c) => $c->where('condomini.id', $condominioId)))
             ->where(fn ($q) => CompitoDellaSegnalazione::soloQuelliCheVede($q, $segnalazioni, $moderare))
             ->toBase()
-            ->selectRaw("{$fasciaSql} as fascia_compito, {$tipoSql} as tipo_compito, {$condominioSql} as condominio_compito, COUNT(*) as quanti, MIN(eventi.start_time) as primo, "
-                . 'SUM(CASE WHEN ' . FasceDeiCompiti::sqlPriorita() . " = 'urgente' THEN 1 ELSE 0 END) as urgenti", $valori)
-            ->groupByRaw('fascia_compito, tipo_compito, condominio_compito')
+            ->selectRaw("{$fasciaSql} as fascia_compito, {$aspettaSql} as aspetta_compito, {$tipoSql} as tipo_compito, {$condominioSql} as condominio_compito, "
+                . 'COUNT(*) as quanti, MIN(eventi.start_time) as primo, '
+                . 'SUM(CASE WHEN ' . FasceDeiCompiti::sqlPriorita() . " = 'urgente' THEN 1 ELSE 0 END) as urgenti", [...$valori, ...$valoriAspetta])
+            ->groupByRaw('fascia_compito, aspetta_compito, tipo_compito, condominio_compito')
             ->get()
-            ->map(fn ($r) => ['fascia' => (string) $r->fascia_compito, 'tipo' => $r->tipo_compito === null ? null : (string) $r->tipo_compito,
+            ->map(fn ($r) => ['fascia' => (string) $r->fascia_compito, 'aspetta' => (string) $r->aspetta_compito, 'tipo' => $r->tipo_compito === null ? null : (string) $r->tipo_compito,
                 'condominio_id' => $r->condominio_compito === null ? null : (int) $r->condominio_compito, 'quanti' => (int) $r->quanti, 'primo' => (string) $r->primo,
                 'urgenti' => (int) $r->urgenti])
             ->all();
 
         $counts = ['all' => 0, 'scaduti' => 0, 'settimana' => 0, 'entro_30' => 0, 'bonifici' => 0, 'segnalazioni' => 0, 'segnalazioni_urgenti' => 0, 'da_moderare' => 0, 'piu_vecchio' => null];
         $eta = array_fill_keys(FasceDeiCompiti::DEL_GRAFICO, 0);
+        $senzaScadenza = array_fill_keys(FasceDeiCompiti::DEL_GRAFICO, 0);
         $fuori = ['da_decidere' => 0, 'segnalazioni' => 0, 'bonifici' => 0, 'da_moderare' => 0, 'oltre_30' => 0];
         $tipi = [];
         $perCondominio = [];
@@ -82,6 +86,9 @@ final class RiepilogoDellInbox
             } elseif (isset($fuori[$r['fascia']])) {
                 $fuori[$r['fascia']] += $n;
             }
+            if (in_array($r['fascia'], FasceDeiCompiti::A_PARTE, true)) {
+                $senzaScadenza[$r['aspetta']] += $n;
+            }
             $chiave = TipiDeiCompiti::canonico($r['tipo']) ?? '';
             $tipi[$chiave] = ($tipi[$chiave] ?? 0) + $n;
             $c = $r['condominio_id'] ?? 0;
@@ -100,8 +107,9 @@ final class RiepilogoDellInbox
         return [
             'counts' => $counts,
             'grafici' => [
+                // Ogni barra: gli scaduti o quelli in arrivo (`valore`) e, nelle tre del passato, i compiti senza scadenza arrivati in quel periodo, a righe.
                 'eta' => array_map(fn ($f) => ['chiave' => $f, 'etichetta' => FasceDeiCompiti::ETICHETTE[$f], 'valore' => $eta[$f],
-                    'scaduti' => in_array($f, FasceDeiCompiti::SCADUTE, true)], FasceDeiCompiti::DEL_GRAFICO),
+                    'scaduti' => in_array($f, FasceDeiCompiti::SCADUTE, true), 'senza_scadenza' => $senzaScadenza[$f]], FasceDeiCompiti::DEL_GRAFICO),
                 'tipi' => $tipi,
                 'fuori' => $fuori,
             ],

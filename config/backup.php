@@ -101,6 +101,10 @@ return [
         // Le email ferme da più di 72 ore: come la coda, non si portano in una copia (un ripristino non deve rimandare email di un altro momento).
         'email_ferme',
         'password_reset_tokens',
+        // Il registro dei giri del pianificatore (decisione 1053): dice quando ha girato questo server. Ripristinato, direbbe «fermo» tutte le ore
+        // fra il backup e il ripristino, o le ore di un altro server: il registro ricomincia dal ripristino.
+        'pianificatore_ore',
+        'pianificatore_esiti',
     ],
 
     // File di sistema del sistema operativo, inutili al ripristino:

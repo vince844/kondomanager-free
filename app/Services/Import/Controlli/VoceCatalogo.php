@@ -22,12 +22,14 @@ final readonly class VoceCatalogo
      * @param  class-string<VerificatoreControllo>|null  $verificatore
      * @param  string|null  $rotta  nome della rotta di destinazione, o null se non c'è un posto dove andare
      * @param  string|null  $perche  obbligatorio quando `$verificatore` è null: perché la spunta è a mano
+     * @param  bool  $nota  l'avviso non chiede niente: si legge a parte, e non conta fra le cose da controllare
      */
     public function __construct(
         public ?string $verificatore = null,
         public ?string $rotta = null,
         public ?string $etichettaAzione = null,
         public ?string $perche = null,
+        public bool $nota = false,
     ) {}
 
     public function verificabile(): bool

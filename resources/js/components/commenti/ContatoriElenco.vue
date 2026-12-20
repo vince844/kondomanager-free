@@ -31,7 +31,7 @@ defineProps<{
     <span
       data-contatore="commenti"
       class="inline-flex items-center gap-1"
-      :class="contatori.commenti === 0 ? 'text-gray-400 dark:text-slate-500' : 'text-gray-700 dark:text-slate-200'"
+      :class="contatori.commenti === 0 ? 'text-muted-foreground' : 'text-foreground'"
     >
       <MessageSquare class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
       {{ transChoice('commenti.conta_commenti', contatori.commenti, { count: String(contatori.commenti) }) }}
@@ -39,7 +39,7 @@ defineProps<{
     <span
       data-contatore="allegati"
       class="inline-flex items-center gap-1"
-      :class="contatori.allegati === 0 ? 'text-gray-400 dark:text-slate-500' : 'text-gray-700 dark:text-slate-200'"
+      :class="contatori.allegati === 0 ? 'text-muted-foreground' : 'text-foreground'"
     >
       <Files class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
       {{ transChoice('commenti.conta_allegati', contatori.allegati, { count: String(contatori.allegati) }) }}

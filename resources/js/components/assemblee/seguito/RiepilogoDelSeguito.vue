@@ -218,7 +218,7 @@ const perValore = (o: { valore: string }) => o.valore;
                             aria-label="Togli questa cosa" @click="togli(a)"><X class="h-4 w-4" /></button>
                     </div>
                     <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                        <p class="text-xs text-slate-500 dark:text-slate-400">Con la data diventa un compito dell'Action inbox; senza, resta nella pagina dell'assemblea e nella
+                        <p class="text-xs text-slate-500 dark:text-slate-400">Con la data diventa un compito di «Da fare»; senza, resta nella pagina dell'assemblea e nella
                             dashboard.</p>
                         <button v-if="puoGestire" type="button" :class="PULSANTE" data-testid="un-altra-cosa" @click="aggiungi(p.delibera_id)">
                             <Plus class="h-3.5 w-3.5" aria-hidden="true" /> Un'altra cosa da fare</button>

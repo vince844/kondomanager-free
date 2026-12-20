@@ -751,7 +751,7 @@ class CondominioDemoSeeder extends Seeder
             ?? \App\Models\User::query()->value('id');
 
         if (! $autore) {
-            $this->avvisi[] = 'inbox: nessun utente a cui attribuire le attività';
+            $this->avvisi[] = 'da fare: nessun utente a cui attribuire le attività';
 
             return;
         }

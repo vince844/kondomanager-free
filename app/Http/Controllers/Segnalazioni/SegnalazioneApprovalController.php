@@ -8,6 +8,7 @@ namespace App\Http\Controllers\Segnalazioni;
 use App\Events\Segnalazioni\NotifyUserOfApprovedSegnalazione;
 use App\Http\Controllers\Controller;
 use App\Models\Segnalazione;
+use App\Support\PortaleCondomini;
 use App\Traits\HandleFlashMessages;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -50,11 +51,19 @@ class SegnalazioneApprovalController extends Controller
             $willBeApproved = ! $segnalazione->is_approved;
         }
 
+        // Decisione 1555 (1), come le comunicazioni e i documenti: con il portale dei condòmini spento l'approvazione vale, ma la
+        // segnalazione resta non pubblicata e l'email a chi l'ha scritta non parte. Vale per la card, la scheda e il blocco.
+        $portaleSpento = PortaleCondomini::spento();
+
         try {
             // Update approval and publication state
             $segnalazione->is_approved = $willBeApproved;
-            $segnalazione->is_published = $willBeApproved;
+            $segnalazione->is_published = $willBeApproved && ! $portaleSpento;
             $segnalazione->save();
+
+            if ($willBeApproved && $portaleSpento) {
+                return back()->with($this->flashWarning(PortaleCondomini::SEGNALAZIONE_APPROVATA_NON_PUBBLICATA));
+            }
 
             // Dispatch notification only if approved
             if ($willBeApproved) {

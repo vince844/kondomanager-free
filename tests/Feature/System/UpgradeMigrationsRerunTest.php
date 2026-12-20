@@ -564,6 +564,49 @@ it('resta rieseguibile dopo un\'interruzione a metà', function (string $file) {
     // La causale della riga di fattura a 1000 caratteri (1.13.0-beta.4, Coda 1093, decisione 1414): `righe_fattura.descrizione` e
     // `righe_riparto.riga_descrizione`, una guardia sulla lunghezza per colonna (su SQLite non c'è lunghezza e non fa niente); nessun dato riscritto.
     '2026_12_14_200000_allunga_la_causale_delle_righe_di_fattura',
+    // La chiave fissa e il colore delle categorie dell'agenda (Coda 936, 1.13.0-beta.5): due colonne vuotabili su `categorie_evento`, una guardia per colonna,
+    // e i dati delle sette di serie. Il doppione, la ripresa a metà e il ritorno indietro li prova `tests/Feature/Eventi/CategorieDellAgendaTest.php`.
+    '2026_11_01_100000_add_slug_e_colore_to_categorie_evento',
+    // «Mostra i recapiti nella pagina iniziale» (decisione 966, 1.13.0-beta.5): `print.studio_recapiti_pubblici`, spento di serie, una guardia; un valore già
+    // scritto non si riscrive. Il suo uso lo prova `tests/Feature/PaginaIniziale/PaginaInizialeTest.php`, la riesecuzione `LogoOnlineMigrazioniTest.php`.
+    'settings/2026_12_16_100000_add_recapiti_pubblici_to_print_settings',
+    // Il logo online (decisione 1341, Coda 1072, 1.13.0-beta.5): il logo delle pagine di accesso e l'icona del menu, vuoti di serie, una guardia per
+    // impostazione; un valore già scritto non si riscrive. Il loro uso lo prova `tests/Feature/Impostazioni/LogoOnlineTest.php`, la riesecuzione
+    // `tests/Feature/Impostazioni/LogoOnlineMigrazioniTest.php`.
+    'settings/2026_12_16_100100_add_logo_online_to_general_settings',
+    // Il registro dei giri del pianificatore (decisione 1053, 1.13.0-beta.5): due tabelle nuove, una guardia per tabella e una per indice; l'unico dato
+    // che tocca è il registro, vuotato prima dell'indice unico (la prova in fondo a questo file). Datata dopo tutte le altre, perché giri per ultima. Il suo
+    // uso e la ripresa dopo un'interruzione fra le tabelle e gli indici li prova `tests/Feature/Pianificatore/RegistroDeiGiriTest.php`.
+    '2026_12_16_110000_create_registro_dei_giri_del_pianificatore',
+    // Le richieste del condòmino allo studio dal profilo del portale (1.13.0-beta.5, tappa 11, decisioni 709 e 1480): una tabella nuova, una guardia per
+    // la tabella, per ogni colonna, per l'indice unico di `attesa_chiave` e per ognuna delle cinque chiavi esterne; nessun dato. Il suo uso lo prova
+    // `tests/Feature/PortaleCondomini/PortaleRichiesteTest.php`.
+    '2026_12_17_100000_create_richieste_dal_portale_table',
+    // «Dove» di una segnalazione (1.13.0-beta.5, decisione 700 (2)): `segnalazioni.dove`, una colonna nulla, una guardia; nessun dato riscritto. Il suo uso lo
+    // prova `tests/Feature/PortaleCondomini/PortaleSegnalazioniTest.php`.
+    '2026_12_17_120000_add_dove_to_segnalazioni_table',
+    // Il giorno di «Presa in carico» e di «Chiusa» (1.13.0-beta.5, decisione 1488): due colonne nulle su `segnalazioni`, una guardia per colonna; nessun
+    // dato riscritto. L'interruzione dopo la prima colonna la prova la riga in fondo a questo file, il suo uso `PortaleSegnalazioniTest.php`.
+    '2026_12_17_120100_add_presa_in_carico_e_chiusa_to_segnalazioni_table',
+    // Il giorno dell'email di una comunicazione per persona (1.13.0-beta.5, scelta delegata B3): `comunicazione_letture.email_il`, una colonna nulla, una
+    // guardia; nessun dato riscritto. Il suo uso lo prova `tests/Feature/PortaleCondomini/PortaleBachecaTest.php`.
+    '2026_12_17_120200_add_email_il_to_comunicazione_letture_table',
+    // «Il portale dei condòmini» nelle impostazioni del condominio (1.13.0-beta.5, tappa 13, decisione 1505): due colonne su `impostazioni_condominio`,
+    // l'interruttore spento di serie e il conto per i bonifici nullo, una guardia per colonna e una per la chiave esterna; nessun dato riscritto.
+    // L'interruzione dopo la prima colonna la prova la riga in fondo a questo file, il suo uso `PortaleImpostazioniDelCondominioTest.php`.
+    '2026_12_17_130000_add_portale_to_impostazioni_condominio',
+    // Le assemblee nel portale (1.13.0-beta.5, tappa 15, decisione 684 (2)): due colonne su `assemblee`, «Mostra l'assemblea ai convocati» nulla e «Deleghe
+    // dal portale» accesa di serie, una guardia per colonna; nessun dato riscritto. Il suo uso lo prova `tests/Feature/PortaleCondomini/PortaleAssembleeTest.php`.
+    '2026_12_19_100000_add_portale_to_assemblee_table',
+    // «Pubblica nel portale» del verbale (1.13.0-beta.5, tappa 15, decisioni 492 (10) e 684 (1)): `assemblee_verbali.nel_portale_dal`, una colonna nulla, una
+    // guardia; nessun dato riscritto. Il suo uso lo prova `tests/Feature/PortaleCondomini/PortaleAssembleeTest.php`.
+    '2026_12_19_100100_add_nel_portale_dal_to_assemblee_verbali_table',
+    // «Solo firmate a mano» delle deleghe dal portale (1.13.0-beta.5, tappa 15, decisione 1541): `assemblee.deleghe_solo_a_mano`, spenta di serie, una
+    // guardia; nessun dato riscritto. Il suo uso lo provano `tests/Feature/PortaleCondomini/PortaleAssembleeTest.php` («Solo firmate a mano») e `PortaleAssembleeStudioTest.php` («Come si firmano»).
+    '2026_12_19_100200_add_deleghe_solo_a_mano_to_assemblee_table',
+    // Le aperture dei documenti dal portale (1.13.0-beta.5, decisione 1545): `documento_letture`, una tabella nuova con l'indice unico e le due chiavi
+    // esterne, ciascuna con la sua guardia; nessun dato riscritto. Il suo uso lo prova `tests/Feature/Portale/DocumentiApertiNonSonoPiuNuoviTest.php`.
+    '2026_12_19_100300_create_documento_letture_table',
 ]);
 
 it('la migrazione dei modelli delle lettere interrotta dopo la tabella e prima dell\'indice e delle chiavi si riprende e li mette, uno per nome', function () {
@@ -1332,7 +1375,9 @@ it('la migrazione delle impostazioni del condominio interrotta dopo la tabella s
     $stato = fn () => [
         'colonne' => collect(['condominio_id', 'recupero_salita', 'recupero_suggerisce_azione', 'aggiornate_da'])->filter(fn ($c) => Schema::hasColumn('impostazioni_condominio', $c))->values()->all(),
         'indici' => collect(Schema::getIndexes('impostazioni_condominio'))->pluck('name')->filter(fn ($n) => str_starts_with($n, 'impostazioni_condominio'))->sort()->values()->all(),
-        'chiavi' => collect(Schema::getForeignKeys('impostazioni_condominio'))->map(fn ($k) => implode(',', $k['columns']) . '>' . $k['foreign_table'] . ' ' . strtolower((string) $k['on_delete']))->sort()->values()->all(),
+        // La chiave del conto del portale è di una migrazione dopo (2026_12_17_130000), che questa prova non rilancia.
+        'chiavi' => collect(Schema::getForeignKeys('impostazioni_condominio'))->reject(fn ($k) => $k['columns'] === ['portale_conto_corrente_id'])
+            ->map(fn ($k) => implode(',', $k['columns']) . '>' . $k['foreign_table'] . ' ' . strtolower((string) $k['on_delete']))->sort()->values()->all(),
     ];
     $atteso = [
         'colonne' => ['condominio_id', 'recupero_salita', 'recupero_suggerisce_azione', 'aggiornate_da'],
@@ -1961,5 +2006,109 @@ it('la migrazione dell\'autore vuoto di eventi, comunicazioni, segnalazioni e co
         ->and(DB::table('comunicazioni')->where('id', $id)->exists())->toBeTrue()
         ->and(DB::table('commenti')->where('id', $commento)->exists())->toBeTrue();
     $migration->up();
+    expect($stato())->toBe($atteso);
+});
+
+it('la migrazione del registro dei giri interrotta fra la tabella e l\'indice unico, con il battito che intanto ha scritto tre righe della stessa ora, si riprende: vuota il registro e mette l\'indice', function () {
+    $path = database_path('migrations/2026_12_16_110000_create_registro_dei_giri_del_pianificatore.php');
+    expect(file_exists($path))->toBeTrue('Migrazione non trovata: 2026_12_16_110000_create_registro_dei_giri_del_pianificatore');
+    $migration = require $path;
+
+    // Interrotta dopo la tabella: l'indice unico manca. Il pianificatore gira e, senza il vincolo, su MySQL l'`upsert` del battito aggiunge una riga a ogni
+    // minuto: alle 10:01, alle 10:02 e alle 10:03, tutte dell'ora delle 10:00. Qui si scrivono a mano, come le lascia MySQL.
+    Schema::table('pianificatore_ore', fn ($table) => $table->dropUnique('pianificatore_ore_ora_unique'));
+    DB::table('pianificatore_ore')->insert(array_fill(0, 3, ['ora' => '2026-12-16 10:00:00', 'giri' => 1]));
+    expect(DB::table('pianificatore_ore')->count())->toBe(3);
+
+    $migration->up();
+
+    expect(Schema::hasIndex('pianificatore_ore', 'pianificatore_ore_ora_unique'))->toBeTrue()
+        ->and(DB::table('pianificatore_ore')->count())->toBe(0);
+
+    // Il battito dopo la ripresa conta di nuovo nella riga dell'ora; rieseguita con l'indice già messo, la migrazione non tocca il registro.
+    \Illuminate\Support\Carbon::setTestNow(\Illuminate\Support\Carbon::parse('2026-12-16 10:04:00', 'UTC'));
+    \App\Support\Pianificatore\RegistroDeiGiri::segnaIlMinuto();
+    \Illuminate\Support\Carbon::setTestNow(\Illuminate\Support\Carbon::parse('2026-12-16 10:05:00', 'UTC'));
+    \App\Support\Pianificatore\RegistroDeiGiri::segnaIlMinuto();
+    \Illuminate\Support\Carbon::setTestNow();
+    $migration->up();
+    expect(DB::table('pianificatore_ore')->get(['ora', 'giri'])->map(fn ($r) => [substr((string) $r->ora, 0, 16), (int) $r->giri])->all())
+        ->toBe([['2026-12-16 10:00', 2]]);
+});
+
+it('la migrazione delle richieste dal portale interrotta dopo la tabella e prima dell\'indice e di due chiavi si riprende e li mette, uno per nome', function () {
+    $path = database_path('migrations/2026_12_17_100000_create_richieste_dal_portale_table.php');
+    expect(file_exists($path))->toBeTrue('Migrazione non trovata: 2026_12_17_100000_create_richieste_dal_portale_table');
+    $migration = require $path;
+    $stato = fn () => [
+        'indici' => collect(Schema::getIndexes('richieste_dal_portale'))->pluck('name')->filter(fn ($n) => str_starts_with($n, 'richieste_dal_portale'))->sort()->values()->all(),
+        'chiavi' => collect(Schema::getForeignKeys('richieste_dal_portale'))->map(fn ($k) => implode(',', $k['columns']) . '>' . $k['foreign_table'] . ' ' . strtolower((string) $k['on_delete']))->sort()->values()->all(),
+    ];
+    $atteso = [
+        'indici' => ['richieste_dal_portale_attesa_chiave_unique'],
+        'chiavi' => ['anagrafica_id>anagrafiche set null', 'condominio_id>condomini set null', 'deciso_da>users set null', 'evento_id>eventi set null', 'user_id>users set null'],
+    ];
+    expect($stato())->toBe($atteso);
+
+    // Interrotta dopo la tabella: l'indice unico e le chiavi del compito e di chi decide mancano.
+    Schema::table('richieste_dal_portale', function ($table) {
+        $table->dropForeign(['evento_id']);
+        $table->dropForeign(['deciso_da']);
+    });
+    Schema::table('richieste_dal_portale', fn ($table) => $table->dropUnique('richieste_dal_portale_attesa_chiave_unique'));
+    expect($stato())->not->toBe($atteso);
+
+    $migration->up();
+    expect($stato())->toBe($atteso);
+    // Rieseguita con tutto al suo posto non cambia niente.
+    $migration->up();
+    expect($stato())->toBe($atteso);
+});
+
+it('la migrazione dei giorni di «Presa in carico» e di «Chiusa» interrotta dopo la prima colonna si riprende e mette l\'altra, una per nome', function () {
+    $percorso = database_path('migrations/2026_12_17_120100_add_presa_in_carico_e_chiusa_to_segnalazioni_table.php');
+    expect(file_exists($percorso))->toBeTrue('Migrazione non trovata: 2026_12_17_120100_add_presa_in_carico_e_chiusa_to_segnalazioni_table');
+    $migrazione = require $percorso;
+    $colonne = ['presa_in_carico_il', 'chiusa_il'];
+    $ci = fn () => array_values(array_filter($colonne, fn ($c) => Schema::hasColumn('segnalazioni', $c)));
+    expect($ci())->toBe($colonne);
+
+    // Interrotta dopo la prima colonna: l'altra manca.
+    $migrazione->down();
+    expect($ci())->toBe([]);
+    Schema::table('segnalazioni', fn ($t) => $t->dateTime('presa_in_carico_il')->nullable());
+    expect($ci())->toBe(['presa_in_carico_il']);
+
+    $migrazione->up();
+    $migrazione->up();
+    expect($ci())->toBe($colonne);
+});
+
+it('la migrazione del portale nelle impostazioni del condominio interrotta dopo la prima colonna si riprende e mette l\'altra e la chiave, una per nome', function () {
+    $percorso = database_path('migrations/2026_12_17_130000_add_portale_to_impostazioni_condominio.php');
+    expect(file_exists($percorso))->toBeTrue('Migrazione non trovata: 2026_12_17_130000_add_portale_to_impostazioni_condominio');
+    $migrazione = require $percorso;
+    $stato = fn () => [
+        'colonne' => array_values(array_filter(['portale_mostra_situazione', 'portale_conto_corrente_id'], fn ($c) => Schema::hasColumn('impostazioni_condominio', $c))),
+        'chiavi' => collect(Schema::getForeignKeys('impostazioni_condominio'))->filter(fn ($k) => $k['columns'] === ['portale_conto_corrente_id'])
+            ->map(fn ($k) => $k['foreign_table'] . ' ' . strtolower((string) $k['on_delete']))->values()->all(),
+    ];
+    $atteso = ['colonne' => ['portale_mostra_situazione', 'portale_conto_corrente_id'], 'chiavi' => ['conti_correnti set null']];
+    expect($stato())->toBe($atteso);
+    // Di serie l'interruttore è spento e il conto è nullo.
+    $condominio = \App\Models\Condominio::factory()->create();
+    DB::table('impostazioni_condominio')->insert(['condominio_id' => $condominio->id, 'created_at' => now(), 'updated_at' => now()]);
+    expect((array) DB::table('impostazioni_condominio')->where('condominio_id', $condominio->id)->first(['portale_mostra_situazione', 'portale_conto_corrente_id']))
+        ->toEqual(['portale_mostra_situazione' => 0, 'portale_conto_corrente_id' => null]);
+
+    // Interrotta dopo la prima colonna: il conto e la sua chiave mancano.
+    Schema::table('impostazioni_condominio', fn ($table) => $table->dropForeign(['portale_conto_corrente_id']));
+    Schema::table('impostazioni_condominio', fn ($table) => $table->dropColumn('portale_conto_corrente_id'));
+    expect($stato())->toBe(['colonne' => ['portale_mostra_situazione'], 'chiavi' => []]);
+
+    $migrazione->up();
+    expect($stato())->toBe($atteso);
+    // Rieseguita con tutto al suo posto non cambia niente.
+    $migrazione->up();
     expect($stato())->toBe($atteso);
 });

@@ -67,6 +67,22 @@ function payloadSegnalazione(int $condominioId, array $overrides = []): array
 }
 
 // --- store() -------------------------------------------------------------------------------
+//
+// Dalla 1.13.0-beta.5 «Manda la segnalazione» (`MandaSegnalazioneDalPortaleRequest`) prende il palazzo dall'indirizzo (`?condominio=`), come ogni
+// pagina del portale: un palazzo che non è della persona, inesistente, non intero o in forma di array è un 404 del telaio (`TelaioDelPortale`), prima
+// di qualunque validazione; un `condominio_id` nel corpo non conta più. L'errore di validazione su `condominio_id` di prima diventa quel 404.
+
+/** I campi di «Manda la segnalazione». */
+function payloadDalPortale(array $overrides = []): array
+{
+    return array_merge([
+        'titolo'      => 'Perdita nel garage',
+        'descrizione' => 'Si nota una perdita vicino al posto auto 3.',
+        'dove'        => 'box_cantine',
+        'urgente'     => false,
+        'pubblica'    => true,
+    ], $overrides);
+}
 
 test('il condòmino non apre una segnalazione in un condominio che non è il suo', function () {
     $suo = Condominio::factory()->create();
@@ -74,12 +90,17 @@ test('il condòmino non apre una segnalazione in un condominio che non è il suo
     [$user] = segnalatoreCon($suo);
 
     $response = $this->actingAs($user)->post(
-        route('user.segnalazioni.store'),
-        payloadSegnalazione($altro->id)
+        route('user.segnalazioni.store', ['condominio' => $altro->id]),
+        payloadDalPortale()
     );
 
-    $response->assertSessionHasErrors('condominio_id');
+    $response->assertNotFound();
     expect(Segnalazione::where('condominio_id', $altro->id)->count())->toBe(0);
+
+    // Il campo di prima nel corpo non sposta niente: la segnalazione va nel palazzo della persona.
+    $this->actingAs($user)->post(route('user.segnalazioni.store'), payloadDalPortale(['condominio_id' => $altro->id]))->assertSessionDoesntHaveErrors();
+    expect(Segnalazione::where('condominio_id', $altro->id)->count())->toBe(0)
+        ->and(Segnalazione::where('condominio_id', $suo->id)->count())->toBe(1);
 });
 
 test('il condòmino apre una segnalazione nel proprio condominio', function () {
@@ -87,12 +108,12 @@ test('il condòmino apre una segnalazione nel proprio condominio', function () {
     [$user] = segnalatoreCon($condominio);
 
     $response = $this->actingAs($user)->post(
-        route('user.segnalazioni.store'),
-        payloadSegnalazione($condominio->id)
+        route('user.segnalazioni.store', ['condominio' => $condominio->id]),
+        payloadDalPortale()
     );
 
     $response->assertSessionDoesntHaveErrors()
-        ->assertRedirect(route('user.segnalazioni.index'));
+        ->assertRedirect(route('user.segnalazioni.index', ['condominio' => $condominio->id]));
     expect(Segnalazione::where('condominio_id', $condominio->id)->where('created_by', $user->id)->count())->toBe(1);
 });
 
@@ -102,8 +123,8 @@ test('il condòmino di due condomìni può usare entrambi', function () {
     [$user] = segnalatoreCon($condominioA, $condominioB);
 
     $response = $this->actingAs($user)->post(
-        route('user.segnalazioni.store'),
-        payloadSegnalazione($condominioB->id)
+        route('user.segnalazioni.store', ['condominio' => $condominioB->id]),
+        payloadDalPortale()
     );
 
     $response->assertSessionDoesntHaveErrors();
@@ -120,7 +141,7 @@ test('un utente senza anagrafica non crea la segnalazione e non riceve un 500', 
 
     $response = $this->actingAs($user)->post(
         route('user.segnalazioni.store'),
-        payloadSegnalazione($condominio->id)
+        payloadDalPortale(['condominio_id' => $condominio->id])
     );
 
     $response->assertRedirect(route('user.anagrafiche.create'));
@@ -133,11 +154,11 @@ test('un id di condominio inesistente, non intero o in forma di array è respint
 
     foreach ([999999, 'abc', [$condominio->id]] as $valore) {
         $response = $this->actingAs($user)->post(
-            route('user.segnalazioni.store'),
-            payloadSegnalazione(0, ['condominio_id' => $valore])
+            route('user.segnalazioni.store', ['condominio' => $valore]),
+            payloadDalPortale()
         );
 
-        $response->assertSessionHasErrors('condominio_id');
+        $response->assertNotFound();
     }
 
     expect(Segnalazione::count())->toBe(0);

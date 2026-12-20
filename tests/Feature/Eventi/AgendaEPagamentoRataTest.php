@@ -55,9 +55,13 @@ use App\Services\Gestionale\InboxService;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
+require_once __DIR__ . '/../../Support/agendaDelPortale.php';
+
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
+    // Le cifre del portale accese: con l'interruttore spento la segnalazione del bonifico è un 404 (1505).
+    cifreDelPortaleAccese();
     $this->seed(RolesAndPermissionsSeeder::class);
 
     // Un utente qualunque per fare da "amministratore" (created_by) sui promemoria di rata: le

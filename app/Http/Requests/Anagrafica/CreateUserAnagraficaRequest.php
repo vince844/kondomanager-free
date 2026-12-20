@@ -9,6 +9,8 @@ use App\Support\DataDelModulo;
 use App\Support\TestoDelModulo;
 use App\Models\Anagrafica;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+use Carbon\Carbon;
 use Illuminate\Support\Str;
 
 /**
@@ -19,14 +21,19 @@ use Illuminate\Support\Str;
 class CreateUserAnagraficaRequest extends FormRequest
 {
     /**
-     * Il modulo crea l'anagrafica di chi non ce l'ha ancora, una volta sola: chi ne ha già una riceve il rifiuto, prima dei campi.
-     * La rotta sta fuori da `CheckHasAnagrafica` proprio perché serve a chi non l'ha.
+     * «Benvenuto» crea l'anagrafica di chi non ce l'ha ancora; le volte dopo, finché lo studio non la collega a un condominio, ne cambia solo i
+     * campi della pagina (decisione 987). Chi è collegato riceve il rifiuto, prima dei campi: da qui non nasce una seconda anagrafica e non si
+     * ricollegano i condomini dell'invito (Coda 201). La rotta sta fuori da `CheckHasAnagrafica` proprio perché serve a chi non l'ha.
      */
     public function authorize(): bool
     {
         $utente = $this->user();
+        if ($utente === null) {
+            return false;
+        }
+        $anagrafica = Anagrafica::where('user_id', $utente->getKey())->first();
 
-        return $utente !== null && ! Anagrafica::where('user_id', $utente->getKey())->exists();
+        return $anagrafica === null || ! $anagrafica->condomini()->exists();
     }
 
     /**
@@ -39,12 +46,13 @@ class CreateUserAnagraficaRequest extends FormRequest
         return [
             'nome'                => 'required|string|max:255',
             'indirizzo'           => 'required|string|max:255',
-            'email'               => 'nullable|string|lowercase|email|max:255|unique:'.Anagrafica::class.',email',
+            // Un salvataggio successivo di «Benvenuto» (la 987 del registro delle decisioni) non si scontra con l'anagrafica dell'account stesso.
+            'email'               => ['nullable', 'string', 'lowercase', 'email', 'max:255', Rule::unique(Anagrafica::class, 'email')->ignore($this->user()?->anagrafica?->id)],
             'email_secondaria'    => 'nullable|string|lowercase|email|max:255|different:email',
             'pec'                 => 'nullable|string|lowercase|email|max:255',
-            'tipologia_documento' => 'nullable|string|max:255',
+            'tipologia_documento' => ['nullable', Rule::in(['id_card', 'passport'])],
             'numero_documento'    => 'nullable|string|max:255',
-            'codice_fiscale'      => 'nullable|string|max:255|unique:'.Anagrafica::class.',codice_fiscale',
+            'codice_fiscale'      => ['nullable', 'string', 'max:255', Rule::unique(Anagrafica::class, 'codice_fiscale')->ignore($this->user()?->anagrafica?->id)],
             'telefono'            => 'nullable|string|max:255',
             'cellulare'           => 'nullable|string|max:255',
             'luogo_nascita'       => 'nullable|string|max:255',

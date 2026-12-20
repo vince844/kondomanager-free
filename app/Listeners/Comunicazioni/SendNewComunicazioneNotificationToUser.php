@@ -5,10 +5,10 @@
 
 namespace App\Listeners\Comunicazioni;
 
-use App\Enums\NotificationType;
+use App\Support\Comunicazioni\AvvisoDellaComunicazioneNuova;
+use App\Support\Notifiche\DestinatariDelPortale;
 use App\Events\Comunicazioni\NotifyUserOfCreatedComunicazione;
 use App\Models\Anagrafica;
-use App\Notifications\Comunicazioni\NewComunicazioneNotification;
 use App\Services\Notifiche\DestinatariNotifica;
 use App\Traits\FilterByNotificationPreference;
 use Illuminate\Support\Facades\Log;
@@ -42,14 +42,15 @@ class SendNewComunicazioneNotificationToUser implements ShouldQueue
             // creazione dal portale lo escludono già (`SendApprovedComunicazioneNotificationToUser`).
             $creatore = $event->comunicazione->created_by;
 
-            $anagrafiche = $this->filterByNotificationPreference($query, NotificationType::NEW_COMMUNICATION->value)
+            // «Comunicazione da confermare» al posto di «Nuova comunicazione» quando lo studio chiede la conferma di lettura: uno dei due, mai insieme.
+            $anagrafiche = $this->filterByNotificationPreference($query, AvvisoDellaComunicazioneNuova::tipo($event->comunicazione))
                 ->get()
                 ->reject(fn (Anagrafica $a) => $creatore !== null && (int) $a->user_id === (int) $creatore)
-                ->unique('email')
                 ->values();
 
             if ($anagrafiche->isNotEmpty()) {
-                Notification::send($anagrafiche, new NewComunicazioneNotification($event->comunicazione));
+                // All'email dell'account di chi ce l'ha, non a quella dell'anagrafica (decisione 1477, `DestinatariDelPortale`).
+                Notification::send(DestinatariDelPortale::degliAccount($anagrafiche), AvvisoDellaComunicazioneNuova::per($event->comunicazione));
             }
 
         } catch (\Exception $e) {

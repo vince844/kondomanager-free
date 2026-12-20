@@ -19,6 +19,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, Di
 import FinestraRimborsaAcconto from '@/components/gestionale/incassi/FinestraRimborsaAcconto.vue';
 import FinestraSpostaAcconto from '@/components/gestionale/incassi/FinestraSpostaAcconto.vue';
 import RigaCreditoDaCompensare, { type CreditoDaCompensare } from './RigaCreditoDaCompensare.vue';
+import { CROCETTA } from '@/lib/finestre/pulsanti';
 
 const props = defineProps<{ crediti: CreditoDaCompensare[]; condominioId?: number }>();
 
@@ -59,9 +60,7 @@ const persone = (n: number) => (n === 1 ? '1 persona' : `${n} persone`);
                 <DialogHeader class="space-y-0 border-b border-slate-100 px-5 py-4 text-left dark:border-slate-800">
                     <div class="flex items-start justify-between gap-3">
                         <DialogTitle class="text-lg font-bold text-slate-900 dark:text-white">Crediti da compensare</DialogTitle>
-                        <DialogClose class="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-bold text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200">
-                            <X class="h-4 w-4" /> Chiudi
-                        </DialogClose>
+                        <DialogClose :class="CROCETTA"><X class="size-4" aria-hidden="true" /><span class="sr-only">Chiudi</span></DialogClose>
                     </div>
                     <DialogDescription class="mt-2 text-sm text-slate-600 dark:text-slate-300">
                         {{ persone(crediti.length) }} con un credito. «Compensa» apre «Nuovo incasso» già puntato sulla rata, «Rimborsa» l'estratto conto della persona.

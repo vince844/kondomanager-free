@@ -37,7 +37,9 @@ use App\Services\UserService;
 use App\Traits\HandleFlashMessages;
 use App\Traits\PaginaElenco;
 use App\Traits\ValidaConcessioneRuoli;
+use App\Support\Utenti\SchedeDellaSezioneUtenti;
 use App\Http\Middleware\ConfermaPasswordRecente;
+use App\Helpers\DateHelper;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
@@ -80,6 +82,7 @@ class UserController extends Controller
                 ->limit(1),
             'suspended_at' => 'suspended_at',
             'last_login_at' => 'last_login_at',
+            'created_at'    => 'created_at',
         ];
     }
 
@@ -104,6 +107,7 @@ class UserController extends Controller
      *   - `per_page`: Number of users per page (normalizzato dal trait PaginaElenco).
      *   - `name`: A string used to filter users by name.
      *   - `roles`, `stato`, `verifica`: i filtri a scelta multipla (`verifica`: `verificato`, `non_verificato`).
+     *   - `dal`, `al`: i giorni della registrazione (`aaaa-mm-gg`), compresi tutti e due.
      * - Queries the User model applying name filtering if provided.
      * - Paginates the results.
      * - Returns an Inertia view with:
@@ -139,6 +143,8 @@ class UserController extends Controller
             'stato.*'  => ['string', Rule::in([self::STATO_ATTIVO, self::STATO_SOSPESO])],
             'verifica'   => ['sometimes', 'array'],
             'verifica.*' => ['string', Rule::in([self::VERIFICA_VERIFICATO, self::VERIFICA_NON_VERIFICATO])],
+            'dal'        => ['sometimes', 'nullable', 'date_format:Y-m-d'],
+            'al'         => ['sometimes', 'nullable', 'date_format:Y-m-d'],
         ], self::regoleOrdinamento(array_keys(self::colonneOrdinabili()))));
 
         // Le righe per pagina si risolvono qui, una volta: la scelta esplicita se c'e', altrimenti
@@ -173,6 +179,8 @@ class UserController extends Controller
                     ? $query->whereNull('email_verified_at')
                     : $query->whereNotNull('email_verified_at');
             })
+            ->when($validated['dal'] ?? false, fn ($query, string $giorno) => $query->where('created_at', '>=', DateHelper::inizioDelGiorno($giorno)))
+            ->when($validated['al'] ?? false, fn ($query, string $giorno) => $query->where('created_at', '<', DateHelper::inizioDelGiorno($giorno, 1)))
             ->tap(fn ($q) => $this->ordina($q, $validated, self::colonneOrdinabili(), predefinita: 'name', versoPredefinito: 'asc'))
             ->paginate($validated['per_page']);
 
@@ -204,14 +212,19 @@ class UserController extends Controller
                 'da_verificare' => (int) $conteggi->da_verificare,
                 'sospesi'       => (int) $conteggi->sospesi,
             ],
-            'filters' => $request->only(['name', 'roles', 'stato', 'verifica']),
+            'filters' => $request->only(['name', 'roles', 'stato', 'verifica', 'dal', 'al']),
             // I ruoli esistenti alimentano la tendina del filtro: sono dati, non costanti, perché
-            // l'amministratore può crearne di suoi.
-            'ruoliDisponibili' => Role::orderBy('name')->pluck('name')
+            // l'amministratore può crearne di suoi. In una chiusura: i filtri dell'elenco non li chiedono (12/12/2026).
+            'ruoliDisponibili' => fn () => Role::orderBy('name')->pluck('name')
                 ->map(fn ($nome) => ['value' => $nome, 'label' => Str::ucfirst($nome)])
                 ->values(),
             'sort'      => $validated['sort'] ?? null,
             'direction' => $validated['direction'] ?? null,
+            // Le schede della sezione con i loro numeri (decisione 950 (3)), in una chiusura: un ricarico parziale non la ricalcola.
+            'schede'    => fn () => SchedeDellaSezioneUtenti::per($request->user()),
+            // Portale spento: la finestra di «Invia l'accesso» in blocco conta solo chi ha il pannello e dice prima perché gli
+            // altri restano fuori (`UtentiInBloccoController::accesso`). In una chiusura, come le schede.
+            'portale'   => fn () => PortaleCondomini::perLaPagina(PortaleCondomini::REINVITO_SPENTO),
         ]);
         
     }
@@ -458,6 +471,9 @@ class UserController extends Controller
             // Coda ㉗: l'atto si scrive prima del `delete`, nella sua transazione: dopo, il nome e la persona non ci sono più.
             \Illuminate\Support\Facades\DB::transaction(function () use ($utenti) {
                 AttiSulleUtenze::eliminato($utenti);
+                // La richiesta di eliminare l'account dal portale, se c'è, è decisa: si chiude con il suo compito, e la persona riceve l'email
+                // (1.13.0-beta.5, tappa 11, decisione 709). La correzione ancora aperta si chiude anche lei, con il suo compito, senza email.
+                app(\App\Services\Portale\RichiesteDalPortale::class)->eliminataDalloStudio($utenti, Auth::user());
                 $utenti->delete();
             });
 

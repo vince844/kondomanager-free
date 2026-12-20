@@ -11,16 +11,29 @@ import { useEventStyling } from '@/composables/useEventStyling';
 import { useCurrencyFormatter } from '@/composables/useCurrencyFormatter'; 
 import { format, differenceInDays } from 'date-fns';
 import { it } from 'date-fns/locale';
-import { Building2, Wallet, Banknote, CalendarDays, AlertCircle, ArrowRight, CheckCircle, AlertTriangle, Clock, XCircle, TrendingDown, Info } from 'lucide-vue-next';
+import { Building2, Wallet, Banknote, CalendarDays, AlertCircle, ArrowRight, CheckCircle, AlertTriangle, Clock, Repeat, TrendingDown, Info } from 'lucide-vue-next';
 import { computed, ref, watch } from 'vue';
+import { trans } from 'laravel-vue-i18n';
 import { router } from '@inertiajs/vue3'; 
+import { comeSiRipete } from '@/lib/eventi/agenda';
+import { quandoDellEvento } from '@/lib/eventi/calendario';
+import { coloreDellaCategoria } from '@/lib/eventi/coloriCategorie';
 import { compensazioneDopoLEmissione, inAttesaDellaCompensazione } from '@/lib/eventi/compensazione';
 // Il collegamento del compito senza l'indirizzo del sito con cui è stato scritto.
 import { percorsoDelCompito } from '@/lib/inbox/indirizzoDelCompito';
+import { PULSANTE_ROSSO, PULSANTE_SCURO } from '@/lib/finestre/pulsanti';
 
-const props = defineProps<{ isOpen: boolean; evento: any; }>();
+// `portale`: la finestra aperta dal portale dei condòmini, senza indigo né viola (decisione 1515).
+const props = defineProps<{ isOpen: boolean; evento: any; portale?: boolean }>();
 const emit = defineEmits(['close']);
-const { getEventStyle } = useEventStyling();
+const { getEventStyle } = useEventStyling({ portale: props.portale });
+
+// Il pallino della categoria: lo studio può dare a una categoria «Viola»; nel portale diventa grigio (decisione 1515).
+function puntoDellaCategoria(categoria: { colore?: string | null } | null | undefined): string {
+    const punto = coloreDellaCategoria(categoria).punto;
+
+    return props.portale && /\b(?:dark:)?bg-(?:violet|purple|fuchsia|indigo)-/.test(punto) ? 'bg-slate-400' : punto;
+}
 const { euro } = useCurrencyFormatter(); 
 const isProcessing = ref(false); 
 // Il rifiuto del server alla segnalazione (errore sul campo `evento`): si legge sopra i pulsanti, che restano spenti. La via
@@ -137,6 +150,30 @@ const isEmitted = computed(() => {
 
 const formatDate = (dateStr: string) => { if(!dateStr) return ''; return format(new Date(dateStr), "d MMMM yyyy", { locale: it }); };
 
+// --- UN EVENTO SENZA CIFRE (un'assemblea, la pulizia delle scale) ---
+// Non ha la colonna degli importi: la finestra è stretta, alta quanto serve, e dice ciò che dice la riga da cui si apre.
+const quando = computed<string>(() => {
+    // «14/12/2026 alle 09:00»: il giorno e l'ora come li legge lo studio, l'unica forma che il server manda anche nel portale.
+    const [, g, m, a, ora] = /^(\d{2})\/(\d{2})\/(\d{4}) alle (\d{2}:\d{2})/.exec(props.evento?.occurs_at ?? '') ?? [];
+    if (!ora) return formatDate(props.evento?.start_time);
+    return quandoDellEvento({ giorno: `${a}-${m}-${g}`, ora, start_time: props.evento.start_time, end_time: props.evento.end_time }, format(new Date(), 'yyyy-MM-dd'));
+});
+const serie = computed<string | null>(() => (props.evento?.recurrence_id ? comeSiRipete(props.evento?.ricorrenza) : null));
+const condomini = computed<string>(() => {
+    const nomi: string[] = props.evento?.meta?.condominio_nome
+        ? [props.evento.meta.condominio_nome]
+        : (props.evento?.condomini ?? []).map((c: { nome?: string }) => c.nome ?? '').filter(Boolean);
+    if (nomi.length <= 3) return nomi.join(', ');
+    return `${nomi.slice(0, 2).join(', ')} e altri ${nomi.length - 2}`;
+});
+
+/** Senza cifre non c'è un pulsante da proporre: il fuoco va sul riquadro, o la «×» si accenderebbe da sola. */
+function fuocoAllApertura(evento: Event): void {
+    if (hasFinancialDetails.value) return;
+    evento.preventDefault();
+    (evento.target as HTMLElement | null)?.focus();
+}
+
 const reportPayment = () => {
     isProcessing.value = true;
     router.post(route('user.eventi.report_payment', props.evento.id), {}, {
@@ -177,6 +214,23 @@ const creditoDisponibile = computed<number>(() => {
     return Number(props.evento?.meta?.credito_rata_zero || 0);
 });
 
+// La rata che il credito della sua gestione copre per intero (decisioni 1536 e 1554 (4)): lo dice il server nel promemoria del portale (`coperta`, con il
+// credito della gestione e il suo nome quando la persona ne ha più d'una), dalla stessa regola di «Da pagare adesso», della Casa e dell'agenda. La
+// finestra non lo calcola. Niente pulsanti del bonifico né del credito: il server rifiuterebbe la segnalazione, e lo studio la compensa da sé. Solo nel
+// portale: lo studio apre la stessa finestra dalla sua agenda, e lì non cambia niente.
+type CoperturaDelCredito = { credito: number; gestione: string | null };
+const coperta = computed<CoperturaDelCredito | null>(() => {
+    const c = props.evento?.coperta;
+    return props.portale && isCondomino.value && c && typeof c === 'object' ? (c as CoperturaDelCredito) : null;
+});
+const fraseDellaCopertura = computed<string>(() => {
+    if (!coperta.value) return '';
+    const importo = euro(Number(coperta.value.credito || 0));
+    return coperta.value.gestione
+        ? trans('portale.rate.coperta_testo_gestione', { importo, gestione: coperta.value.gestione })
+        : trans('portale.rate.coperta_testo', { importo });
+});
+
 // Calcoliamo se il credito copre tutto o solo una parte
 const creditoCapiente = computed(() => creditoDisponibile.value >= importoRestante.value);
 const differenzaDaPagare = computed(() => Math.max(0, importoRestante.value - creditoDisponibile.value));
@@ -199,10 +253,47 @@ const reportPaymentWithCredit = () => {
 
 <template>
     <Dialog :open="isOpen" @update:open="emit('close')">
-        <DialogContent class="sm:max-w-5xl p-0 overflow-hidden rounded-xl border-none shadow-2xl bg-white dark:bg-slate-950 block gap-0">
-            <div class="flex flex-col md:flex-row h-full min-h-[450px]">
+        <DialogContent
+            class="p-0 overflow-hidden rounded-xl shadow-2xl block gap-0 outline-none"
+            :class="hasFinancialDetails ? 'sm:max-w-5xl border-none bg-white dark:bg-slate-950' : 'sm:max-w-md border-border bg-card'"
+            @open-auto-focus="fuocoAllApertura"
+        >
+            <div v-if="!hasFinancialDetails" data-finestra-evento class="max-h-[80vh] overflow-y-auto p-5">
+                <Badge variant="outline" :class="[getEventStyle(evento).color, 'border-current px-2 py-0.5 whitespace-nowrap']">
+                    <component :is="getEventStyle(evento).icon" class="w-3.5 h-3.5 mr-1.5" /> {{ getEventStyle(evento).label }}
+                </Badge>
+
+                <h2 class="mt-3 pr-6 text-lg leading-snug font-semibold break-words text-foreground">{{ evento.title }}</h2>
+
+                <ul class="mt-3 space-y-2 text-sm text-foreground">
+                    <li v-if="quando" data-quando class="flex items-start gap-2.5">
+                        <CalendarDays class="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                        <span>{{ quando }}</span>
+                    </li>
+                    <li v-if="serie" data-serie class="flex items-start gap-2.5">
+                        <Repeat class="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                        <span>{{ serie }}</span>
+                    </li>
+                    <li v-if="condomini" data-condomini class="flex items-start gap-2.5">
+                        <Building2 class="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                        <span class="min-w-0 break-words">{{ condomini }}</span>
+                    </li>
+                    <li v-if="evento.categoria?.name" data-categoria class="flex items-start gap-2.5">
+                        <span class="flex size-4 shrink-0 translate-y-0.5 items-center justify-center" aria-hidden="true">
+                            <span class="size-2.5 rounded-full" :class="puntoDellaCategoria(evento.categoria)" />
+                        </span>
+                        <span>{{ evento.categoria.name }}</span>
+                    </li>
+                </ul>
+
+                <p v-if="evento.description" data-descrizione class="mt-4 border-t border-border/70 pt-4 text-sm leading-relaxed break-words whitespace-pre-line text-muted-foreground">{{ evento.description }}</p>
+            </div>
+
+            <!-- Al telefono le colonne stanno una sopra l'altra e scorre il contenuto intero, alto al massimo lo schermo: la crocetta, che è della finestra,
+                 resta in vista (decisione 1443 (3)). Da md in su ogni colonna scorre per sé, come prima. -->
+            <div v-else class="flex flex-col md:flex-row h-full min-h-[450px] max-md:max-h-[calc(100dvh-2rem)] max-md:overflow-y-auto">
                 
-                <div v-if="hasFinancialDetails" class="md:w-[45%] bg-slate-50 dark:bg-slate-900/50 p-8 flex flex-col gap-6 border-r border-slate-100 dark:border-slate-800 overflow-y-auto max-h-[80vh]">
+                <div class="md:w-[45%] bg-slate-50 dark:bg-slate-900/50 p-8 flex flex-col gap-6 border-r border-slate-100 dark:border-slate-800 md:overflow-y-auto md:max-h-[80vh]">
                     
                     <div>
                         <div class="flex flex-row flex-wrap items-center gap-2 mb-6">
@@ -212,16 +303,16 @@ const reportPaymentWithCredit = () => {
                         </div>
                         
                         <div class="mb-0">
-                            <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1">Data scadenza</span>
+                            <span class="text-xs font-semibold text-slate-500 dark:text-slate-400 block mb-1">Data scadenza</span>
                             <div class="flex items-center gap-2" :class="isExpired ? 'text-red-600 dark:text-red-400' : 'text-slate-700 dark:text-slate-200'">
                                 <CalendarDays class="w-5 h-5" :class="isExpired ? 'text-red-400' : 'text-slate-400'" />
-                                <span class="text-lg font-medium capitalize">{{ formatDate(evento.start_time) }}</span>
+                                <span class="inline-block text-lg font-medium first-letter:uppercase">{{ formatDate(evento.start_time) }}</span>
                             </div>
                         </div>
                     </div>
 
                     <div>
-                         <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1"> 
+                         <span class="text-xs font-semibold text-slate-500 dark:text-slate-400 block mb-1"> 
                              {{ isAdmin ? 'Totale emissione rata' : (creditoAncoraAFavore ? 'Credito di questa rata' : 'Totale da versare') }} 
                          </span>
                         
@@ -232,7 +323,7 @@ const reportPaymentWithCredit = () => {
 
                         <div v-if="scontrinoData.length > 0" class="mt-6 pt-6 border-t border-slate-200 dark:border-slate-800 space-y-6">
                             <div class="flex flex-col gap-2 mb-2">
-                                <p class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Dettaglio Rata Corrente</p>
+                                <p class="text-xs font-semibold text-slate-500 dark:text-slate-400">Dettaglio della rata</p>
                             </div>
 
                             <div v-for="(item, idx) in scontrinoData" :key="idx" class="relative group">
@@ -250,7 +341,7 @@ const reportPaymentWithCredit = () => {
                                             
                                             <div v-if="item.quota_pura !== 0 || item.saldo_applicato_diretto === 0" class="flex justify-between items-center text-slate-500 dark:text-slate-400">
                                                 <span class="pl-3">Quota ordinaria:</span>
-                                                <span class="font-mono">{{ euro(item.quota_pura) }}</span>
+                                                <span class="tabular-nums">{{ euro(item.quota_pura) }}</span>
                                             </div>
 
                                             <div v-if="item.saldo_applicato_diretto !== 0" class="flex justify-between items-center" :class="item.saldo_applicato_diretto > 0 ? 'text-red-500 dark:text-red-400' : 'text-emerald-500 dark:text-emerald-400'">
@@ -258,12 +349,12 @@ const reportPaymentWithCredit = () => {
                                                     <div class="w-1.5 h-1.5 rounded-full" :class="item.saldo_applicato_diretto > 0 ? 'bg-red-500' : 'bg-emerald-500'"></div>
                                                     {{ item.saldo_applicato_diretto > 0 ? 'Debito pregresso integrato:' : 'Credito pregresso applicato:' }}
                                                 </span>
-                                                <span class="font-mono font-medium">{{ item.saldo_applicato_diretto > 0 ? euro(item.saldo_applicato_diretto) : `− ${euro(Math.abs(item.saldo_applicato_diretto))}` }}</span>
+                                                <span class="tabular-nums font-medium">{{ item.saldo_applicato_diretto > 0 ? euro(item.saldo_applicato_diretto) : `− ${euro(Math.abs(item.saldo_applicato_diretto))}` }}</span>
                                             </div>
 
                                             <div v-if="item.quota_pura !== 0 && item.saldo_applicato_diretto !== 0" class="border-t border-slate-100 dark:border-slate-700 pt-1.5 mt-1 flex justify-between items-center">
-                                                <span class="text-xs font-bold uppercase text-slate-400">Totale unità:</span>
-                                                <span class="font-mono font-bold" :class="item.costo_netto < -0.01 ? 'text-emerald-600 dark:text-emerald-400' : (item.costo_netto > 0.01 ? 'text-red-600 dark:text-red-400' : 'text-slate-900 dark:text-white')">
+                                                <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">Totale unità:</span>
+                                                <span class="tabular-nums font-bold" :class="item.costo_netto < -0.01 ? 'text-emerald-600 dark:text-emerald-400' : (item.costo_netto > 0.01 ? 'text-red-600 dark:text-red-400' : 'text-slate-900 dark:text-white')">
                                                     {{ euro(item.costo_netto) }}
                                                 </span>
                                             </div>
@@ -301,7 +392,7 @@ const reportPaymentWithCredit = () => {
                                 </div>
                                 <div class="flex justify-between items-center mt-2">
                                     <span class="font-bold text-sm text-slate-900 dark:text-white">Residuo da pagare</span>
-                                    <span class="text-xl font-bold font-mono tracking-tight text-slate-900 dark:text-white"> 
+                                    <span class="text-xl font-bold tabular-nums tracking-tight text-slate-900 dark:text-white"> 
                                         {{ euro(importoRestante, { forcePlus: false }) }} 
                                     </span>
                                 </div>
@@ -310,30 +401,28 @@ const reportPaymentWithCredit = () => {
                     </div>
                 </div>
 
-                <div :class="hasFinancialDetails ? 'md:w-[55%]' : 'w-full'" class="p-6 flex flex-col relative overflow-y-auto max-h-[80vh]">
+                <div class="md:w-[55%] p-6 flex flex-col relative md:overflow-y-auto md:max-h-[80vh]">
                     
-                    <div v-if="!hasFinancialDetails" class="mb-4">
-                        <div class="flex flex-wrap items-center gap-3 mb-4">
-                            <Badge variant="outline" :class="[getEventStyle(evento).color, 'border-current bg-white dark:bg-slate-900 shadow-sm px-2.5 py-1 whitespace-nowrap']">
-                                <component :is="getEventStyle(evento).icon" class="w-3.5 h-3.5 mr-1.5" /> {{ getEventStyle(evento).label }}
-                            </Badge>
-                            
-                            <div class="flex items-center gap-2 text-slate-600 dark:text-slate-400">
-                                <CalendarDays class="w-4 h-4" />
-                                <span class="text-sm font-medium capitalize">{{ formatDate(evento.start_time) }}</span>
+                    <h2 class="mb-6 text-xl font-bold pr-10 leading-tight flex items-start gap-2" :class="isExpired ? 'text-red-600 dark:text-red-500' : 'text-slate-900 dark:text-white'"> <AlertTriangle v-if="isExpired" class="w-6 h-6 shrink-0" /> {{ evento.title }} </h2>
+                    
+                    <div v-if="esitoSegnalazione" class="mb-3 p-4 rounded-lg bg-sky-50 border border-sky-100 dark:bg-sky-900/20 dark:border-sky-800" data-testid="esito-segnalazione"><div class="flex items-start gap-3"><Info class="w-5 h-5 text-sky-600 shrink-0 mt-0.5 dark:text-sky-400" /><div><h4 class="font-bold text-sky-800 text-sm dark:text-sky-300">Il tuo versamento</h4><p class="text-xs text-sky-700 mt-1 leading-relaxed dark:text-sky-200">{{ esitoSegnalazione }}</p></div></div></div>
+
+                    <div v-if="isRejected" class="mb-3 rounded-lg border border-amber-200 bg-amber-50 p-4 dark:border-amber-900 dark:bg-amber-950/40">
+                        <div class="flex items-start gap-3">
+                            <AlertCircle aria-hidden="true" class="mt-0.5 size-5 shrink-0 text-amber-700 dark:text-amber-400" />
+                            <div class="min-w-0">
+                                <h4 class="text-sm font-semibold text-amber-900 dark:text-amber-200">{{ trans('portale.rate.segnalazione_da_rivedere') }}</h4>
+                                <p class="mt-1 whitespace-pre-wrap wrap-anywhere text-sm text-amber-950 dark:text-amber-100">
+                                    {{ evento.meta?.rejection_reason || trans('portale.rate.non_accolta_senza_motivo') }}
+                                </p>
+                                <p class="mt-2 text-xs text-amber-900 dark:text-amber-200">{{ trans('portale.rate.istruzioni_reinvio') }}</p>
                             </div>
                         </div>
                     </div>
                     
-                    <h2 class="text-xl font-bold pr-10 leading-tight flex items-start gap-2" :class="[isExpired ? 'text-red-600 dark:text-red-500' : 'text-slate-900 dark:text-white', hasFinancialDetails ? 'mb-6' : 'mb-3']"> <AlertTriangle v-if="isExpired" class="w-6 h-6 shrink-0" /> {{ evento.title }} </h2>
-                    
-                    <div v-if="esitoSegnalazione" class="mb-3 p-4 rounded-lg bg-sky-50 border border-sky-100 dark:bg-sky-900/20 dark:border-sky-800" data-testid="esito-segnalazione"><div class="flex items-start gap-3"><Info class="w-5 h-5 text-sky-600 shrink-0 mt-0.5 dark:text-sky-400" /><div><h4 class="font-bold text-sky-800 text-sm dark:text-sky-300">Il tuo versamento</h4><p class="text-xs text-sky-700 mt-1 leading-relaxed dark:text-sky-200">{{ esitoSegnalazione }}</p></div></div></div>
-
-                    <div v-if="isRejected" class="mb-3 p-4 rounded-lg bg-red-50 border border-red-100"><div class="flex items-start gap-3"><XCircle class="w-5 h-5 text-red-600 shrink-0 mt-0.5" /><div><h4 class="font-bold text-red-700 text-sm">Pagamento rifiutato</h4><div class="bg-white p-2.5 rounded text-xs text-red-800 font-medium border border-red-200/50 italic mt-2"> "{{ evento.meta?.rejection_reason }}" </div><p class="text-xs text-red-500 mt-2">Verifica i dati e riprova.</p></div></div></div>
-                    
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-6">
                         <div v-if="evento.meta?.condominio_nome" class="bg-slate-50 dark:bg-slate-900/50 border border-slate-100 dark:border-slate-800 p-3 rounded-lg min-w-0">
-                            <span class="text-[10px] uppercase font-semibold text-slate-400 mb-1 flex items-center gap-1.5">
+                            <span class="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1 flex items-center gap-1.5">
                                 <Building2 class="w-3.5 h-3.5" /> Condominio
                             </span>
                             <p class="font-medium text-sm text-slate-900 dark:text-white truncate" :title="evento.meta.condominio_nome">
@@ -341,7 +430,7 @@ const reportPaymentWithCredit = () => {
                             </p>
                         </div>
                         <div v-if="evento.meta?.gestione" class="bg-slate-50 dark:bg-slate-900/50 border border-slate-100 dark:border-slate-800 p-3 rounded-lg min-w-0">
-                            <span class="text-[10px] uppercase font-semibold text-slate-400 mb-1 flex items-center gap-1.5">
+                            <span class="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1 flex items-center gap-1.5">
                                 <Wallet class="w-3.5 h-3.5" /> Gestione
                             </span>
                             <p class="font-medium text-sm text-slate-900 dark:text-white truncate" :title="evento.meta.gestione">
@@ -349,11 +438,11 @@ const reportPaymentWithCredit = () => {
                             </p>
                         </div>
                         <div v-if="evento.meta?.numero_rata !== undefined" class="bg-slate-50 dark:bg-slate-900/50 border border-slate-100 dark:border-slate-800 p-3 rounded-lg min-w-0">
-                            <span class="text-[10px] uppercase font-semibold text-slate-400 mb-1 flex items-center gap-1.5">
+                            <span class="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1 flex items-center gap-1.5">
                                 <Banknote class="w-3.5 h-3.5" /> Rata
                             </span>
                             <p class="font-medium text-sm text-slate-900 dark:text-white truncate">
-                                {{ evento.meta.numero_rata === 0 ? 'Saldo Iniziale' : 'Numero ' + evento.meta.numero_rata }}
+                                {{ evento.meta.numero_rata === 0 ? 'Saldo iniziale' : 'Numero ' + evento.meta.numero_rata }}
                             </p>
                         </div>
                     </div>
@@ -384,7 +473,7 @@ const reportPaymentWithCredit = () => {
 
                         <div v-else class="mb-6 space-y-4">
                             
-                            <div v-if="evento.meta?.storico_crediti > 0.01 && !isRataZero" class="mb-3 p-4 rounded-lg bg-blue-50 border border-blue-200 flex items-start gap-3">
+                            <div v-if="evento.meta?.storico_crediti > 0.01 && !isRataZero && !coperta" class="mb-3 p-4 rounded-lg bg-blue-50 border border-blue-200 flex items-start gap-3">
                                 <div class="p-1.5 bg-blue-100 rounded-full text-blue-600 shrink-0 mt-0.5">
                                     <TrendingDown class="w-4 h-4" />
                                 </div>
@@ -487,6 +576,17 @@ const reportPaymentWithCredit = () => {
                                 </Button>
                             </div>
 
+                            <!-- Coperta dal credito della sua gestione (1536, 1554 (4)): le parole della Casa e dell'agenda, senza pulsanti. -->
+                            <div v-else-if="coperta" data-coperta class="mb-3 p-4 rounded-lg bg-emerald-50 border border-emerald-200 flex items-start gap-3">
+                                <div class="p-1.5 bg-emerald-100 rounded-full text-emerald-600 shrink-0 mt-0.5">
+                                    <CheckCircle class="w-4 h-4" />
+                                </div>
+                                <div>
+                                    <h4 class="text-sm font-bold text-emerald-800 mb-1">{{ trans('portale.rate.coperta') }}</h4>
+                                    <p class="text-xs text-emerald-700 leading-relaxed">{{ fraseDellaCopertura }}</p>
+                                </div>
+                            </div>
+
                             <div v-else>
                                 <div class="p-4 rounded-lg bg-amber-50 border border-amber-200 mb-4">
                                     <div class="flex items-center justify-between">
@@ -531,22 +631,22 @@ const reportPaymentWithCredit = () => {
                                                 </div>
                                                 
                                                 <p class="text-blue-800 text-xs mb-4 leading-relaxed pr-6">
-                                                    Hai un credito disponibile di <strong class="text-blue-900 font-mono text-sm">{{ euro(creditoDisponibile) }}</strong>. <br>
+                                                    Hai un credito disponibile di <strong class="text-blue-900 tabular-nums text-sm">{{ euro(creditoDisponibile) }}</strong>. <br>
                                                     Vuoi usarlo per compensare questa rata?
                                                 </p>
 
                                                 <div v-if="!creditoCapiente" class="bg-white rounded-lg p-3 mb-4 border border-blue-100/50 shadow-sm text-xs">
                                                     <div class="flex justify-between text-slate-500 mb-1.5">
                                                         <span>Costo rata:</span>
-                                                        <span class="font-mono">{{ euro(importoRestante) }}</span>
+                                                        <span class="tabular-nums">{{ euro(importoRestante) }}</span>
                                                     </div>
                                                     <div class="flex justify-between text-emerald-600 font-medium mb-2.5">
                                                         <span>Credito applicato:</span>
-                                                        <span class="font-mono">− {{ euro(creditoDisponibile) }}</span>
+                                                        <span class="tabular-nums">− {{ euro(creditoDisponibile) }}</span>
                                                     </div>
                                                     <div class="flex justify-between text-blue-900 font-bold pt-2 border-t border-slate-100 items-center">
                                                         <span class="text-[10px] uppercase tracking-wider text-blue-500">Nuovo totale:</span>
-                                                        <span class="text-sm font-mono tracking-tight">{{ euro(differenzaDaPagare) }}</span>
+                                                        <span class="text-sm tabular-nums tracking-tight">{{ euro(differenzaDaPagare) }}</span>
                                                     </div>
                                                 </div>
 
@@ -571,10 +671,10 @@ const reportPaymentWithCredit = () => {
                                         </div>
 
                                         <Button class="w-full h-12 text-white shadow-sm font-semibold rounded-lg" 
-                                                :class="isRejected ? 'bg-red-600 hover:bg-red-700' : 'bg-emerald-600 hover:bg-emerald-700'"
+                                                :class="isRejected ? 'bg-slate-900 hover:bg-slate-800' : 'bg-emerald-600 hover:bg-emerald-700'"
                                                 :disabled="inviaBloccato" 
                                                 @click="reportPayment">
-                                            {{ isProcessing ? 'Invio in corso...' : (isRejected ? 'Ho ri-effettuato il pagamento (Segnala di nuovo)' : 'Ho pagato l\'intera rata tramite bonifico') }}
+                                            {{ isProcessing ? 'Invio in corso...' : (isRejected ? trans('portale.rate.invia_di_nuovo') : 'Ho pagato l\'intera rata tramite bonifico') }}
                                         </Button>
                                     </div>
                                 </div>
@@ -583,10 +683,10 @@ const reportPaymentWithCredit = () => {
                     </div>
 
                     <div v-if="isAdmin && evento.meta?.action_url" class="mb-6">
-                        <Button as-child class="w-full h-12 text-white font-semibold shadow-lg rounded-lg" :class="isExpired ? 'bg-red-600 hover:bg-red-700' : 'bg-blue-600 hover:bg-blue-700'"><a :href="percorsoDelCompito(evento.meta.action_url) ?? undefined" class="flex items-center justify-center gap-2">{{ isExpired ? 'Emetti subito' : "Vai all'emissione" }}<ArrowRight class="w-4 h-4" /></a></Button>
+                        <a :href="percorsoDelCompito(evento.meta.action_url) ?? undefined" :class="isExpired ? PULSANTE_ROSSO : PULSANTE_SCURO">{{ isExpired ? 'Emetti subito' : "Vai all'emissione" }}<ArrowRight class="size-3.5 shrink-0" aria-hidden="true" /></a>
                     </div>
 
-                    <div v-if="evento.description && !(isCondomino && isPaid && !isGeneratingCredit)" :class="hasFinancialDetails ? 'mt-3 pt-3 border-t border-slate-100 dark:border-slate-800' : ''">
+                    <div v-if="evento.description && !(isCondomino && isPaid && !isGeneratingCredit)" class="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800">
                         <p class="text-sm text-slate-600 dark:text-slate-400 leading-relaxed whitespace-pre-line">{{ evento.description }}</p>
                     </div>
                 </div>

@@ -51,5 +51,25 @@ export interface Fornitore {
   forfetario_riferimento?: string | null;
   provvigioni_base_ridotta?: boolean;
   provvigioni_dichiarazione_il?: string | null;
+  /** Il ruolo di ogni referente (Titolare, Amministratore…), solo nell'elenco. */
+  referenti_ruoli?: Array<{ id: number | string; ruolo: string | null }>;
+  /** Tutte le fatture registrate: con almeno una il fornitore non si elimina. Solo nell'elenco. */
+  fatture_count?: number;
+  /** Le fatture aperte o pagate in parte, senza le note di credito. Solo nell'elenco. */
+  fatture_da_pagare?: number;
 }
 
+
+/**
+ * La testa della scheda del fornitore (decisione 947): la card del nome e i numeri sulle linguette. Arriva in ogni
+ * pagina della scheda nella prop `testa` (`App\Support\Fornitori\TestaDelFornitore`).
+ */
+export interface TestaFornitore {
+  id: number;
+  ragione_sociale: string;
+  stato: string;
+  categoria: string | null;
+  partita_iva: string | null;
+  codice_fiscale: string | null;
+  conteggi: { referenti: number; debiti: number; documenti: number };
+}

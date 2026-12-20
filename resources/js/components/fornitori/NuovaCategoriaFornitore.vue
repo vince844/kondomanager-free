@@ -5,7 +5,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 -->
 <script setup lang="ts">
 /**
- * Il «+» accanto alla tendina «Categoria fornitore», nelle due schede del fornitore.
+ * «+ Nuova» accanto al menu «Categoria», nei due moduli del fornitore (decisione 925).
  *
  * ## Perché sta qui e non solo nella pagina di gestione
  *
@@ -26,15 +26,15 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
  */
 import { nextTick, ref, watch } from 'vue';
 import { useForm } from '@inertiajs/vue3';
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import {
-  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
+  Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger,
 } from '@/components/ui/dialog';
-import { Plus } from 'lucide-vue-next';
+import { Check, Plus, X } from 'lucide-vue-next';
 import { trans } from 'laravel-vue-i18n';
+import { FILA_PULSANTI, ICONA, PULSANTE_CHIARO, PULSANTE_SCURO } from '@/lib/finestre/pulsanti';
+import { CAMPO, CAMPO_ERRATO, CAMPO_LUNGO } from '@/lib/moduli/campi';
 
 const emit = defineEmits<{ (e: 'creata', nome: string): void }>();
 
@@ -118,61 +118,70 @@ function salva() {
 <template>
   <Dialog v-model:open="aperto">
     <DialogTrigger as-child>
-      <Button
+      <button
         type="button"
-        variant="outline"
-        size="icon"
-        class="shrink-0 bg-white dark:bg-slate-950"
+        data-azione="nuova-categoria"
+        class="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-xs font-semibold text-foreground shadow-2xs transition-colors hover:bg-muted/70"
         :title="trans('fornitori.categorie.quick_add')"
         :aria-label="trans('fornitori.categorie.quick_add')"
       >
-        <Plus class="w-4 h-4" />
-      </Button>
+        <Plus class="size-3.5 shrink-0" aria-hidden="true" />
+        <span>Nuova</span>
+      </button>
     </DialogTrigger>
 
     <DialogContent class="sm:max-w-md" @open-auto-focus="metteFuocoSulNome">
-      <DialogHeader>
+      <DialogHeader class="text-left">
         <DialogTitle>{{ trans('fornitori.categorie.quick_add_title') }}</DialogTitle>
         <DialogDescription>{{ trans('fornitori.categorie.quick_add_description') }}</DialogDescription>
       </DialogHeader>
 
-      <form class="space-y-4" @submit.prevent="salva">
-        <div>
-          <Label for="nuova-categoria-nome">{{ trans('fornitori.categorie.name') }}</Label>
+      <form class="space-y-4" novalidate @submit.prevent="salva">
+        <div class="space-y-1.5">
+          <label for="nuova-categoria-nome" class="text-xs font-semibold text-foreground">
+            {{ trans('fornitori.categorie.name') }} <span class="text-red-600 dark:text-red-400" aria-hidden="true">*</span>
+          </label>
           <Input
             id="nuova-categoria-nome"
-            v-model="form.name"
-            :class="{ 'border-red-500': form.errors.name }"
-            :placeholder="trans('fornitori.categorie.name_placeholder')"
             ref="campoNome"
-            class="mt-1 w-full"
+            v-model="form.name"
+            autocomplete="off"
+            maxlength="255"
+            :placeholder="trans('fornitori.categorie.name_placeholder')"
+            :aria-invalid="form.errors.name ? 'true' : undefined"
+            :class="[CAMPO, form.errors.name ? CAMPO_ERRATO : '']"
             @keydown.enter.prevent="salva"
           />
-          <p v-if="form.errors.name" class="mt-1 text-sm text-red-500">{{ form.errors.name }}</p>
+          <p v-if="form.errors.name" class="text-sm text-red-600 dark:text-red-500">{{ form.errors.name }}</p>
         </div>
 
-        <div>
-          <Label for="nuova-categoria-descrizione">{{ trans('fornitori.categorie.description_label') }}</Label>
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <label for="nuova-categoria-descrizione" class="text-xs font-semibold text-foreground">{{ trans('fornitori.categorie.description_label') }}</label>
+            <span class="text-xs text-muted-foreground">Facoltativa</span>
+          </div>
           <Textarea
             id="nuova-categoria-descrizione"
             v-model="form.description"
-            :class="{ 'border-red-500': form.errors.description }"
-            :placeholder="trans('fornitori.categorie.description_placeholder')"
-            class="mt-1 w-full"
             rows="3"
+            maxlength="255"
+            :placeholder="trans('fornitori.categorie.description_placeholder')"
+            :aria-invalid="form.errors.description ? 'true' : undefined"
+            :class="[CAMPO_LUNGO, form.errors.description ? CAMPO_ERRATO : '']"
           />
-          <p v-if="form.errors.description" class="mt-1 text-sm text-red-500">{{ form.errors.description }}</p>
-          <p v-else class="mt-1 text-xs text-slate-500">{{ trans('fornitori.categorie.description_hint') }}</p>
+          <p v-if="form.errors.description" class="text-sm text-red-600 dark:text-red-500">{{ form.errors.description }}</p>
         </div>
 
-        <DialogFooter>
-          <Button type="button" variant="outline" @click="aperto = false">
-            {{ trans('fornitori.categorie.cancel') }}
-          </Button>
-          <Button type="submit" :disabled="form.processing || !form.name.trim()">
-            {{ trans('fornitori.categorie.save') }}
-          </Button>
-        </DialogFooter>
+        <div :class="FILA_PULSANTI">
+          <button type="submit" data-azione="salva-categoria" :class="PULSANTE_SCURO" :disabled="form.processing || !form.name.trim()">
+            <Check :class="ICONA" aria-hidden="true" />
+            <span>{{ trans('fornitori.categorie.save') }}</span>
+          </button>
+          <button type="button" data-azione="annulla-categoria" :class="PULSANTE_CHIARO" @click="aperto = false">
+            <X :class="ICONA" aria-hidden="true" />
+            <span>{{ trans('fornitori.categorie.cancel') }}</span>
+          </button>
+        </div>
       </form>
     </DialogContent>
   </Dialog>

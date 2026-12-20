@@ -39,6 +39,7 @@ import {
 import { usePermission } from '@/composables/permissions';
 import type { Building } from '@/types/buildings';
 import type { Flash } from '@/types/flash';
+import { PULSANTE_CHIARO } from '@/components/impostazioni/caselle/classi';
 
 const props = defineProps<{
   condominio: Building;
@@ -65,7 +66,6 @@ const props = defineProps<{
   indirizzi: { pagina: string; approva: string; elenco: string; riallinea_fondi: string; piani_del_nuovo: string };
 }>();
 
-const PULSANTE_CHIARO = 'inline-flex h-[30px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-neutral-300 bg-card px-2.5 text-xs font-semibold whitespace-nowrap text-foreground shadow-2xs transition-colors hover:bg-muted/70 disabled:cursor-not-allowed disabled:opacity-50 dark:border-border';
 const PULSANTE_NERO = 'inline-flex h-[30px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-neutral-950 px-2.5 text-xs font-semibold whitespace-nowrap text-white shadow-2xs transition-colors hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200';
 const RIQUADRO = 'rounded-xl border border-border bg-card shadow-2xs';
 const AVVISO_CHE_FERMA = 'flex items-start gap-1.5 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs leading-snug text-rose-800 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200';

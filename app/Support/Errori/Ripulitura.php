@@ -107,7 +107,8 @@ final class Ripulitura
             $righe[] = [
                 'file' => isset($passo['file']) ? self::percorso((string) $passo['file']) : null,
                 'riga' => isset($passo['line']) ? (int) $passo['line'] : null,
-                'funzione' => (isset($passo['class']) ? $passo['class'].($passo['type'] ?? '->') : '').($passo['function'] ?? '').'()',
+                // Da PHP 8.4 il nome di una funzione anonima porta il file con il percorso intero («{closure:/home/…/routes/web.php:12}»).
+                'funzione' => self::percorsiRelativi((isset($passo['class']) ? $passo['class'].($passo['type'] ?? '->') : '').($passo['function'] ?? '').'()'),
             ];
         }
 
@@ -124,7 +125,7 @@ final class Ripulitura
         $candidati = [['file' => $e->getFile(), 'line' => $e->getLine()], ...$e->getTrace()];
         foreach ($candidati as $passo) {
             $file = isset($passo['file']) ? self::percorso((string) $passo['file']) : null;
-            if ($file !== null && ! str_starts_with($file, 'vendor/') && ! str_starts_with($file, '/')) {
+            if ($file !== null && ! self::delFramework($file) && ! str_starts_with($file, '/')) {
                 return ['file' => $file, 'riga' => isset($passo['line']) ? (int) $passo['line'] : null];
             }
         }
@@ -178,14 +179,49 @@ final class Ripulitura
 
     public static function percorso(string $file): string
     {
-        $base = rtrim(base_path(), DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR;
+        foreach (self::cartelleDelProgramma() as $cartella) {
+            if (str_starts_with($file, $cartella)) {
+                return substr($file, strlen($cartella));
+            }
+        }
 
-        return str_starts_with($file, $base) ? substr($file, strlen($base)) : $file;
+        return $file;
     }
 
-    private static function percorsiRelativi(string $testo): string
+    /**
+     * I percorsi dentro un testo partono dalla cartella del programma. Su Windows dopo la cartella può venire «\» o «/» (un percorso composto con «/»
+     * dopo `storage_path()` li ha tutti e due), e la cartella stessa può essere scritta con «/».
+     */
+    public static function percorsiRelativi(string $testo): string
     {
-        return str_replace(rtrim(base_path(), DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR, '', $testo);
+        return str_replace(self::cartelleDelProgramma(), '', $testo);
+    }
+
+    /** Un file del framework, nella cartella `vendor` (su Windows `vendor\…`); una riga senza file è del framework anche lei. */
+    public static function delFramework(?string $file): bool
+    {
+        return $file === null || str_starts_with($file, 'vendor/') || str_starts_with($file, 'vendor\\');
+    }
+
+    /**
+     * La cartella del programma con il separatore dopo, nei modi in cui si può trovare scritta: con «/» o con «\» dopo, e su Windows anche con «/» al
+     * posto di «\» dentro.
+     *
+     * @return list<string>
+     */
+    private static function cartelleDelProgramma(): array
+    {
+        $base = rtrim(base_path(), '/\\');
+        if ($base === '') {
+            return [];
+        }
+        $cartelle = [];
+        foreach (array_unique([$base, strtr($base, '\\', '/')]) as $scritta) {
+            $cartelle[] = $scritta.'/';
+            $cartelle[] = $scritta.'\\';
+        }
+
+        return $cartelle;
     }
 
     /**

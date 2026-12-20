@@ -12,14 +12,14 @@
  * ruolo con i suoi permessi. Le tre cose stanno in una transazione: se una non va a buon fine, la pagina dice
  * l'errore e il ruolo, i suoi permessi e i suoi utenti restano com'erano.
  *
- * La conferma di «Elimina» (`resources/js/components/roles/DataTableRowActions.vue`) conta gli utenti del ruolo che
+ * La conferma di «Elimina» (`resources/js/pages/ruoli/ElencoRuoli.vue`) conta gli utenti del ruolo che
  * l'elenco riceve (`users_count`) e dice che cosa succede loro: perdono quel ruolo, e chi non ne ha un altro riceve
  * «utente». Il secondo blocco fissa dalla rotta quello che la frase promette, con un utente che ha due ruoli.
  *
  * ## Cosa questo file NON copre
  *
  * Chi può eliminare un ruolo e i ruoli che non si eliminano (`ChiPuoToccareChiTest.php`,
- * `RuoloDeiNuoviIscrittiTest.php`); la frase della conferma (`DataTableRowActions.test.ts`).
+ * `RuoloDeiNuoviIscrittiTest.php`); la frase della conferma (`resources/js/pages/ruoli/ElencoRuoli.test.ts`).
  */
 
 use App\Enums\Permission as PermissionEnum;

@@ -35,8 +35,12 @@ function restoreAdmin(): User
         'guard_name' => 'web',
     ]);
 
+    // Dalla 1.13.0-beta.5 le pagine delle impostazioni dell'account sono dello studio: senza il pannello l'account è del portale e va al suo
+    // profilo (`portale.rimanda`). Chi ripristina un backup è dello studio.
+    $pannello = SpatiePermission::firstOrCreate(['name' => Permission::ACCESS_ADMIN_PANEL->value, 'guard_name' => 'web']);
+
     $user = User::factory()->create(['password' => bcrypt('la-mia-password')]);
-    $user->givePermissionTo($permission);
+    $user->givePermissionTo($permission, $pannello);
 
     return $user;
 }

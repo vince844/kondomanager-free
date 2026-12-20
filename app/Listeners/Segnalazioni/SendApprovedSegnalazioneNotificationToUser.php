@@ -5,6 +5,7 @@
 
 namespace App\Listeners\Segnalazioni;
 
+use App\Support\Notifiche\DestinatariDelPortale;
 use App\Enums\NotificationType;
 use App\Events\Segnalazioni\NotifyUserOfApprovedSegnalazione;
 use App\Models\Anagrafica;
@@ -47,8 +48,7 @@ class SendApprovedSegnalazioneNotificationToUser implements ShouldQueue
                 $query = Anagrafica::whereIn('id', $platea);
 
                 $anagrafiche = $this->filterByNotificationPreference($query, NotificationType::NEW_TICKET->value)
-                    ->get()
-                    ->unique('email');
+                    ->get();
 
                 if ($creator !== null) {
                     $anagrafiche = $anagrafiche->reject(fn ($a) => $a->user_id === $creator->id);
@@ -57,7 +57,8 @@ class SendApprovedSegnalazioneNotificationToUser implements ShouldQueue
                 $anagrafiche = $anagrafiche->values();
 
                 if ($anagrafiche->isNotEmpty()) {
-                    Notification::send($anagrafiche, new NewSegnalazioneNotification($segnalazione));
+                    // All'email dell'account di chi ce l'ha, non a quella dell'anagrafica (decisione 1477, `DestinatariDelPortale`).
+                    Notification::send(DestinatariDelPortale::degliAccount($anagrafiche), new NewSegnalazioneNotification($segnalazione));
                 }
             }
 

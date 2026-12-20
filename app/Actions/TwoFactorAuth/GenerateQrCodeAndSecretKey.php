@@ -19,7 +19,9 @@ class GenerateQrCodeAndSecretKey
     /**
      * Generate a QR code image and secret key for the user.
      *
-     * @return array{string, string}
+     * Il terzo valore è il collegamento `otpauth://` del codice QR: il profilo del portale lo dà come «Aggiungi all'app dei codici» (1.13.0-beta.5, tappa 11).
+     *
+     * @return array{string, string, string}
      */
     public function __invoke($user): array
     {
@@ -51,7 +53,7 @@ class GenerateQrCodeAndSecretKey
         // Generate the QR code as a base64 encoded SVG
         $qrcode_image = base64_encode($writer->writeString($g2faUrl));
         
-        return [$qrcode_image, $secret_key];
+        return [$qrcode_image, $secret_key, $g2faUrl];
 
     }
 }

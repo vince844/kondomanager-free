@@ -6,9 +6,12 @@
  * per richiesta: ogni richiesta pesa quanto il suo condominio). Lo stato lo leggono la colonna «Sei mesi per agire», la card «Sei mesi» e il cassetto
  * dell'Action inbox: una fila sola per tutti. Quando i condomini cambiano (il condominio scelto nella pagina) la fila ricomincia; lasciando la pagina si
  * ferma. Un condominio che non c'è più (404) si salta; uno che non risponde va fra quelli da riprovare.
+ *
+ * Le richieste passano dal client di Inertia (`useHttp`), lo stesso delle visite: la conferma della password e il gettone di sicurezza valgono anche qui.
+ * Fermare la fila ferma anche la richiesta in corso.
  */
 import { onMounted, onUnmounted, ref, watch } from 'vue';
-import axios from 'axios';
+import { useHttp } from '@inertiajs/vue3';
 import { chiediInFila, type CondominioBreve, type CondominioDelloStudio } from '@/lib/gestionale/debiti/seiMesiDelloStudio';
 
 export function useSeiMesiDelloStudio(condomini: () => readonly CondominioBreve[]) {
@@ -19,6 +22,7 @@ export function useSeiMesiDelloStudio(condomini: () => readonly CondominioBreve[
     const inCorso = ref(condomini().length > 0);
     const daRiprovare = ref<CondominioBreve[]>([]);
     let fila: AbortController | null = null;
+    const http = useHttp({});
 
     async function carica(quali: readonly CondominioBreve[]) {
         fila?.abort();
@@ -29,7 +33,9 @@ export function useSeiMesiDelloStudio(condomini: () => readonly CondominioBreve[
         inCorso.value = quali.length > 0;
         await chiediInFila(
             quali,
-            async (c, segnale) => (await axios.get(route('admin.dashboard.sei-mesi', { condominio: c.id }), { signal: segnale })).data as CondominioDelloStudio,
+            async (c, segnale) => (await http.get(route('admin.dashboard.sei-mesi', { condominio: c.id }), {
+                onCancelToken: (gettone: { cancel: () => void }) => segnale.addEventListener('abort', () => gettone.cancel(), { once: true }),
+            })) as CondominioDelloStudio,
             controllo.signal,
             ({ condominio, dati, nonRiuscito }) => {
                 fatti.value++;

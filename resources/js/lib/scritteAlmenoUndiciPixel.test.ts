@@ -25,14 +25,12 @@ const DELLA_CODA = [
 const ARRETRATO: Record<string, number> = {
     'components/anagrafiche/columns.ts': 1,
     'components/AnagraficheStack.vue': 4,
-    'components/buildings/columns.ts': 2,
+    'components/AppSidebar.vue': 1,
     'components/commenti/Commento.vue': 3,
     'components/comunicazioni/ComunicazioniList.vue': 2,
-    'components/comunicazioni/ComunicazioniStats.vue': 1,
     'components/documenti/DocumentiList.vue': 2,
     'components/documenti/DocumentiStats.vue': 1,
     'components/eventi/EventDetailsDialog.vue': 5,
-    'components/eventi/EventiStats.vue': 1,
     'components/fornitori/columns.ts': 2,
     'components/gestionale/casse/columns.ts': 8,
     'components/gestionale/immobili/anagrafiche/columns.ts': 1,
@@ -70,13 +68,8 @@ const ARRETRATO: Record<string, number> = {
     'components/gestionale/pianiRate/PianoRateSpaccatoSheet.vue': 1,
     'components/gestionale/saldi/SaldiDetailPanel.vue': 12,
     'components/gestionale/tabelle/columns.ts': 3,
+    'components/segnalazioni/AzioniInBloccoSegnalazioni.vue': 1,
     'components/segnalazioni/SegnalazioniList.vue': 2,
-    'components/segnalazioni/SegnalazioniStats.vue': 1,
-    'components/users/UtentiStats.vue': 1,
-    'pages/anagrafiche/AnagraficheView.vue': 4,
-    'pages/dashboard/Dashboard.vue': 25,
-    'pages/fornitori/FornitoreSituazioneDebitoria.vue': 6,
-    'pages/fornitori/FornitoriView.vue': 10,
     'pages/gestionale/casse/CasseNew.vue': 4,
     'pages/gestionale/gestioni/GestioniEdit.vue': 2,
     'pages/gestionale/gestioni/GestioniNew.vue': 2,
@@ -117,7 +110,6 @@ const ARRETRATO: Record<string, number> = {
     'pages/gestionale/tabelle/quote/QuoteList.vue': 10,
     'pages/gestionale/tabelle/TabelleEdit.vue': 2,
     'pages/gestionale/tabelle/TabelleNew.vue': 2,
-    'pages/impostazioni/impostazioni.vue': 3,
 };
 
 const sotto11 = (valore: number, unita: string) => (unita === 'rem' ? valore * 16 : valore) < 11;

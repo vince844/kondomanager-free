@@ -80,15 +80,20 @@ class TwoFactorAuthController extends Controller
             ], 409);
         }
 
-        [$qrCode, $secret] = app(GenerateQrCodeAndSecretKey::class)($request->user());
+        [$qrCode, $secret, $collegamento] = app(GenerateQrCodeAndSecretKey::class)($request->user());
         
         $request->user()->forceFill([
             'two_factor_secret' => encrypt($secret)
         ])->save();
         
+        // `qrCode` e `secret` li legge la pagina dello studio; `qr_immagine`, `chiave` e `collegamento` la finestra dei due passaggi del portale
+        // (1.13.0-beta.5, tappa 11): l'immagine già pronta per un `<img>`, la chiave da scrivere a mano, il collegamento che apre l'app dei codici.
         return response()->json([
             'qrCode' => $qrCode,
-            'secret' => $secret
+            'secret' => $secret,
+            'qr_immagine' => 'data:image/svg+xml;base64,' . $qrCode,
+            'chiave' => $secret,
+            'collegamento' => $collegamento,
         ]);
     }
 
@@ -132,9 +137,11 @@ class TwoFactorAuthController extends Controller
             ]);
         }
 
+        // In italiano e sotto il campo del codice (1.13.0-beta.5, tappa 11): la finestra del portale legge `errors.code`, la pagina dello studio `message`.
         return response()->json([
             'status' => 'error',
-            'message' => 'The provided two-factor authentication code was invalid.'
+            'message' => __('auth.two_factor_code_wrong'),
+            'errors' => ['code' => [__('auth.two_factor_code_wrong')]],
         ], 422);
     }
 

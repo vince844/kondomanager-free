@@ -4,12 +4,13 @@
 // @vitest-environment jsdom
 
 /**
- * Due correzioni dei menu `v-select` per tutto il programma (`vSelectDelProgramma.ts`).
+ * Tre correzioni dei menu `v-select` per tutto il programma (`vSelectDelProgramma.ts`).
  *
  * - Coda 862: Esc con un menu aperto chiudeva tutta la finestra, e ciò che si era scritto si perdeva. Il tasto arrivava fino alla finestra (reka-ui lo
  *   ascolta su `window`); ora col menu aperto si ferma al menu, che si chiude; un secondo Esc chiude la finestra.
  * - Coda 842: una ricerca che non trova niente diceva «Sorry, no matching options.» in tutti i menu senza una frase loro. Ora dice «Nessun risultato.»
  *   (nelle lingue del portale, la sua), e i menu con la loro frase restano con la loro.
+ * - Coda 1070: le parole per il lettore di schermo («Search for option», «Clear Selected», «Deselect …») in italiano.
  *
  * Che cosa non copre: Esc nel browser vero (a video, «Spese del ritardo» e una finestra del piano dei conti).
  */
@@ -116,6 +117,29 @@ describe('Coda 842 — la ricerca senza risultati', () => {
         lingua.attiva = codice;
         const frase = await cercaNiente();
         expect(frase()).toBe(attesa);
+    });
+});
+
+describe('Coda 1070 — le parole per chi usa un lettore di schermo', () => {
+    const nomi = () => [...w!.element.querySelectorAll('[aria-label]')].map((e) => e.getAttribute('aria-label'));
+
+    test('cerca, togli la scelta e togli una voce in italiano, anche dopo che la scelta cambia', async () => {
+        w = mount(vSelect as never, { attachTo: document.body, props: { options: BASI, label: 'nome', multiple: true, modelValue: [BASI[0]] } });
+        await flushPromises();
+        expect(nomi()).toEqual(['Scegli o cerca una voce', 'Togli Il capitale scaduto', 'Togli la scelta']);
+        expect(w.get('.vs__clear').attributes('title')).toBe('Togli la scelta');
+
+        await w.setProps({ modelValue: BASI } as never);
+        await flushPromises();
+        expect(nomi()).toContain('Togli Il capitale e le spese');
+        expect(w.html()).not.toMatch(/Deselect|Clear Selected|Search for option/);
+    });
+
+    test('nel portale, nella lingua della persona', async () => {
+        lingua.attiva = 'es';
+        w = mount(vSelect as never, { attachTo: document.body, props: { options: BASI, label: 'nome' } });
+        await flushPromises();
+        expect(nomi()).toContain('Quitar la selección');
     });
 });
 

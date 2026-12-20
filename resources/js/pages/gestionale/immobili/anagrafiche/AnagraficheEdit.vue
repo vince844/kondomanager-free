@@ -11,15 +11,12 @@ import ImmobileLayout from '@/layouts/gestionale/ImmobileLayout.vue';
 import { usePermission } from "@/composables/permissions";
 import PageHeaderGuide from '@/components/PageHeaderGuide.vue';
 import { Button } from '@/components/ui/button';
-import { Save, LoaderCircle, Info, UserCheck, CalendarDays, Coins, List } from 'lucide-vue-next';
+import { Save, LoaderCircle, UserCheck, CalendarDays, Coins, List } from 'lucide-vue-next';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import InputError from '@/components/InputError.vue';
 import { Textarea } from '@/components/ui/textarea';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
-import { Separator } from '@/components/ui/separator';
-import { useDateConverter } from '@/composables/useDateConverter';
-import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
 import VueDatePicker from '@vuepic/vue-datepicker';
 import '@vuepic/vue-datepicker/dist/main.css';
 import vSelect from "vue-select";
@@ -28,6 +25,8 @@ import type { BreadcrumbItem } from '@/types';
 import type { Immobile } from '@/types/gestionale/immobili';
 import type { Anagrafica, AnagraficaWithPivot } from '@/types/anagrafiche';
 import type { DropdownType } from '@/types/dropdown';
+import { useDateConverter } from '@/composables/useDateConverter';
+import SuggerimentoDellaI from '@/components/assemblee/convocazione/SuggerimentoDellaI.vue';
 
 const props = defineProps<{
   condominio: Building;
@@ -173,20 +172,10 @@ const submit = () => {
                   <div class="sm:col-span-3">
                     <div class="flex items-center gap-1 mb-1.5">
                       <Label for="quota" class="font-bold text-xs uppercase tracking-widest text-slate-500">Quota competenza (%)</Label>
-                      <HoverCard>
-                        <HoverCardTrigger as-child>
-                          <button type="button" class="cursor-pointer flex items-center">
-                            <Info class="w-3.5 h-3.5 text-slate-400 hover:text-indigo-500 transition-colors" />
-                          </button>
-                        </HoverCardTrigger>
-                        <HoverCardContent class="w-80 z-50 font-sans tracking-normal lowercase first-letter:uppercase">
-                           <div class="space-y-2">
-                             <p class="text-sm">Indica il peso di questo soggetto nel riparto spese interno all'unità.</p>
-                             <Separator class="my-2" />
-                             <p class="text-[11px] text-slate-500">Esempio: 2 comproprietari al 50%.</p>
-                           </div>
-                        </HoverCardContent>
-                      </HoverCard>
+                      <SuggerimentoDellaI testo="Indica il peso di questo soggetto nel riparto spese interno all'unità. Esempio: 2 comproprietari al 50%.">
+                        <p>Indica il peso di questo soggetto nel riparto spese interno all'unità.</p>
+                        <p class="text-neutral-300">Esempio: 2 comproprietari al 50%.</p>
+                      </SuggerimentoDellaI>
                     </div>
 
                     <Input
@@ -227,16 +216,9 @@ const submit = () => {
                   <div>
                     <div class="flex items-center gap-1 mb-1.5">
                       <Label for="data_fine" class="font-bold text-xs uppercase tracking-widest text-slate-500">Data fine competenza</Label>
-                      <HoverCard>
-                        <HoverCardTrigger as-child>
-                          <button type="button" class="cursor-pointer flex items-center">
-                            <Info class="w-3.5 h-3.5 text-slate-400 hover:text-amber-500 transition-colors" />
-                          </button>
-                        </HoverCardTrigger>
-                        <HoverCardContent class="w-80 z-50 font-sans tracking-normal lowercase first-letter:uppercase">
-                          <p class="text-sm">L'ultimo giorno in cui questa riga vale. <strong>Interrompe gli addebiti:</strong> dalla 1.11 il riparto ferma la quota a quel giorno e, se qualcuno cambia nel periodo, divide per giorni. Le rate già emesse non cambiano: se la data viene da un passaggio, le regola il suo conguaglio; se la scrivi qui, il conguaglio, se serve, si scrive con un saldo manuale dal Wallet.</p>
-                        </HoverCardContent>
-                      </HoverCard>
+                      <SuggerimentoDellaI testo="L'ultimo giorno in cui questa riga vale. Interrompe gli addebiti: dalla 1.11 il riparto ferma la quota a quel giorno e, se qualcuno cambia nel periodo, divide per giorni. Le rate già emesse non cambiano: se la data viene da un passaggio, le regola il suo conguaglio; se la scrivi qui, il conguaglio, se serve, si scrive con un saldo manuale dal Wallet.">
+                        <p>L'ultimo giorno in cui questa riga vale. <strong class="font-semibold">Interrompe gli addebiti:</strong> dalla 1.11 il riparto ferma la quota a quel giorno e, se qualcuno cambia nel periodo, divide per giorni. Le rate già emesse non cambiano: se la data viene da un passaggio, le regola il suo conguaglio; se la scrivi qui, il conguaglio, se serve, si scrive con un saldo manuale dal Wallet.</p>
+                      </SuggerimentoDellaI>
                     </div>
 
                     <VueDatePicker

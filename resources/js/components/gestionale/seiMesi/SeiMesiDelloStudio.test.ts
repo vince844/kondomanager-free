@@ -29,6 +29,15 @@ vi.mock('@inertiajs/vue3', () => ({
     Link: { props: ['href'], template: '<a :href="href"><slot /></a>' },
     router: { visit: vi.fn() },
     usePage: () => ({ props: {} }),
+    // I sei mesi passano da `useHttp` di Inertia: qui vanno al finto axios della prova; fermare la fila ferma la richiesta.
+    useHttp: () => ({
+        get: async (url: string, o?: { onCancelToken?: (g: { cancel: () => void }) => void }) => {
+            const ferma = new AbortController();
+            o?.onCancelToken?.({ cancel: () => ferma.abort() });
+
+            return (await (await import('axios')).default.get(url, { signal: ferma.signal })).data;
+        },
+    }),
 }));
 vi.mock('@/composables/permissions', () => ({ usePermission: () => ({ generateRoute: (nome: string) => `admin.${nome}`, hasPermission: () => true }) }));
 (globalThis as unknown as { route: unknown }).route = (nome: string, p?: Record<string, unknown>) => `/${nome}${p ? '?' + new URLSearchParams(p as Record<string, string>).toString() : ''}`;

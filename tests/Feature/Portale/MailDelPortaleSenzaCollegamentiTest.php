@@ -35,6 +35,8 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Spatie\Permission\Models\Role as RuoloSpatie;
 
+require_once __DIR__ . '/../../Support/elenchiDelPortale.php';
+
 /** Un testo con un collegamento, un collegamento automatico e un'immagine verso un sito che non è il gestionale. */
 const MAIL_PORTALE_COLLEGAMENTI = 'dettagli [qui](https://altrove.example/x) <https://altrove.example/y> ![foto](https://altrove.example/i.png)';
 
@@ -144,8 +146,9 @@ test('decisione 136 — le mail delle segnalazioni e dei commenti non portano co
     $gino = mailPortaleCondomino('Gino [Neri](https://altrove.example/gino)', 'Gino Neri', [], 'Condòmino moderato');
 
     // L'autore apre la segnalazione dal portale. Va in moderazione: l'amministratore riceve «da approvare».
-    $this->actingAs($this->mario)->post(route('user.segnalazioni.store'), [
-        'subject' => 'Perdita in cantina: '.MAIL_PORTALE_COLLEGAMENTI, 'description' => 'x', 'priority' => 'alta', 'stato' => 'aperta',
+    mandaDalPortale($this->mario, [
+        // Dalla 1.13.0-beta.5 il titolo del portale ha al massimo 120 caratteri (la finestra di F).
+        'subject' => 'Muffa: '.MAIL_PORTALE_COLLEGAMENTI, 'description' => 'x', 'priority' => 'alta', 'stato' => 'aperta',
         'condominio_id' => $this->aurora->id, 'is_private' => false,
     ])->assertSessionHasNoErrors();
     $s = Segnalazione::query()->latest('id')->firstOrFail();
@@ -174,7 +177,7 @@ test('decisione 136 — le mail delle segnalazioni e dei commenti non portano co
     ])->assertSessionHasNoErrors();
 
     // Una privata dell'autore resa pubblica: «resa pubblica» all'autore.
-    $this->actingAs($this->mario)->post(route('user.segnalazioni.store'), [
+    mandaDalPortale($this->mario, [
         'subject' => 'Muffa: '.MAIL_PORTALE_COLLEGAMENTI, 'description' => 'x', 'priority' => 'media', 'stato' => 'aperta',
         'condominio_id' => $this->aurora->id, 'is_private' => true,
     ])->assertSessionHasNoErrors();
@@ -239,7 +242,7 @@ test('decisione 136 — le mail dei documenti caricati dal portale non portano c
 
 test('decisione 136 — un testo comune arriva nella mail com\'è, parentesi e apostrofi compresi', function () {
     // La controprova: la correzione toglie solo ciò che forma un collegamento.
-    $this->actingAs($this->luigi)->post(route('user.segnalazioni.store'), [
+    mandaDalPortale($this->luigi, [
         'subject' => "Perdita d'acqua (scala B) al 2° piano", 'description' => 'x', 'priority' => 'alta', 'stato' => 'aperta',
         'condominio_id' => $this->aurora->id, 'is_private' => false,
     ])->assertSessionHasNoErrors();
@@ -259,7 +262,7 @@ test('decisione 136 — il saluto delle mail «nuova» e «da approvare» non po
     $categoria = CategoriaDocumento::create(['name' => 'Verbali', 'description' => 'x']);
 
     // Una segnalazione, una comunicazione e un documento dall'autore: «da approvare» all'amministratore; approvati, «nuova» al vicino.
-    $this->actingAs($this->mario)->post(route('user.segnalazioni.store'), [
+    mandaDalPortale($this->mario, [
         'subject' => 'Perdita in cantina', 'description' => 'x', 'priority' => 'alta', 'stato' => 'aperta',
         'condominio_id' => $this->aurora->id, 'is_private' => false,
     ])->assertSessionHasNoErrors();
@@ -284,10 +287,11 @@ test('decisione 136 — il saluto delle mail «nuova» e «da approvare» non po
     ];
     mailPortaleSoloIndirizziDelGestionale($classi);
 
-    // Il saluto c'è, con il nome di chi la riceve come testo: ogni classe è arrivata almeno una volta a uno dei due nomi.
+    // Il saluto c'è, con il nome di chi la riceve come testo: ogni classe è arrivata almeno una volta a uno dei due nomi. Dalla 1.13.0-beta.5
+    // (decisione 1477) la «nuova» parte all'account del vicino, non alla sua anagrafica: il saluto porta il nome dell'account.
     $salutati = [];
     foreach (mailPortaleRese() as $resa) {
-        foreach (['Salve Luigi Verdihttps://altrove.example/saluto-anagrafica', 'Salve Studio Bianchihttps://altrove.example/saluto-amministratore'] as $saluto) {
+        foreach (['Salve Luigi Verdihttps://altrove.example/saluto-utente', 'Salve Studio Bianchihttps://altrove.example/saluto-amministratore'] as $saluto) {
             if (in_array($resa['classe'], $classi, true) && str_contains($resa['testo'], $saluto)) {
                 $salutati[] = $resa['classe'];
             }
@@ -301,7 +305,7 @@ test('decisione 136 — il saluto delle mail «nuova» e «da approvare» non po
 
 test('decisione 136 — un oggetto con le parentesi angolari arriva intero nel testo della mail', function () {
     // Le angolari non formano collegamenti nelle mail: il modello scrive ogni riga come testo. Il testo resta com'è.
-    $this->actingAs($this->luigi)->post(route('user.segnalazioni.store'), [
+    mandaDalPortale($this->luigi, [
         'subject' => 'Temperatura < 18 gradi in caldaia, > 25 in sala', 'description' => 'x', 'priority' => 'alta', 'stato' => 'aperta',
         'condominio_id' => $this->aurora->id, 'is_private' => false,
     ])->assertSessionHasNoErrors();
@@ -312,8 +316,9 @@ test('decisione 136 — un oggetto con le parentesi angolari arriva intero nel t
 });
 
 test('decisione 136 — un indirizzo fra parentesi angolari o un collegamento HTML scritti da un condòmino restano testo', function () {
-    $oggetto = 'Vedi <https://altrove.example/automatico> e <a href="https://altrove.example/html">qui</a> <img src="https://altrove.example/i.png">';
-    $this->actingAs($this->luigi)->post(route('user.segnalazioni.store'), [
+    // Dalla 1.13.0-beta.5 il titolo del portale ha al massimo 120 caratteri (la finestra di F): gli indirizzi sono più corti, le tre forme le stesse.
+    $oggetto = 'Vedi <https://altrove.example/a> e <a href="https://altrove.example/h">qui</a> <img src="https://altrove.example/i.png">';
+    mandaDalPortale($this->luigi, [
         'subject' => $oggetto, 'description' => 'x', 'priority' => 'alta', 'stato' => 'aperta',
         'condominio_id' => $this->aurora->id, 'is_private' => false,
     ])->assertSessionHasNoErrors();

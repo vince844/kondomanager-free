@@ -129,7 +129,7 @@ it('l\'ultima pagina ha la scheda «Su questo computer», aperta per chi ha risp
         ->toContain('Su questo computer')
         ->toContain('Non devi fare niente')
         ->toContain('Il pianificatore gira mentre usi il programma. Il controllo degli aggiornamenti e i promemoria saltati a computer spento partono alla prima pagina del pannello che apri.')
-        ->toContain('le email in attesa da più di 3 giorni non partono da sole: le decidi nell')
+        ->toContain('le email in attesa da più di 3 giorni non partono da sole: le decidi in «Da fare»')
         ->and($server)->toContain("tab: 'webhook'")
         ->and(substr_count($server, 'data-scheda='))->toBe(4)
         ->and($server)->toContain('public_html/artisan schedule:run')

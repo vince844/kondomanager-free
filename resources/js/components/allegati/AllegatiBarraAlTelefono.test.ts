@@ -5,16 +5,16 @@
 
 /**
  * 1.12.0-beta.12 (H4): nel riquadro «Allegati» della scheda, a 375 px, la barra «Aggiungi allegati» accanto al tasto «Foto» si tagliava in «Aggiungi all…».
- * Dove lo schermo si tocca (il tasto «Foto» c'è) la barra e il tasto hanno margini e spazi più stretti (`px-3`, `gap-2`): con 375 px di schermo la scritta
- * ha circa 24 px in più, e si legge intera. Al computer la barra resta com'era (`px-4`, `gap-3`).
+ * Dalla Fase 1-bis della beta.12 (P2): dove lo schermo si tocca, i formati, i posti rimasti e la frase della foto si leggono senza aprire niente.
  *
- * Dalla Fase 1-bis della beta.12 (P2): dove lo schermo si tocca, sotto la barra, una riga con i formati, i posti rimasti e la frase della foto.
+ * Dalla 1.13.0-beta.5 (decisioni 1461 (4) e 1462 (2)) la barra è il riquadro comune «Seleziona i file»: al telefono la frase è «Tocca per scegliere i
+ * file.», i formati, i posti e la frase della foto sono scritti dentro il riquadro, e «Scatta una foto» sta dentro il riquadro, sotto l'etichetta e
+ * fuori da lei (toccarlo non apre la scelta dei file). Il titolo non si taglia più: sta su una riga sua, al centro.
  *
- * Che cosa non copre: la misura vera dei caratteri (jsdom non impagina): la larghezza l'ha stimata il costruttore con i margini della scheda, e si guarda a
- * video a 375 px.
+ * Che cosa non copre: la misura vera dei caratteri (jsdom non impagina): si guarda a video a 390 px.
  */
-import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
+import { describe, expect, test, vi } from 'vitest';
+import { mount } from '@vue/test-utils';
 
 vi.mock('laravel-vue-i18n', () => ({
     trans: (chiave: string) => chiave,
@@ -48,48 +48,47 @@ function dispositivo(conIlDito: boolean) {
     });
 }
 
-describe('la barra «Aggiungi allegati» del riquadro della scheda', () => {
-    test('dove lo schermo si tocca, con il tasto «Foto», la barra e il tasto sono più stretti', () => {
+describe('il riquadro «Seleziona i file» al telefono e al computer', () => {
+    test('dove lo schermo si tocca, «Scatta una foto» sta dentro il riquadro, fuori dall\'etichetta che apre la scelta dei file, alto 40 px', () => {
         dispositivo(true);
-        const w = mount(AllegatiCampoModuli, { props: { modelValue: [], massimo: 6, rimasti: 6, limiteFile: '20 MB', aspetto: 'zona', accept: ['jpg', 'pdf'] }, attachTo: document.body });
-        const barra = w.get('button[data-zona-allegati]');
-        // Con il codice di prima: `px-4` e `gap-3` anche qui, e il tasto «Foto» `px-4`.
-        expect(barra.classes()).toEqual(expect.arrayContaining(['px-3', 'gap-2']));
-        expect(barra.classes()).not.toContain('px-4');
-        expect(w.get('button[data-azione="foto-zona"]').classes()).toContain('px-3');
+        const w = mount(AllegatiCampoModuli, { props: { modelValue: [], massimo: 6, rimasti: 6, limiteFile: '20 MB', aspetto: 'zona', formati: ['jpg', 'pdf'] }, attachTo: document.body });
+        const riquadro = w.get('[data-zona-allegati]');
+        const foto = w.get('button[data-azione="foto-zona"]');
+        expect(riquadro.element.contains(foto.element)).toBe(true);
+        expect(riquadro.get('label').element.contains(foto.element)).toBe(false);
+        expect(foto.text()).toBe('allegati.upload.take_photo');
+        // Il pulsante chiaro da 30 px, che dove il puntatore è un dito diventa di 40 (decisione 296, F2).
+        expect(foto.classes()).toEqual(expect.arrayContaining(['h-[30px]', 'pointer-coarse:h-10', 'border-neutral-300', 'bg-card']));
         w.unmount();
     });
 
-    // P2 della lente P (Fase 1-bis della beta.12): al tocco il suggerimento della «i» non si apre (e la «i» sta dentro la barra, che apre la scelta dei
-    // file), quindi dove c'è il tasto «Foto» la frase della foto, i formati e i posti rimasti si scrivono in una riga sotto la barra. Con il codice di
-    // prima stavano solo nel suggerimento: al telefono non si leggevano.
-    test('dove lo schermo si tocca, la frase della foto, i formati e i posti rimasti si leggono sotto la barra, senza aprire la «i»', () => {
+    // P2 della lente P (Fase 1-bis della beta.12): al tocco niente si apre al passaggio del dito, quindi la frase della foto, i formati e i posti rimasti
+    // si leggono scritti. Prima stavano in una riga sotto la barra; ora nel riquadro, sotto il titolo.
+    test('dove lo schermo si tocca, la frase dice di toccare, e la frase della foto, i formati e i posti rimasti si leggono nel riquadro', () => {
         dispositivo(true);
         const w = mount(AllegatiCampoModuli, { props: { modelValue: [], massimo: 6, rimasti: 6, limiteFile: '20 MB', aspetto: 'zona' }, attachTo: document.body });
-        const riga = w.find('[data-riga="suggerimento-al-tocco"]');
-        expect(riga.exists()).toBe(true);
-        expect(riga.text()).toContain('allegati.upload.photo_hint');
-        expect(riga.text()).toContain('allegati.upload.hint_zona#6');
-        // La riga è fuori dalla barra: toccarla non apre la scelta dei file.
-        expect(w.get('button[data-zona-allegati]').element.contains(riga.element)).toBe(false);
+        const riquadro = w.get('[data-zona-allegati]');
+        expect(riquadro.get('[data-frase]').text()).toBe('allegati.upload.zona_frase_tocco');
+        expect(riquadro.get('[data-riga-formati]').text()).toBe('allegati.upload.hint_zona#6');
+        expect(riquadro.get('[data-nota]').text()).toBe('allegati.upload.photo_hint');
         w.unmount();
     });
 
-    test('senza immagini fra i formati la riga dice i formati e i posti, non la frase della foto (e il tasto «Foto» non c\'è)', () => {
+    test('senza immagini fra i formati: niente «Scatta una foto» e niente frase della foto; i formati e i posti restano', () => {
         dispositivo(true);
         const w = mount(AllegatiCampoModuli, { props: { modelValue: [], massimo: 6, rimasti: 6, limiteFile: '20 MB', aspetto: 'zona', formati: ['pdf'] }, attachTo: document.body });
         expect(w.find('button[data-azione="foto-zona"]').exists()).toBe(false);
-        expect(w.find('[data-riga="suggerimento-al-tocco"]').exists()).toBe(false);
+        expect(w.find('[data-nota]').exists()).toBe(false);
+        expect(w.get('[data-riga-formati]').text()).toBe('allegati.upload.hint_zona#6');
         w.unmount();
     });
 
-    test('al computer la barra resta com\'era', () => {
+    test('al computer: la frase del trascinamento, niente «Scatta una foto»', () => {
         dispositivo(false);
-        const w = mount(AllegatiCampoModuli, { props: { modelValue: [], massimo: 6, rimasti: 6, limiteFile: '20 MB', aspetto: 'zona', accept: ['jpg', 'pdf'] }, attachTo: document.body });
+        const w = mount(AllegatiCampoModuli, { props: { modelValue: [], massimo: 6, rimasti: 6, limiteFile: '20 MB', aspetto: 'zona', formati: ['jpg', 'pdf'] }, attachTo: document.body });
         expect(w.find('button[data-azione="foto-zona"]').exists()).toBe(false);
-        expect(w.get('button[data-zona-allegati]').classes()).toEqual(expect.arrayContaining(['px-4', 'gap-3']));
-        // Al computer la «i» si apre al passaggio del mouse e dalla tastiera: la riga sotto la barra non c'è.
-        expect(w.find('[data-riga="suggerimento-al-tocco"]').exists()).toBe(false);
+        expect(w.get('[data-frase]').text()).toBe('allegati.upload.zona_frase');
+        expect(w.find('[data-sotto-al-riquadro]').exists()).toBe(false);
         w.unmount();
     });
 });

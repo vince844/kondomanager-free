@@ -43,8 +43,8 @@ export interface StatoSospensione {
 }
 
 export const ETICHETTA_DURATA = 'Per quanto tempo si tengono le righe';
-export const TITOLO_CARTA_DURATA = 'Il registro delle modifiche';
-export const DESCRIZIONE_CARTA_DURATA = 'Impostazioni dello studio. Il registro non si spegne: un registro spento manca proprio il giorno in cui serve.';
+/** La frase sotto il titolo della finestra di «Cambia», sulla card «Conservazione» del registro dello studio. */
+export const DESCRIZIONE_DURATA = 'Le righe più vecchie della durata scelta si tolgono da sole. Il registro non si spegne: un registro spento manca proprio il giorno in cui serve.';
 
 /** Le cifre all'italiana con il punto delle migliaia anche a quattro cifre («1.250»: il formato italiano del browser scriverebbe «1250»). */
 export function cifra(n: number): string {

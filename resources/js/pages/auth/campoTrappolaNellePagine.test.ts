@@ -16,10 +16,11 @@
  */
 
 import { describe, expect, test, vi } from 'vitest';
-import { defineComponent, h, reactive } from 'vue';
+import { defineComponent, h, nextTick, reactive } from 'vue';
 import { mount } from '@vue/test-utils';
 
 let moduli: Record<string, unknown>[] = [];
+let erroriDellaPagina: Record<string, string> = {};
 vi.mock('@inertiajs/vue3', () => ({
     Head: { template: '<div />' },
     Link: defineComponent({
@@ -31,7 +32,7 @@ vi.mock('@inertiajs/vue3', () => ({
         moduli.push(f as Record<string, unknown>);
         return f;
     },
-    usePage: () => ({ props: { auth: { user: { name: 'Persona Vera', email: 'persona@example.test', email_verified_at: null } }, errors: {} } }),
+    usePage: () => ({ props: { auth: { user: { name: 'Persona Vera', email: 'persona@example.test', email_verified_at: null } }, errors: erroriDellaPagina } }),
 }));
 vi.mock('laravel-vue-i18n', () => ({ trans: (chiave: string) => chiave }));
 (globalThis as Record<string, unknown>).route = (nome: string) => `/${nome}`;
@@ -70,12 +71,49 @@ describe('Impostazioni › Profilo: «Clicca qui per ricevere una nuova email di
         const w = mount(Profile, {
             props: { mustVerifyEmail: true, trappola },
             global: {
-                stubs: { AppLayout: contenitore, SettingsLayout: contenitore, DeleteUser: true, HeadingSmall: true, TransitionRoot: contenitore },
+                stubs: { TelaioSecondoIlRuolo: contenitore, AppLayout: contenitore, SettingsLayout: contenitore, DeleteUser: true, HeadingSmall: true, TransitionRoot: contenitore },
                 mocks: { route: (n: string) => `/${n}` },
             },
         });
         const collegamento = w.find('button[data-campi]');
         expect(JSON.parse(collegamento.attributes('data-campi') as string)).toEqual({ my_name_Ab12: '', valid_from: 'cifrato' });
         w.unmount();
+    });
+});
+
+describe('quando il server ferma il modulo, la pagina dice perché (`errors.modulo`)', () => {
+    const frase = 'Il modulo è rimasto aperto troppo a lungo: ricarica la pagina.';
+
+    test.each([
+        ['Register', async () => (await import('./Register.vue')).default],
+        ['ForgotPassword', async () => (await import('./ForgotPassword.vue')).default],
+        ['VerifyEmail', async () => (await import('./VerifyEmail.vue')).default],
+    ])('%s', async (_nome, carica) => {
+        moduli = [];
+        const w = mount(await carica(), {
+            props: { trappola },
+            global: { stubs: { AuthLayout: contenitore, AuthBase: contenitore, TextLink: true }, mocks: { route: (n: string) => `/${n}` } },
+        });
+        expect(w.find('[data-errore="modulo"]').exists()).toBe(false);
+
+        (moduli[0] as { errors: Record<string, string> }).errors = { modulo: frase };
+        await nextTick();
+        expect(w.find('[data-errore="modulo"]').text()).toBe(frase);
+        w.unmount();
+    });
+
+    test('Impostazioni › Profilo', async () => {
+        erroriDellaPagina = { modulo: frase };
+        const Profile = (await import('../settings/Profile.vue')).default;
+        const w = mount(Profile, {
+            props: { mustVerifyEmail: true, trappola },
+            global: {
+                stubs: { TelaioSecondoIlRuolo: contenitore, AppLayout: contenitore, SettingsLayout: contenitore, DeleteUser: true, HeadingSmall: true, TransitionRoot: contenitore },
+                mocks: { route: (n: string) => `/${n}` },
+            },
+        });
+        expect(w.text()).toContain(frase);
+        w.unmount();
+        erroriDellaPagina = {};
     });
 });

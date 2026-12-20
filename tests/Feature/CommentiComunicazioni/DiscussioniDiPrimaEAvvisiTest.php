@@ -191,17 +191,22 @@ test('nel portale «Approva», «Nascondi» e «Mostra di nuovo» non si offrono
             ->mapWithKeys(fn ($commento) => [$commento['id'] => $commento['azioni']]);
     };
 
+    // Dalla 1.13.0-beta.5 il portale manda solo i commenti pubblicati e i propri in attesa (contratto `DiscussioneDellaComunicazione`): quello in
+    // attesa e quello nascosto di Mario lo studio li modera dal pannello.
+    expect($azioni('user')->keys()->all())->toBe([$pubblicato]);
     foreach ([$inAttesa, $pubblicato, $nascosto] as $id) {
-        expect($azioni('user')[$id]['approva'])->toBeFalse()
-            ->and($azioni('user')[$id]['nascondi'])->toBeFalse()
-            ->and($azioni('user')[$id]['mostra'])->toBeFalse();
+        expect($azioni('user')[$id]['approva'] ?? false)->toBeFalse()
+            ->and($azioni('user')[$id]['nascondi'] ?? false)->toBeFalse()
+            ->and($azioni('user')[$id]['mostra'] ?? false)->toBeFalse();
     }
     expect($azioni('admin')[$inAttesa]['approva'])->toBeTrue()
         ->and($azioni('admin')[$pubblicato]['nascondi'])->toBeTrue()
         ->and($azioni('admin')[$nascosto]['mostra'])->toBeTrue();
 });
 
-test('nella scheda della segnalazione del portale chi modera può ancora approvare e nascondere: i comandi passano dalle rotte del pannello', function () {
+test('nella scheda della segnalazione chi modera approva e nasconde dal pannello: il portale non ha i comandi della moderazione', function () {
+    // Fino alla 1.13.0-beta.5 la scheda del portale dava a chi modera «Approva» e «Nascondi». La pagina nuova del portale (contratto
+    // `CommentoDellaSegnalazione`) ha solo «Modifica» ed «Elimina» per i propri commenti: chi modera lo fa dalla scheda del pannello.
     // Per aprire la scheda del portale lo studio ha un'anagrafica nel palazzo (l'amministratore dello scenario).
     $s = ccmSegnalazione($this->aurora, $this->mario);
     $inAttesa = ccmCommentoSalvato($s, $this->admin, 'Il mio in attesa', $this->aurora, null, 'in_attesa');
@@ -210,7 +215,15 @@ test('nella scheda della segnalazione del portale chi modera può ancora approva
     $props = json_decode(json_encode(
         $this->actingAs($this->admin)->get(route('user.segnalazioni.show', $s))->assertOk()->viewData('page')['props']
     ), true);
-    $righe = collect($props['segnalazione']['commenti'])->merge($props['segnalazione']['commentiInAttesa'] ?? [])->keyBy('id');
+    $righe = collect($props['segnalazione']['commenti']['elenco'])->keyBy('id');
+    expect($righe->keys()->all())->toBe([$inAttesa, $pubblicato])
+        ->and($righe[$inAttesa]['in_attesa'])->toBeTrue()
+        ->and(array_keys($righe[$pubblicato]))->not->toContain('azioni');
+
+    $pannello = json_decode(json_encode(
+        $this->actingAs($this->admin)->get(route('admin.segnalazioni.show', $s))->assertOk()->viewData('page')['props']
+    ), true);
+    $righe = collect($pannello['segnalazione']['commenti'])->merge($pannello['segnalazione']['commentiInAttesa'] ?? [])->keyBy('id');
 
     expect($righe[$inAttesa]['azioni']['approva'])->toBeTrue()
         ->and($righe[$pubblicato]['azioni']['nascondi'])->toBeTrue();

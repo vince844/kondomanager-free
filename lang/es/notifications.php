@@ -93,6 +93,29 @@ return [
         'action'    => 'Ver comunicación',
     ],
 
+    // Una comunicación nueva que pide la confirmación de lectura (1.13.0-beta.5, etapa 12): se envía en lugar de `new_communication`.
+    'communication_to_confirm' => [
+        'subject'   => 'Comunicación por confirmar',
+        'greeting'  => 'Hola :name',
+        'line_1'    => 'El usuario :user ha publicado una comunicación en el tablón de la comunidad y pide confirmar que la has leído.',
+        'object'    => 'Asunto',
+        'priority'  => 'Prioridad',
+        'line_2'    => 'Abre la comunicación y pulsa «Confirmo que la he leído».',
+        'action'    => 'Abrir la comunicación',
+    ],
+
+    // El resultado de la transferencia comunicada desde el portal (1.13.0-beta.5, etapa 12).
+    'transfer_reviewed' => [
+        'subject_registrato' => 'Tu transferencia ha sido registrada',
+        'subject_rifiutato'  => 'La transferencia que comunicaste no consta',
+        'greeting'           => 'Hola :name',
+        'line_registrato'    => 'La administración ha registrado la transferencia que comunicaste para «:rata».',
+        'line_rifiutato'     => 'La administración no ha encontrado la transferencia que comunicaste para «:rata».',
+        'motivo'             => 'Motivo',
+        'line_di_nuovo'      => 'Cuando hayas hecho la transferencia, puedes comunicarla de nuevo desde la agenda del portal.',
+        'action'             => 'Abrir la agenda',
+    ],
+
     // Document approved (ApprovedDocumentoNotification)
     'approved_document' => [
         'subject'     => 'Documento aprobado',
@@ -108,6 +131,9 @@ return [
         'subject'     => 'Nuevo documento pendiente de aprobación',
         'greeting'    => 'Hola :name',
         'line_1'      => 'El usuario :user ha creado un nuevo documento en el archivo de la comunidad.',
+        // Il documento tornato da approvare per un file nuovo cambiato dal portale (19/12/2026).
+        'subject_file' => 'Documento pendiente de aprobación otra vez: el archivo ha cambiado',
+        'line_1_file' => 'El usuario :user ha cambiado el archivo de un documento del archivo que ya estaba aprobado: vuelve a estar pendiente de aprobación.',
         'line_2'      => 'El documento está pendiente de aprobación porque quien lo ha enviado no tiene permiso para publicarlo.',
         'title'       => 'Título',
         'description' => 'Descripción',
@@ -182,7 +208,7 @@ return [
     // New comment
     'new_ticket_comment' => [
         'subject'  => 'Nuevo comentario en: :entity',
-        'greeting' => '¡Hola!',
+        'greeting' => 'Hola :name',
         'line_1'   => ':user ha dejado un nuevo comentario:',
         'action'   => 'Ver la incidencia',
         'line_2'   => 'Recibes este correo porque estás involucrado en esta incidencia.',
@@ -237,7 +263,7 @@ return [
     // Communication comments
     'new_communication_comment' => [
         'subject'  => 'Nuevo comentario en: :entity',
-        'greeting' => '¡Hola!',
+        'greeting' => 'Hola :name',
         'line_1'   => ':user ha dejado un nuevo comentario:',
         'action'   => 'Ver la comunicación',
         'line_2'   => 'Recibes este correo porque estás involucrado en esta comunicación.',
@@ -389,5 +415,69 @@ return [
         'line_1_nobody' => ':user ha quitado la asignación del aviso ":title", del que te encargabas tú.',
         'line_1_self' => ':user ha tomado para sí el aviso ":title", del que te encargabas tú.',
         'action' => 'Ver aviso',
+    ],
+    // La delegación dada desde el portal (1.13.0-beta.5, etapa 15, decisión 1541): el correo al delegado y al despacho, con la delegación adjunta.
+    'delega_portale' => [
+        'delegato' => [
+            'subject' => ':delegante te ha dado su delegación para la junta',
+            'greeting' => 'Estimado/a :nome:',
+            'line_data' => ':delegante te ha dado su delegación para :assemblea, :punti.',
+            'line_allegata' => 'La delegación va adjunta: llévala contigo a la junta, impresa o en el teléfono.',
+            'line_cambia' => 'Si la delegación cambia o se revoca, te escribiremos de nuevo.',
+            'subject_revocata' => 'La delegación de :delegante ya no es válida',
+            'line_revocata' => 'La delegación que :delegante te había dado para :assemblea ya no es válida: en la junta no lo representas.',
+            'action' => 'Abrir la junta',
+        ],
+        'studio' => [
+            'subject' => 'Delegación desde el portal: :delegante a :delegato',
+            'line_data' => ':delegante ha dado desde el portal su delegación a :delegato para :assemblea, :punti, :firma.',
+            'firma_accesso' => 'firmada con su acceso',
+            'firma_mano' => 'firmada a mano (el archivo va adjunto)',
+            'line_valida' => 'Está entre las delegaciones recibidas de la junta, con el cómputo del quinto.',
+            'line_da_decidere' => 'Supera el quinto: la decide el presidente al abrir la sesión.',
+            'line_rifiutata' => 'No ha sido aceptada: :motivo',
+            'line_email_si' => 'El correo con la delegación se ha enviado también a :delegato.',
+            'line_email_no' => ':delegato no ha recibido el correo: lo avisa quien delega.',
+            // Il delegato con l'account che ha spento «Aggiornamento delega» (decisione 1554 (2)).
+            'line_email_portale' => ':delegato ha elegido no recibir los correos de las delegaciones: la encuentra en el portal, en «También representas a».',
+            // La delega oltre il quinto da decidere dal presidente non parte al delegato (tappa 16, dopo la decisione 1554).
+            'line_email_da_decidere' => 'El correo con la delegación no se ha enviado a :delegato, porque la delegación espera la decisión del presidente.',
+            'subject_revocata' => 'Delegación revocada desde el portal: :delegante',
+            'line_revocata' => ':delegante ha revocado desde el portal la delegación a :delegato para :assemblea.',
+            'action' => 'Abrir la junta',
+        ],
+        'tutti_i_punti' => 'para todos los puntos',
+        'il_punto' => 'para el punto :punti',
+        'i_punti' => 'para los puntos :punti',
+        'assemblea' => 'la junta :tipo de :condominio del :giorno',
+        // Il :tipo di «assemblea» nella lingua dell'email (tappa 16, dopo la decisione 1554).
+        'tipi' => [
+            'ordinaria' => 'ordinaria',
+            'straordinaria' => 'extraordinaria',
+        ],
+    ],
+    // Los dos correos del portal sobre las asambleas (1.13.0-beta.5, etapa 16, decisión 1554 (3)): «Nueva asamblea en el portal» cuando la administración
+    // muestra la asamblea a los convocados, «Acta publicada» cuando publica en el portal la copia registrada; solo la primera vez.
+    'assemblee_portale' => [
+        'nuova' => [
+            'subject' => 'Nueva asamblea en el portal: :condominio, :giorno',
+            'greeting' => 'Hola :name',
+            'line_1' => 'La administración ha puesto en el portal de los propietarios la asamblea :tipo de :condominio del :giorno.',
+            'line_pagina' => 'En la página de la asamblea encontrarás las fechas, el lugar y los puntos del orden del día para los que estás convocado.',
+            'line_delega' => 'Si no puedes asistir, desde allí puedes dar la delegación.',
+            'line_convocazione' => 'Este correo es solo un aviso: la convocatoria solo es válida si llega por correo electrónico certificado, carta certificada, fax o en mano.',
+            'action' => 'Abrir la asamblea',
+        ],
+        'verbale' => [
+            'subject' => 'Acta publicada: :condominio, asamblea del :giorno',
+            'greeting' => 'Hola :name',
+            'line_1' => 'La administración ha publicado en el portal de los propietarios el acta de la asamblea :tipo de :condominio del :giorno.',
+            'line_pagina' => 'En la página de la asamblea encontrarás la copia registrada, el resultado de cada punto y cómo participaste.',
+            'action' => 'Abrir la asamblea',
+        ],
+        'tipi' => [
+            'ordinaria' => 'ordinaria',
+            'straordinaria' => 'extraordinaria',
+        ],
     ],
 ];

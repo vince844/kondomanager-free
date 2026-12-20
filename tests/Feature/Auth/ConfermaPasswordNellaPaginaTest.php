@@ -84,6 +84,9 @@ beforeEach(function () {
         'two_factor_recovery_codes' => encrypt(json_encode(['recupero-uno-0001'])),
         'two_factor_confirmed_at'   => now(),
     ]);
+    // Dalla 1.13.0-beta.5 le pagine dell'account sono dello studio: un account senza ruolo è del portale e va al suo profilo (`portale.rimanda`).
+    // Chi ha la verifica in due passaggi qui è una collaboratrice: le prove sono sulle pagine dello studio.
+    $this->conDueFattori->assignRole(RoleEnum::COLLABORATORE->value);
 
     $this->senzaDueFattori = User::factory()->create(['email_verified_at' => now()]);
 });

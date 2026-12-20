@@ -20,8 +20,7 @@
  *
  * ## Cosa questo file NON copre
  *
- * La barra e le card a video (`resources/js/components/users/DataTableToolbar.test.ts`, `UtentiStats.test.ts`,
- * `resources/js/pages/utenti/ElencoUtenti.test.ts`); i filtri per ruolo e per stato, in `FiltriElencoUtentiTest.php`.
+ * La barra e le card a video (`resources/js/pages/utenti/ElencoUtenti.test.ts`, decisione 950); i filtri per ruolo e per stato, in `FiltriElencoUtentiTest.php`.
  */
 
 use App\Enums\Permission as PermissionEnum;

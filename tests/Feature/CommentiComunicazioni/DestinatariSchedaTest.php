@@ -40,7 +40,11 @@ test('nel pannello: una privata senza persone è «Privata, con lo studio»', fu
 test('il portale non riceve i destinatari', function () {
     $c = ccmComunicazione([$this->aurora, $this->borea], $this->admin);
 
+    // Dalla 1.13.0-beta.5 la pagina del portale ha la riga «A chi è andata» (`destinatari`, contratto `PaginaComunicazione`): solo il tipo, i
+    // palazzi della persona fra quelli della comunicazione e il giorno della sua email. Nessuna persona, nessun conto, nessun palazzo degli altri.
     $props = ccmScheda($this, $this->mario, $c, 'user');
-    expect($props)->not->toHaveKey('destinatari')
+    expect(array_keys($props['destinatari']))->toBe(['tipo', 'palazzi', 'email_il'])
+        ->and($props['destinatari']['tipo'])->toBe('palazzi')
+        ->and($props['destinatari']['palazzi'])->toBe([$this->aurora->nome])
         ->and(json_encode($props))->not->toContain('Condominio Borea');
 });

@@ -15,21 +15,25 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
  *   sospensione» se è in corso. La finestra è quella di `SospensioneDellaCancellazione.vue`, montata qui senza il suo pulsante.
  *
  * Le finestre stanno fuori dal menu: si aprono quando il menu si chiude, e il menu non è modale perché la finestra prenda il fuoco.
+ *
+ * Con `grafica-nuova` (il registro dello studio in Impostazioni) i due pulsanti sono quelli chiari delle impostazioni, alti 30 pixel, accanto a «Guida»
+ * nera; nella testata del registro del condominio restano alti `h-8` come la sua «Guida», com'erano.
  */
 import { computed, ref } from 'vue';
 import axios from 'axios';
 import { router } from '@inertiajs/vue3';
 import { usePermission } from '@/composables/permissions';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import SospensioneDellaCancellazione from '@/components/registroModifiche/SospensioneDellaCancellazione.vue';
 import FinestraDellaStampa from '@/components/registroModifiche/FinestraDellaStampa.vue';
 import { ChevronDown, FileText, History, PauseCircle, Printer, ShieldCheck, ShieldX, X } from 'lucide-vue-next';
+import { PULSANTE_CHIARO } from '@/components/impostazioni/caselle/classi';
+import { PULSANTE_CHIARO as PULSANTE_DELLA_FINESTRA } from '@/lib/finestre/pulsanti';
 import { messaggioDellErrore } from '@/lib/registroModifiche/registro';
 import type { StampaDelRegistro } from '@/lib/registroModifiche/stampa';
 
-const props = defineProps<{ stampa: StampaDelRegistro; condominioId?: number | null; condominioNome?: string }>();
+const props = defineProps<{ stampa: StampaDelRegistro; condominioId?: number | null; condominioNome?: string; graficaNuova?: boolean }>();
 const emit = defineEmits<{ (e: 'cambiata'): void }>();
 
 /** La finestra della sospensione, montata senza il suo pulsante: il menu ne legge lo stato e la apre. */
@@ -48,7 +52,8 @@ const inCorso = ref(false);
 const esito = ref<{ integro: boolean; titolo: string; frase: string; verificata_il: string } | null>(null);
 const errore = ref<string | null>(null);
 
-const classePulsante = 'inline-flex h-8 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 shadow-sm transition-colors hover:bg-slate-50 disabled:opacity-60 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800';
+const PULSANTE_DEL_CONDOMINIO = 'inline-flex h-8 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 shadow-sm transition-colors hover:bg-slate-50 disabled:opacity-60 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800';
+const classePulsante = computed(() => (props.graficaNuova ? PULSANTE_CHIARO : PULSANTE_DEL_CONDOMINIO));
 
 async function verifica() {
     aperta.value = true;
@@ -79,7 +84,7 @@ const resto = (e: { titolo: string; frase: string }) => e.frase.startsWith(e.tit
     <DropdownMenu :modal="false">
         <DropdownMenuTrigger as-child>
             <button type="button" :class="classePulsante" data-testid="menu-registro">
-                <History class="h-3.5 w-3.5" /> Registro <ChevronDown class="h-3.5 w-3.5 text-slate-400" />
+                <History class="h-3.5 w-3.5" /> Registro <ChevronDown class="h-3.5 w-3.5" :class="graficaNuova ? 'text-muted-foreground' : 'text-slate-400'" />
             </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" class="w-60">
@@ -105,8 +110,8 @@ const resto = (e: { titolo: string; frase: string }) => e.frase.startsWith(e.tit
 
     <Dialog :open="aperta" @update:open="(v: boolean) => (aperta = v)">
         <DialogContent class="max-w-[520px]" data-testid="finestra-verifica">
-            <DialogHeader>
-                <DialogTitle class="text-lg font-semibold">Verifica l'integrità</DialogTitle>
+            <DialogHeader class="text-left">
+                <DialogTitle>Verifica l'integrità</DialogTitle>
                 <DialogDescription class="text-sm text-slate-500 dark:text-slate-400">
                     Ogni riga nasce con la firma del programma e porta l'impronta di quella prima: così una riga cambiata, aggiunta o tolta fuori dal
                     programma si vede.
@@ -133,7 +138,7 @@ const resto = (e: { titolo: string; frase: string }) => e.frase.startsWith(e.tit
                 per questo la verifica si può rifare quando serve, e la stampa porta l'impronta.
             </p>
             <div class="flex justify-end border-t border-slate-100 pt-3 dark:border-slate-800">
-                <Button variant="outline" size="sm" @click="aperta = false"><X class="h-3.5 w-3.5" /> Chiudi</Button>
+                <button type="button" :class="PULSANTE_DELLA_FINESTRA" @click="aperta = false"><X class="size-3.5 shrink-0" aria-hidden="true" /> Chiudi</button>
             </div>
         </DialogContent>
     </Dialog>

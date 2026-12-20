@@ -32,6 +32,7 @@ use App\Services\Import\PrerequisitoMancante;
 use App\Services\Import\ModelloManualeWriter;
 use App\Services\Import\RicercaEsistenti;
 use App\Services\Import\Rilievo;
+use App\Services\Import\SaltatiDelLotto;
 use App\Services\Import\Severita;
 use App\Services\Import\ReportType;
 use App\Services\Import\SpreadsheetReader;
@@ -208,6 +209,8 @@ class ImportController extends Controller
             'livelli' => $livelli,
             'saldi' => $batch->rapporto['saldi'] ?? null,
             'creati' => array_sum(array_column($livelli, 'creati')),
+            // I saltati divisi come nella pagina dell'esito (Coda 1128): c'erano già, ripetuti nei file, non entrati.
+            'saltati' => SaltatiDelLotto::perLivello($batch),
             'controlli' => $controlli->perLotto($batch),
             // Molti messaggi cominciano già con una guillemet, e incorniciarli sempre produce
             // un doppio paio che a stampa sembra un errore di composizione.
@@ -220,6 +223,7 @@ class ImportController extends Controller
                 'superato' => 'non più modificabile',
                 'spuntato' => 'controllato',
                 'messo_da_parte' => 'non pertinente',
+                'nota' => 'solo per saperlo',
             ],
         ]);
 
@@ -594,6 +598,9 @@ class ImportController extends Controller
         $blocchi = $this->verifica->saldiCheNonEntrano($letto['canonici']);
 
         $anteprima = $this->anteprima->costruisci($letto['canonici']);
+        // Un nome diviso nel file non c'è più: senza questa voce la schermata non lo mostrerebbe fra le cose decise, e non si potrebbe
+        // tornare indietro.
+        $anteprima['persone']['divisi'] = $letto['nomiDivisi'];
         $senzaPermesso = $this->condominioSenzaPermesso($batch, $letto['canonici']) !== null;
         $personeSenzaPermesso = $this->personeSenzaPermesso($batch, $letto['canonici']);
         // Il condominio che c'è già, senza il permesso di modificarlo: la schermata dice che cosa serve al posto di «Unisci» e «Lascia
@@ -643,6 +650,9 @@ class ImportController extends Controller
         if (is_string($chiave) && (str_starts_with($chiave, LivelloSaldi::SCELTA_UNITA) || $chiave === LivelloSaldi::USA_I_CONSIGLI)) {
             return $this->scegliUnitaDelSaldo($request, $this->lotto($uuid, ['files']));
         }
+        if (in_array($chiave, [AnteprimaImport::UNISCI_STESSO_CODICE_FISCALE, AnteprimaImport::DIVIDI_I_NOMI_DOPPI], true)) {
+            return $this->decidiInsieme($chiave, $this->lotto($uuid, ['files']));
+        }
 
         $validato = $request->validate([
             'chiave' => ['required', 'string', 'max:190'],
@@ -676,6 +686,41 @@ class ImportController extends Controller
         ]);
 
         return back()->with($this->flashSuccess('Decisione registrata.'));
+    }
+
+    /**
+     * Tante decisioni con un clic, fra quelle ancora da prendere: le sceglie il server, non un elenco mandato dalla pagina.
+     *
+     * - «Unisci i N con lo stesso codice fiscale»: solo le persone riconosciute dal codice fiscale. Chi ha soltanto lo stesso nome resta da
+     *   decidere uno per uno, perché sul solo nome ci si sbaglia. Dove manca il permesso di modificare, «Unisci» non si prende. Il condominio
+     *   no (decisione 1445 (3)): «Unisci» gli riscrive nome e indirizzo con quelli del file, e si decide sulla sua riga, da solo;
+     * - «Dividili tutti»: i nomi doppi. Chi nasce dalla divisione può esistere già: la domanda in più arriva dopo, come dividendone uno.
+     */
+    private function decidiInsieme(string $chiave, ImportBatch $batch)
+    {
+        $canonici = $this->verifica->verifica($batch)['canonici'];
+        $decisioni = $batch->decisioni ?? [];
+
+        if ($chiave === AnteprimaImport::DIVIDI_I_NOMI_DOPPI) {
+            $nuove = array_fill_keys(array_map(
+                fn (array $d) => 'soggetto:'.$d['chiave'],
+                $this->anteprima->costruisci($canonici)['persone']['da_dividere'],
+            ), 'dividi');
+        } else {
+            $senzaPermesso = $this->personeSenzaPermesso($batch, $canonici);
+            $nuove = array_fill_keys(array_column(array_filter(
+                $this->anteprima->collisioni($canonici)['voci'],
+                fn (array $v) => $v['cosa'] === 'persona'
+                    && $v['motivo'] === RicercaEsistenti::PER_CODICE_FISCALE
+                    && in_array('unisci', $v['scelte'], true)
+                    && ! isset($senzaPermesso[$v['chiave_decisione']]),
+            ), 'chiave_decisione'), 'unisci');
+        }
+
+        // Le decisioni già prese vincono: il pulsante riempie i vuoti, non cambia una scelta.
+        $batch->update(['decisioni' => [...$nuove, ...$decisioni]]);
+
+        return back()->with($this->flashSuccess('Decisioni registrate.'));
     }
 
     /**
@@ -1131,7 +1176,7 @@ class ImportController extends Controller
     /**
      * S5 — Esito: il rapporto, e se l'annullamento è possibile.
      */
-    public function esito(string $uuid, AnnullamentoImportazione $annullamento): Response
+    public function esito(string $uuid, AnnullamentoImportazione $annullamento, ControlliPostImport $controlli): Response
     {
         $batch = $this->lotto($uuid, ['condominio']);
 
@@ -1174,6 +1219,10 @@ class ImportController extends Controller
                         [$batch->condominio_id, $esercizio->id],
                     );
                 })(),
+                // I saldi lasciati fuori si scrivono a mano: la riga che lo dice porta alla pagina.
+                'url_saldi' => $batch->condominio_id === null
+                    ? null
+                    : route('admin.gestionale.saldi.index', $batch->condominio_id),
                 // Dove questi stessi consigli si ritrovano fra tre giorni, quando l'uuid del
                 // lotto non ce l'ha più nessuno. Senza, la card «cosa conviene controllare»
                 // esiste per la durata di una schermata e poi non è più raggiungibile.
@@ -1189,7 +1238,16 @@ class ImportController extends Controller
                     : route('import.rapporto', $batch->uuid),
             ],
             'rapporto' => $batch->rapporto ?? [],
-            'creati' => $batch->itemsCreati()->count(),
+            // Perché una riga non ha creato niente: c'era già, era ripetuta nei file, non è entrata.
+            'saltati' => SaltatiDelLotto::perLivello($batch),
+            // Le stesse voci di «Da controllare», con lo stato di oggi: il pulsante conta le cose da fare come le conta la pagina dove porta.
+            // Prima qui si contavano gli avvisi riga per riga: il pulsante diceva 21, la pagina 12.
+            // Se il condominio non c'è più (annullata, o tolto a mano) non resta niente da controllare.
+            'controlli' => $batch->condominio_id === null ? [] : array_map(fn (array $v) => [
+                'chiave' => $v['chiave'], 'livello' => $v['livello'], 'codice' => $v['codice'],
+                'titolo' => $v['titolo'], 'messaggi' => $v['messaggi'], 'rimedio' => $v['rimedio'],
+                'quante' => $v['quante'], 'rimaste' => $v['rimaste'], 'stato' => $v['stato'], 'destinazione' => $v['destinazione'],
+            ], $controlli->perLotto($batch)),
             // ⚠️ **Il verdetto si calcola qui e si mostra prima del clic**, non dopo. È lo stesso
             // principio della verifica riga per riga che l'importatore applica in ingresso: si
             // dice cosa succederà, poi si chiede conferma. Un pulsante che si scopre inerte solo
@@ -1228,6 +1286,16 @@ class ImportController extends Controller
             unset($esitiLettura[LivelloSaldi::CHIAVE], $canonici[LivelloSaldi::CHIAVE]);
         }
 
+        // Una nota detta dalla lettura e ripetuta uguale dalla scrittura si legge una volta sola (decisione 1445 (2)). «L'esercizio «2024/2025»
+        // nasce terminato…» la dice la verifica sul condominio, prima di scrivere, e la ripete la scrittura sugli esercizi: l'esito, «Da
+        // controllare» e il PDF, che leggono tutti questo rapporto, la scrivevano due volte. Resta quella della scrittura, dove è successo.
+        $scritti = [];
+        foreach ($esiti as $esito) {
+            foreach ($esito->avvisi as $avviso) {
+                $scritti[$avviso->codice."\n".$avviso->messaggio] = true;
+            }
+        }
+
         foreach ($esiti as $livello => $esito) {
             $riga = [
                 'livello' => $livello,
@@ -1251,6 +1319,10 @@ class ImportController extends Controller
 
             if ($lettura instanceof EsitoVerifica) {
                 foreach ($lettura->perSeverita(Severita::Avviso) as $avviso) {
+                    if (isset($scritti[$avviso->codice."\n".$avviso->messaggio])) {
+                        continue;
+                    }
+
                     $riga['avvisi'][] = $avviso->toArray() + ['origine' => 'lettura'];
                 }
             }

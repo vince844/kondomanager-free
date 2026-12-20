@@ -38,6 +38,14 @@ use App\Helpers\MoneyHelper;
 final class AnteprimaImport
 {
     /**
+     * Le richieste che decidono tante cose con un clic, dalla schermata di conferma: «Unisci i N con lo stesso codice fiscale» e «Dividili
+     * tutti». Non restano fra le decisioni del lotto: ci restano quelle che prendono, una per una (`ImportController::decidiInsieme()`).
+     */
+    public const UNISCI_STESSO_CODICE_FISCALE = 'tutti:stesso-codice-fiscale';
+
+    public const DIVIDI_I_NOMI_DOPPI = 'tutti:nomi-doppi';
+
+    /**
      * @param  array<string, mixed>  $canonici
      * @return array<string, mixed>
      */

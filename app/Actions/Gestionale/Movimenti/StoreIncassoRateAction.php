@@ -688,7 +688,7 @@ class StoreIncassoRateAction
                     // parte non ha dove andare: contata come eccedenza si perdeva, e la scrittura usciva sbilanciata (una pagina 500). Ci si ferma qui,
                     // dentro la transazione, con la frase che dice di chi è il resto.
                     throw $this->oltreLaQuota($scritturaIncasso, $quotaFaro, $quoteOrdinate, $nomePagante, (int) $validated['pagante_id'],
-                        MoneyHelper::toCents($pagamento['importo']), $nomeVersatoDa);
+                        MoneyHelper::toCents($pagamento['importo']), $nomeVersatoDa, (string) $validated['data_pagamento']);
                 }
             }
 
@@ -1086,12 +1086,13 @@ class StoreIncassoRateAction
      * Coda 754 (7): il rifiuto della riga che va oltre la quota del pagante, con le cifre per la frase. Quanto doveva il pagante è quanto questo incasso
      * ha appena messo sulle sue quote della rata (tutte saldate, se avanza qualcosa); gli altri sono chi ha ancora una quota da pagare sulla stessa rata,
      * sulla stessa unità della riga; con «Versato da», la frase nomina chi ha versato. Importi in centesimi; la riga arriva in euro dal modulo e si
-     * converte qui, una volta.
+     * converte qui, una volta. Se la rata l'ha pagata un versamento con una data dopo `$dataPagamento` che sta in un esercizio approvato o bloccato, la
+     * frase dice quanto ha pagato e che resta dov'è anche con «Rimetti in ordine» (Coda 1120); se il modulo non l'ha proposto lo aggiunge il controller.
      *
      * @param  \Illuminate\Support\Collection<int, RataQuote>  $quoteDelPagante
      */
     private function oltreLaQuota(ScritturaContabile $incasso, RataQuote $quotaFaro, \Illuminate\Support\Collection $quoteDelPagante, string $nomePagante,
-        int $paganteId, int $rigaCents, ?string $nomeVersatoDa): \App\Exceptions\Gestionale\IncassoOltreLaQuotaException
+        int $paganteId, int $rigaCents, ?string $nomeVersatoDa, string $dataPagamento): \App\Exceptions\Gestionale\IncassoOltreLaQuotaException
     {
         $deveCents = (int) DB::table('quota_scrittura')->where('scrittura_contabile_id', $incasso->id)
             ->whereIn('rate_quota_id', $quoteDelPagante->pluck('id'))->sum('importo_pagato');
@@ -1103,6 +1104,12 @@ class StoreIncassoRateAction
         // La rata del pagante portata nel nuovo esercizio dalla chiusura (1.13.0-beta.3): la frase lo dice, invece di «non deve più niente».
         $riportata = RataQuote::with('chiusura.nuovoEsercizio')->where('rata_id', $quotaFaro->rata_id)->where('anagrafica_id', $paganteId)->whereNotNull('chiusura_id')->first();
 
+        // Coda 1120: chi ha pagato la rata con una data dopo e sta in un anno approvato o bloccato resta dov'è anche con «Rimetti in ordine» (1380 (2)).
+        $inUnAnnoChiuso = array_map(fn (array $v) => ['data' => \Carbon\Carbon::parse($v['data'])->format('d/m/Y'), 'importo' => (int) $v['importo'],
+            'esercizio' => (string) $v['esercizio']->nome, 'stato' => \App\Models\Esercizio::statoInParole($v['esercizio']->stato)],
+            app(\App\Services\Gestionale\Incassi\OrdineDelleDate::class)->inUnAnnoChiusoDopo((int) $incasso->condominio_id, $paganteId,
+                \App\Services\Gestionale\Debiti\Scadenza::giorno($dataPagamento), $quoteDelPagante->pluck('id')->map(fn ($id) => (int) $id)->all()));
+
         return new \App\Exceptions\Gestionale\IncassoOltreLaQuotaException(
             $nomePagante,
             $quotaFaro->rata->numero_rata ?? '?',
@@ -1112,6 +1119,7 @@ class StoreIncassoRateAction
             (int) $altre->sum(fn ($q) => (int) $q->importo - (int) $q->importo_pagato),
             $nomeVersatoDa,
             $riportata === null ? null : (string) $riportata->riportataNel(),
+            $inUnAnnoChiuso,
         );
     }
 }

@@ -21,10 +21,13 @@ use Illuminate\Support\Facades\DB;
 
 require_once __DIR__ . '/AddebitiScenario.php';
 require_once __DIR__ . '/AccessoriScenario.php';
+require_once __DIR__ . '/../../Support/agendaDelPortale.php';
 
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
+    // Le cifre del portale accese: con l'interruttore spento la segnalazione del bonifico è un 404 (1505).
+    cifreDelPortaleAccese();
     adbAdmin($this);
     $this->withoutVite();
 });

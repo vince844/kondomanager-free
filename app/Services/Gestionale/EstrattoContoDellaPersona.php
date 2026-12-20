@@ -11,6 +11,7 @@ use App\Models\Anagrafica;
 use App\Models\Gestionale\ChiusuraEsercizio;
 use App\Services\Gestionale\Esercizi\AggancioDellaGestione;
 use App\Services\Gestionale\Esercizi\CorrezioneDelRiporto;
+use App\Services\Gestionale\Esercizi\ScrittureDiChiusura;
 use App\Models\Condominio;
 use App\Models\Esercizio;
 use App\Models\Gestionale\PianoRate;
@@ -41,10 +42,17 @@ final class EstrattoContoDellaPersona
      */
     public const MASTRI_DELLA_PERSONA = ['crediti_condomini', 'anticipi_condomini', 'passate_gestioni'];
 
+    /** I saldi della chiusura già in una rata emessa, letti una volta per esercizio e persona nella stessa richiesta ({@see saldiDellaChiusuraInUnaRata()}). */
+    private array $nelleRate = [];
+
     /**
      * La stampa dell'estratto conto della persona nell'esercizio, con la carta «per la persona»: il contenuto del PDF.
+     *
+     * Con `$conLePartiDelloStudio` falso è la stampa che il condòmino scarica dal portale (decisione 1498): le sole righe a suo nome, senza la nota di
+     * chi risponde in solido e senza i versamenti fatti per conto di altri, che portano i nomi di altre persone. Le lettere, il rimborso, le casse e gli
+     * accordi di rientro stanno nella pagina dello studio, non in questa stampa.
      */
-    public function pdf(Condominio $condominio, Esercizio $esercizio, Anagrafica $anagrafica): string
+    public function pdf(Condominio $condominio, Esercizio $esercizio, Anagrafica $anagrafica, bool $conLePartiDelloStudio = true): string
     {
         $anagrafica->load(['immobili' => function ($q) use ($condominio) {
             $q->where('condominio_id', $condominio->id);
@@ -59,8 +67,8 @@ final class EstrattoContoDellaPersona
             'timeline'           => $timeline,
             'stats'              => $stats,
             'saldoInizialeCents' => $saldoInizialeCents,
-            'solidarieta'        => app(\App\Services\Subentro\NotaSolidarieta::class)->per($condominio, $anagrafica),
-            'versamentiPerAltri' => app(\App\Services\Gestionale\VersamentiPerContoDiAltri::class)->per($condominio, $anagrafica),
+            'solidarieta'        => $conLePartiDelloStudio ? app(\App\Services\Subentro\NotaSolidarieta::class)->per($condominio, $anagrafica) : [],
+            'versamentiPerAltri' => $conLePartiDelloStudio ? app(\App\Services\Gestionale\VersamentiPerContoDiAltri::class)->per($condominio, $anagrafica) : [],
         ];
 
         // La stampa si chiede al contenitore a ogni volta, come la chiedeva il controller (una prova può metterne un'altra al suo posto).
@@ -1120,14 +1128,15 @@ final class EstrattoContoDellaPersona
      * i suoi movimenti; quelli degli esercizi dopo non entrano. Con il solo esercizio di oggi, e nessun esercizio dopo, il saldo finale è quello del
      * libro di sempre ({@see ledger()}), al centesimo: le righe sono le stesse, divise per esercizio.
      *
-     * Fra la chiusura di un blocco e l'apertura del blocco dopo può restare una differenza (un saldo iniziale scritto a mano nell'esercizio dopo, un
-     * saldo non riportato): il blocco dopo la porta con la sua frase, e non si nasconde.
+     * Fra la chiusura di un blocco e l'apertura del blocco dopo può restare una differenza (i saldi di una chiusura, un saldo iniziale scritto a mano
+     * nell'esercizio dopo, un saldo non riportato): il blocco dopo la porta con la sua frase ({@see fraseDellaDifferenza()}), e non si nasconde.
      *
      * @param \Illuminate\Support\Collection<int, Esercizio> $scelti gli esercizi del menu, almeno uno, tutti del condominio
      * @param Esercizio $diOggi l'esercizio che la pagina legge di serie (l'aperto più recente, altrimenti l'ultimo)
+     * @param bool $conLeFrasi senza, la differenza ha la cifra e non la frase (null): per chi legge solo le chiusure, come i saldi della stampa
      * @return array{blocchi: list<array<string, mixed>>, stats: array<string, mixed>, timeline: list<array<string, mixed>>, esercizi_scelti: list<int>, fascia_chiuso: ?array<string, mixed>, avviso_dopo: ?string}
      */
-    public function perEsercizi(Condominio $condominio, \Illuminate\Support\Collection $scelti, Esercizio $diOggi, Anagrafica $anagrafica): array
+    public function perEsercizi(Condominio $condominio, \Illuminate\Support\Collection $scelti, Esercizio $diOggi, Anagrafica $anagrafica, bool $conLeFrasi = true): array
     {
         $tutti = Esercizio::where('condominio_id', $condominio->id)->orderBy('data_inizio')->orderBy('id')->get()->values();
         $posizione = $tutti->mapWithKeys(fn (Esercizio $e, int $i) => [(int) $e->id => $i])->all();
@@ -1154,8 +1163,7 @@ final class EstrattoContoDellaPersona
                 if ($scarto !== 0) {
                     $differenza = [
                         'raw'   => $scarto,
-                        'frase' => sprintf('Fra il saldo al %s e il saldo iniziale del %s: %s %s (saldi iniziali registrati nel %s, o saldi non riportati).',
-                            $vecchio->data_fine?->format('d/m/Y'), self::anno($e), $scarto > 0 ? '+' : '−', MoneyHelper::format(abs($scarto)), self::anno($e)),
+                        'frase' => $conLeFrasi ? self::fraseDellaDifferenza($vecchio, $e, $scarto, $this->saldiDellaChiusuraInUnaRata($e, $anagrafica)) : null,
                     ];
                 }
             }
@@ -1366,6 +1374,90 @@ final class EstrattoContoDellaPersona
 
             return $e === null ? null : (int) $e->id;
         };
+    }
+
+    /**
+     * La frase della differenza fra la chiusura di un blocco e l'apertura del blocco dopo ({@see perEsercizi()}). I saldi di una chiusura sono nel saldo iniziale
+     * del nuovo esercizio, e nella chiusura del vecchio no: le scritture della chiusura non sono nel libro della persona ({@see movimentiDellaPersona()}). Quando
+     * sono già in una rata emessa (Coda 1119) la frase lo dice, con la rata; il resto ha la frase di sempre. Con le due parti, ognuna ha la sua cifra.
+     *
+     * La rata si chiama come nella pagina del piano: «rata 1», e la rata zero «Saldi Iniziali». Con le rate di più piani ognuna dice la sua gestione, come le
+     * righe della pagina; se due piani hanno la stessa gestione, il nome del piano.
+     *
+     * @param  list<array{piano_id:int, piano:string, gestione:?string, numero:int, importo:int}>  $inRata  i saldi della chiusura nelle rate emesse
+     *                                                                                                   ({@see saldiDellaChiusuraInUnaRata()})
+     */
+    private static function fraseDellaDifferenza(Esercizio $vecchio, Esercizio $nuovo, int $scarto, array $inRata): string
+    {
+        $cifra = fn (int $centesimi) => ($centesimi > 0 ? '+' : '−') . ' ' . MoneyHelper::format(abs($centesimi));
+        $anno = self::anno($nuovo);
+        $altro = "saldi iniziali registrati nel {$anno}, o saldi non riportati";
+        $portati = (int) array_sum(array_column($inRata, 'importo'));
+        $perPiano = [];
+        foreach ($inRata as $r) {
+            $perPiano[$r['piano_id']] ??= ['piano' => $r['piano'], 'gestione' => $r['gestione'], 'numeri' => []];
+            $perPiano[$r['piano_id']]['numeri'][] = $r['numero'] === 0 ? '«Saldi Iniziali»' : (string) $r['numero'];
+        }
+        $gestioni = array_map(fn (array $p) => (string) $p['gestione'], $perPiano);
+        $perGestione = ! in_array('', $gestioni, true) && count(array_unique($gestioni)) === count($gestioni);
+        $parti = array_map(fn (array $p) => (count($p['numeri']) === 1 ? 'nella rata ' . $p['numeri'][0] : 'nelle rate ' . self::conLaE($p['numeri']))
+            . (count($perPiano) === 1 ? '' : ($perGestione ? ' della ' . \App\Services\Subentro\FrasiObbligati::gestione($p['gestione']) : ' del piano «' . $p['piano'] . '»')),
+            array_values($perPiano));
+        $nellaRata = 'saldi della chiusura portati ' . self::conLaE($parti);
+        $perche = match (true) {
+            $portati === 0 => $altro,
+            $portati === $scarto => $nellaRata,
+            default => $cifra($portati) . ' di ' . $nellaRata . '; ' . $cifra($scarto - $portati) . ' di ' . $altro,
+        };
+
+        return sprintf('Fra il saldo al %s e il saldo iniziale del %s: %s (%s).', $vecchio->data_fine?->format('d/m/Y'), $anno, $cifra($scarto), $perche);
+    }
+
+    /** @param  list<string>  $parti  «1», «2», «3» → «1, 2 e 3» */
+    private static function conLaE(array $parti): string
+    {
+        return count($parti) === 1 ? $parti[0] : implode(', ', array_slice($parti, 0, -1)) . ' e ' . end($parti);
+    }
+
+    /**
+     * I saldi delle chiusure che stanno nel saldo iniziale dell'esercizio e sono già in una rata emessa della persona (Coda 1119; l'emissione li passa alla rata,
+     * Coda 1106), per piano e per rata. La parte di ogni rata è quella che il piano ci ha messo ({@see ScrittureDiChiusura::saldiDelleChiusureNelPiano()}), a
+     * debito e a credito; la rata conta quando la quota della persona sulla stessa unità è a giornale. Una rata ancora in bozza non conta: i suoi saldi sono
+     * saldi iniziali. Una lettura per piano, e una volta sola per esercizio e persona nella stessa richiesta.
+     *
+     * @return list<array{piano_id:int, piano:string, gestione:?string, numero:int, importo:int}> con il segno del saldo; senza le rate a zero
+     */
+    private function saldiDellaChiusuraInUnaRata(Esercizio $esercizio, Anagrafica $anagrafica): array
+    {
+        $chiave = (int) $esercizio->id . '|' . (int) $anagrafica->id;
+        if (isset($this->nelleRate[$chiave])) {
+            return $this->nelleRate[$chiave];
+        }
+        $piani = Saldo::where('esercizio_id', $esercizio->id)->where('anagrafica_id', $anagrafica->id)->whereNotNull('chiusura_id')->whereNotNull('piano_rate_id')
+            ->where('saldo_iniziale', '!=', 0)->distinct()->pluck('piano_rate_id')->map(fn ($id) => (int) $id)->sort()->values()->all();
+        if ($piani === []) {
+            return $this->nelleRate[$chiave] = [];
+        }
+        $emesse = RataQuote::where('anagrafica_id', $anagrafica->id)->whereNotNull('scrittura_contabile_id')
+            ->whereHas('rata', fn ($r) => $r->whereIn('piano_rate_id', $piani))->get(['rata_id', 'immobile_id'])
+            ->mapWithKeys(fn (RataQuote $q) => [$q->rata_id . '|' . (int) $q->immobile_id => true])->all();
+        if ($emesse === []) {
+            return $this->nelleRate[$chiave] = [];
+        }
+        $nomi = PianoRate::with('gestione:id,nome')->whereIn('id', $piani)->get(['id', 'nome', 'gestione_id'])->keyBy('id');
+        $somme = [];
+        foreach ($piani as $pianoId) {
+            foreach (ScrittureDiChiusura::saldiDelleChiusureNelPiano($pianoId, (int) $anagrafica->id) as $p) {
+                if ($p['esercizio_id'] !== (int) $esercizio->id || ! isset($emesse[$p['rata_id'] . '|' . (int) $p['immobile_id']])) {
+                    continue;
+                }
+                $somme[$pianoId . '|' . $p['numero_rata']] ??= ['piano_id' => $pianoId, 'piano' => (string) $nomi->get($pianoId)?->nome,
+                    'gestione' => $nomi->get($pianoId)?->gestione?->nome, 'numero' => $p['numero_rata'], 'importo' => 0];
+                $somme[$pianoId . '|' . $p['numero_rata']]['importo'] += $p['importo'];
+            }
+        }
+
+        return $this->nelleRate[$chiave] = array_values(array_filter($somme, fn (array $r) => $r['importo'] !== 0));
     }
 
     /** L'anno di un esercizio, per le etichette: «2026», o «2025/2026» per un esercizio a cavallo di due anni. */

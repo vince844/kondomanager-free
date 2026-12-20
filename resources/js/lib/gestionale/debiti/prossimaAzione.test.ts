@@ -40,7 +40,7 @@ const FILE = [
     // L'Action inbox.
     'resources/js/pages/dashboard/ActionInbox.vue',
     'resources/js/lib/inbox/actionInbox.ts',
-    'resources/js/components/inbox/CardDellInbox.vue',
+    'resources/js/components/inbox/GruppoDellInbox.vue',
     'resources/js/components/inbox/RigaDelCompito.vue',
     'resources/js/components/gestionale/seiMesi/SeiMesiColonna.vue',
     'resources/js/components/gestionale/seiMesi/SeiMesiCassetto.vue',

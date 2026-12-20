@@ -5,8 +5,9 @@
 
 /**
  * I due componenti della conservazione (1.12.0-beta.13, §11 e decisione 550), montati nelle pagine del registro:
- *  - `ConservazioneDelRegistro`: carica da sé lo stato; nella forma «scelta» il menu 10 / 15 / 20 anni con «Adesso: …» e «Salva la durata» solo se la
- *    scelta cambia (all'amministratore; agli altri il menu spento e la frase); nella forma «riquadro» la durata, la frase e la sospensione del condominio.
+ *  - `ConservazioneDelRegistro`: carica da sé lo stato e dice la durata, la frase e la sospensione; con `cambia` (il registro dello studio) e solo
+ *    all'amministratore, «Cambia» apre la finestra con il menu 10 / 15 / 20 anni, «Adesso: …», i condomini eliminati con la cancellazione sospesa e
+ *    «Salva la durata» solo se la scelta cambia; nel registro del condominio la card com'era, senza «Cambia».
  *  - `SospensioneDellaCancellazione`: «Sospendi la cancellazione» con il motivo obbligatorio; da sospesa, «Cancellazione sospesa» con lo stato a parole e
  *    «Togli la sospensione», anche lei con il motivo; a chi non è amministratore, solo lo stato.
  * Le regole delle pagine: nessuna scritta sotto i 12 pixel, nessuna pillola, nessun bordo spesso a sinistra, nessun `<select>`, nessun `v-html`.
@@ -18,7 +19,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
-import vSelect from 'vue-select';
+import MenuFiltroSelect from '@/components/MenuFiltroSelect.vue';
 
 (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
 
@@ -44,39 +45,104 @@ afterEach(() => { w?.unmount(); w = null; document.body.innerHTML = ''; });
 const testo = () => document.body.textContent?.replace(/\s+/g, ' ') ?? '';
 
 describe('la durata delle righe', () => {
-    test('nella forma «scelta»: la carta della bozza, il menu su 10 anni, «Adesso: 10 anni», «Salva la durata» spento finché la scelta non cambia', async () => {
-        rete.get.mockResolvedValue({ data: STATO });
+    /** Lo stato e, per l'amministratore con «Cambia», l'elenco dei condomini eliminati con la cancellazione sospesa. */
+    const conStato = (stato: Record<string, unknown>, eliminati: unknown[] = []) =>
+        rete.get.mockImplementation((url: string) => Promise.resolve({ data: url.includes('eliminati') ? { sospensioni: eliminati } : stato }));
+    const nellaPagina = (testid: string) => document.querySelector<HTMLElement>(`[data-testid="${testid}"]`);
+    const apri = async () => {
+        await w!.find('[data-testid="cambia-durata"]').trigger('click');
+        await flushPromises();
+    };
+    const scegli = async (anni: string) => {
+        w!.findComponent(MenuFiltroSelect).vm.$emit('update:modelValue', anni);
+        await flushPromises();
+    };
+
+    test('con «Cambia» (il registro dello studio): la card dice la durata; la finestra ha il menu su 10 anni, «Adesso: 10 anni», «Salva la durata» spento finché la scelta non cambia', async () => {
+        conStato(STATO);
         rete.put.mockResolvedValue({ data: { ...STATO, anni: 15, adesso: '15 anni', frase: 'le righe del 2026 si tolgono da sole nel 2041' } });
-        w = mount(Conservazione, { attachTo: document.body });
+        w = mount(Conservazione, { props: { cambia: true }, attachTo: document.body });
         await flushPromises();
 
         expect(rete.get).toHaveBeenCalledWith('/admin.registro-modifiche.conservazione.mostra');
-        expect(w.text()).toContain('Il registro delle modifiche');
-        expect(w.text()).toContain('Per quanto tempo si tengono le righe');
-        expect(w.find('[data-testid="adesso"]').text()).toContain('Adesso: 10 anni.');
-        expect(w.find('[data-testid="salva-durata"]').attributes('disabled')).toBeDefined();
+        expect(w.find('[data-testid="durata-adesso"]').text()).toBe('10 anni');
+        expect(w.text()).toContain('le righe del 2026 si tolgono da sole nel 2036');
+        expect(w.find('[data-testid="cambia-durata"]').classes()).toContain('h-[30px]');
+        expect(nellaPagina('finestra-durata')).toBeNull();
 
-        w.findComponent(vSelect).vm.$emit('update:modelValue', 15);
-        await flushPromises();
-        await w.find('[data-testid="salva-durata"]').trigger('click');
+        await apri();
+        const finestra = nellaPagina('finestra-durata')!;
+        expect(finestra.textContent).toContain('Per quanto tempo si tengono le righe');
+        expect(finestra.textContent).toContain('Le righe più vecchie della durata scelta si tolgono da sole. Il registro non si spegne');
+        expect(nellaPagina('adesso')!.textContent).toContain('Adesso: 10 anni.');
+        expect((nellaPagina('salva-durata') as HTMLButtonElement).disabled).toBe(true);
+        // Il menu dell'elenco delle segnalazioni: le tre durate, con gli anni scritti come valore; i pulsanti del piede alti 30 pixel (decisione 1050 (6)).
+        expect((w.findComponent(MenuFiltroSelect).props('options') as Array<{ value: string }>).map((o) => o.value)).toEqual(['10', '15', '20']);
+        for (const id of ['annulla-durata', 'salva-durata']) expect(nellaPagina(id)!.className.split(' ')).toContain('h-[30px]');
+
+        await scegli('15');
+        expect((nellaPagina('salva-durata') as HTMLButtonElement).disabled).toBe(false);
+        nellaPagina('salva-durata')!.click();
         await flushPromises();
 
         expect(rete.put).toHaveBeenCalledWith('/admin.registro-modifiche.conservazione.cambia', { anni: 15 });
+        expect(nellaPagina('finestra-durata')).toBeNull();
+        expect(w.find('[data-testid="durata-adesso"]').text()).toBe('15 anni');
         expect(w.find('[data-testid="salvato"]').text()).toBe('Salvato: le righe si tengono 15 anni.');
-        expect(w.find('[data-testid="adesso"]').text()).toContain('Adesso: 15 anni.');
+        expect(w.emitted('cambiata')).toHaveLength(1);
     });
 
-    test('a chi non è amministratore il menu è spento, senza «Salva», e lo dice', async () => {
-        rete.get.mockResolvedValue({ data: { ...STATO, puo_cambiare: false } });
-        w = mount(Conservazione, { attachTo: document.body });
+    test('«Annulla» chiude la finestra senza salvare; riaperta, riparte dalla durata salvata', async () => {
+        conStato(STATO);
+        w = mount(Conservazione, { props: { cambia: true }, attachTo: document.body });
+        await flushPromises();
+        await apri();
+        await scegli('20');
+        nellaPagina('annulla-durata')!.click();
         await flushPromises();
 
-        expect(w.findComponent(vSelect).props('disabled')).toBe(true);
-        expect(w.find('[data-testid="salva-durata"]').exists()).toBe(false);
-        expect(w.text()).toContain('La durata la sceglie l\'amministratore.');
+        expect(nellaPagina('finestra-durata')).toBeNull();
+        expect(rete.put).not.toHaveBeenCalled();
+        await apri();
+        expect(w.findComponent(MenuFiltroSelect).props('modelValue')).toBe('10');
+        expect((nellaPagina('salva-durata') as HTMLButtonElement).disabled).toBe(true);
     });
 
-    test('nella forma «riquadro» con il condominio: la durata, la frase e la cancellazione ferma per tutto lo studio (decisione 558)', async () => {
+    test('se il server non salva, il suo messaggio resta nella finestra aperta', async () => {
+        conStato(STATO);
+        rete.put.mockRejectedValue({ response: { status: 422, data: { errors: { anni: ['La durata non è fra quelle ammesse.'] } } } });
+        w = mount(Conservazione, { props: { cambia: true }, attachTo: document.body });
+        await flushPromises();
+        await apri();
+        await scegli('15');
+        nellaPagina('salva-durata')!.click();
+        await flushPromises();
+
+        expect(nellaPagina('finestra-durata')).not.toBeNull();
+        expect(nellaPagina('errore-salvataggio')!.textContent).toContain('La durata non è fra quelle ammesse.');
+        expect(w.find('[data-testid="durata-adesso"]').text()).toBe('10 anni');
+    });
+
+    test('a chi non è amministratore la card dice la durata, senza «Cambia», e l\'elenco dei condomini eliminati non si chiede', async () => {
+        conStato({ ...STATO, puo_cambiare: false });
+        w = mount(Conservazione, { props: { cambia: true }, attachTo: document.body });
+        await flushPromises();
+
+        expect(w.find('[data-testid="durata-adesso"]').text()).toBe('10 anni');
+        expect(w.find('[data-testid="cambia-durata"]').exists()).toBe(false);
+        expect(rete.get).toHaveBeenCalledTimes(1);
+    });
+
+    test('senza `cambia` (il registro del condominio, com\'era) neanche all\'amministratore c\'è «Cambia»', async () => {
+        conStato(STATO);
+        w = mount(Conservazione, { props: { forma: 'riquadro', condominioId: 4 }, attachTo: document.body });
+        await flushPromises();
+
+        expect(w.find('[data-testid="cambia-durata"]').exists()).toBe(false);
+        expect(rete.get).toHaveBeenCalledTimes(1);
+    });
+
+    test('con il condominio: la durata, la frase e la cancellazione ferma per tutto lo studio (decisione 558)', async () => {
         rete.get.mockResolvedValue({ data: { ...STATO, sospensione: { dal: '12/03/2035', motivo: 'causa Rossi' },
             sospensioni: [{ condominio_id: 4, nome: 'Via Roma 12', dal: '12/03/2035', motivo: 'causa Rossi', da: 'Andrea Costa', eliminato: false }] } });
         w = mount(Conservazione, { props: { forma: 'riquadro', condominioId: 4 }, attachTo: document.body });
@@ -89,64 +155,69 @@ describe('la durata delle righe', () => {
             .toBe('La cancellazione è ferma per tutto lo studio finché è sospesa Via Roma 12 (dal 12/03/2035: causa Rossi).');
     });
 
-    test('nella forma «scelta» la riga «Adesso» dice che la cancellazione è ferma per tutto lo studio (decisione 558)', async () => {
-        rete.get.mockImplementation((url: string) => Promise.resolve({ data: url.includes('eliminati') ? { sospensioni: [] }
-            : { ...STATO, sospensioni: [{ condominio_id: 4, nome: 'Via Roma 12', dal: '03/03/2035', motivo: 'causa Rossi', da: 'Andrea Costa', eliminato: false }] } }));
-        w = mount(Conservazione, { attachTo: document.body });
+    test('nella finestra la riga «Adesso» dice che la cancellazione è ferma per tutto lo studio (decisione 558)', async () => {
+        conStato({ ...STATO, sospensioni: [{ condominio_id: 4, nome: 'Via Roma 12', dal: '03/03/2035', motivo: 'causa Rossi', da: 'Andrea Costa', eliminato: false }] });
+        w = mount(Conservazione, { props: { cambia: true }, attachTo: document.body });
         await flushPromises();
+        await apri();
 
-        expect(w.find('[data-testid="adesso"]').text())
+        expect(nellaPagina('adesso')!.textContent)
             .toContain('Adesso: 10 anni. La cancellazione è ferma per tutto lo studio finché è sospesa Via Roma 12 (dal 03/03/2035: causa Rossi).');
     });
 
-    test('nella forma «scelta», all\'amministratore, i condomini eliminati con la cancellazione sospesa e «Togli la sospensione» con il motivo', async () => {
+    test('nella finestra, all\'amministratore, i condomini eliminati con la cancellazione sospesa e «Togli la sospensione» con il motivo', async () => {
         const eliminato = { condominio_id: 9, nome: 'Via Garibaldi 5', dal: '01/02/2035', motivo: 'causa Neri', da: 'Andrea Costa', eliminato: true };
-        rete.get.mockImplementation((url: string) => Promise.resolve({ data: url.includes('eliminati') ? { sospensioni: [eliminato] }
-            : { ...STATO, sospensioni: [eliminato] } }));
+        conStato({ ...STATO, sospensioni: [eliminato] }, [eliminato]);
         rete.delete.mockResolvedValue({ data: { sospensioni: [] } });
-        w = mount(Conservazione, { attachTo: document.body });
+        w = mount(Conservazione, { props: { cambia: true }, attachTo: document.body });
         await flushPromises();
-
         expect(rete.get).toHaveBeenCalledWith('/admin.registro-modifiche.sospensioni.eliminati');
-        const riga = w.find('[data-testid="eliminato-9"]');
-        expect(riga.text()).toContain('Via Garibaldi 5');
-        expect(riga.text()).toContain('sospesa dal 01/02/2035 da Andrea Costa: causa Neri');
 
-        await riga.find('button').trigger('click');
+        await apri();
+        const riga = nellaPagina('eliminato-9')!;
+        expect(riga.textContent).toContain('Via Garibaldi 5');
+        expect(riga.textContent?.replace(/\s+/g, ' ')).toContain('sospesa dal 01/02/2035 da Andrea Costa: causa Neri');
+
+        riga.querySelector('button')!.click();
         await flushPromises();
-        document.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'));
+        const modulo = () => [...document.querySelectorAll<HTMLFormElement>('form')].at(-1)!;
+        modulo().dispatchEvent(new Event('submit'));
         await flushPromises();
         expect(testo()).toContain('Scrivi perché togli la sospensione.');
         expect(rete.delete).not.toHaveBeenCalled();
+        // Il piede della finestra: «Annulla» e la conferma piccoli, alti 30 pixel (decisione 1050 (6)).
+        const piede = [...modulo().querySelectorAll('button')];
+        expect(piede.map((b) => (b.textContent ?? '').replace(/\s+/g, ' ').trim())).toEqual(expect.arrayContaining(['Annulla']));
+        for (const pulsante of piede) expect(pulsante.className.split(' ')).toContain('h-[30px]');
 
         const campo = document.querySelector<HTMLTextAreaElement>('[data-testid="motivo-eliminato"]')!;
         campo.value = 'causa chiusa';
         campo.dispatchEvent(new Event('input'));
         await flushPromises();
-        document.querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'));
+        modulo().dispatchEvent(new Event('submit'));
         await flushPromises();
 
         expect(rete.delete).toHaveBeenCalledWith('/admin.registro-modifiche.sospensioni.togli?condominio_id=9', { data: { motivo: 'causa chiusa' } });
-        expect(w.find('[data-testid="eliminato-9"]').exists()).toBe(false);
+        expect(nellaPagina('eliminato-9')).toBeNull();
     });
 
-    test('a chi non è amministratore l\'elenco dei condomini eliminati non si chiede', async () => {
-        rete.get.mockResolvedValue({ data: { ...STATO, puo_cambiare: false } });
-        w = mount(Conservazione, { attachTo: document.body });
-        await flushPromises();
-
-        expect(rete.get).toHaveBeenCalledTimes(1);
-    });
-
-    test('se lo stato non arriva, lo dice e c\'è «Riprova»', async () => {
+    test('se lo stato non arriva, la card lo dice; nel registro dello studio c\'è «Riprova», in quello del condominio solo la frase, com\'era', async () => {
         rete.get.mockRejectedValueOnce({ response: { status: 500 } }).mockResolvedValue({ data: STATO });
-        w = mount(Conservazione, { attachTo: document.body });
+        w = mount(Conservazione, { props: { cambia: true }, attachTo: document.body });
         await flushPromises();
 
         expect(w.find('[data-testid="conservazione-errore"]').text()).toContain('Non è andata: riprova fra poco.');
         await w.find('[data-testid="conservazione-errore"] button').trigger('click');
         await flushPromises();
-        expect(w.find('[data-testid="adesso"]').exists()).toBe(true);
+        expect(w.find('[data-testid="durata-adesso"]').text()).toBe('10 anni');
+        w.unmount();
+
+        rete.get.mockReset();
+        rete.get.mockRejectedValue({ response: { status: 500 } });
+        w = mount(Conservazione, { props: { forma: 'riquadro', condominioId: 4 }, attachTo: document.body });
+        await flushPromises();
+        expect(w.find('[data-testid="conservazione-errore"]').text()).toContain('Non è andata: riprova fra poco.');
+        expect(w.find('[data-testid="conservazione-errore"] button').exists()).toBe(false);
     });
 });
 

@@ -48,7 +48,9 @@ function isvCasella($test, User $chi, array $filtri = []): array
 {
     Cache::flush();
 
-    return $test->actingAs($chi)->get(route('admin.inbox', $filtri))->assertOk()->viewData('page')['props'];
+    $test->actingAs($chi);
+
+    return inboxConIRiquadri($test, $filtri);
 }
 
 /** Le props della dashboard del condominio per chi la apre. */

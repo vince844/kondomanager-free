@@ -141,18 +141,24 @@ describe('la scheda della persona', () => {
 });
 
 describe('la guida delle pagine della persona', () => {
-    // La guida in alto (le card di `PageHeaderGuide`) dice «Come si convoca»: nei moduli con la chiave tradotta, nella scheda con la frase.
-    const conLaGuida = { ...stubs, PageHeaderGuide: { props: ['guides'], template: '<header><p v-for="g in guides" :key="g.title" class="guida-finta">{{ g.description }}</p><slot name="actions" /></header>' } };
-    const guide = (pagina: unknown, props: Record<string, unknown>) => mount(pagina as never, { props: props as never, global: { mocks: { route }, stubs: conLaGuida } })
-        .findAll('.guida-finta').map((g) => g.text()).join(' ');
+    // La guida a cassetto (`GuidaAnagraficheStudio`) dice «Come si convoca»: nei moduli con la chiave tradotta, nella scheda con la frase.
+    async function guide(pagina: unknown, props: Record<string, unknown>) {
+        const w = mount(pagina as never, { attachTo: document.body, props: props as never, global: { mocks: { route }, stubs } });
+        await w.get('[data-azione="guida"]').trigger('click');
+        await flushPromises();
+        const testo = document.body.querySelector('[data-guida]')?.textContent ?? '';
+        w.unmount();
+        document.body.innerHTML = '';
+        return testo.replace(/\s+/g, ' ');
+    }
 
-    test('nei moduli «Nuova» e «Modifica» la prima card dice come si convoca', () => {
-        expect(guide(AnagraficheNew, { condomini: [] })).toContain('anagrafiche.guides.come_si_convoca_desc');
-        expect(guide(AnagraficheEdit, { anagrafica: mario(), condomini: [] })).toContain('anagrafiche.guides.come_si_convoca_desc');
+    test('nei moduli «Nuova» e «Modifica» la guida dice come si convoca', async () => {
+        expect(await guide(AnagraficheNew, { condomini: [] })).toContain('anagrafiche.guides.come_si_convoca_desc');
+        expect(await guide(AnagraficheEdit, { anagrafica: mario(), condomini: [] })).toContain('anagrafiche.guides.come_si_convoca_desc');
     });
 
-    test('nella scheda la card dei recapiti dice «Come si convoca» e il giorno della PEC comunicata', () => {
-        const t = guide(AnagraficheView, { anagrafica: mario(), immobili: [], documenti_count: 0 });
+    test('nella scheda la guida dei recapiti dice «Come si convoca» e il giorno della PEC comunicata', async () => {
+        const t = await guide(AnagraficheView, { anagrafica: mario(), immobili: [], documenti_count: 0 });
         expect(t).toContain('«Come si convoca» dice il mezzo delle convocazioni e il giorno in cui ti ha comunicato la PEC');
     });
 });

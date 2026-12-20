@@ -59,6 +59,8 @@ class UpdatePrintSettingsRequest extends FormRequest
             // In una lista, non in una stringa: la barra verticale della regola si leggerebbe come separatore delle regole.
             'studio_codice_fiscale'      => ['nullable', 'string', 'regex:/^([0-9]{11}|[A-Z0-9]{16})$/'],
             'studio_sito'                => 'nullable|string|max:150|not_regex:/\s/',
+            // Decisione 966: i recapiti dello studio nella pagina iniziale.
+            'studio_recapiti_pubblici'   => 'nullable|boolean',
             // Il logo come la firma: niente SVG, 2 MB o il limite del server; la misura in pixel la controlla `after()`.
             'logo_stampe'                => 'nullable|bail|image|mimes:jpeg,png,jpg|max:'.LimiteCaricamento::regolaMax(2.0),
             'delete_logo_stampe'         => 'nullable|boolean',

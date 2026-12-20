@@ -96,7 +96,8 @@ test('l\'email porta alla scheda della comunicazione nella porta di chi la ricev
             return true;
         });
         $mail = $notifica->toMail($destinatario);
-        expect($mail->actionUrl)->toBe(route($porta . '.comunicazioni.show', $this->palazzi) . '#commenti');
+        // L'ancora c'è nella scheda dello studio; la scheda del portale (di F) non ce l'ha, e l'email non la chiede (D3 della tappa 12 della 1.13.0-beta.5).
+        expect($mail->actionUrl)->toBe(route($porta . '.comunicazioni.show', $this->palazzi) . ($porta === 'admin' ? '#commenti' : ''));
 
         $testo = ccmTestoEmail($notifica, $destinatario);
         expect(mb_strtolower($testo))->toContain('comunicazion')

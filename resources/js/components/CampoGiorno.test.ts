@@ -15,6 +15,9 @@
  * - Nessuno spostamento per il fuso: con l'ora di Los Angeles e di Kiritimati il giorno mostrato e quello scelto restano gli stessi.
  * - Coda 864: al posto del titolo, due menu «Mese» e «Anno»: si salta a un mese lontano senza premere la freccia venticinque volte. I menu seguono le
  *   frecce; gli anni e i mesi fuori da `min` e `max` non ci sono; con un menu aperto Esc chiude il menu e non il calendario.
+ * - Decisione 1050 (5): l'aspetto dei menu dell'elenco delle segnalazioni. Il campo ha le classi di `MenuFiltroSelect` (fondo della card, bordo del tema,
+ *   scuro con il calendario aperto, angoli `rounded-lg` quando è alto 36), la «×» sta prima dell'icona, il calendario è nella scatola dei menu, e i menu
+ *   del mese e dell'anno sono `MenuFiltroSelect`, non `vSelect`.
  *
  * Che cosa non copre: Invio sul pulsante (in jsdom un tasto non diventa un clic; il pulsante è un `<button type="button">`, che il browser apre con Invio
  * e con lo spazio); la misura a 375 pixel e il tema scuro a video.
@@ -23,9 +26,6 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { defineComponent, h, ref } from 'vue';
 import { today } from '@internationalized/date';
-// Come nell'applicazione (`app.ts`): i menu si chiudono dopo la scelta, ed Esc con un menu aperto si ferma al menu.
-import '@/lib/vSelectChiusoDopoLaScelta';
-import '@/lib/vSelectDelProgramma';
 import { apriAlGiorno, calendarioAperto, giornoMostrato, scegliIlGiorno } from './campoGiornoDiProva';
 
 (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
@@ -193,31 +193,40 @@ describe('nessuno spostamento per il fuso', () => {
     }
 });
 
-/** Il menu «Mese» o «Anno» del calendario aperto: la voce scritta sopra, le voci che offre e la scelta di una voce. */
+/**
+ * Il menu «Mese» o «Anno» del calendario aperto (un `MenuFiltroSelect`): la voce scritta sopra, le voci che offre e la scelta di una voce. Le voci
+ * stanno nella scatola del menu, portata in fondo alla pagina come il calendario.
+ */
 function menu(quale: 'mese' | 'anno') {
     const scatola = () => calendarioAperto()!.querySelector<HTMLElement>(`[data-testid="${quale}-del-calendario"]`)!;
+    const pulsante = () => scatola().querySelector<HTMLButtonElement>('[data-menu-filtro]')!;
+    const opzioni = () => [...document.body.querySelectorAll<HTMLElement>('[data-menu-filtro-opzione]')];
+    const aperto = () => pulsante().getAttribute('aria-expanded') === 'true';
     const apri = async () => {
-        scatola().querySelector<HTMLInputElement>('input.vs__search')!.focus();
+        if (!aperto()) pulsante().click();
+        await flushPromises();
+    };
+    const chiudi = async () => {
+        if (aperto()) pulsante().click();
         await flushPromises();
     };
 
     return {
-        c: () => !!calendarioAperto()?.querySelector(`[data-testid="${quale}-del-calendario"]`),
-        etichetta: () => scatola().querySelector('label')?.textContent?.trim(),
-        mostrata: () => scatola().querySelector('.vs__selected')?.textContent?.trim(),
-        aperto: () => scatola().querySelector('.v-select')!.classList.contains('vs--open'),
+        c: () => !!calendarioAperto()?.querySelector(`[data-testid="${quale}-del-calendario"] [data-menu-filtro]`),
+        etichetta: () => pulsante().getAttribute('aria-label'),
+        mostrata: () => pulsante().textContent?.trim(),
+        aperto,
         apri,
         voci: async () => {
             await apri();
-            const voci = [...scatola().querySelectorAll('.vs__dropdown-option')].map((v) => v.textContent!.trim());
-            scatola().querySelector<HTMLInputElement>('input.vs__search')!.blur();
-            await flushPromises();
+            const voci = opzioni().map((v) => v.textContent!.trim());
+            await chiudi();
 
             return voci;
         },
         scegli: async (voce: string) => {
             await apri();
-            const trovata = [...scatola().querySelectorAll<HTMLElement>('.vs__dropdown-option')].find((v) => v.textContent!.trim() === voce);
+            const trovata = opzioni().find((v) => v.textContent!.trim() === voce);
             if (!trovata) throw new Error(`«${voce}» non è fra le voci del menu ${quale}`);
             trovata.click();
             await flushPromises();
@@ -365,5 +374,63 @@ describe('Coda 864 — i menu del mese e dell\'anno', () => {
         await flushPromises();
         expect(valore.value).toBe('2024-10-15');
         expect(aperta.value).toBe(true);
+    });
+});
+
+describe('decisione 1050 (5) — l\'aspetto dei menu dell\'elenco delle segnalazioni', () => {
+    test('il campo ha le classi di MenuFiltroSelect: fondo della card, bordo del tema, scuro con il calendario aperto; niente colori slate', async () => {
+        const { pulsante } = await monta('2026-12-14');
+        const classi = () => pulsante().className.split(/\s+/);
+        for (const c of ['bg-card', 'border', 'border-border', 'rounded-md', 'px-2.5', 'focus:border-foreground', 'font-medium', 'text-foreground']) {
+            expect(classi()).toContain(c);
+        }
+        expect(pulsante().className).not.toMatch(/slate|border-input|bg-background|ring-offset/);
+        pulsante().click();
+        await flushPromises();
+        expect(classi()).toContain('border-foreground');
+        expect(classi()).not.toContain('border-border');
+        expect(pulsante().getAttribute('aria-expanded')).toBe('true');
+    });
+
+    test('senza giorno «gg/mm/aaaa» è grigio; alto 36 gli angoli sono quelli del menu alto 36', async () => {
+        const { pulsante } = await monta('');
+        expect(pulsante().className.split(/\s+/)).toEqual(expect.arrayContaining(['font-normal', 'text-muted-foreground']));
+        w!.unmount();
+        const alto = await monta('2026-12-14', { class: 'h-9 text-sm' });
+        expect(alto.pulsante().className.split(/\s+/)).toContain('rounded-lg');
+        expect(alto.pulsante().className.split(/\s+/)).not.toContain('rounded-md');
+    });
+
+    test('il calendario è nella scatola dei menu', async () => {
+        const { pulsante } = await monta('2026-12-14');
+        pulsante().click();
+        await flushPromises();
+        const classi = calendarioAperto()!.className.split(/\s+/);
+        expect(classi).toEqual(expect.arrayContaining(['rounded-lg', 'border', 'border-border', 'bg-card', 'shadow-md']));
+        expect(calendarioAperto()!.className).not.toMatch(/slate/);
+    });
+
+    test('i menu del mese e dell\'anno sono MenuFiltroSelect, non vSelect; quello del mese non ha la ricerca, quello dell\'anno sì', async () => {
+        const { pulsante } = await monta('2026-12-14');
+        pulsante().click();
+        await flushPromises();
+        expect(calendarioAperto()!.querySelector('.v-select, .vs__search')).toBeNull();
+        expect(calendarioAperto()!.querySelectorAll('[data-menu-filtro]')).toHaveLength(2);
+        expect(calendarioAperto()!.querySelector('[data-menu-filtro-azzera]')).toBeNull();
+        await menu('mese').apri();
+        expect(document.body.querySelector('[data-menu-filtro-ricerca]')).toBeNull();
+        await menu('mese').scegli('dicembre');
+        await menu('anno').apri();
+        expect(document.body.querySelector('[data-menu-filtro-ricerca]')).not.toBeNull();
+    });
+
+    test('la «×» sta prima dell\'icona del calendario, dentro il campo, con il posto tenuto nel pulsante', async () => {
+        const { pulsante } = await monta('2026-12-14', { svuotabile: true });
+        const x = document.body.querySelector<HTMLElement>('[data-testid="giorno-di-prova-togli"]')!;
+        expect(x.className.split(/\s+/)).toEqual(expect.arrayContaining(['absolute', 'right-[26px]', 'size-[18px]', 'text-muted-foreground']));
+        const destra = pulsante().lastElementChild!;
+        expect(destra.children).toHaveLength(2);
+        expect(destra.children[0].className).toBe('size-[18px]');
+        expect(destra.children[1].tagName.toLowerCase()).toBe('svg');
     });
 });

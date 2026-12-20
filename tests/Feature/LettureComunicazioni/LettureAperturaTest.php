@@ -136,6 +136,10 @@ test('una richiesta di precaricamento della pagina non è un\'apertura', functio
 
     lctApri($this, $this->mario, $this->c, 'user', ['Purpose' => 'prefetch'])->assertOk();
     expect(lctRighe())->toHaveCount(0);
+    // Anche il precaricamento del browser, con `Sec-Purpose` (decisione 1554 (5), lente sicurezza R3).
+    lctApri($this, $this->mario, $this->c, 'user', ['Sec-Purpose' => 'prefetch;prerender'])->assertOk();
+    $this->flushHeaders();
+    expect(lctRighe())->toHaveCount(0);
 
     lctApri($this, $this->mario, $this->c)->assertOk();
     expect(lctRighe())->toHaveCount(1);

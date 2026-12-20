@@ -4,8 +4,9 @@
 // @vitest-environment jsdom
 
 /**
- * La frase accanto a «Dai accesso al layout amministratore» nelle pagine «Crea nuovo ruolo» e «Modifica ruolo»
- * (decisione 138.2).
+ * La frase sotto l'interruttore «Entra nel pannello amministratore» nelle pagine «Nuovo ruolo» e «Modifica ruolo»
+ * (decisione 138.2). Fino alla grafica nuova (decisioni 949 e 950) stava nella finestrella accanto alla casella «Dai
+ * accesso al layout amministratore»; adesso si legge sempre, e la frase è la stessa.
  *
  * L'accesso al pannello non è solo il menù: alcune pagine del pannello non hanno permessi propri e si aprono con il
  * solo accesso (il gestionale di ogni condominio, con i fornitori delle sue fatture e dei suoi pagamenti: Coda 110),
@@ -83,6 +84,21 @@ describe.each(['NuovoRuolo', 'ModificaRuolo'] as const)('%s — che cosa apre l\
 
     test('non dice più che la casella mostra soltanto il layout', () => {
         expect(testoDi(pagina)).not.toContain('permette di mostrare il layout amministratore con funzioni avanzate');
+    });
+
+    test('la frase sta sotto «Entra nel pannello amministratore», nell\'etichetta dell\'interruttore, e si legge senza aprire niente', () => {
+        const opzioni = { global: { renderStubDefaultSlot: true, mocks: { route: (n: string) => `/${n}` } } };
+        const w = pagina === 'NuovoRuolo'
+            ? shallowMount(NuovoRuolo, { ...opzioni, props: { permissions: permessi as never } })
+            : shallowMount(ModificaRuolo, {
+                ...opzioni,
+                props: { role: { id: 7, name: 'Segreteria', description: 'Ruolo', permissions: [] } as never, permissions: permessi as never },
+            });
+        const etichetta = w.get('label[for="accessAdmin"]');
+
+        expect(etichetta.text()).toContain('Entra nel pannello amministratore');
+        expect(etichetta.get('[data-frase-pannello]').text()).toContain('Alcune pagine del pannello non hanno permessi propri e si aprono con il solo accesso');
+        expect(w.findComponent({ name: 'HoverCard' }).exists()).toBe(false);
     });
 });
 

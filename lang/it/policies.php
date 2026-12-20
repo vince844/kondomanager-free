@@ -61,4 +61,12 @@ return [
     'approve_events'            => "Non hai permessi sufficienti per approvare una scadenza in agenda!",
     'report_payment_events'     => "Non puoi segnalare il pagamento di questa scadenza!",
 
+    // Coda 1122: la segnalazione bloccata dallo studio, a chi non ha il pannello.
+    'ticket_locked_comments'    => 'La segnalazione è bloccata dallo studio: non si possono scrivere commenti.',
+    'ticket_locked_attachments' => 'La segnalazione è bloccata dallo studio: gli allegati non si possono aggiungere, rinominare o eliminare.',
+    'ticket_locked_edit'        => 'La segnalazione è bloccata dallo studio: non si può modificare.',
+    'ticket_locked_comment_edit' => 'La segnalazione è bloccata dallo studio: i commenti già scritti non si possono modificare.',
+    'ticket_locked_comment_delete' => 'La segnalazione è bloccata dallo studio: i commenti già scritti non si possono eliminare.',
+    'ticket_locked_delete'      => 'La segnalazione è bloccata dallo studio: non si può eliminare.',
+
 ];

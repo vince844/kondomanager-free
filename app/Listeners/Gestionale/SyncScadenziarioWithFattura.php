@@ -14,6 +14,8 @@ use App\Models\Saldo;
 use App\Services\Gestionale\Inbox\CompitoPagareDellaFattura;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Queue\InteractsWithQueue;
+use App\Enums\CategoriaEventoEnum;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 class SyncScadenziarioWithFattura implements ShouldQueue
 {
@@ -30,7 +32,9 @@ class SyncScadenziarioWithFattura implements ShouldQueue
         $condominio = $fattura->condominio;
         $fornitore  = $fattura->fornitore;
 
-        $catAdmin = CategoriaEvento::where('name', 'Scadenze amministrative')->firstOrFail();
+        // Per chiave (Coda 936): se la categoria non c'è il listener si ferma, come prima.
+        $catAdmin = CategoriaEvento::cercaDiSerie(CategoriaEventoEnum::SCADENZE_AMMINISTRATIVE)
+            ?? throw (new ModelNotFoundException())->setModel(CategoriaEvento::class);
 
         // I collegamenti dei compiti si salvano come percorso: non dipendono dall'indirizzo del sito.
         $urlAzione = route('admin.gestionale.fatture.index', [

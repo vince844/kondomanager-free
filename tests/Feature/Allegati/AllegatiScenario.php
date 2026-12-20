@@ -232,6 +232,23 @@ function algScheda($test, User $user, Model $elemento, string $porta = 'user'): 
     return $risposta->viewData('page')['props'];
 }
 
+/**
+ * Se la scheda offre il caricamento. Nel pannello `allegati_config.puo_caricare`; dalla 1.13.0-beta.5 nel portale la segnalazione ha «Aggiungi foto o
+ * documenti» (`segnalazione.aggiungi_foto`, contratto `AggiungiFoto`, `null` quando non si può), e la comunicazione non lo offre mai (contratto
+ * `PaginaComunicazione`).
+ */
+function algCaricamentoOfferto(array $props): bool
+{
+    if (isset($props['allegati_config'])) {
+        return (bool) $props['allegati_config']['puo_caricare'];
+    }
+    if (isset($props['segnalazione']) && is_array($props['segnalazione']) && array_key_exists('aggiungi_foto', $props['segnalazione'])) {
+        return $props['segnalazione']['aggiungi_foto'] !== null;
+    }
+
+    return false;
+}
+
 /** Gli id degli allegati che la scheda mostra, in ordine; `null` se la scheda non si apre. */
 function algIdInScheda($test, User $user, Model $elemento, string $porta = 'user'): ?array
 {
@@ -240,7 +257,10 @@ function algIdInScheda($test, User $user, Model $elemento, string $porta = 'user
         return null;
     }
 
-    return collect($props['allegati'])->pluck('id')->map(fn ($id) => (int) $id)->sort()->values()->all();
+    // Dalla 1.13.0-beta.5 la scheda della segnalazione nel portale ha i file in `segnalazione.foto` (contratto `FotoDellaSegnalazione`).
+    $allegati = $props['allegati'] ?? $props['segnalazione']['foto'] ?? [];
+
+    return collect($allegati)->pluck('id')->map(fn ($id) => (int) $id)->sort()->values()->all();
 }
 
 function algScarica($test, User $user, int $id, string $porta = 'user'): TestResponse

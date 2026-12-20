@@ -310,4 +310,15 @@ return [
         'confirm_button'              => 'Confirmo que he leído',
         'confirmed_on'                => 'Has confirmado la lectura el :date a las :time.',
     ],
+
+    // Le azioni in blocco dell'elenco (decisione 946).
+    'in_blocco' => [
+        'approvate' => '{1} :count comunicación aprobada y publicada: los correos del aviso salen como desde la tarjeta.|[2,*] :count comunicaciones aprobadas y publicadas: los correos del aviso salen como desde la tarjeta.',
+        'gia_approvate' => '{1} :count ya lo estaba.|[2,*] :count ya lo estaban.',
+        'in_evidenza' => '{1} :count comunicación destacada.|[2,*] :count comunicaciones destacadas.',
+        'tolte_evidenza' => '{1} :count comunicación ya no destacada.|[2,*] :count comunicaciones ya no destacadas.',
+        'eliminate' => '{1} :count comunicación eliminada.|[2,*] :count comunicaciones eliminadas.',
+        'nessuna' => 'Ninguna comunicación cambiada.',
+        'rifiutate' => '{1} Para :count no: no tienes permiso.|[2,*] Para :count no: no tienes permiso.',
+    ],
 ];

@@ -1418,9 +1418,9 @@ function urlTipo(t: TipoPassaggio) {
                       <TooltipProvider v-if="uscente" :delay-duration="200">
                         <Tooltip>
                           <TooltipTrigger as-child>
-                            <Info class="w-3 h-3 text-slate-300 hover:text-slate-500 cursor-help" @click.prevent />
+                            <Info class="h-3.5 w-3.5 cursor-help text-muted-foreground transition-colors hover:text-foreground" @click.prevent />
                           </TooltipTrigger>
-                          <TooltipContent class="max-w-64"><p>La quota di chi esce: il passaggio la porta tutta. Passarne solo una parte non è ancora previsto.</p></TooltipContent>
+                          <TooltipContent><p>La quota di chi esce: il passaggio la porta tutta. Passarne solo una parte non è ancora previsto.</p></TooltipContent>
                         </Tooltip>
                       </TooltipProvider>
                     </Label>
@@ -1436,9 +1436,9 @@ function urlTipo(t: TipoPassaggio) {
                       <TooltipProvider v-if="tipo === 'vendita'" :delay-duration="200">
                         <Tooltip>
                           <TooltipTrigger as-child>
-                            <Info class="w-3 h-3 text-slate-300 hover:text-slate-500 cursor-help" @click.prevent />
+                            <Info class="h-3.5 w-3.5 cursor-help text-muted-foreground transition-colors hover:text-foreground" @click.prevent />
                           </TooltipTrigger>
-                          <TooltipContent class="max-w-64"><p>Chi compra entra con il ruolo di chi vende. Se chi vende si tiene l'usufrutto, spunta la casella qui sotto.</p></TooltipContent>
+                          <TooltipContent><p>Chi compra entra con il ruolo di chi vende. Se chi vende si tiene l'usufrutto, spunta la casella qui sotto.</p></TooltipContent>
                         </Tooltip>
                       </TooltipProvider>
                     </Label>

@@ -113,7 +113,7 @@ Pode visualizar uma demonstração do projeto no seguinte endereço:
 - Anexos (JPG, PNG, WebP e PDF) aos reportes de avarias e às comunicações, com o acesso e a aprovação dos ficheiros novos
 - Comentários às comunicações, no painel e no portal, com moderação por cada comunicação e reporte
 - Comunicações agendadas para um dia e uma hora, que partem se os processos agendados do servidor estiverem ativos, e «Chiedi la presa visione» (pedir a confirmação de leitura) (nenhuma das duas tem valor legal)
-- O correio do escritório ou a caixa PEC para os emails do programa; os emails de recibos, cartas, avisos do portal e convites que ficaram em fila mais de 3 dias deixam de partir sozinhos: escolhe-se quais enviar a partir da tarefa no topo da «Action inbox»
+- O correio do escritório ou a caixa PEC para os emails do programa; os emails de recibos, cartas, avisos do portal e convites que ficaram em fila mais de 3 dias deixam de partir sozinhos: escolhe-se quais enviar a partir da tarefa no topo da página «Da fare» (a fazer)
 - Recibo de pagamento com o estado do selo e uma nota, o original e depois as cópias, impresso ou enviado, também em bloco a partir da página «Ricevute» (recibos)
 - «Altro incasso» (outro recebimento) para o dinheiro que entra de quem não é condómino (o aluguer da antena, os juros da conta)
 

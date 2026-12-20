@@ -5,6 +5,7 @@
 
 namespace App\Listeners\Segnalazioni;
 
+use App\Support\Notifiche\DestinatariDelPortale;
 use App\Enums\NotificationType;
 use App\Enums\Permission;
 use App\Events\Segnalazioni\NotifyAdminOfCreatedSegnalazione;
@@ -62,8 +63,10 @@ class SendNewSegnalazioneNotificationToAdmin implements ShouldQueue
 
                     $anagrafiche = $this->getAnagrafiche($segnalazione);
 
-                    $recipients = $admins->keyBy('email')
-                        ->union($anagrafiche)
+                    // Le persone del palazzo all'email del loro account, non a quella dell'anagrafica (decisione 1477, `DestinatariDelPortale`);
+                    // chi è fra gli amministratori e ha anche un'anagrafica nel palazzo riceve una volta sola.
+                    $recipients = $admins->concat(DestinatariDelPortale::degliAccount($anagrafiche))
+                        ->unique(fn ($chi) => $chi::class . ':' . $chi->getKey())
                         ->values();
 
                     Notification::send($recipients, new NewSegnalazioneNotification($segnalazione));
@@ -84,8 +87,8 @@ class SendNewSegnalazioneNotificationToAdmin implements ShouldQueue
      * Retrieve a filtered collection of Anagrafica records related to the given Segnalazione.
      *
      * La platea è quella di `DestinatariNotifica` (Coda 302): chi trova la segnalazione nell'elenco
-     * del portale, filtrata per le preferenze del tipo NEW_TICKET, senza il creatore e senza
-     * indirizzi doppi, con la stessa regola dell'elenco.
+     * del portale, filtrata per le preferenze del tipo NEW_TICKET, senza il creatore, con la stessa
+     * regola dell'elenco. Gli indirizzi doppi li toglie `DestinatariDelPortale::degliAccount()`.
      *
      * @param  \App\Models\Segnalazione $segnalazione The Segnalazione instance to base the filtering on.
      * @return \Illuminate\Support\Collection A collection of filtered Anagrafica models.
@@ -99,7 +102,6 @@ class SendNewSegnalazioneNotificationToAdmin implements ShouldQueue
 
         return $filtered
             ->reject(fn ($a) => $a->user_id === $segnalazione->created_by)
-            ->unique('email')
             ->values();
    
     }

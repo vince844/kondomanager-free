@@ -14,7 +14,8 @@
  * nega.
  *
  * La regola: l'elenco mostra ciò che la scheda lascia aprire. Il permesso entra nella regola sola
- * (`scopeVisibiliNelPortale()`), che usano la scheda, l'elenco, i conteggi e la dashboard.
+ * (`scopeVisibiliNelPortale()`), che usano la scheda, l'elenco, i conteggi e la dashboard. Dalla 1.13.0-beta.5 (tappa 12) la dashboard è la Casa del
+ * portale: un riquadro senza il permesso arriva `null` (decisione 1493), le segnalazioni sono «Le tue».
  */
 
 use App\Enums\Permission;
@@ -81,12 +82,21 @@ function proprieComunicazione(Condominio $condominio, User $autore, string $ogge
     return $c;
 }
 
-/** Gli id che la dashboard del portale manda alla pagina, per una delle sue tre schede. */
+/**
+ * Gli id che la dashboard del portale manda alla pagina, per uno dei suoi riquadri: dalla 1.13.0-beta.5 (tappa 12) la Casa, con le comunicazioni nel
+ * riquadro della bacheca. Un riquadro `null` (senza il permesso, decisione 1493) non ha id.
+ */
 function proprieDashboard(User $user, string $scheda): array
 {
-    $props = test()->actingAs($user)->get(route('user.dashboard'))->assertOk()->viewData('page')['props'];
+    $riquadro = ['segnalazioni' => 'segnalazioni', 'comunicazioni' => 'bacheca', 'documenti' => 'documenti'][$scheda];
 
-    return collect($props[$scheda])->pluck('id')->sort()->values()->all();
+    return collect(proprieCasa($user)[$riquadro])->pluck('id')->sort()->values()->all();
+}
+
+/** Le props della Casa del portale. */
+function proprieCasa(User $user): array
+{
+    return test()->actingAs($user)->get(route('user.dashboard'))->assertOk()->viewData('page')['props'];
 }
 
 /** I conteggi del portale, sommati. */
@@ -138,6 +148,13 @@ test('decisione 134 — chi non vede né le segnalazioni né le comunicazioni n�
         ->and(proprieDashboard($mario, 'comunicazioni'))->toBe([])
         ->and(proprieDashboard($mario, 'documenti'))->toBe([])
         ->and(proprieConteggi($mario))->toBe(0);
+    // Senza il permesso il riquadro non c'è proprio (decisione 1493), e il numero del menu dei documenti è zero.
+    $casa = proprieCasa($mario);
+    expect($casa['segnalazioni'])->toBeNull()
+        ->and($casa['bacheca'])->toBeNull()
+        ->and($casa['documenti'])->toBeNull()
+        ->and($casa['agenda'])->toBe([])
+        ->and($casa['conteggi']['documenti'])->toBe(0);
 });
 
 test('decisione 134 — i conteggi e la dashboard del portale mostrano ciò che la scheda lascia aprire, per ogni ruolo', function () {
@@ -183,10 +200,14 @@ test('decisione 134 — i conteggi e la dashboard del portale mostrano ciò che 
 
         $attese = collect($attesiPerCaso[$caso])->map(fn (string $oggetto) => $tutte[$oggetto]->id)->sort()->values()->all();
 
-        // La dashboard ne mostra al più tre, le più recenti: tutte fra quelle attese.
+        // La Casa (tappa 12) mostra «Le tue segnalazioni», al più cinque: tutte fra quelle attese, cioè quelle attese che sono della persona. La
+        // propria della Borea, da cui è uscita, è fra le «orfane» che stanno nel palazzo scelto.
         $nellaDashboard = proprieDashboard($utente, 'segnalazioni');
+        $tueAttese = collect($attesiPerCaso[$caso])->reject(fn (string $oggetto) => str_starts_with($oggetto, 'Del vicino'))
+            ->map(fn (string $oggetto) => $tutte[$oggetto]->id)->sort()->values()->all();
         expect(array_values(array_diff($nellaDashboard, $attese)))->toBe([], $caso)
-            ->and(count($nellaDashboard))->toBe(min(3, count($attese)), $caso)
+            ->and(count($nellaDashboard))->toBe(min(5, count($tueAttese)), $caso)
+            ->and($nellaDashboard)->toBe($tueAttese, $caso)
             ->and(proprieConteggi($utente))->toBe(count($attese), $caso);
 
         // E la scheda le apre: l'elenco non promette una pagina che poi rifiuta.

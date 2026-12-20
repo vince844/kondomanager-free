@@ -49,6 +49,7 @@ Route::prefix('/gestionale/{condominio}')
         Route::post($v . '/registra', [VerbaleController::class, 'registra'])->whereNumber($numeri)->name('assemblee.verbale.registra');
         Route::get($v . '/copia', [VerbaleController::class, 'scaricaLaCopia'])->whereNumber($numeri)->name('assemblee.verbale.copia.show');
         Route::post($v . '/copia', [VerbaleController::class, 'sostituisciLaCopia'])->whereNumber($numeri)->name('assemblee.verbale.copia');
+        Route::patch($v . '/nel-portale', [VerbaleController::class, 'nelPortale'])->whereNumber($numeri)->name('assemblee.verbale.nel_portale');
         Route::post($v . '/annulla', [VerbaleController::class, 'annulla'])->whereNumber($numeri)->name('assemblee.verbale.annulla');
         Route::get($v . '/libro', [VerbaleController::class, 'paginaDelLibro'])->whereNumber($numeri)->name('assemblee.verbale.libro.pagina');
         Route::post($v . '/libro', [VerbaleController::class, 'libro'])->whereNumber($numeri)->name('assemblee.verbale.libro');

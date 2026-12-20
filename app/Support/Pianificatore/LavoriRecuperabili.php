@@ -109,7 +109,8 @@ final class LavoriRecuperabili
                 continue;
             }
             try {
-                $evento->run(app());
+                // Il registro dei giri lo scrive come recuperato, sull'orario saltato (decisione 1053).
+                RegistroDeiGiri::comeRecupero(fn () => $evento->run(app()));
                 $eseguiti[] = $nome;
             } catch (\Throwable $e) {
                 self::segna($nome);

@@ -4,77 +4,74 @@ Copyright (C) Vincenzo Vecchio — KondoManager, https://github.com/vince844/kon
 Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 -->
 <script setup lang="ts">
-
+/**
+ * Le linguette della scheda del fornitore (decisione 947), gemelle di `layouts/anagrafiche/AnagraficaLayout.vue`:
+ * Dettagli, Referenti, Situazione debitoria e Documenti, con il numero accanto.
+ *
+ * ⚠️ Il layout legge `testa` da `usePage()` (`App\Support\Fornitori\TestaDelFornitore`): ogni pagina che lo monta la
+ * riceve dal suo controllore. Senza, le linguette ci sono lo stesso, senza numeri, con l'id del fornitore della pagina.
+ */
 import { computed } from 'vue';
-import { Link, usePage } from '@inertiajs/vue3';
-import { Button } from '@/components/ui/button';
-import { usePermission } from "@/composables/permissions";
-import { UsersRound, Folders, TextSearch, Wallet } from 'lucide-vue-next';
-import type { LinkItem } from '@/types';
-import type { Fornitore } from '@/types/fornitori';
-import NavSezione from '@/components/NavSezione.vue';
+import { usePage } from '@inertiajs/vue3';
+import { Folders, TextSearch, UsersRound, Wallet } from 'lucide-vue-next';
+import NavSezione, { type VoceSezione } from '@/components/NavSezione.vue';
+import { usePermission } from '@/composables/permissions';
+import type { TestaFornitore } from '@/types/fornitori';
 
-const page = usePage<{
-  fornitore: Fornitore;
-}>();
+const page = usePage<{ testa?: TestaFornitore; fornitore?: { id: number | string } }>();
 
-const fornitore = computed(() => page.props.fornitore);
+const id = computed(() => page.props.testa?.id ?? page.props.fornitore?.id ?? 0);
+const conteggi = computed(() => page.props.testa?.conteggi ?? null);
 const { generatePath } = usePermission();
 
-const topbarNavItems: LinkItem[] = [
-  {
-    type: 'link',
-    icon: TextSearch,
-    title: 'Dettagli',
-    // `exact`: stessa ragione dell'immobile — è il prefisso di `/anagrafiche`,
-    // `/situazione-debitoria` e `/documenti`.
-    exact: true,
-    href:  generatePath('fornitori/:fornitore', { fornitore: fornitore.value.id }),
-  },
-  {
-    type: 'link',
-    icon: UsersRound,
-    title: 'Rappresentanti',
-    href:  generatePath('fornitori/:fornitore/anagrafiche', { fornitore: fornitore.value.id }),
-  },
-  {
-    type: 'link',
-    icon: Wallet,
-    title: 'Situazione debitoria',
-    href:  generatePath('fornitori/:fornitore/situazione-debitoria', { fornitore: fornitore.value.id }),
-  },
-  {   
-    type: 'link',
-    icon: Folders,
-    title: 'Documenti',
-    href:  generatePath('fornitori/:fornitore/documenti', { fornitore: fornitore.value.id }),
-  }, 
-];
-
-const currentPath = window.location.pathname;
-
+const numero = (n: number | undefined) => (n === undefined || n === null ? undefined : String(n));
 
 /**
- * La voce di base della scheda si accende **solo** sul suo percorso: «Fornitore» sta a
- * `/fornitori/5`, le sorelle a `/fornitori/5/documenti`. Prima la regola era un ternario scritto a
- * mano dentro `:class` nel template; ora è un dato della voce, che il componente sa leggere.
+ * ⚠️ La prima voce è **esatta**, le altre no: `/fornitori/5` è il prefisso di `/fornitori/5/documenti`, e senza `exact`
+ * «Dettagli» resterebbe accesa anche sui documenti.
  */
-const vociNav = computed(() =>
-  topbarNavItems.map((item, indice) => ({ ...item, exact: indice === 0 }))
-);
-
+const vociNav = computed<VoceSezione[]>(() => [
+    {
+        icon: TextSearch,
+        title: 'Dettagli',
+        exact: true,
+        href: generatePath('fornitori/:fornitore', { fornitore: id.value }),
+    },
+    {
+        icon: UsersRound,
+        title: 'Referenti',
+        href: generatePath('fornitori/:fornitore/anagrafiche', { fornitore: id.value }),
+        badge: numero(conteggi.value?.referenti),
+    },
+    {
+        icon: Wallet,
+        title: 'Situazione debitoria',
+        // Nella barra in basso del telefono le voci sono quattro colonne: il nome intero non ci sta.
+        breve: 'Debiti',
+        href: generatePath('fornitori/:fornitore/situazione-debitoria', { fornitore: id.value }),
+        badge: numero(conteggi.value?.debiti),
+    },
+    {
+        icon: Folders,
+        title: 'Documenti',
+        href: generatePath('fornitori/:fornitore/documenti', { fornitore: id.value }),
+        badge: numero(conteggi.value?.documenti),
+    },
+]);
 </script>
 
 <template>
-  <div >
-    <NavSezione :items="vociNav" class="mb-4" />
+    <div>
+        <!-- Sul telefono le linguette sono la barra in basso, come nella segnalazione e nella scheda della persona (11/12). -->
+        <NavSezione :items="vociNav" schede in-basso-sul-telefono class="md:mb-5" />
 
-    <!-- Main content -->
-    <div class="w-full">
-      <section class="w-full">
-        <slot />
-      </section>
+        <div class="w-full">
+            <section class="w-full">
+                <slot />
+            </section>
+        </div>
+
+        <!-- Lo spazio della barra in basso, che altrimenti coprirebbe l'ultima riga della pagina. -->
+        <div class="h-8 md:hidden" aria-hidden="true" />
     </div>
-  </div>
 </template>
-

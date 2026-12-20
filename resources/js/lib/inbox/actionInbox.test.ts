@@ -8,14 +8,15 @@
  */
 import { describe, expect, test } from 'vitest';
 import {
-    FASCE_DEL_GRAFICO, ORDINI, SCHEDE, aspettoDelTipo, datiEta, datiTipi, descrizioneEta, descrizioneTipi, descrizioneDellaPagina, filtriAttivi, opzioniEta, opzioniTipi,
-    parametri, righeConIGruppi, testoCardSeiMesi, testoDellaData, testoEAltri, testoFuoriDalGrafico, testoMostrati, testoQuando, testoScaduti, testoSettimana,
+    FASCE_DEL_GRAFICO, FASCE_IN_ARRIVO_DEL_GRAFICO, TIPI_SENZA_SCADENZA, conLUltimoClic, filtriInContrasto, FASCE_SCADUTE_DEL_GRAFICO, ORDINI, RIGHE_SENZA_SCADENZA, SCALA_DELLE_FASCE, SCHEDE, aspettoDelTipo, chiaveSenzaScadenza, datiEta, datiTipi, descrizioneEta, descrizioneTipi, filtriAttivi, opzioniEta, opzioniTipi, pluginCifre,
+    parametri, righeConIGruppi, senzaIlCompito, testoDellaData, testoEAltri, testoMostrati, testoSottoIlGrafico, testoQuando,
     titoloDelGruppo,
     type Grafici, type RigaCompito,
 } from './actionInbox';
 
-const colori = { rosso: 'rgb(239, 68, 68)', rossoChiaro: 'rgb(248, 113, 113)', indaco: 'rgb(99, 102, 241)', indacoChiaro: 'rgb(129, 140, 248)', grigio: 'rgb(148, 163, 184)',
-    testo: 'rgb(100, 116, 139)', griglia: 'rgb(226, 232, 240)', cifre: 'rgb(15, 23, 42)' };
+const fasce = { oltre_90: 'rgb(153, 27, 27)', da_31_a_90: 'rgb(220, 38, 38)', ultimi_30: 'rgb(248, 113, 113)', prossimi_7: 'rgb(3, 105, 161)', fra_8_e_30: 'rgb(56, 189, 248)' };
+const colori = { fasce, barre: 'rgba(15, 23, 42, 0.72)',
+    testo: 'rgb(100, 116, 139)', griglia: 'rgb(226, 232, 240)', cifre: 'rgb(15, 23, 42)', grigio: 'rgb(148, 163, 184)', fondo: 'rgb(255, 255, 255)' };
 
 const grafici: Grafici = {
     eta: [
@@ -33,15 +34,7 @@ const grafici: Grafici = {
     fuori: { bonifici: 0, oltre_30: 0 },
 };
 
-describe('le frasi delle card e della riga', () => {
-    test('«Scaduti» dice il giorno del più vecchio; «Prossimi 7 giorni» quanti poi entro 30', () => {
-        expect(testoScaduti({ scaduti: 107, piu_vecchio: '2025-12-29' })).toBe('il più vecchio del 29/12/2025');
-        expect(testoScaduti({ scaduti: 0, piu_vecchio: null })).toBe('nessun compito scaduto');
-        expect(testoSettimana({ entro_30: 6 })).toBe('poi 6 entro 30 giorni');
-        expect(testoSettimana({ entro_30: 1 })).toBe('poi 1 entro 30 giorni');
-        expect(testoSettimana({ entro_30: 0 })).toBe('nessuno fra 8 e 30 giorni');
-    });
-
+describe('le frasi della riga', () => {
     test('i giorni della riga: «da 322 giorni», «da ieri», «oggi», «domani», «fra 12 giorni»', () => {
         expect(testoQuando(-322)).toBe('da 322 giorni');
         expect(testoQuando(-1)).toBe('da ieri');
@@ -53,11 +46,6 @@ describe('le frasi delle card e della riga', () => {
     test('la data di una segnalazione dice quando è stata aperta: non ha una scadenza', () => {
         expect(testoDellaData({ gruppo: 'segnalazioni', giorno: '2026-02-22' })).toBe('aperta il 22/02/2026');
         expect(testoDellaData({ gruppo: 'scaduti', giorno: '2025-12-29' })).toBe('29/12/2025');
-    });
-
-    test('la descrizione sotto il titolo segue il condominio scelto', () => {
-        expect(descrizioneDellaPagina(null)).toBe('I compiti aperti di tutti i condomini.');
-        expect(descrizioneDellaPagina('Via Verdi 12')).toBe('I compiti aperti di Via Verdi 12.');
     });
 
     test('ogni tipo ha l\'icona e il colore; un tipo che non c\'è ha quelli di serie', () => {
@@ -124,18 +112,38 @@ describe('i filtri attivi', () => {
 });
 
 describe('il grafico «Da quanto aspettano»', () => {
-    test('cinque barre, rosse gli scaduti e indaco quelli in arrivo; con una barra scelta le altre si attenuano', () => {
+    test('cinque barre, rosse gli scaduti e azzurre quelle in arrivo, più scure dove è più urgente (la 984); con una barra scelta le altre si attenuano', () => {
         expect(FASCE_DEL_GRAFICO).toEqual(['oltre_90', 'da_31_a_90', 'ultimi_30', 'prossimi_7', 'fra_8_e_30']);
         const d = datiEta(grafici, colori, null);
         // Le etichette su due righe, senza abbreviazioni.
         expect(d.labels).toEqual([['oltre 90', 'giorni fa'], ['da 31 a 90', 'giorni fa'], ['ultimi', '30 giorni'], ['prossimi', '7 giorni'], ['fra 8 e', '30 giorni']]);
-        expect(d.datasets).toHaveLength(1);
+        // Due serie impilate: gli scaduti o in arrivo, e le righe dei compiti senza scadenza (qui nessuno).
+        expect(d.datasets).toHaveLength(2);
+        expect(d.datasets.map((x) => x.stack)).toEqual(['eta', 'eta']);
         expect(d.datasets[0].data).toEqual([52, 47, 8, 0, 6]);
-        expect(d.datasets[0].backgroundColor).toEqual([colori.rosso, colori.rosso, colori.rossoChiaro, colori.indaco, colori.indacoChiaro]);
+        expect(d.datasets[0].backgroundColor).toEqual([fasce.oltre_90, fasce.da_31_a_90, fasce.ultimi_30, fasce.prossimi_7, fasce.fra_8_e_30]);
+        expect(d.datasets[1].data).toEqual([0, 0, 0, 0, 0]);
+        // Senza righe sopra, ogni barra ha gli angoli tondi in cima.
+        expect((d.datasets[0].borderRadius as Array<{ topLeft: number }>).map((r) => r.topLeft)).toEqual([6, 6, 6, 6, 6]);
 
         const scelta = datiEta(grafici, colori, 'da_31_a_90').datasets[0].backgroundColor as string[];
-        expect(scelta[1]).toBe(colori.rosso);
-        expect(scelta[0]).toMatch(/^rgba\(239, 68, 68, 0\.3/);
+        expect(scelta[1]).toBe(fasce.da_31_a_90);
+        expect(scelta[0]).toMatch(/^rgba\(153, 27, 27, 0\.3/);
+    });
+
+    test('più scuro, più urgente (la 984): nel tema chiaro il rosso più vecchio e l\'azzurro più vicino sono i più scuri; nel tema scuro la scala si rovescia', () => {
+        const luce = (c: string) => c.match(/\d+/g)!.map(Number).reduce((a, b) => a + b, 0);
+        const scala = (tema: 'chiaro' | 'scuro', fasce: readonly string[]) => fasce.map((f) => luce(SCALA_DELLE_FASCE[tema][f]));
+        const cresce = (v: number[]) => v.every((x, i) => i === 0 || x > v[i - 1]);
+        expect(SCALA_DELLE_FASCE.chiaro).toEqual(fasce);
+        expect([...FASCE_SCADUTE_DEL_GRAFICO, ...FASCE_IN_ARRIVO_DEL_GRAFICO]).toEqual(FASCE_DEL_GRAFICO);
+        expect(cresce(scala('chiaro', FASCE_SCADUTE_DEL_GRAFICO))).toBe(true);
+        expect(cresce(scala('chiaro', FASCE_IN_ARRIVO_DEL_GRAFICO))).toBe(true);
+        expect(cresce(scala('scuro', FASCE_SCADUTE_DEL_GRAFICO).reverse())).toBe(true);
+        expect(cresce(scala('scuro', FASCE_IN_ARRIVO_DEL_GRAFICO).reverse())).toBe(true);
+        // Le righe: la riga si stacca dal fondo in tutti e due i temi.
+        expect(luce(RIGHE_SENZA_SCADENZA.chiaro.riga)).toBeLessThan(luce(RIGHE_SENZA_SCADENZA.chiaro.fondo));
+        expect(luce(RIGHE_SENZA_SCADENZA.scuro.riga)).toBeGreaterThan(luce(RIGHE_SENZA_SCADENZA.scuro.fondo));
     });
 
     test('le opzioni: nessuna legenda, la cifra sopra ogni barra, cifre italiane, scritte di 12 px, un clic sceglie la barra', () => {
@@ -147,45 +155,111 @@ describe('il grafico «Da quanto aspettano»', () => {
         expect(o.scales.x.ticks.maxRotation).toBe(0);
         expect(o.scales.x.ticks.autoSkip).toBe(false);
         expect(o.scales.y.ticks.callback(1200)).toBe('1.200');
-        expect(o.plugins.tooltip.callbacks.label({ dataIndex: 1, raw: 47 })).toBe('47 compiti scaduti da 31 a 90 giorni');
-        expect(o.plugins.tooltip.callbacks.label({ dataIndex: 3, raw: 1 })).toBe('1 compito nei prossimi 7 giorni');
+        // Niente riquadro al passaggio del mouse (la 1007 del registro): copriva le barre vicine e rendeva difficile il clic.
+        expect(o.plugins.tooltip.enabled).toBe(false);
         o.onClick({} as never, [{ index: 3 }] as never);
         expect(scelta).toBe(3);
         o.onClick({} as never, [] as never);
         expect(scelta).toBe(3);
+        // Le righe stanno impilate sul rosso.
+        expect(o.scales.x.stacked).toBe(true);
+        expect(o.scales.y.stacked).toBe(true);
     });
 
-    test('la descrizione dice ogni barra, con le parole; fuori dal grafico i bonifici e i compiti più avanti', () => {
+    test('la descrizione dice ogni barra, con le parole; la riga sotto il grafico dice che cosa è a righe, con la parola della chiave, e i compiti più avanti, che restano fuori', () => {
         expect(descrizioneEta(grafici)).toBe('Compiti per data: 52 scaduti da oltre 90 giorni, 47 da 31 a 90 giorni, 8 negli ultimi 30 giorni, nessuno nei prossimi 7 giorni, 6 fra 8 e 30 giorni.');
-        expect(testoFuoriDalGrafico({ bonifici: 0, oltre_30: 0 })).toBe('');
-        expect(testoFuoriDalGrafico({ segnalazioni: 7, bonifici: 3, oltre_30: 12 })).toBe('Non sono nel grafico: 7 segnalazioni aperte, 3 bonifici da verificare e 12 compiti fra più di 30 giorni.');
-        expect(testoFuoriDalGrafico({ bonifici: 1, oltre_30: 0 })).toBe('Non è nel grafico: 1 bonifico da verificare.');
-        expect(testoFuoriDalGrafico({ segnalazioni: 1, bonifici: 0, oltre_30: 4 })).toBe('Non sono nel grafico: 1 segnalazione aperta e 4 compiti fra più di 30 giorni.');
+        expect(testoSottoIlGrafico({ bonifici: 0, oltre_30: 0 })).toBe('');
+        expect(testoSottoIlGrafico({ segnalazioni: 7, bonifici: 3, oltre_30: 12 })).toBe('Senza scadenza: 7 segnalazioni e 3 bonifici; fuori dal grafico, 12 compiti fra più di 30 giorni.');
+        expect(testoSottoIlGrafico({ bonifici: 1, oltre_30: 0 })).toBe('Senza scadenza: 1 bonifico.');
+        expect(testoSottoIlGrafico({ segnalazioni: 1, bonifici: 0, oltre_30: 4 })).toBe('Senza scadenza: 1 segnalazione; fuori dal grafico, 4 compiti fra più di 30 giorni.');
+        expect(testoSottoIlGrafico({ bonifici: 0, oltre_30: 1 })).toBe('Non è nel grafico: 1 compito fra più di 30 giorni.');
+        expect(testoSottoIlGrafico({ bonifici: 0, oltre_30: 5 })).toBe('Non sono nel grafico: 5 compiti fra più di 30 giorni.');
+    });
+});
+
+describe('i compiti senza scadenza nel grafico «Da quanto aspettano» (la 982 del registro delle decisioni)', () => {
+    const conIGrigi: Grafici = {
+        ...grafici,
+        eta: grafici.eta.map((b, i) => ({ ...b, senza_scadenza: [5, 3, 16, 0, 0][i] })),
+        fuori: { segnalazioni: 13, bonifici: 0, da_moderare: 11, oltre_30: 0 },
+    };
+
+    test('le righe stanno sopra il rosso, staccate di 2 pixel nel colore della card; gli angoli tondi passano al pezzo più alto', () => {
+        const d = datiEta(conIGrigi, colori, null);
+        expect(d.datasets[1].data).toEqual([5, 3, 16, 0, 0]);
+        expect(d.datasets[1].backgroundColor).toEqual([colori.grigio, colori.grigio, colori.grigio, colori.grigio, colori.grigio]);
+        expect(d.datasets[1].borderWidth).toEqual({ top: 0, right: 0, left: 0, bottom: 2 });
+        expect(d.datasets[1].borderColor).toBe(colori.fondo);
+        // Il rosso sotto le righe è piatto in cima; senza righe sopra resta tondo.
+        expect((d.datasets[0].borderRadius as Array<{ topLeft: number }>).map((r) => r.topLeft)).toEqual([0, 0, 0, 6, 6]);
+    });
+
+    test('scelto un pezzo a righe, il rosso e gli altri pezzi a righe si attenuano; scelta una fascia, le righe si attenuano', () => {
+        const grigio = datiEta(conIGrigi, colori, chiaveSenzaScadenza('ultimi_30'));
+        expect((grigio.datasets[1].backgroundColor as string[])[2]).toBe(colori.grigio);
+        expect((grigio.datasets[1].backgroundColor as string[])[0]).toMatch(/^rgba\(148, 163, 184, 0\.3/);
+        expect((grigio.datasets[0].backgroundColor as string[])[2]).toMatch(/^rgba\(248, 113, 113, 0\.3/);
+
+        const rosso = datiEta(conIGrigi, colori, 'ultimi_30');
+        expect((rosso.datasets[0].backgroundColor as string[])[2]).toBe(fasce.ultimi_30);
+        expect((rosso.datasets[1].backgroundColor as string[])[2]).toMatch(/^rgba\(148, 163, 184, 0\.3/);
+    });
+
+    test('un clic sulle righe dà la serie 1', () => {
+        const scelte: Array<[number, number]> = [];
+        const o = opzioniEta(conIGrigi, colori, (i, s) => { scelte.push([i, s]); });
+        o.onClick({} as never, [{ index: 2, datasetIndex: 1 }] as never);
+        o.onClick({} as never, [{ index: 0, datasetIndex: 0 }] as never);
+        expect(scelte).toEqual([[2, 1], [0, 0]]);
+        expect(chiaveSenzaScadenza('oltre_90')).toBe('senza_scadenza_oltre_90');
+    });
+
+    test('la descrizione per chi non vede il grafico dice anche le righe; il filtro ha il suo nome sopra l\'elenco', () => {
+        expect(descrizioneEta(conIGrigi)).toBe('Compiti per data: 52 scaduti da oltre 90 giorni, 47 da 31 a 90 giorni, 8 negli ultimi 30 giorni, nessuno nei prossimi 7 giorni, '
+            + '6 fra 8 e 30 giorni. Senza scadenza: 5 arrivati oltre 90 giorni fa, 3 arrivati da 31 a 90 giorni fa, 16 arrivati negli ultimi 30 giorni.');
+        expect(testoSottoIlGrafico(conIGrigi.fuori)).toBe('Senza scadenza: 13 segnalazioni e 11 da moderare.');
+        expect(filtriAttivi({ quando: 'senza_scadenza_ultimi_30', tipo: null, cerca: null }, conIGrigi)).toEqual([{ chiave: 'quando', testo: 'Senza scadenza, ultimi 30 giorni' }]);
+    });
+
+    test('le righe vere del grafico (un disegno della tela) e le loro attenuate si usano come sono; senza le attenuate, il disegno resta pieno', () => {
+        const righe = { disegno: 'pieno' } as unknown as CanvasPattern;
+        const tenui = { disegno: 'tenue' } as unknown as CanvasPattern;
+        const scelta = chiaveSenzaScadenza('ultimi_30');
+        expect((datiEta(conIGrigi, { ...colori, grigio: righe, grigioAttenuato: tenui }, scelta).datasets[1].backgroundColor as unknown[]).slice(0, 3)).toEqual([tenui, tenui, righe]);
+        expect((datiEta(conIGrigi, { ...colori, grigio: righe }, scelta).datasets[1].backgroundColor as unknown[])[0]).toBe(righe);
+    });
+
+    test('nessun riquadro al passaggio del mouse, in nessuno dei due grafici (la 1007 del registro, che toglie quello della 984)', () => {
+        expect(opzioniEta(conIGrigi, colori, () => undefined).plugins.tooltip).toEqual({ enabled: false });
+        expect(opzioniTipi(conIGrigi, colori, () => undefined).plugins.tooltip).toEqual({ enabled: false });
+    });
+
+    test('la cifra sopra la barra è il totale, sopra il pezzo più alto', () => {
+        const scritte: Array<[string, number, number]> = [];
+        const ctx = { save: () => undefined, restore: () => undefined, fillText: (t: string, x: number, y: number) => { scritte.push([t, x, y]); } } as unknown as CanvasRenderingContext2D;
+        const meta = [
+            { data: [{ x: 10, y: 100 }, { x: 20, y: 150 }] },
+            { data: [{ x: 10, y: 60 }, { x: 20, y: 150 }] },
+        ];
+        pluginCifre(false, 'rgb(0, 0, 0)').afterDatasetsDraw({ ctx, data: { datasets: [{ data: [40, 7] }, { data: [12, 0] }] }, getDatasetMeta: (i) => meta[i] });
+        expect(scritte).toEqual([['52', 10, 56], ['7', 20, 146]]);
     });
 });
 
 describe('il grafico «Per tipo»', () => {
-    test('le barre orizzontali grigie, i tipi con più compiti prima; la scelta e la descrizione', () => {
+    test('le barre orizzontali nel colore del testo, i tipi con più compiti prima; la scelta piena, le altre attenuate; la descrizione', () => {
         const d = datiTipi(grafici, colori, null);
         expect(d.labels).toEqual(['Verifica incassi', 'Emissione rate', 'F24']);
         expect(d.datasets[0].data).toEqual([51, 33, 10]);
-        expect(d.datasets[0].backgroundColor).toEqual([colori.grigio, colori.grigio, colori.grigio]);
-        expect((datiTipi(grafici, colori, 'emissione_rata').datasets[0].backgroundColor as string[])[1]).toBe(colori.indaco);
+        expect(d.datasets[0].backgroundColor).toEqual([colori.barre, colori.barre, colori.barre]);
+        const scelta = datiTipi(grafici, colori, 'emissione_rata').datasets[0].backgroundColor as string[];
+        expect(scelta[1]).toBe(colori.cifre);
+        expect(scelta[0]).toBe('rgba(15, 23, 42, 0.3)');
 
         const o = opzioniTipi(grafici, colori, () => undefined);
         expect(o.indexAxis).toBe('y');
         expect(o.plugins.legend.display).toBe(false);
         expect(descrizioneTipi(grafici)).toBe('Compiti per tipo: Verifica incassi 51, Emissione rate 33, F24 10.');
-    });
-});
-
-describe('la card «Sei mesi»', () => {
-    test('mentre i condomini arrivano lo dice; poi le righe da seguire adesso e i rendiconti', () => {
-        expect(testoCardSeiMesi({ adesso: 0, rendiconti: 0 }, { inCorso: true, fatti: 12, totale: 40 })).toBe('calcolo 12 su 40');
-        expect(testoCardSeiMesi({ adesso: 0, rendiconti: 1 }, { inCorso: false, fatti: 40, totale: 40 })).toBe('rendiconto da portare');
-        expect(testoCardSeiMesi({ adesso: 2, rendiconti: 3 }, { inCorso: false, fatti: 40, totale: 40 })).toBe('2 righe da seguire, 3 rendiconti da portare');
-        expect(testoCardSeiMesi({ adesso: 1, rendiconti: 0 }, { inCorso: false, fatti: 40, totale: 40 })).toBe('riga da seguire adesso');
-        expect(testoCardSeiMesi({ adesso: 0, rendiconti: 0 }, { inCorso: false, fatti: 40, totale: 40 })).toBe('niente entro 60 giorni');
     });
 });
 
@@ -206,13 +280,63 @@ describe('il gruppo «Da moderare»', () => {
             .toEqual(['Bonifici da verificare 2', 'Da moderare 5', 'Più avanti 1']);
     });
 
-    test('sotto il grafico dice anche i compiti da moderare, che non ci sono', () => {
-        expect(testoFuoriDalGrafico({ segnalazioni: 8, bonifici: 0, da_moderare: 3, oltre_30: 0 })).toBe('Non sono nel grafico: 8 segnalazioni aperte e 3 compiti da moderare.');
-        expect(testoFuoriDalGrafico({ bonifici: 0, da_moderare: 1, oltre_30: 0 })).toBe('Non è nel grafico: 1 compito da moderare.');
+    test('sotto il grafico dice anche i compiti da moderare, che sono a righe', () => {
+        expect(testoSottoIlGrafico({ segnalazioni: 8, bonifici: 0, da_moderare: 3, oltre_30: 0 })).toBe('Senza scadenza: 8 segnalazioni e 3 da moderare.');
+        expect(testoSottoIlGrafico({ bonifici: 0, da_moderare: 1, oltre_30: 0 })).toBe('Senza scadenza: 1 da moderare.');
     });
 
     test('il tipo ha la sua icona', () => {
         expect(aspettoDelTipo('da_moderare').icona).toBe('commento');
+    });
+});
+
+describe('la risposta che toglie subito il compito (l\'aggiornamento ottimistico)', () => {
+    const r = (id: number, gruppo: RigaCompito['gruppo']) => ({ id, gruppo }) as RigaCompito;
+    const pagina = {
+        tasks: { data: [r(1, 'scaduti'), r(2, 'scaduti'), r(3, 'avanti')], total: 40 },
+        anteprima: [{ gruppo: 'scaduti' as const, numero: 30, righe: [r(1, 'scaduti'), r(2, 'scaduti')] }, { gruppo: 'avanti' as const, numero: 1, righe: [r(3, 'avanti')] }],
+        gruppi: { scaduti: 30, segnalazioni: 0, bonifici: 0, da_moderare: 0, avanti: 10 },
+    };
+
+    test('via dalle righe e dall\'anteprima, con un numero in meno nel suo gruppo e nel totale', () => {
+        const dopo = senzaIlCompito(pagina, 2);
+        expect(dopo.tasks).toEqual({ data: [r(1, 'scaduti'), r(3, 'avanti')], total: 39 });
+        expect(dopo.anteprima!.map((g) => [g.gruppo, g.numero, g.righe.map((x) => x.id)])).toEqual([['scaduti', 29, [1]], ['avanti', 1, [3]]]);
+        expect(dopo.gruppi).toMatchObject({ scaduti: 29, avanti: 10 });
+        // La pagina di prima non cambia: Inertia la rimette se il server rifiuta.
+        expect(pagina.tasks.data).toHaveLength(3);
+    });
+
+    test('un gruppo dell\'anteprima che resta senza compiti sparisce; un compito che non c\'è non cambia niente', () => {
+        expect(senzaIlCompito(pagina, 3).anteprima!.map((g) => g.gruppo)).toEqual(['scaduti']);
+        expect(senzaIlCompito(pagina, 99)).toEqual({});
+        // Nelle schede l'anteprima è vuota: resta vuota, e il compito esce dalle righe.
+        expect(senzaIlCompito({ ...pagina, anteprima: [] }, 1)).toMatchObject({ anteprima: [], tasks: { total: 39 } });
+    });
+});
+
+describe('due filtri che non possono stare insieme (la 985 del registro delle decisioni)', () => {
+    test('una data con un tipo senza scadenza, o un pezzo a righe con un tipo che una scadenza ce l\'ha, non trovano mai niente', () => {
+        expect(TIPI_SENZA_SCADENZA).toEqual(['email_ferme', 'segnalazione_guasto', 'verifica_pagamento', 'da_moderare']);
+        for (const quando of ['scaduti', 'in_arrivo', 'oltre_90', 'da_31_a_90', 'ultimi_30', 'prossimi_7', 'fra_8_e_30']) {
+            for (const tipo of TIPI_SENZA_SCADENZA) expect(filtriInContrasto(quando, tipo)).toBe(true);
+            expect(filtriInContrasto(quando, 'controllo_incassi')).toBe(false);
+        }
+        expect(filtriInContrasto('senza_scadenza_ultimi_30', 'controllo_incassi')).toBe(true);
+        expect(filtriInContrasto('senza_scadenza_ultimi_30', 'da_moderare')).toBe(false);
+        expect(filtriInContrasto(null, 'da_moderare')).toBe(false);
+        expect(filtriInContrasto('scaduti', null)).toBe(false);
+    });
+
+    test('vince l\'ultimo clic: un tipo spegne la data, una data spegne il tipo; il resto passa com\'è', () => {
+        expect(conLUltimoClic({ quando: 'prossimi_7', tipo: null }, { tipo: 'da_moderare' })).toEqual({ tipo: 'da_moderare', quando: null });
+        expect(conLUltimoClic({ quando: null, tipo: 'segnalazione_guasto' }, { quando: 'scaduti' })).toEqual({ quando: 'scaduti', tipo: null });
+        expect(conLUltimoClic({ quando: 'senza_scadenza_oltre_90', tipo: null }, { tipo: 'controllo_incassi' })).toEqual({ tipo: 'controllo_incassi', quando: null });
+        expect(conLUltimoClic({ quando: 'da_moderare_x', tipo: 'controllo_incassi' }, { cerca: 'rossi' })).toEqual({ cerca: 'rossi' });
+        // Le combinazioni possibili restano, e così lo spegnere un filtro.
+        expect(conLUltimoClic({ quando: null, tipo: 'controllo_incassi' }, { quando: 'prossimi_7' })).toEqual({ quando: 'prossimi_7' });
+        expect(conLUltimoClic({ quando: 'senza_scadenza_ultimi_30', tipo: null }, { tipo: 'segnalazione_guasto' })).toEqual({ tipo: 'segnalazione_guasto' });
+        expect(conLUltimoClic({ quando: 'prossimi_7', tipo: 'controllo_incassi' }, { tipo: null })).toEqual({ tipo: null });
     });
 });
 
@@ -224,8 +348,8 @@ describe('il gruppo «Da decidere»', () => {
         expect(testoDellaData({ gruppo: 'da_decidere', giorno: '2026-11-28' })).toBe('dal 28/11/2026');
     });
 
-    test('sotto il grafico dice anche i compiti da decidere, che non ci sono, per primi', () => {
-        expect(testoFuoriDalGrafico({ da_decidere: 1, bonifici: 0, oltre_30: 0 })).toBe('Non è nel grafico: 1 compito da decidere.');
-        expect(testoFuoriDalGrafico({ da_decidere: 2, segnalazioni: 1, bonifici: 0, oltre_30: 0 })).toBe('Non sono nel grafico: 2 compiti da decidere e 1 segnalazione aperta.');
+    test('sotto il grafico dice anche i compiti da decidere, a righe come gli altri senza scadenza, per primi', () => {
+        expect(testoSottoIlGrafico({ da_decidere: 1, bonifici: 0, oltre_30: 0 })).toBe('Senza scadenza: 1 da decidere.');
+        expect(testoSottoIlGrafico({ da_decidere: 2, segnalazioni: 1, bonifici: 0, oltre_30: 0 })).toBe('Senza scadenza: 2 da decidere e 1 segnalazione.');
     });
 });

@@ -2641,9 +2641,9 @@ const pageSubtitle = 'Inserisci i dati nel pannello di sinistra e le voci di det
                                     <TooltipProvider :delay-duration="200">
                                         <Tooltip>
                                             <TooltipTrigger as-child>
-                                                <HelpCircle class="w-3 h-3 text-amber-400 hover:text-amber-600 cursor-help" @click.prevent />
+                                                <HelpCircle class="h-3.5 w-3.5 cursor-help text-muted-foreground transition-colors hover:text-foreground" data-testid="i-applica-ritenuta" @click.prevent />
                                             </TooltipTrigger>
-                                            <TooltipContent class="max-w-64"><p>Trattiene la ritenuta d'acconto sul totale del documento e la accantona per il versamento all'Erario. Va tolta solo per i casi previsti dalla legge — ad esempio un compenso occasionale sotto i € 25,82 annui, o un fornitore che dichiara un motivo di esclusione.</p></TooltipContent>
+                                            <TooltipContent><p>Trattiene la ritenuta d'acconto sul totale del documento e la accantona per il versamento all'Erario. Va tolta solo per i casi previsti dalla legge — ad esempio un compenso occasionale sotto i € 25,82 annui, o un fornitore che dichiara un motivo di esclusione.</p></TooltipContent>
                                         </Tooltip>
                                     </TooltipProvider>
                                 </label>
@@ -3452,9 +3452,9 @@ const pageSubtitle = 'Inserisci i dati nel pannello di sinistra e le voci di det
                                         <TooltipProvider :delay-duration="200">
                                             <Tooltip>
                                                 <TooltipTrigger as-child>
-                                                    <HelpCircle class="w-3 h-3 text-slate-300 hover:text-slate-500 cursor-help" @click.prevent />
+                                                    <HelpCircle class="h-3.5 w-3.5 cursor-help text-muted-foreground transition-colors hover:text-foreground" data-testid="i-concorre-base-ritenuta" @click.prevent />
                                                 </TooltipTrigger>
-                                                <TooltipContent class="max-w-64"><p>Include o esclude questa riga dalla base su cui si calcola la ritenuta d'acconto. Un compenso professionale di solito concorre; un contributo di cassa previdenziale (INPS, ENPAM…) o un rimborso spese documentato di solito no — lo decide il contenuto della riga, non una regola fissa.</p></TooltipContent>
+                                                <TooltipContent><p>Include o esclude questa riga dalla base su cui si calcola la ritenuta d'acconto. Un compenso professionale di solito concorre; un contributo di cassa previdenziale (INPS, ENPAM…) o un rimborso spese documentato di solito no — lo decide il contenuto della riga, non una regola fissa.</p></TooltipContent>
                                             </Tooltip>
                                         </TooltipProvider>
                                     </label>

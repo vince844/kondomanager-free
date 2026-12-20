@@ -28,6 +28,8 @@ return [
     'two_factor_expired'        => 'The code check has expired: enter your email and password again.',
     'two_factor_restart'        => 'Too many wrong codes: enter your email and password again.',
     'two_factor_key_changed'    => 'The key of this installation has changed: the code cannot be checked. Whoever manages the installation has to put the previous key back.',
+    // Il codice sbagliato alla conferma dei due passaggi, nello studio e nel portale (1.13.0-beta.5, tappa 11).
+    'two_factor_code_wrong'     => 'The code is not right, or it has expired.',
     'two_factor_key_restart'    => 'The key of this installation has changed: enter your email and password again.',
     
     /* ------------------------------------------------------------------
@@ -181,8 +183,8 @@ return [
         'forgot_password' => 'Forgot password?',
         'register'        => 'Register',
         'no_account'      => 'Don’t have an account yet?',
-        'back_to_login'   => 'log in',
-        'or_back_to_login'=> 'Or, go back to',
+        'back_to_login'   => 'Back to sign in',
+        'or_back_to_login'=> 'Remember your password?',
         'have_account'    => 'Already have an account?',
         'login'           => 'Sign in',
         'logout'          => 'Log out',
@@ -223,5 +225,24 @@ return [
         'verification_link_sent' => 'A new verification link has been sent to the email address used during registration.',
         'verification_required'  => 'Verify your email address to continue.',
         'already_verified'       => 'Your email address has already been verified.',
+    ],
+
+    /* ------------------------------------------------------------------
+     | Code page at sign-in (two-step verification)
+     | ------------------------------------------------------------------ */
+    'codice' => [
+        'titolo'              => 'Code from the app',
+        'testo'               => 'Open your authenticator app and enter the six digits next to KondoManager.',
+        'entra'               => 'Sign in',
+        'usa_recupero'        => 'Don\'t have your phone? Use a recovery code',
+        'sbagliato'           => 'Wrong account?',
+        'torna'               => 'Back to sign in',
+        'recupero_titolo'     => 'A recovery code',
+        'recupero_testo'      => 'One of the eight you saved when you enabled two-step verification.',
+        'recupero_campo'      => 'Recovery code',
+        'recupero_segnaposto' => 'e.g. k7p2-m9xq',
+        'usa_app'             => 'I have my phone: use the app code',
+        'recupero_dopo'       => 'After signing in, generate «New recovery codes».',
+        'cifra'               => 'Digit :numero of 6',
     ],
 ];

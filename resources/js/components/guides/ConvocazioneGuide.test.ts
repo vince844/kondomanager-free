@@ -131,7 +131,7 @@ describe('il passo senza spazi vuoti e il promemoria per email', () => {
         w = mount(Guida, { attachTo: document.body, props: { open: true } });
         await flushPromises();
         const t = (document.body.textContent ?? '').replace(/\s+/g, ' ');
-        expect(t).toContain('la riga di ogni persona, la strada dei passi e il compito dell\'Action inbox dicono oggi');
+        expect(t).toContain('la riga di ogni persona, la strada dei passi e il compito di «Da fare» dicono oggi');
         expect(t).toContain('il compito non è scaduto e dice che è fuori dai cinque giorni dell\'art. 66');
     });
 

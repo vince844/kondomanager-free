@@ -287,11 +287,11 @@ const breadcrumbs = computed(() => [
                                                     <Tooltip>
                                                         <TooltipTrigger as-child>
                                                             <span tabindex="0" role="img" :aria-label="SUGGERIMENTO_RIFERIMENTO" data-testid="suggerimento-riferimento"
-                                                                class="inline-flex items-center text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300 cursor-help rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400">
-                                                                <Info class="w-3.5 h-3.5" />
+                                                                class="inline-flex items-center cursor-help rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 text-muted-foreground transition-colors hover:text-foreground">
+                                                                <Info class="h-3.5 w-3.5" />
                                                             </span>
                                                         </TooltipTrigger>
-                                                        <TooltipContent class="max-w-80 text-xs leading-snug"><p>{{ SUGGERIMENTO_RIFERIMENTO }}</p></TooltipContent>
+                                                        <TooltipContent><p>{{ SUGGERIMENTO_RIFERIMENTO }}</p></TooltipContent>
                                                     </Tooltip>
                                                 </TooltipProvider>
                                             </div>

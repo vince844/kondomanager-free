@@ -29,17 +29,17 @@ return [
      | Front-end strings (headings, titles, descriptions)
      | ------------------------------------------------------------------ */
     'header' => [
-        'list_tickets_head'          => "Elenco segnalazioni guasto",
-        'list_tickets_title'         => "Elenco segnalazioni guasto",
+        'list_tickets_head'          => "Segnalazioni",
+        'list_tickets_title'         => "Segnalazioni",
         'list_tickets_description'   => "Di seguito la tabella con l'elenco di tutte le segnalazioni guasto registrate",
-        'new_ticket_head'            => "Crea segnalazione guasto",
-        'new_ticket_title'           => "Crea segnalazione guasto",
+        'new_ticket_head'            => "Nuova segnalazione",
+        'new_ticket_title'           => "Nuova segnalazione",
         'new_ticket_description'     => "Compila il seguente modulo per la creazione di una nuova segnalazione guasto",
-        'view_ticket_head'           => "Visualizza segnalazione guasto",
-        'view_ticket_title'          => "Dettaglio segnalazione",
+        'view_ticket_head'           => "Segnalazione",
+        'view_ticket_title'          => "Segnalazione",
         'view_ticket_description'    => "Di seguito i dettagli e lo stato della segnalazione guasto",
-        'edit_ticket_head'           => "Modifica segnalazione guasto",
-        'edit_ticket_title'          => "Modifica segnalazione guasto",
+        'edit_ticket_head'           => "Modifica segnalazione",
+        'edit_ticket_title'          => "Modifica segnalazione",
         'edit_ticket_description'    => "Compila il seguente modulo per modificare segnalazione guasto",
         'widget_tickets_title'       => "Ultime segnalazioni guasto",
         'widget_tickets_description' => "Elenco delle ultime segnalazioni guasto inviate",
@@ -79,7 +79,7 @@ return [
      | Dialogs
      | ------------------------------------------------------------------ */
     'dialogs' => [
-        'delete_ticket_title'       => "Sei sicuro di volere eliminare questa segnalazione?",
+        'delete_ticket_title'       => "Eliminare la segnalazione?",
         'delete_ticket_description' => "Questa azione non è reversibile. Eliminerà la segnalazione e tutti i dati ad essa associati.",
         'no_tickets'                => "Nessuna segnalazione guasto",
         'no_tickets_created'        => "Nessuna segnalazione guasto ancora creata",
@@ -334,12 +334,38 @@ return [
         'change_status' => 'Cambia lo stato lavorazione',
         'change_priority' => 'Cambia il livello di priorità',
         'close_title' => 'Chiudere la segnalazione?',
-        'close_description' => 'La segnalazione passa a «Chiusa» e il suo compito esce dall\'Action inbox; se la riapri, torna. Non parte nessuna email.',
+        'close_description' => 'La segnalazione passa a «Chiusa» e il suo compito esce da «Da fare»; se la riapri, torna. Non parte nessuna email.',
         'close_confirm' => 'Chiudi la segnalazione',
         // P6 della Fase 1-bis della beta.12: i rifiuti del valore veloce, con le parole della pagina.
         'invalid_status' => 'Scegli uno stato dell\'elenco: aperta, in lavorazione o chiusa.',
         'invalid_priority' => 'Scegli una priorità dell\'elenco: bassa, media, alta o urgente.',
         'one_at_a_time' => 'Cambia una cosa per volta: lo stato o la priorità.',
         'nothing_chosen' => 'Scegli lo stato o la priorità.',
+    ],
+    // Le azioni in blocco dell'elenco (decisioni 941 e 943): le regole e gli avvisi della scheda, una segnalazione per volta.
+    'in_blocco' => [
+        'valori' => [
+            'aperta' => 'Aperta',
+            'in lavorazione' => 'In lavorazione',
+            'chiusa' => 'Chiusa',
+            'bassa' => 'Bassa',
+            'media' => 'Media',
+            'alta' => 'Alta',
+            'urgente' => 'Urgente',
+        ],
+        'stato' => '{1} Stato «:valore» per :count segnalazione.|[2,*] Stato «:valore» per :count segnalazioni.',
+        'priorita' => '{1} Priorità «:valore» per :count segnalazione.|[2,*] Priorità «:valore» per :count segnalazioni.',
+        'nessuna_email' => 'Come dalla scheda, non parte nessuna email.',
+        'assegnate' => '{1} :count segnalazione assegnata a :nome. Gli avvisi partono come dalla scheda.|[2,*] :count segnalazioni assegnate a :nome. Gli avvisi partono come dalla scheda.',
+        'senza_assegnazione' => '{1} Tolta l\'assegnazione a :count segnalazione. Gli avvisi partono come dalla scheda.|[2,*] Tolta l\'assegnazione a :count segnalazioni. Gli avvisi partono come dalla scheda.',
+        'approvate' => '{1} :count segnalazione approvata e pubblicata. Gli avvisi partono come dalla scheda.|[2,*] :count segnalazioni approvate e pubblicate. Gli avvisi partono come dalla scheda.',
+        // Decisione 1555 (1): con il portale dei condòmini spento l'approvazione vale, ma non pubblica e non manda email.
+        'approvate_portale_spento' => '{1} :count segnalazione approvata. Il portale dei condòmini è spento: non è pubblicata, nel portale la vede solo chi l\'ha scritta e non parte nessuna email.|[2,*] :count segnalazioni approvate. Il portale dei condòmini è spento: non sono pubblicate, nel portale ognuna la vede solo chi l\'ha scritta e non parte nessuna email.',
+        'gia_approvate' => '{1} :count lo era già.|[2,*] :count lo erano già.',
+        'in_evidenza' => '{1} :count segnalazione in evidenza.|[2,*] :count segnalazioni in evidenza.',
+        'tolte_evidenza' => '{1} :count segnalazione tolta dall\'evidenza.|[2,*] :count segnalazioni tolte dall\'evidenza.',
+        'eliminate' => '{1} :count segnalazione eliminata.|[2,*] :count segnalazioni eliminate.',
+        'nessuna' => 'Nessuna segnalazione cambiata.',
+        'rifiutate' => '{1} Per :count no: non hai il permesso.|[2,*] Per :count no: non hai il permesso.',
     ],
 ];

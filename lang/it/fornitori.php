@@ -34,11 +34,11 @@ return [
      | Intestazioni, Titoli e Descrizioni
      | ------------------------------------------------------------------ */
     'header' => [
-        'list_fornitori_head'           => "Elenco fornitori",
-        'list_fornitori_title'          => "Elenco fornitori",
+        'list_fornitori_head'           => "Fornitori",
+        'list_fornitori_title'          => "Fornitori",
         'list_fornitori_description'    => "Gestisci l'anagrafica dei fornitori e dei professionisti collegati ai tuoi condomini.",
-        'new_fornitore_head'            => "Crea fornitore",
-        'new_fornitore_title'           => "Crea nuovo fornitore",
+        'new_fornitore_head'            => "Nuovo fornitore",
+        'new_fornitore_title'           => "Nuovo fornitore",
         'new_fornitore_description'     => "Inserisci i dati per registrare una nuova ditta o un professionista.",
         'edit_fornitore_head'           => "Modifica fornitore",
         'edit_fornitore_title'          => "Modifica fornitore",
@@ -67,7 +67,7 @@ return [
      | Etichette e Placeholder
      | ------------------------------------------------------------------ */
     'label' => [
-        'tax_code' => 'Codice Fiscale',
+        'tax_code' => 'Codice fiscale',
         'vat_number' => 'Partita IVA',
     ],
 
@@ -186,4 +186,23 @@ return [
         ],
     ],
 
+    // Le azioni in blocco dell'elenco (decisione 946).
+    'in_blocco' => [
+        'categoria' => '{1} Categoria «:nome» per :count fornitore.|[2,*] Categoria «:nome» per :count fornitori.',
+        'senza_categoria' => '{1} Tolta la categoria a :count fornitore.|[2,*] Tolta la categoria a :count fornitori.',
+        'nessuna' => 'Nessun fornitore cambiato.',
+        'rifiutate' => '{1} Per :count no: non hai il permesso.|[2,*] Per :count no: non hai il permesso.',
+        'csv' => [
+            'file' => 'fornitori.csv',
+            'ragione_sociale' => 'Ragione sociale',
+            'partita_iva' => 'Partita IVA',
+            'codice_fiscale' => 'Codice fiscale',
+            'categoria' => 'Categoria',
+            'indirizzo' => 'Indirizzo',
+            'email' => 'Email',
+            'pec' => 'PEC',
+            'telefono' => 'Telefono',
+            'cellulare' => 'Cellulare',
+        ],
+    ],
 ];

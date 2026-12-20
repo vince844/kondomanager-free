@@ -83,7 +83,7 @@ return [
             'budget_description' => 'Il validatore budget monitora in tempo reale se le rate generate coprono tutte le spese preventivate.',
             'alerts_title' => 'Alert operativi',
             'alerts_description' => 'Il sistema segnala anomalie fiscali o mancanze di fondi prima che diventino problemi contabili.',
-            'inbox_title' => 'Inbox condominiale',
+            'inbox_title' => 'Da fare',
             'inbox_description' => 'Gestisci richieste e task specifici del fabbricato con azioni rapide.',
         ],
         'coverage' => [
@@ -140,9 +140,9 @@ return [
             'coming_soon' => 'In arrivo',
         ],
         'inbox' => [
-            'title' => 'Inbox operativa',
+            'title' => 'Da fare',
             'activities_count' => ':count ATTIVITÀ',
-            'empty' => 'Inbox vuota',
+            'empty' => 'Niente da fare',
             'badges' => [
                 'to_verify' => 'DA VERIFICARE',
                 'expired' => 'SCADUTO',

@@ -4,38 +4,41 @@
 // @vitest-environment jsdom
 
 /**
- * La scheda di un utente, montata con i dati che il server le manda (Coda 258, decisioni 134.1 e 136.1).
+ * La scheda di un utente nella grafica nuova (decisione 950), montata con i dati che il server le manda (Coda 258,
+ * decisioni 134.1 e 136.1), e i suoi permessi aggiuntivi come sono nel database (regole del core dalla 1.12.0-beta.16).
  *
- * Il server manda fra le opzioni del ruolo quelle che chi apre la scheda può assegnare **più il ruolo che
- * l'utente ha già**, così la tendina mostra quel ruolo con i suoi permessi. La scheda di un account fuori dalla
- * portata la apre solo l'amministratore (decisione 136.1), quindi la pagina arriva con `gestibile` vero; il ramo
- * con `gestibile` falso resta come difesa e si prova qui sotto. Aperta e mandata senza toccare niente, la pagina
- * manda i dati ricevuti; un errore del server sul campo dei permessi aggiuntivi si vede sotto la sua tendina.
+ * Il server manda fra le opzioni del ruolo quelle che chi apre la scheda può assegnare **più il ruolo che l'utente ha
+ * già**, e in `permissions` i soli permessi che chi apre può concedere e togliere. La scheda di un account fuori dalla
+ * portata la apre solo l'amministratore (decisione 136.1), quindi la pagina arriva con `gestibile` vero; il ramo con
+ * `gestibile` falso resta come difesa e si prova qui sotto.
  *
  * Le traduzioni non sono caricate: `trans()` restituisce la chiave.
  */
 
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { shallowMount } from '@vue/test-utils';
+import { mount } from '@vue/test-utils';
 import { router } from '@inertiajs/core';
 
-const chiApre = vi.hoisted(() => ({ roles: ['amministratore'] as string[] }));
+const chiApre = vi.hoisted(() => ({ roles: ['amministratore'] as string[], permissions: ['Visualizza utenti'] as string[] }));
 
-vi.mock('@inertiajs/vue3', async (importOriginal) => ({
-    ...(await importOriginal<typeof import('@inertiajs/vue3')>()),
-    Head: { template: '<div />' },
-    Link: { name: 'Link', template: '<a><slot /></a>' },
-    usePage: () => ({ props: { auth: { user: { id: 1, roles: chiApre.roles, permissions: [] } } } }),
-}));
+vi.mock('@inertiajs/vue3', async (importOriginal) => {
+    const vero = await importOriginal<typeof import('@inertiajs/vue3')>();
+    return {
+        ...vero,
+        Head: { template: '<div />' },
+        usePage: () => ({ props: { auth: { user: { id: 1, roles: chiApre.roles, permissions: chiApre.permissions } }, flash: {} } }),
+    };
+});
+vi.mock('laravel-vue-i18n', () => ({ trans: (chiave: string) => chiave }));
 (globalThis as Record<string, unknown>).route = (nome: string) => `/${nome}`;
 
 const ModificaUtente = (await import('./ModificaUtente.vue')).default;
 
-const ruoloContabile = { id: 5, name: 'Contabile', permissions: [{ id: 2, name: 'Gestisci impostazioni generali' }] };
+const ruoloContabile = { id: 5, name: 'contabile', permissions: [{ id: 2, name: 'Gestisci impostazioni generali' }] };
 
 /** Un account con un ruolo su misura e un permesso aggiuntivo (id 9) che il ruolo non dà. */
 const contabile = {
-    id: '7',
+    id: 7,
     name: "D'Àngelo «Contabile»",
     email: 'contabile@example.com',
     suspended_at: '',
@@ -47,50 +50,79 @@ const contabile = {
 
 /** Le opzioni del ruolo come le manda il server all'amministratore: tutti i ruoli, compreso quello dell'utente. */
 const opzioniDellAmministratore = [
-    { id: 1, name: 'Amministratore', permissions: [] },
-    { id: 3, name: 'Collaboratore', permissions: [] },
+    { id: 1, name: 'amministratore', permissions: [] },
+    { id: 3, name: 'collaboratore', permissions: [] },
     ruoloContabile,
-    { id: 4, name: 'Fornitore', permissions: [] },
-    { id: 2, name: 'Utente', permissions: [] },
+    { id: 4, name: 'fornitore', permissions: [] },
+    { id: 2, name: 'utente', permissions: [] },
 ];
-
-/** Un campo è bloccato? I componenti sono finti: il valore della prop arriva come attributo. */
-function bloccato(campo: { attributes: (nome: string) => string | undefined }): boolean {
-    return campo.attributes('disabled') === 'true';
-}
 
 const permessiDiChiApre = [{ id: 9, name: 'Visualizza utenti' }, { id: 12, name: 'Visualizza comunicazioni' }];
 
+const passa = { template: '<div><slot /></div>' };
+
+/** I menu sono finti: si leggono le props che ricevono e si emette ciò che manderebbero. */
+const MenuFiltroSelect = {
+    name: 'MenuFiltroSelect',
+    props: ['modelValue', 'options', 'id', 'errore'],
+    emits: ['update:modelValue'],
+    template: '<div :data-menu="id" :data-valore="modelValue" />',
+};
+const MenuFiltroMultiSelect = {
+    name: 'MenuFiltroMultiSelect',
+    props: ['modelValue', 'options', 'id', 'disabled', 'errore'],
+    emits: ['update:modelValue'],
+    template: '<div :data-menu="id" :data-bloccato="disabled ? \'si\' : \'no\'" />',
+};
+
 function monta(gestibile: boolean, utente: Record<string, unknown> = contabile, permessi: unknown[] = permessiDiChiApre) {
-    return shallowMount(ModificaUtente, {
+    return mount(ModificaUtente, {
         props: {
             user: utente as never,
             permissions: permessi as never,
-            anagrafiche: [{ id: 31, nome: 'Studio Rossi' }] as never,
+            anagrafiche: [{ id: 31, nome: 'Studio Rossi', indirizzo: 'Via Roma 1' }] as never,
             roles: opzioniDellAmministratore as never,
             gestibile,
         },
-        global: { renderStubDefaultSlot: true, mocks: { route: (n: string) => `/${n}` } },
+        global: {
+            mocks: { route: (n: string) => `/${n}` },
+            stubs: {
+                AppLayout: passa,
+                Link: { props: ['href'], template: '<a :href="href"><slot /></a>' },
+                StoriaDellaScheda: { props: ['tipo', 'id'], template: '<button data-storia :data-tipo="tipo" />' },
+                UtentiGuide: true,
+                Alert: true,
+                AvvisoNonSalvato: true,
+                MenuFiltroSelect,
+                MenuFiltroMultiSelect,
+            },
+        },
     });
 }
 
-type StatoDellaPagina = { submit: () => void; form: { errors: Record<string, string> } };
-const stato = (pagina: ReturnType<typeof monta>) => (pagina.vm as unknown as { $: { setupState: StatoDellaPagina } }).$.setupState;
+type Pagina = ReturnType<typeof monta>;
+
+const menu = (pagina: Pagina, id: string) =>
+    pagina.findAllComponents({ name: id === 'permessi' ? 'MenuFiltroMultiSelect' : 'MenuFiltroSelect' }).find((m) => m.props('id') === id)!;
+const etichetteDeiPermessi = (pagina: Pagina) => (menu(pagina, 'permessi').props('options') as { label: string }[]).map((o) => o.label);
+const ultimoInvio = () => vi.mocked(router.put).mock.calls.at(-1)!;
+
+async function salva(pagina: Pagina) {
+    await pagina.get('form').trigger('submit');
+}
 
 beforeEach(() => {
     vi.spyOn(router, 'put').mockImplementation(() => undefined as never);
     vi.mocked(router.put).mockClear();
+    chiApre.roles = ['amministratore'];
 });
 
 describe('ModificaUtente — con i dati che il server manda (Coda 258, decisione 136.1)', () => {
-    test('aperta e mandata senza toccare niente, manda i dati ricevuti', () => {
-        const pagina = monta(true);
+    test('aperta e mandata senza toccare niente, manda i dati ricevuti', async () => {
+        await salva(monta(true));
 
-        stato(pagina).submit();
-
-        const chiamata = vi.mocked(router.put).mock.calls.at(-1)!;
-        expect(chiamata[0]).toBe('/utenti.update');
-        expect(chiamata[1]).toEqual({
+        expect(ultimoInvio()[0]).toBe('/utenti.update');
+        expect(ultimoInvio()[1]).toEqual({
             name: "D'Àngelo «Contabile»",
             email: 'contabile@example.com',
             roles: 5,
@@ -99,31 +131,56 @@ describe('ModificaUtente — con i dati che il server manda (Coda 258, decisione
         });
     });
 
-    test('la tendina mostra il ruolo dell\'utente, e la pagina i permessi che il ruolo porta', () => {
+    test('la tendina mostra il ruolo dell\'utente con la maiuscola, e a destra i permessi che il ruolo porta', () => {
         const pagina = monta(true);
 
-        expect(pagina.find('[label="name"]').attributes('modelvalue')).toBe('5');
-        expect(pagina.text()).toContain('Gestisci impostazioni generali');
-        expect(pagina.text()).not.toContain('users.empty_state.inherited_permissions');
+        expect(menu(pagina, 'ruolo').props('modelValue')).toBe('5');
+        expect((menu(pagina, 'ruolo').props('options') as { label: string }[]).map((o) => o.label)).toContain('Contabile');
+        expect(pagina.get('[data-permessi-del-ruolo]').text()).toContain('Permessi dal ruolo Contabile');
+        expect(pagina.get('[data-permessi-del-ruolo]').text()).toContain('Gestisci impostazioni generali');
+    });
+
+    test('cambiare ruolo cambia la colonna di destra', async () => {
+        const pagina = monta(true, contabile);
+        menu(pagina, 'ruolo').vm.$emit('update:modelValue', '2');
+        await pagina.vm.$nextTick();
+
+        expect(pagina.get('[data-permessi-del-ruolo]').text()).toContain('Permessi dal ruolo Utente');
+        expect(pagina.get('[data-permessi-del-ruolo]').text()).toContain('Il ruolo non dà nessun permesso.');
     });
 
     test('un errore del server sui permessi aggiuntivi si vede sotto la loro tendina', async () => {
-        // Un permesso aggiuntivo (id 2) che il ruolo dà già: la pagina lo mostra fra gli ereditati.
-        const pagina = monta(true, { ...contabile, permissions: [{ id: 2, name: 'Gestisci impostazioni generali', description: 'x' }] });
-
-        stato(pagina).form.errors = { permissions: 'Solo un amministratore può cambiare i permessi aggiuntivi.' };
+        const pagina = monta(true);
+        (pagina.vm as unknown as { $: { setupState: { form: { setError: (c: string, m: string) => void } } } }).$.setupState.form.setError(
+            'permissions',
+            'Solo un amministratore può cambiare i permessi aggiuntivi.',
+        );
         await pagina.vm.$nextTick();
 
         expect(pagina.html()).toContain('Solo un amministratore può cambiare i permessi aggiuntivi.');
+        expect(menu(pagina, 'permessi').props('errore')).toBe(true);
     });
 
     test('nella portata la pagina non mostra la nota e lascia cambiare tutto', () => {
         const pagina = monta(true);
 
         expect(pagina.find('[data-test="fuori-portata"]').exists()).toBe(false);
-        expect(bloccato(pagina.find('#email'))).toBe(false);
-        pagina.findAll('[label="name"]').forEach((tendina) => expect(bloccato(tendina)).toBe(false));
-        expect(pagina.findAllComponents({ name: 'Link' })).toHaveLength(1);
+        expect((pagina.get('#email').element as HTMLInputElement).disabled).toBe(false);
+        expect(pagina.find('[data-ruolo-bloccato]').exists()).toBe(false);
+        expect(menu(pagina, 'permessi').props('disabled')).toBe(false);
+    });
+
+    test('in alto «Storia» dell\'utente e «Guida»; in basso «Salva» e «Annulla»', () => {
+        const pagina = monta(true);
+
+        expect(pagina.get('[data-storia]').attributes('data-tipo')).toBe('utente');
+        expect(pagina.find('[data-azione="guida"]').exists()).toBe(true);
+        expect(pagina.get('[data-azione="salva-basso"]').text()).toBe('Salva');
+        expect(pagina.get('[data-azione="annulla-basso"]').attributes('href')).toBe('/utenti.index');
+    });
+
+    test('il testo sotto l\'email dice dell\'avviso al vecchio indirizzo', () => {
+        expect(monta(true).text()).toContain('Se la cambi, il vecchio indirizzo riceve un avviso.');
     });
 });
 
@@ -131,19 +188,12 @@ describe('ModificaUtente — la difesa per un account fuori portata (Coda 258, d
     test('la pagina dice perché, e non lascia cambiare email, ruolo e permessi aggiuntivi', () => {
         const pagina = monta(false);
 
-        expect(pagina.find('[data-test="fuori-portata"]').text()).toContain('users.label.fuori_portata');
-        expect(bloccato(pagina.find('#email'))).toBe(true);
-        expect(bloccato(pagina.find('#name'))).toBe(false);
-
-        // Le due tendine con `label="name"` sono il ruolo e i permessi aggiuntivi; quella dell'anagrafica no.
-        const tendine = pagina.findAll('[label="name"]');
-        expect(tendine).toHaveLength(2);
-        tendine.forEach((tendina) => expect(bloccato(tendina)).toBe(true));
-        expect(bloccato(pagina.find('[label="nome"]'))).toBe(false);
-    });
-
-    test('la pagina non offre la revoca dei permessi aggiuntivi', () => {
-        expect(monta(false).findAllComponents({ name: 'Link' })).toHaveLength(0);
+        expect(pagina.get('[data-test="fuori-portata"]').text()).toContain('users.label.fuori_portata');
+        expect((pagina.get('#email').element as HTMLInputElement).disabled).toBe(true);
+        expect((pagina.get('#name').element as HTMLInputElement).disabled).toBe(false);
+        expect(pagina.get('[data-ruolo-bloccato]').text()).toBe('Contabile');
+        expect(menu(pagina, 'permessi').props('disabled')).toBe(true);
+        expect(menu(pagina, 'anagrafica')).toBeTruthy();
     });
 });
 
@@ -151,14 +201,15 @@ describe('ModificaUtente — i permessi aggiuntivi come sono nel database', () =
     const giaNelRuolo = { id: 2, name: 'Gestisci impostazioni generali', description: 'x' };
     const sulleProprieSegnalazioni = { id: 40, name: 'Modifica le proprie segnalazioni', description: 'y' };
 
-    test('un permesso aggiuntivo che il ruolo dà già resta nella scheda, segnato, e si rimanda', () => {
+    test('un permesso aggiuntivo che il ruolo dà già resta nella scheda, segnato, e si rimanda', async () => {
         const pagina = monta(true, { ...contabile, permissions: [giaNelRuolo, contabile.permissions[0]] },
             [...permessiDiChiApre, { id: 2, name: 'Gestisci impostazioni generali' }]);
 
-        expect(pagina.text()).toContain('users.badge.anche_dal_ruolo');
+        expect(etichetteDeiPermessi(pagina)).toContain('Gestisci impostazioni generali · anche dal ruolo');
+        expect(pagina.get('[data-permessi-del-ruolo]').find('[data-anche-aggiuntivo]').exists()).toBe(true);
 
-        stato(pagina).submit();
-        expect(vi.mocked(router.put).mock.calls.at(-1)![1]).toMatchObject({ permissions: [2, 9] });
+        await salva(pagina);
+        expect(ultimoInvio()[1]).toMatchObject({ permissions: [2, 9] });
     });
 
     test('cambiare ruolo non toglie i permessi aggiuntivi che il ruolo nuovo dà già', async () => {
@@ -166,42 +217,55 @@ describe('ModificaUtente — i permessi aggiuntivi come sono nel database', () =
         const pagina = monta(true, contabile, permessiDiChiApre);
         await pagina.setProps({ roles: [...opzioniDellAmministratore, ruoloConIlPermesso] as never });
 
-        (stato(pagina) as unknown as { form: { roles: number } }).form.roles = 6;
+        menu(pagina, 'ruolo').vm.$emit('update:modelValue', '6');
         await pagina.vm.$nextTick();
 
-        stato(pagina).submit();
-        expect(vi.mocked(router.put).mock.calls.at(-1)![1]).toMatchObject({ roles: 6, permissions: [9] });
+        await salva(pagina);
+        expect(ultimoInvio()[1]).toMatchObject({ roles: 6, permissions: [9] });
     });
 
-    test('un permesso aggiuntivo che chi apre la scheda non ha si vede in sola lettura, senza revoca', () => {
+    test('un permesso aggiuntivo che chi apre la scheda non ha si vede in sola lettura, fuori dalla tendina', async () => {
         const pagina = monta(true, { ...contabile, permissions: [contabile.permissions[0], sulleProprieSegnalazioni] });
 
-        expect(pagina.text()).toContain('Modifica le proprie segnalazioni');
-        expect(pagina.text()).toContain('users.label.solo_chi_ha_il_permesso');
-        // La revoca resta solo per il permesso che chi apre la scheda ha (id 9).
-        expect(pagina.findAllComponents({ name: 'Link' })).toHaveLength(1);
+        expect(pagina.get('[data-test="solo-in-lettura"]').text()).toContain('Modifica le proprie segnalazioni');
+        expect(pagina.get('[data-test="solo-in-lettura"]').text()).toContain('Lo può togliere solo chi ha questo permesso.');
+        expect(etichetteDeiPermessi(pagina)).not.toContain('Modifica le proprie segnalazioni');
 
-        // Non sta nella tendina, e non si manda: il server lo conserva.
-        stato(pagina).submit();
-        expect(vi.mocked(router.put).mock.calls.at(-1)![1]).toMatchObject({ permissions: [9] });
+        // Non si manda: il server lo conserva.
+        await salva(pagina);
+        expect(ultimoInvio()[1]).toMatchObject({ permissions: [9] });
+    });
+
+    test('togliere un permesso dalla tendina lo toglie dall\'invio', async () => {
+        const pagina = monta(true);
+        menu(pagina, 'permessi').vm.$emit('update:modelValue', []);
+        await pagina.vm.$nextTick();
+
+        await salva(pagina);
+        expect(ultimoInvio()[1]).toMatchObject({ permissions: [] });
     });
 });
 
 describe('ModificaUtente — il pannello come permesso aggiuntivo', () => {
     const pannello = { id: 1, name: 'Accesso pannello amministratore' };
-    const opzioni = (pagina: ReturnType<typeof monta>) =>
-        (pagina.vm as unknown as { $: { setupState: { selectablePermissions: { name: string }[] } } }).$.setupState.selectablePermissions.map(p => p.name);
 
     test('la tendina non lo propone a chi non è amministratore', () => {
         chiApre.roles = ['collaboratore'];
         const pagina = monta(true, contabile, [...permessiDiChiApre, pannello]);
-        expect(opzioni(pagina)).not.toContain('Accesso pannello amministratore');
-        expect(opzioni(pagina)).toContain('Visualizza comunicazioni');
-        chiApre.roles = ['amministratore'];
+
+        expect(etichetteDeiPermessi(pagina)).not.toContain('Accesso pannello amministratore');
+        expect(etichetteDeiPermessi(pagina)).toContain('Visualizza comunicazioni');
     });
 
     test('la tendina lo propone all\'amministratore', () => {
-        chiApre.roles = ['amministratore'];
-        expect(opzioni(monta(true, contabile, [...permessiDiChiApre, pannello]))).toContain('Accesso pannello amministratore');
+        expect(etichetteDeiPermessi(monta(true, contabile, [...permessiDiChiApre, pannello]))).toContain('Accesso pannello amministratore');
+    });
+
+    test('chi lo ha già lo conserva, anche se chi apre non è amministratore', async () => {
+        chiApre.roles = ['collaboratore'];
+        const pagina = monta(true, { ...contabile, permissions: [pannello] }, [...permessiDiChiApre, pannello]);
+
+        await salva(pagina);
+        expect(ultimoInvio()[1]).toMatchObject({ permissions: [1] });
     });
 });

@@ -20,6 +20,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { CONTENUTO_LARGO, CORPO, GRUPPO, PIEDE, PULSANTI, TESTA, ARANCIO } from '@/components/assemblee/verbale/finestra';
 import { euro as euroIntero } from '@/lib/gestionale/fatture/fatturaRettificata';
 import { alMinimo, centesimiDa, propostaDellaVoce, puntiBaseDa, type VoceDaRiprendere } from '@/lib/gestionale/esercizi/riprendiDalleSpese';
+import { PULSANTE_CHIARO, PULSANTE_NERO } from '@/components/impostazioni/caselle/classi';
 
 export interface FinestraRiprendi {
     anno_prima: string;
@@ -33,9 +34,6 @@ export interface FinestraRiprendi {
 
 const props = defineProps<{ open: boolean; dati: FinestraRiprendi | null }>();
 const emit = defineEmits<{ (e: 'update:open', aperta: boolean): void }>();
-
-const PULSANTE_CHIARO = 'inline-flex h-[30px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-neutral-300 bg-card px-2.5 text-xs font-semibold whitespace-nowrap text-foreground shadow-2xs transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50';
-const PULSANTE_NERO = 'inline-flex h-[30px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-neutral-950 px-2.5 text-xs font-semibold whitespace-nowrap text-white shadow-2xs transition-colors hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50';
 
 const euro = (c: number) => euroIntero(c);
 const percentuale = ref('0');
@@ -122,7 +120,7 @@ function salva() {
             <div v-if="dati" :class="CORPO">
                 <div :class="GRUPPO">
                     <label class="grid max-w-[220px] gap-1 text-xs text-muted-foreground">Aumento per tutte le voci (%)
-                        <input v-model="percentuale" type="text" inputmode="decimal" class="h-[30px] rounded-lg border border-neutral-300 bg-card px-2.5 text-[13px] text-foreground tabular-nums" aria-label="Aumento per tutte le voci" data-testid="percentuale">
+                        <input v-model="percentuale" type="text" inputmode="decimal" class="h-[30px] rounded-lg border border-neutral-300 bg-card px-2.5 text-[13px] text-foreground tabular-nums dark:border-neutral-700 dark:bg-neutral-800" aria-label="Aumento per tutte le voci" data-testid="percentuale">
                     </label>
                     <p v-if="punti === null" class="text-xs text-red-600" role="alert">Scrivi una percentuale, per esempio 2 o 2,5.</p>
                 </div>
@@ -136,7 +134,7 @@ function salva() {
                                 <p class="text-muted-foreground">{{ dati.anno_prima }}: preventivo {{ euro(v.preventivo_prima) }} · spese {{ euro(v.spese_prima) }}</p>
                                 <div class="flex items-center justify-between gap-3">
                                     <span v-if="v.fissa">{{ euro(v.attuale) }}</span>
-                                    <input v-else type="text" inputmode="decimal" class="h-[30px] w-32 rounded-lg border border-neutral-300 bg-card px-2 text-right text-xs tabular-nums"
+                                    <input v-else type="text" inputmode="decimal" class="h-[30px] w-32 rounded-lg border border-neutral-300 bg-card px-2 text-right text-xs tabular-nums dark:border-neutral-700 dark:bg-neutral-800"
                                         :value="scritte[v.id] ?? (cifra === null ? '' : (cifra / 100).toFixed(2).replace('.', ','))" :aria-label="`Preventivo ${dati.anno} di ${v.nome}`"
                                         @input="(e) => { scritte[v.id] = (e.target as HTMLInputElement).value; }">
                                     <span :class="cifra !== null && cifra > v.attuale ? 'text-foreground' : 'text-muted-foreground'">{{ cifra !== null && cifra > v.attuale ? `sale di ${euro(cifra - v.attuale)}` : 'non sale' }}</span>

@@ -5,6 +5,7 @@
 
 namespace App\Http\Resources\User;
 
+use App\Helpers\DateHelper;
 use App\Http\Resources\Anagrafica\AnagraficaConIndirizzoResource;
 use App\Http\Resources\PermissionResource;
 use Illuminate\Http\Request;
@@ -26,6 +27,9 @@ class IndexUserResource extends JsonResource
             'suspended_at'       => $this->suspended_at,
             'email_verified_at'  => $this->email_verified_at,
             'last_login_at'      => $this->last_login_at,
+            // Il giorno con l'ora dello studio, lo stesso del filtro «Data di registrazione»: in UTC chi si registra a mezzanotte e mezza
+            // risulterebbe del giorno prima.
+            'registrato_il'      => DateHelper::istanteUtente($this->created_at, 'Y-m-d'),
             'roles'              => $this->getRoleNames(),
             'permissions'        => PermissionResource::collection($this->getAllPermissions()),
             // La colonna «Anagrafica» mostra la persona collegata con il nome e, nel pannello, l'indirizzo (Coda 408).

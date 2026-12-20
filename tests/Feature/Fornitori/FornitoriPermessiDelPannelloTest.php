@@ -21,7 +21,7 @@
  * «Elimina anagrafiche»: legge, crea e modifica i fornitori, e non li elimina, come le anagrafiche.
  *
  * Cosa NON copre: le categorie dei fornitori (`CategorieFornitorePermessiTest.php`); i comandi delle pagine
- * (`resources/js/components/fornitori/*.test.ts`); il gestionale, che mostra i fornitori nelle sue pagine con il solo
+ * (`resources/js/pages/fornitori/ComandiDellePagineDeiFornitori.test.ts`, `resources/js/components/fornitori/*.test.ts`); il gestionale, che mostra i fornitori nelle sue pagine con il solo
  * accesso al pannello (Coda 110).
  */
 

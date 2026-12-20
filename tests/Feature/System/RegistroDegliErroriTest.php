@@ -78,6 +78,7 @@ it('nei messaggi le email, i codici fiscali, gli IBAN, gli utenti del database, 
 });
 
 it('la traccia tiene il file, la riga e la funzione, mai i valori passati; i percorsi partono dalla cartella del programma', function () {
+    $riga = __LINE__ + 1;
     $funzione = function (string $segreto) {
         throw new \RuntimeException('qualcosa non va');
     };
@@ -87,9 +88,68 @@ it('la traccia tiene il file, la riga e la funzione, mai i valori passati; i per
         $traccia = Ripulitura::traccia($e);
     }
 
-    expect(json_encode($traccia))->not->toContain('segreto-passato-alla-funzione')
-        ->and(json_encode($traccia))->not->toContain(base_path())
-        ->and($traccia[0])->toHaveKeys(['file', 'riga', 'funzione']);
+    // I valori come sono, non il JSON: `json_encode` scrive «/» come «\/» e su Windows «\» come «\\», e il percorso non si troverebbe mai (Coda 1139).
+    // Il separatore si porta a «/», perché su Windows il nome della funzione anonima ha «\».
+    $valori = print_r($traccia, true);
+    expect($valori)->not->toContain('segreto-passato-alla-funzione')
+        ->and($valori)->not->toContain(base_path())
+        ->and($traccia[0])->toHaveKeys(['file', 'riga', 'funzione'])
+        // Da PHP 8.4 il nome di una funzione anonima porta il suo file: resta, dalla cartella del programma. Il nome è
+        // «{closure:{closure:<file>:<riga della prova>}:<riga della funzione>}»: la riga della funzione si legge da `__LINE__`, non si scrive a mano.
+        ->and(str_replace('\\', '/', $traccia[0]['funzione']))->toContain('{closure:tests/Feature/System/RegistroDegliErroriTest.php:')
+        ->and($traccia[0]['funzione'])->toContain('}:'.$riga.'}');
+});
+
+it('l\'errore che nasce dentro una funzione anonima, al passo 0 della traccia: né la volta salvata né il rapporto portano il percorso dell\'installazione', function () {
+    // Coda 1139. Il caso: la pagina è una funzione anonima e va in errore lei stessa; la prima riga della traccia, che il rapporto stampa sempre, è la
+    // chiamata della funzione anonima, con il suo nome «{closure:<file>:<riga>}».
+    Route::middleware('web')->get('/prova-funzione-anonima', function () {
+        throw new \RuntimeException('rotto nella funzione anonima');
+    });
+    $this->get('/prova-funzione-anonima')->assertStatus(500);
+    $volta = VoltaDellErrore::with('errore')->sole();
+    $rapporto = RapportoDellErrore::testo($volta);
+
+    // Il separatore si porta a «/» (su Windows il nome della funzione anonima ha «\»); la volta salvata si guarda nei valori, non nel JSON.
+    expect(str_replace('\\', '/', $volta->traccia[0]['funzione']))->toContain('{closure:tests/Feature/System/RegistroDegliErroriTest.php:')
+        ->and(print_r($volta->traccia, true))->not->toContain(base_path())
+        ->and(str_replace('\\', '/', $rapporto))->toContain('{closure:tests/Feature/System/RegistroDegliErroriTest.php:')
+        ->and($rapporto)->not->toContain(base_path());
+});
+
+it('una traccia salvata prima, con il percorso nel nome della funzione anonima, si stampa senza; i file del framework scritti con «\\» si raccolgono come gli altri', function () {
+    // Coda 1139. Le volte già salvate non si riscrivono: il rapporto e la scheda ripassano la traccia dalla ripulitura quando la stampano. Su Windows il
+    // file accorciato è «vendor\…», e dopo la cartella del programma può venire «\» anche in un percorso composto con «/».
+    Route::middleware('web')->get('/prova-traccia-di-prima', fn () => throw new \RuntimeException('rotto'));
+    $this->get('/prova-traccia-di-prima')->assertStatus(500);
+    $volta = VoltaDellErrore::with('errore')->sole();
+    // La traccia com'era salvata prima della correzione.
+    $volta->forceFill(['traccia' => [
+        ['file' => 'vendor\\laravel\\framework\\src\\Illuminate\\Routing\\CallableDispatcher.php', 'riga' => 40, 'funzione' => '{closure:'.base_path().'/routes/web.php:12}()'],
+        ['file' => 'vendor\\laravel\\framework\\src\\Illuminate\\Routing\\Route.php', 'riga' => 244, 'funzione' => 'Illuminate\\Routing\\CallableDispatcher->dispatch()'],
+        ['file' => 'vendor\\laravel\\framework\\src\\Illuminate\\Routing\\Route.php', 'riga' => 215, 'funzione' => 'Illuminate\\Routing\\Route->runCallable()'],
+        ['file' => 'app\\Http\\Middleware\\Prova.php', 'riga' => 9, 'funzione' => '{closure:'.base_path().'\\app\\Http\\Middleware\\Prova.php:7}()'],
+    ]])->save();
+
+    $righe = RapportoDellErrore::righeDellaTraccia($volta->traccia);
+
+    expect($righe)->toBe([
+        '#0  vendor\\laravel\\framework\\src\\Illuminate\\Routing\\CallableDispatcher.php:40  {closure:routes/web.php:12}()',
+        '    … altre 2 righe del framework',
+        '#3  app\\Http\\Middleware\\Prova.php:9  {closure:app\\Http\\Middleware\\Prova.php:7}()',
+    ])->and(RapportoDellErrore::testo($volta))->not->toContain(base_path());
+});
+
+it('il punto del programma salta le righe del framework anche quando il file è scritto con «\\», come su Windows', function () {
+    // Il punto del programma (la riga «Nel programma» e l'impronta) è la prima riga che non è del framework.
+    $e = new \RuntimeException('rotto');
+    (new ReflectionProperty(\Exception::class, 'file'))->setValue($e, base_path().'\\vendor\\laravel\\framework\\src\\Illuminate\\Support\\Collection.php');
+    (new ReflectionProperty(\Exception::class, 'trace'))->setValue($e, [
+        ['file' => base_path().'\\vendor\\laravel\\framework\\src\\Illuminate\\Routing\\Route.php', 'line' => 244, 'function' => 'runCallable'],
+        ['file' => base_path().'\\app\\Http\\Controllers\\ProvaController.php', 'line' => 31, 'function' => 'index'],
+    ]);
+
+    expect(Ripulitura::puntoDelProgramma($e))->toBe(['file' => 'app\\Http\\Controllers\\ProvaController.php', 'riga' => 31]);
 });
 
 it('la pagina si scrive con i segnaposto della rotta: il codice d\'accesso di «password dimenticata» non entra mai nel registro', function () {

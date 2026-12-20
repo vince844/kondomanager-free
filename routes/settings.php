@@ -60,6 +60,12 @@ Route::middleware('auth')->group(function () {
     Route::delete('impostazioni/generali/aperture', [ImpostazioniGeneraliController::class, 'cancellaAperture'])
         ->name('impostazioni.generali.aperture.destroy');
 
+    // Il logo online (decisione 1341): il logo delle pagine di accesso e l'icona del menu, ognuno salvato da solo. Il permesso è quello delle impostazioni
+    // generali, nella richiesta e nel controller; venti caricamenti al minuto per persona, con un nome loro: ogni immagine si riscrive, e costa.
+    Route::post('impostazioni/generali/logo-online', [\App\Http\Controllers\Impostazioni\ImpostazioniLogoOnlineController::class, 'store'])
+        ->middleware('throttle:20,1,logo-online')
+        ->name('impostazioni.generali.logo-online');
+
     Route::get('impostazioni/stampe', [ImpostazioniStampeController::class, 'index'])
         ->name('impostazioni.stampe');
 
@@ -224,7 +230,10 @@ Route::middleware('auth')->group(function () {
 
     Route::redirect('settings', 'settings/profile');
 
+    // Le cinque pagine dello studio sull'account: il condòmino va alle pagine del suo profilo nel portale (`portale.rimanda`, 1.13.0-beta.5,
+    // tappa 11). I salvataggi restano qui, e li usano anche le pagine del portale.
     Route::get('settings/profile', [ProfileController::class, 'edit'])
+        ->middleware('portale.rimanda')
         ->name('profile.edit');
 
     // Il cambio dell'email chiede la «password attuale» nel modulo (Coda 261), l'eliminazione
@@ -241,6 +250,7 @@ Route::middleware('auth')->group(function () {
         ->name('profile.destroy');
 
     Route::get('settings/password', [PasswordController::class, 'edit'])
+        ->middleware('portale.rimanda')
         ->name('password.edit');
 
     Route::put('settings/password', [PasswordController::class, 'update'])
@@ -252,7 +262,7 @@ Route::middleware('auth')->group(function () {
     // finestra della conferma e rifà la stessa chiamata (Coda 404). La pagina aperta dal browser si rimanda
     // alla conferma e poi torna a sé.
     Route::get('settings/two-factor', [TwoFactorAuthController::class, 'show'])
-        ->middleware('password.recente')
+        ->middleware(['portale.rimanda', 'password.recente'])
         ->name('two-factor.show');
 
     Route::post('settings/two-factor', [TwoFactorAuthController::class, 'enable'])
@@ -273,7 +283,7 @@ Route::middleware('auth')->group(function () {
 
     Route::get('settings/appearance', function () {
         return Inertia::render('settings/Appearance');
-    })->name('appearance');
+    })->middleware('portale.rimanda')->name('appearance');
 });
 
 /*

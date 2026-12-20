@@ -329,7 +329,7 @@ const breadcrumbs = computed(() => [
                         <div :class="[CARD, 'px-4 py-3']"><p class="text-xs font-semibold text-slate-500 dark:text-slate-400">La copia firmata</p>
                             <p class="text-sm font-semibold text-slate-900 dark:text-white">Non ancora</p><p class="text-xs text-slate-600 dark:text-slate-400">dopo la bozza, firmata da presidente e segretario</p></div>
                         <div :class="[CARD, 'px-4 py-3']"><p class="text-xs font-semibold text-slate-500 dark:text-slate-400">Da registrare</p>
-                            <p class="text-sm font-semibold text-slate-900 dark:text-white">entro il {{ entroIl(riunione.chiusa_il) }}</p><p class="text-xs text-slate-600 dark:text-slate-400">il compito è nell'Action inbox</p></div>
+                            <p class="text-sm font-semibold text-slate-900 dark:text-white">entro il {{ entroIl(riunione.chiusa_il) }}</p><p class="text-xs text-slate-600 dark:text-slate-400">il compito è in «Da fare»</p></div>
                     </div>
                     <div :class="[CARD, 'space-y-2 px-4 py-5 text-center']">
                         <p class="text-[15px] font-semibold text-slate-900 dark:text-white">Il verbale non c'è ancora</p>

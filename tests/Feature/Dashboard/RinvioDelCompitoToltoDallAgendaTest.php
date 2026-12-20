@@ -45,7 +45,7 @@ it('rimandato una volta: «Elimina» dall\'agenda toglie il rinvio, il compito t
     $prima = RegistroModifica::query()->max('id') ?? 0;
 
     rtElimina($this, $e)->assertSessionHasNoErrors()
-        ->assertSessionHas('message.message', 'Ho tolto il rinvio: il compito è tornato nell\'Action inbox, al 19/05/2026.');
+        ->assertSessionHas('message.message', 'Ho tolto il rinvio: il compito è tornato in «Da fare», al 19/05/2026.');
 
     $e = Evento::find($e->id);
     expect($e)->not->toBeNull()
@@ -78,7 +78,7 @@ it('rimandato due volte (20/06, poi 30/06): torna al giorno di prima del primo r
     icsRispondi($this, $e, ['tipo' => 'ricordamelo', 'giorno' => '2026-06-20'])->assertSessionHasNoErrors();
     icsRispondi($this, $e, ['tipo' => 'ricordamelo', 'giorno' => '2026-06-30'])->assertSessionHasNoErrors();
 
-    rtElimina($this, $e)->assertSessionHas('message.message', 'Ho tolto il rinvio: il compito è tornato nell\'Action inbox, al 19/05/2026.');
+    rtElimina($this, $e)->assertSessionHas('message.message', 'Ho tolto il rinvio: il compito è tornato in «Da fare», al 19/05/2026.');
 
     expect(Evento::find($e->id)->start_time->format('Y-m-d'))->toBe('2026-05-19')->and(icsCasella($this))->toBe(['Verifica incassi - Rata 3']);
 });
@@ -91,7 +91,7 @@ it('rimandato, tolto, rimandato di nuovo e tolto: il «prima» riparte dal giorn
     $e->refresh()->update(['start_time' => '2026-05-20 08:00:00', 'end_time' => '2026-05-20 09:00:00']);
     icsRispondi($this, $e, ['tipo' => 'ricordamelo', 'giorno' => '2026-07-01'])->assertSessionHasNoErrors();
 
-    rtElimina($this, $e)->assertSessionHas('message.message', 'Ho tolto il rinvio: il compito è tornato nell\'Action inbox, al 20/05/2026.');
+    rtElimina($this, $e)->assertSessionHas('message.message', 'Ho tolto il rinvio: il compito è tornato in «Da fare», al 20/05/2026.');
 
     expect(Evento::find($e->id)->start_time->format('Y-m-d'))->toBe('2026-05-20');
 });
@@ -170,7 +170,7 @@ it('ogni «mode» della rotta di cancellazione toglie solo il rinvio: il compito
     icsRispondi($this, $e, ['tipo' => 'ricordamelo', 'giorno' => '2026-06-20'])->assertSessionHasNoErrors();
 
     rtElimina($this, $e, ['mode' => $mode, 'occurrence_date' => '2026-06-20 09:00:00'])
-        ->assertSessionHas('message.message', 'Ho tolto il rinvio: il compito è tornato nell\'Action inbox, al 19/05/2026.');
+        ->assertSessionHas('message.message', 'Ho tolto il rinvio: il compito è tornato in «Da fare», al 19/05/2026.');
 
     expect(Evento::find($e->id)->start_time->format('Y-m-d'))->toBe('2026-05-19');
 })->with(['only_this', 'this_and_future', 'all']);
@@ -182,7 +182,7 @@ it('la seconda rotta di cancellazione (l\'elenco personale, `user.eventi.destroy
     // La rotta sta dietro `CheckHasAnagrafica`: l'amministratore che è anche condòmino (o che ha una sua anagrafica) la raggiunge.
     \App\Models\Anagrafica::create(['user_id' => $this->admin->id, 'nome' => 'Vincenzo Studio', 'indirizzo' => 'Via Roma 1']);
     $this->actingAs($this->admin->fresh())->from(route('admin.eventi.index'))->delete(route('user.eventi.destroy', $e))
-        ->assertSessionHas('message.message', 'Ho tolto il rinvio: il compito è tornato nell\'Action inbox, al 19/05/2026.');
+        ->assertSessionHas('message.message', 'Ho tolto il rinvio: il compito è tornato in «Da fare», al 19/05/2026.');
 
     expect(Evento::find($e->id)->start_time->format('Y-m-d'))->toBe('2026-05-19')->and(icsCasella($this))->toBe(['Emetti la rata n. 3']);
 });
@@ -194,7 +194,7 @@ it('un compito rimandato prima di questa correzione, senza «prima» nel registr
     $r->registro = [['tipo' => 'ricordamelo', 'il' => now()->toIso8601String(), 'utente_id' => null, 'utente' => '', 'nota' => '', 'dati' => ['giorno' => '2026-06-20']]];
     $r->save();
 
-    rtElimina($this, $e)->assertSessionHas('message.message', 'Ho tolto il rinvio: il compito è tornato nell\'Action inbox, al 19/05/2026.');
+    rtElimina($this, $e)->assertSessionHas('message.message', 'Ho tolto il rinvio: il compito è tornato in «Da fare», al 19/05/2026.');
 });
 
 it('una risposta senza nessun «prima» (scritta a mano) non perde il compito: resta al giorno che ha, senza il rinvio', function () {
@@ -205,7 +205,7 @@ it('una risposta senza nessun «prima» (scritta a mano) non perde il compito: r
     $r->dati = ['ricordamelo' => ['giorno' => '2026-06-20']];
     $r->save();
 
-    rtElimina($this, $e)->assertSessionHas('message.message', 'Ho tolto il rinvio: il compito è tornato nell\'Action inbox, al 20/06/2026.');
+    rtElimina($this, $e)->assertSessionHas('message.message', 'Ho tolto il rinvio: il compito è tornato in «Da fare», al 20/06/2026.');
 
     expect(Evento::find($e->id))->not->toBeNull()->and(rtRisposta($e)->promemoria_evento_id)->toBeNull()->and(icsCasella($this))->toBe(['Emetti la rata n. 3']);
 });
@@ -242,7 +242,7 @@ it('B2: il giorno non cambiato dopo il rinvio torna come prima, anche con il «s
     $e = icsCompito($this, 'emissione_rata', [], 'Emetti la rata n. 3');
     icsRispondi($this, $e, ['tipo' => 'ricordamelo', 'giorno' => '2026-06-20'])->assertSessionHasNoErrors();
 
-    rtElimina($this, $e, ['solo_rinvio' => 1])->assertSessionHas('message.message', 'Ho tolto il rinvio: il compito è tornato nell\'Action inbox, al 19/05/2026.');
+    rtElimina($this, $e, ['solo_rinvio' => 1])->assertSessionHas('message.message', 'Ho tolto il rinvio: il compito è tornato in «Da fare», al 19/05/2026.');
 
     expect(Evento::find($e->id)->start_time->format('Y-m-d'))->toBe('2026-05-19');
 });

@@ -149,7 +149,7 @@ it('i file dei sei mesi per agire e delle risposte ai compiti dell\'Inbox, del c
         ...glob(base_path('app/Services/Gestionale/Inbox/*.php')), 'database/migrations/2026_11_15_230000_crea_i_compiti_delle_segnalazioni_aperte.php',
         ...glob(base_path('tests/Feature/Dashboard/ActionInbox*.php')), 'tests/Feature/Dashboard/IndirizzoDelCompitoTest.php',
         'resources/js/lib/inbox/actionInbox.ts', 'resources/js/lib/inbox/actionInbox.test.ts', 'resources/js/composables/useSeiMesiDelloStudio.ts',
-        'resources/js/components/inbox/CardDellInbox.vue', 'resources/js/components/inbox/GraficoDellInbox.vue', 'resources/js/components/inbox/RigaDelCompito.vue',
+        'resources/js/components/inbox/GruppoDellInbox.vue', 'resources/js/components/inbox/GraficoDellInbox.vue', 'resources/js/components/inbox/RigaDelCompito.vue',
         'resources/js/components/guides/ActionInboxGuide.vue', 'resources/js/components/guides/ActionInboxGuide.test.ts',
         'resources/js/pages/dashboard/DashboardSenzaSeiMesi.test.ts',
     ];

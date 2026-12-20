@@ -83,7 +83,7 @@ return [
             'budget_description' => 'The budget validator monitors in real time if the generated installments cover all planned expenses.',
             'alerts_title' => 'Operational alerts',
             'alerts_description' => 'The system flags tax anomalies or fund shortages before they become accounting problems.',
-            'inbox_title' => 'Building inbox',
+            'inbox_title' => 'To do',
             'inbox_description' => 'Manage requests and building-specific tasks with quick actions.',
         ],
         'coverage' => [
@@ -140,9 +140,9 @@ return [
             'coming_soon' => 'Coming soon',
         ],
         'inbox' => [
-            'title' => 'Operational inbox',
+            'title' => 'To do',
             'activities_count' => ':count ACTIVITIES',
-            'empty' => 'Empty inbox',
+            'empty' => 'Nothing to do',
             'badges' => [
                 'to_verify' => 'TO VERIFY',
                 'expired' => 'EXPIRED',

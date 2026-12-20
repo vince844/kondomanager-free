@@ -25,7 +25,7 @@ const aperto = ref(false);
                     <button type="button" class="cursor-help font-semibold underline underline-offset-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
                         data-testid="perche-non-emessa" @click.prevent="aperto = !aperto">Perché?</button>
                 </TooltipTrigger>
-                <TooltipContent class="max-w-80 text-xs leading-snug" data-testid="suggerimento-non-emessa">
+                <TooltipContent data-testid="suggerimento-non-emessa">
                     <ul class="list-disc space-y-0.5 pl-4"><li v-for="(p, i) in punti" :key="i">{{ p }}</li></ul>
                 </TooltipContent>
             </Tooltip>

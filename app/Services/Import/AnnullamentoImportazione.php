@@ -5,6 +5,7 @@
 
 namespace App\Services\Import;
 
+use App\Helpers\DateHelper;
 use App\Models\Anagrafica;
 use App\Models\Condominio;
 use App\Models\ImportBatch;
@@ -190,7 +191,34 @@ final class AnnullamentoImportazione
         return VerdettoAnnullamento::si(
             $condominio,
             $this->conteggi($lotto),
+            $this->importazioniDopo($lotto, $condominio),
         );
+    }
+
+    /**
+     * Le importazioni fatte dopo nello stesso condominio, con ciò che hanno portato e che sparisce con lui (decisione 1445 (1)).
+     *
+     * Annullando la prima importazione di Aurora sparisce il condominio, e con lui anche i saldi che una seconda importazione ci ha messo il giorno
+     * dopo: la finestra contava solo quelli della prima, e diceva «4 saldi» quando ne sparivano 5. Il condominio l'ha creato questo lotto, quindi ogni
+     * altro lotto che ci ha scritto è venuto dopo. Annullare resta possibile: una seconda importazione entra in un condominio che c'era già e non si
+     * annulla da sé, e un blocco qui terrebbe fermo il primo lotto per sempre. Si conta come per il primo, con le cose che esistono ancora.
+     *
+     * @return list<array{giorno: ?string, ora: ?string, conteggi: array<string, int>}>
+     */
+    private function importazioniDopo(ImportBatch $lotto, Condominio $condominio): array
+    {
+        return ImportBatch::query()
+            ->where('condominio_id', $condominio->id)
+            ->whereKeyNot($lotto->getKey())
+            ->orderBy('id')
+            ->get()
+            ->map(fn (ImportBatch $altro) => [
+                'giorno' => DateHelper::istanteUtente($altro->completato_at ?? $altro->created_at, 'd/m/Y'),
+                'ora' => DateHelper::istanteUtente($altro->completato_at ?? $altro->created_at, 'H:i'),
+                'conteggi' => $this->conteggi($altro),
+            ])
+            ->values()
+            ->all();
     }
 
     /**

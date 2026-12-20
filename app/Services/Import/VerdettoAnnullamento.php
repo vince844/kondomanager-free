@@ -23,6 +23,8 @@ final class VerdettoAnnullamento
     /**
      * @param  array<string, int>  $impedimenti  etichetta => quante cose lo impediscono
      * @param  array<string, int>  $conteggi     livello => quante cose spariranno
+     * @param  list<array{giorno: ?string, ora: ?string, conteggi: array<string, int>}>  $dopo  le importazioni fatte dopo nello stesso
+     *         condominio, con ciò che hanno portato e che sparisce insieme a lui (decisione 1445 (1))
      */
     private function __construct(
         public readonly bool $possibile,
@@ -31,12 +33,16 @@ final class VerdettoAnnullamento
         public readonly array $impedimenti = [],
         public readonly array $conteggi = [],
         public readonly ?Condominio $condominio = null,
+        public readonly array $dopo = [],
     ) {}
 
-    /** @param array<string, int> $conteggi */
-    public static function si(Condominio $condominio, array $conteggi): self
+    /**
+     * @param  array<string, int>  $conteggi
+     * @param  list<array{giorno: ?string, ora: ?string, conteggi: array<string, int>}>  $dopo
+     */
+    public static function si(Condominio $condominio, array $conteggi, array $dopo = []): self
     {
-        return new self(possibile: true, conteggi: $conteggi, condominio: $condominio);
+        return new self(possibile: true, conteggi: $conteggi, condominio: $condominio, dopo: $dopo);
     }
 
     /** @param array<string, int> $impedimenti */
@@ -63,6 +69,7 @@ final class VerdettoAnnullamento
             'impedimenti' => $this->impedimenti,
             'conteggi' => $this->conteggi,
             'condominio' => $this->condominio?->nome,
+            'dopo' => $this->dopo,
         ];
     }
 }

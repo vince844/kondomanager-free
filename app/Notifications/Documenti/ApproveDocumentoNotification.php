@@ -24,7 +24,8 @@ class ApproveDocumentoNotification extends LocalizedNotification implements Shou
     /**
      * Create a new notification instance.
      */
-    public function __construct(Documento $documento)
+    /** `$fileCambiato`: tornato da approvare per un file nuovo, non un documento nuovo (19/12/2026, `NotifyAdminOfCreatedDocumento`). */
+    public function __construct(Documento $documento, public bool $fileCambiato = false)
     {
         // Important to load translations
         parent::__construct();
@@ -47,11 +48,11 @@ class ApproveDocumentoNotification extends LocalizedNotification implements Shou
     public function toMail(object $notifiable): MailMessage
     {
         return (new MailMessage)
-            ->subject(__('notifications.approve_document.subject'))
+            ->subject(__($this->fileCambiato ? 'notifications.approve_document.subject_file' : 'notifications.approve_document.subject'))
             ->greeting(__('notifications.approve_document.greeting', [
                 'name' => self::nomeComeTesto($notifiable->name ?? $notifiable->nome)
             ]))
-            ->line(__('notifications.approve_document.line_1', [
+            ->line(__($this->fileCambiato ? 'notifications.approve_document.line_1_file' : 'notifications.approve_document.line_1', [
                 'user' => self::nomeComeTesto($this->documento->createdBy?->name ?? \App\Http\Resources\Documenti\DocumentoResource::AUTORE_ELIMINATO)
             ]))
             ->line(__('notifications.approve_document.line_2'))

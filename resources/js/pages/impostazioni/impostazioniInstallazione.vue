@@ -4,184 +4,199 @@ Copyright (C) Vincenzo Vecchio — KondoManager, https://github.com/vince844/kon
 Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 -->
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { Head, usePage } from '@inertiajs/vue3'
-import AppLayout from '@/layouts/AppLayout.vue'
-import PageHeaderGuide from '@/components/PageHeaderGuide.vue'
-import InstallazioneGuide from '@/components/guides/InstallazioneGuide.vue'
-import { Card, CardContent } from '@/components/ui/card'
-import { Button } from '@/components/ui/button'
-import { Building2, HardDrive, ToggleLeft, ExternalLink, Power } from 'lucide-vue-next'
-import { trans } from 'laravel-vue-i18n'
-import type { BreadcrumbItem } from '@/types'
-
-/*
- * «Questa installazione» (1.11.0-beta.33): i fatti dell'installazione in tre righe. I numeri
- * arrivano dal server già decisi: la riga dello spazio compare solo se c'è un tetto, il
- * collegamento «Gestisci il tuo piano» solo se chi ospita ha dato un indirizzo. Le traduzioni
- * si leggono nel template, mai in una costante al livello del modulo (TraduzioniNonSiCongelano).
+/**
+ * «Questa installazione» (1.11.0-beta.33): i fatti dell'installazione, in numeri. I numeri arrivano dal server già decisi: lo spazio solo se c'è un
+ * tetto, «Gestisci il tuo piano» solo se chi ospita ha dato un indirizzo, l'ultimo avvio solo nel contenitore.
+ *
+ * Nella grafica nuova, come le altre impostazioni: in alto «‹ Impostazioni» e «Guida» nera, per ultima; le card con i fatti (i condomini, lo spazio
+ * quando c'è un tetto, dove stanno i documenti, la versione, l'ultimo avvio nel contenitore); sotto, il riquadro delle funzioni, una per riga, con lo
+ * stato scritto in un badge. La pagina non cambia niente: niente «Salva», niente «Storia». Le traduzioni si leggono nel template, mai in una costante
+ * al livello del modulo (TraduzioniNonSiCongelano); le parole nuove della pagina sono in italiano, come il gestionale.
  */
+import { computed, ref } from 'vue';
+import { Head, Link, usePage } from '@inertiajs/vue3';
+import { trans } from 'laravel-vue-i18n';
+import { BookOpen, Building2, ChevronLeft, ExternalLink, FolderOpen, HardDrive, Power, Tag } from 'lucide-vue-next';
+import AppLayout from '@/layouts/AppLayout.vue';
+import InstallazioneGuide from '@/components/guides/InstallazioneGuide.vue';
+import { PULSANTE_CHIARO, PULSANTE_NERO, RIGA, RIQUADRO, SPIEGAZIONE_RIGA, TESTA_RIQUADRO, TITOLO_RIGA } from '@/components/impostazioni/caselle/classi';
+
 interface Props {
-  versione: string
-  condomini: number
-  condomini_dimostrativi: number
-  limite_condomini: number
-  spazio_usato_byte: number | null
-  limite_spazio_byte: number | null
-  funzioni: Record<string, boolean>
-  documenti_stato: 'esterni' | 'su_volume' | 'effimeri'
-  gestione_piano_url: string | null
-  // L'ultimo avvio del contenitore; fuori dal contenitore, o senza diario, non arriva.
-  ultimo_avvio?: { esito: 'riuscito' | 'fallito' | 'interrotto'; passo: string | null; data: string; ora: string; secondi: number | null } | null
+    versione: string;
+    condomini: number;
+    condomini_dimostrativi: number;
+    limite_condomini: number;
+    spazio_usato_byte: number | null;
+    limite_spazio_byte: number | null;
+    funzioni: Record<string, boolean>;
+    documenti_stato: 'esterni' | 'su_volume' | 'effimeri';
+    gestione_piano_url: string | null;
+    // L'ultimo avvio del contenitore; fuori dal contenitore, o senza diario, non arriva.
+    ultimo_avvio?: { esito: 'riuscito' | 'fallito' | 'interrotto'; passo: string | null; data: string; ora: string; secondi: number | null } | null;
 }
 
-const props = defineProps<Props>()
-const page = usePage()
-const locale = computed(() => (page.props.locale as string) || 'it')
+const props = defineProps<Props>();
+const page = usePage();
+const locale = computed(() => (page.props.locale as string) || 'it');
 
-const breadcrumbs = computed<BreadcrumbItem[]>(() => [
-  { title: trans('impostazioni.label.settings'), href: '/impostazioni' },
-  { title: trans('impostazioni.header.installazione_title'), href: '/impostazioni/installazione' },
-])
+const mostraGuida = ref(false);
 
 const formattaByte = (byte: number): string => {
-  const gb = byte / (1024 * 1024 * 1024)
-  if (gb >= 1) return new Intl.NumberFormat(locale.value, { maximumFractionDigits: 2 }).format(gb) + ' GB'
-  const mb = byte / (1024 * 1024)
-  return new Intl.NumberFormat(locale.value, { maximumFractionDigits: 1 }).format(mb) + ' MB'
-}
+    const gb = byte / (1024 * 1024 * 1024);
+    if (gb >= 1) return new Intl.NumberFormat(locale.value, { maximumFractionDigits: 2 }).format(gb) + ' GB';
+    const mb = byte / (1024 * 1024);
 
-const percentuale = (usato: number, limite: number): number => Math.min(100, Math.round((usato / limite) * 100))
+    return new Intl.NumberFormat(locale.value, { maximumFractionDigits: 1 }).format(mb) + ' MB';
+};
 
-const mostraGuida = ref(false)
+const percentuale = (usato: number, limite: number): number => Math.min(100, Math.round((usato / limite) * 100));
 
-const fraseUltimoAvvio = computed(() => {
-  const avvio = props.ultimo_avvio
-  if (!avvio) return ''
-  if (avvio.esito === 'riuscito') {
-    return trans('impostazioni.installazione.ultimo_avvio_riuscito', { data: avvio.data, ora: avvio.ora, secondi: String(avvio.secondi ?? 0) })
-  }
-  return trans('impostazioni.installazione.ultimo_avvio_' + avvio.esito, { passo: avvio.passo ?? '', data: avvio.data, ora: avvio.ora })
-})
+const VERDE = 'text-emerald-700 dark:text-emerald-400';
+/** Le card: il riquadro, l'etichetta piccola con l'icona, il dato accanto al valore in grigio («+ 3 dimostrativi», «di 5 GB»). */
+const CARD = [RIQUADRO, 'min-w-0 px-4 py-3.5'];
+const ETICHETTA_CARD = 'flex items-center gap-1.5 text-xs font-medium text-muted-foreground';
+const ACCANTO = 'text-sm font-medium text-muted-foreground';
+const BADGE_ACCESA = 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300';
+const BADGE_SPENTA = 'border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300';
 
-const funzioniOrdinate = computed(() => [
-  'aggiornamenti_in_app',
-  'controllo_versione_nuova',
-  'pianificatore_esterno',
-  'pianificatore_dell_installazione',
-  'backup',
-  'archiviazione_esterna',
-  'posta_dell_installazione',
-].map((chiave) => ({ chiave, attiva: props.funzioni[chiave] === true })))
+/** La card dei condomini: i veri, sul tetto quando c'è; accanto i dimostrativi, che contano nel tetto (lo dice la guida). */
+const cardDeiCondomini = computed(() => {
+    const demo = props.condomini_dimostrativi;
+
+    return {
+        valore: props.limite_condomini > 0 ? `${props.condomini} di ${props.limite_condomini}` : String(props.condomini),
+        accanto: demo > 0 ? (demo === 1 ? '+ 1 dimostrativo' : `+ ${demo} dimostrativi`) : '',
+    };
+});
+
+/** Lo spazio si mostra solo con un tetto: senza, il server non lo misura (roadmap, Coda 55). */
+const spazio = computed(() => (props.limite_spazio_byte !== null && props.spazio_usato_byte !== null
+    ? { usato: props.spazio_usato_byte, limite: props.limite_spazio_byte }
+    : null));
+
+const DOVE_STANNO_I_DOCUMENTI: Record<Props['documenti_stato'], string> = {
+    esterni: 'Su un disco esterno (S3)',
+    su_volume: 'Su un volume separato',
+    effimeri: 'Sul disco locale',
+};
+
+/** L'ultimo avvio del contenitore: com'è andato in una parola, e accanto quando; se non è riuscito, anche il passo. */
+const cardDellAvvio = computed(() => {
+    const avvio = props.ultimo_avvio;
+    if (!avvio) return null;
+    const quando = `${avvio.data}, ${avvio.ora}`;
+    if (avvio.esito === 'riuscito') return { valore: 'Riuscito', colore: VERDE, accanto: `${quando}, in ${avvio.secondi ?? 0} secondi` };
+    const alPasso = `${quando}, al passo «${avvio.passo ?? ''}»`;
+    if (avvio.esito === 'fallito') return { valore: 'Non riuscito', colore: 'text-rose-700 dark:text-rose-400', accanto: alPasso };
+
+    return { valore: 'Non concluso', colore: 'text-amber-700 dark:text-amber-400', accanto: alPasso };
+});
+
+/** Quante card ci sono: tre sempre, lo spazio con un tetto, l'ultimo avvio nel contenitore. La griglia si allarga con loro. */
+const GRIGLIE: Record<number, string> = { 3: 'md:grid-cols-3', 4: 'sm:grid-cols-2 lg:grid-cols-4', 5: 'sm:grid-cols-2 lg:grid-cols-5' };
+const griglia = computed(() => GRIGLIE[3 + (spazio.value ? 1 : 0) + (cardDellAvvio.value ? 1 : 0)]);
+
+/** Le funzioni, nell'ordine di sempre: il nome e che cosa vuol dire quando è accesa. Dove si accendono lo dice la guida. */
+const FUNZIONI = [
+    { chiave: 'aggiornamenti_in_app', nome: 'Aggiornamenti dal pannello', spiegazione: 'Il programma controlla se è uscita una versione nuova e si aggiorna da «Aggiornamenti sistema».' },
+    { chiave: 'controllo_versione_nuova', nome: 'Avviso della versione nuova', spiegazione: 'Dove il programma non si aggiorna dal pannello: dice solo che è uscita una versione nuova.' },
+    { chiave: 'pianificatore_esterno', nome: 'Lavori da cron-job.org', spiegazione: 'I lavori automatici li fa partire cron-job.org. Si cambia in «Automazione cloud».' },
+    { chiave: 'pianificatore_dell_installazione', nome: 'Pianificatore di chi gestisce l\'installazione', spiegazione: 'I lavori automatici partono da soli: lo studio non ha niente da impostare.' },
+    { chiave: 'backup', nome: 'Backup interni', spiegazione: 'Il programma crea i suoi backup, in «Backup e ripristino».' },
+    { chiave: 'archiviazione_esterna', nome: 'Archiviazione esterna', spiegazione: 'I documenti caricati stanno su un disco S3, fuori dal server.' },
+    { chiave: 'posta_dell_installazione', nome: 'Posta di chi gestisce l\'installazione', spiegazione: 'Le email partono da un servizio preparato da chi gestisce l\'installazione. La PEC la imposta sempre lo studio.' },
+];
+
+const funzioni = computed(() => FUNZIONI.map((f) => ({ ...f, accesa: props.funzioni[f.chiave] === true })));
 </script>
 
 <template>
-  <AppLayout :breadcrumbs="[]">
-    <Head :title="trans('impostazioni.header.installazione_title')" />
+    <AppLayout :breadcrumbs="[]" sfondo="grigio">
+        <Head :title="trans('impostazioni.header.installazione_title')" />
 
-    <div class="px-4 py-6 space-y-6">
-      <PageHeaderGuide
-        :page-title="trans('impostazioni.header.installazione_title')"
-        :page-subtitle="trans('impostazioni.header.installazione_description')"
-        :guides="[]"
-        :breadcrumbs="breadcrumbs"
-        back-url="/impostazioni"
-        :back-text="trans('impostazioni.label.settings')"
-        :video-url="null"
-        :has-text-guide="!!ultimo_avvio"
-        text-guide-title="Guida"
-        @open-text-guide="mostraGuida = true"
-      />
+        <div class="mx-auto w-full max-w-7xl space-y-5 px-4 pt-4 pb-8 sm:px-6 md:pt-6">
+            <h1 class="sr-only">{{ trans('impostazioni.header.installazione_title') }}</h1>
 
-      <Card class="border shadow-none p-4">
-        <CardContent class="space-y-4 p-0">
-          <!-- CONDOMINI -->
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border rounded-lg p-4">
-            <div class="flex items-start gap-3">
-              <Building2 class="h-5 w-5 mt-0.5 text-muted-foreground" />
-              <div>
-                <p class="text-sm font-medium leading-none mb-1">{{ trans('impostazioni.installazione.condomini') }}</p>
-                <p class="text-sm text-muted-foreground">
-                  {{ condomini_dimostrativi > 0 ? trans('impostazioni.installazione.condomini_dimostrativi', { n: String(condomini_dimostrativi) }) : trans('impostazioni.installazione.condomini_desc') }}
-                </p>
-              </div>
-            </div>
-            <div class="text-sm tabular-nums text-right">
-              <span class="text-lg font-semibold">{{ condomini }}</span>
-              <span class="text-muted-foreground"> / {{ limite_condomini > 0 ? limite_condomini : trans('impostazioni.installazione.illimitato') }}</span>
-            </div>
-          </div>
-
-          <!-- SPAZIO: solo con un tetto -->
-          <div v-if="limite_spazio_byte !== null && spazio_usato_byte !== null" class="border rounded-lg p-4 space-y-2">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div class="flex items-start gap-3">
-                <HardDrive class="h-5 w-5 mt-0.5 text-muted-foreground" />
-                <div>
-                  <p class="text-sm font-medium leading-none mb-1">{{ trans('impostazioni.installazione.spazio') }}</p>
-                  <p class="text-sm text-muted-foreground">{{ trans('impostazioni.installazione.spazio_desc') }}</p>
+            <!-- In alto: «‹ Impostazioni» a sinistra; a destra «Gestisci il tuo piano», quando chi ospita ha dato un indirizzo, e «Guida» nera, per ultima. -->
+            <div class="sm:min-h-[38px] flex flex-wrap items-center justify-between gap-2">
+                <Link href="/impostazioni" data-azione="impostazioni" :class="PULSANTE_CHIARO">
+                    <ChevronLeft class="size-3.5 shrink-0" aria-hidden="true" />
+                    <span>{{ trans('impostazioni.label.settings') }}</span>
+                </Link>
+                <div class="flex flex-wrap items-center gap-2">
+                    <a v-if="gestione_piano_url" :href="gestione_piano_url" target="_blank" rel="noopener" data-azione="gestione-piano" :class="PULSANTE_CHIARO">
+                        <span>{{ trans('impostazioni.installazione.gestione_piano') }}</span>
+                        <ExternalLink class="size-3.5 shrink-0" aria-hidden="true" />
+                    </a>
+                    <button type="button" data-azione="guida" :class="PULSANTE_NERO" @click="mostraGuida = true">
+                        <BookOpen class="size-3.5 shrink-0" aria-hidden="true" />
+                        <span>Guida</span>
+                    </button>
                 </div>
-              </div>
-              <div class="text-sm tabular-nums text-right">
-                <span class="text-lg font-semibold">{{ formattaByte(spazio_usato_byte) }}</span>
-                <span class="text-muted-foreground"> / {{ formattaByte(limite_spazio_byte) }}</span>
-              </div>
             </div>
-            <div class="h-2 w-full rounded bg-muted overflow-hidden">
-              <div class="h-2 rounded bg-primary" :style="{ width: percentuale(spazio_usato_byte, limite_spazio_byte) + '%' }" />
+
+            <!-- Le card: i fatti dell'installazione, solo il dato; che cosa vuol dire lo dice la guida. -->
+            <div class="grid grid-cols-1 gap-3" :class="griglia" data-testid="card-dell-installazione">
+                <div :class="CARD" data-card="condomini">
+                    <p :class="ETICHETTA_CARD"><Building2 class="size-3.5 shrink-0" aria-hidden="true" /> Condomini</p>
+                    <p class="mt-1 text-lg font-semibold tabular-nums" :class="condomini === 0 ? 'text-muted-foreground' : 'text-foreground'" data-valore>
+                        {{ cardDeiCondomini.valore }} <span v-if="cardDeiCondomini.accanto" :class="ACCANTO" data-accanto>{{ cardDeiCondomini.accanto }}</span>
+                    </p>
+                </div>
+
+                <div v-if="spazio" :class="CARD" data-card="spazio">
+                    <p :class="ETICHETTA_CARD"><HardDrive class="size-3.5 shrink-0" aria-hidden="true" /> Spazio dei documenti</p>
+                    <p class="mt-1 text-lg font-semibold tabular-nums" :class="spazio.usato === 0 ? 'text-muted-foreground' : 'text-foreground'" data-valore>
+                        {{ formattaByte(spazio.usato) }} <span :class="ACCANTO" data-accanto>di {{ formattaByte(spazio.limite) }}</span>
+                    </p>
+                    <div class="mt-2 h-1.5 w-full overflow-hidden rounded-sm bg-muted" role="presentation">
+                        <div class="h-1.5 rounded-sm bg-neutral-900 dark:bg-neutral-100" data-barra :style="{ width: percentuale(spazio.usato, spazio.limite) + '%' }" />
+                    </div>
+                </div>
+
+                <div :class="CARD" data-card="documenti">
+                    <p :class="ETICHETTA_CARD"><FolderOpen class="size-3.5 shrink-0" aria-hidden="true" /> Dove stanno i documenti</p>
+                    <p class="mt-1 text-lg font-semibold text-foreground" data-valore>{{ DOVE_STANNO_I_DOCUMENTI[documenti_stato] }}</p>
+                </div>
+
+                <div :class="CARD" data-card="versione">
+                    <p :class="ETICHETTA_CARD"><Tag class="size-3.5 shrink-0" aria-hidden="true" /> Versione</p>
+                    <p class="mt-1 text-lg font-semibold tabular-nums text-foreground" data-valore>{{ versione }}</p>
+                </div>
+
+                <div v-if="cardDellAvvio" :class="CARD" data-card="ultimo-avvio" data-testid="ultimo-avvio">
+                    <p :class="ETICHETTA_CARD"><Power class="size-3.5 shrink-0" aria-hidden="true" /> L'ultimo avvio</p>
+                    <p class="mt-1 text-lg font-semibold break-words" :class="cardDellAvvio.colore" data-valore>
+                        {{ cardDellAvvio.valore }} <span :class="ACCANTO" data-accanto>{{ cardDellAvvio.accanto }}</span>
+                    </p>
+                </div>
             </div>
-          </div>
 
-          <!-- FUNZIONI -->
-          <div class="border rounded-lg p-4">
-            <div class="flex items-start gap-3 mb-3">
-              <ToggleLeft class="h-5 w-5 mt-0.5 text-muted-foreground" />
-              <div>
-                <p class="text-sm font-medium leading-none mb-1">{{ trans('impostazioni.installazione.funzioni') }}</p>
-                <p class="text-sm text-muted-foreground">{{ trans('impostazioni.installazione.funzioni_desc') }}</p>
-              </div>
-            </div>
-            <dl class="grid gap-2 sm:grid-cols-2">
-              <div v-for="f in funzioniOrdinate" :key="f.chiave" class="flex items-center justify-between rounded border px-3 py-2 text-sm">
-                <dt>{{ trans('impostazioni.installazione.funzione_' + f.chiave) }}</dt>
-                <dd :class="f.attiva ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground'">
-                  {{ f.attiva ? trans('impostazioni.installazione.si') : trans('impostazioni.installazione.no') }}
-                </dd>
-              </div>
-              <!-- Il controllo della versione nuova esce dall'installazione: si dichiara che cosa manda e come si spegne. -->
-              <p v-if="props.funzioni.controllo_versione_nuova === true" class="text-xs text-muted-foreground sm:col-span-2" data-testid="nota-controllo-versione">
-                {{ trans('impostazioni.installazione.controllo_versione_nuova_nota') }}
-              </p>
-              <div class="flex items-center justify-between rounded border px-3 py-2 text-sm sm:col-span-2">
-                <dt>{{ trans('impostazioni.installazione.documenti') }}</dt>
-                <dd class="text-muted-foreground">{{ trans('impostazioni.installazione.documenti_' + documenti_stato) }}</dd>
-              </div>
-            </dl>
-          </div>
+            <!-- Le funzioni: una per riga, con lo stato scritto in un badge. Si decidono da fuori; dove, lo dice la guida. -->
+            <section :class="RIQUADRO" data-testid="riquadro-funzioni">
+                <div :class="TESTA_RIQUADRO">
+                    <h2 class="text-sm font-semibold text-foreground">Funzioni</h2>
+                    <p class="text-xs text-muted-foreground">Che cosa è acceso in questa installazione. Si cambia da fuori, non da qui: la guida dice dove.</p>
+                </div>
+                <ul class="divide-y divide-border border-t border-border">
+                    <li v-for="f in funzioni" :key="f.chiave" :class="[RIGA, 'flex items-start justify-between gap-4']" :data-funzione="f.chiave">
+                        <div class="min-w-0 flex-1">
+                            <p :class="TITOLO_RIGA">{{ f.nome }}</p>
+                            <p :class="SPIEGAZIONE_RIGA">{{ f.spiegazione }}</p>
+                            <!-- Il controllo della versione nuova esce dall'installazione: si dichiara che cosa manda e come si spegne. -->
+                            <p v-if="f.chiave === 'controllo_versione_nuova' && f.accesa" class="mt-1 text-xs leading-snug text-foreground" data-testid="nota-controllo-versione">
+                                {{ trans('impostazioni.installazione.controllo_versione_nuova_nota') }}
+                            </p>
+                        </div>
+                        <span class="mt-0.5 inline-flex shrink-0 items-center rounded-md border px-1.5 py-px text-xs font-medium whitespace-nowrap"
+                            :class="f.accesa ? BADGE_ACCESA : BADGE_SPENTA" data-stato :data-accesa="f.accesa ? '' : undefined">
+                            {{ f.accesa ? 'Accesa' : 'Spenta' }}
+                        </span>
+                    </li>
+                </ul>
+            </section>
+        </div>
 
-          <!-- ULTIMO AVVIO: solo nel contenitore -->
-          <div v-if="ultimo_avvio" class="flex items-start gap-3 border rounded-lg p-4" data-testid="ultimo-avvio">
-            <Power class="h-5 w-5 mt-0.5 shrink-0 text-muted-foreground" />
-            <div class="min-w-0">
-              <p class="text-sm font-medium leading-none mb-1">{{ trans('impostazioni.installazione.ultimo_avvio') }}</p>
-              <p class="text-sm break-words" :class="ultimo_avvio.esito === 'riuscito' ? 'text-muted-foreground' : 'text-amber-700 dark:text-amber-400'">{{ fraseUltimoAvvio }}</p>
-              <p v-if="ultimo_avvio.esito !== 'riuscito'" class="text-xs text-muted-foreground mt-1">{{ trans('impostazioni.installazione.ultimo_avvio_dettaglio') }}</p>
-            </div>
-          </div>
-
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2">
-            <p class="text-xs text-muted-foreground">{{ trans('impostazioni.installazione.versione') }} {{ versione }}</p>
-            <Button v-if="gestione_piano_url" as-child variant="outline" size="sm">
-              <a :href="gestione_piano_url" target="_blank" rel="noopener">
-                {{ trans('impostazioni.installazione.gestione_piano') }}
-                <ExternalLink class="ml-2 h-4 w-4" />
-              </a>
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
-    </div>
-
-    <InstallazioneGuide v-model:open="mostraGuida" />
-  </AppLayout>
+        <InstallazioneGuide v-model:open="mostraGuida" />
+    </AppLayout>
 </template>

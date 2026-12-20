@@ -83,8 +83,8 @@ class CommentoApprovatoNotification extends LocalizedNotification implements Sho
             ]));
 
         $url = $comunicazione
-            ? route("{$prefix}.comunicazioni.show", $commentable) . '#commenti'
-            : route("{$prefix}.segnalazioni.show", $commentable) . '#commenti';
+            ? route("{$prefix}.comunicazioni.show", $commentable) . \App\Support\Commenti\AncoraDeiCommenti::per($prefix)
+            : route("{$prefix}.segnalazioni.show", $commentable) . \App\Support\Commenti\AncoraDeiCommenti::per($prefix);
 
         return $this->pulsanteOMotivo(
             $mail,

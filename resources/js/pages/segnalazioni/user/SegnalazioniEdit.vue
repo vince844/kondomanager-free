@@ -4,32 +4,44 @@ Copyright (C) Vincenzo Vecchio — KondoManager, https://github.com/vince844/kon
 Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 -->
 <script setup lang="ts">
-
-import { watch } from "vue";
-import {Head, useForm, Link } from '@inertiajs/vue3';
-import AppLayout from '@/layouts/AppLayout.vue';
-import { Button } from '@/components/ui/button';
-import Heading from '@/components/Heading.vue';
-import { Label } from '@/components/ui/label';
-import { Input } from '@/components/ui/input';
-import InputError from '@/components/InputError.vue';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Separator } from '@/components/ui/separator';
-import { Textarea } from '@/components/ui/textarea';
-import { LoaderCircle, Plus, List, Info } from 'lucide-vue-next';
+/**
+ * «Modifica segnalazione» del condòmino con i permessi in più, nella forma di «Modifica segnalazione» dello studio (decisione 1547 (3)):
+ * in alto «‹ Segnalazioni» e «Guida», i campi in riquadri, «Salva» e «Annulla» in fondo. I campi sono quelli di prima
+ * (`UserCreateSegnalazioneRequest`): l'oggetto, la descrizione, la priorità, lo stato, il condominio e «Privata». Le foto si aggiungono
+ * dalla pagina della segnalazione.
+ */
+import { computed, ref, watch } from 'vue';
+import { Head, useForm } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
-import vSelect from "vue-select";
-import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
+import PortaleLayout from '@/layouts/PortaleLayout.vue';
+import InputError from '@/components/InputError.vue';
+import SuggerimentoDellaI from '@/components/assemblee/convocazione/SuggerimentoDellaI.vue';
+import MenuFiltroSelect, { type OpzioneFiltroSelect } from '@/components/MenuFiltroSelect.vue';
+import AvvisoDelPortale from '@/components/portale/telaio/AvvisoDelPortale.vue';
+import BarraDelDettaglio from '@/components/portale/dettaglio/BarraDelDettaglio.vue';
+import BarreDelModulo from '@/components/portale/moduli/BarreDelModulo.vue';
+import GuidaDelModulo from '@/components/portale/moduli/GuidaDelModulo.vue';
+import SezioneDelModulo from '@/components/portale/moduli/SezioneDelModulo.vue';
+import { Input } from '@/components/ui/input';
+import { Switch } from '@/components/ui/switch';
+import { Textarea } from '@/components/ui/textarea';
+import { usePermission } from '@/composables/permissions';
+import { usePuliziaErrori } from '@/composables/usePuliziaErrori';
+import { CAMPO, CAMPO_ERRATO, CAMPO_LUNGO } from '@/lib/moduli/campi';
+import { PUNTO_DELLA_PRIORITA, PUNTO_DELLO_STATO } from '@/lib/portale/moduli';
 import { priorityConstants, statoConstants } from '@/lib/segnalazioni/constants';
-import { usePermission } from "@/composables/permissions";
-import type { Building } from '@/types/buildings';
+import { scorriAlPrimoErrore } from '@/lib/scorrimentoAlPrimoErrore';
 import type { Segnalazione } from '@/types/segnalazioni';
-import type { PriorityType, StatoType } from '@/types/segnalazioni';
+
+defineOptions({ name: 'SegnalazioniEditDelCondomino' });
+
+/** Un condominio del menu: dal server arriva come `{ value, label }` (`CondominioOptionsResource`). */
+type CondominioDelMenu = { value?: number | string; label?: string; id?: number; nome?: string };
 
 const props = defineProps<{
-  condomini: Building[];
-  segnalazione: Segnalazione;
-}>();  
+    condomini: CondominioDelMenu[];
+    segnalazione: Segnalazione;
+}>();
 
 const { generateRoute } = usePermission();
 
@@ -43,294 +55,194 @@ const form = useForm({
 });
 
 watch(
-  () => props.segnalazione,
-  (newSegnalazione) => {
-    // Anche dopo un errore la pagina torna dal server, e un «creata 5 minuti fa» cambiato basta a far scattare questa copia: chi ha
-    // già scritto qualcosa non deve ritrovarsi i dati di prima.
-    if (form.isDirty) return;
-    form.subject = newSegnalazione.subject;
-    form.description = newSegnalazione.description;
-    form.priority = newSegnalazione.priority;
-    form.stato = newSegnalazione.stato;
-    form.condominio_id = newSegnalazione.condominio?.option?.value;
-    form.is_private = !!newSegnalazione.is_private;
-    // Da qui si riparte: senza, questi dati sembrerebbero scritti a mano e l'aggiornamento dopo non passerebbe.
-    form.defaults();
-  }
+    () => props.segnalazione,
+    (newSegnalazione) => {
+        // Anche dopo un errore la pagina torna dal server, e un «creata 5 minuti fa» cambiato basta a far scattare questa copia: chi ha
+        // già scritto qualcosa non deve ritrovarsi i dati di prima.
+        if (form.isDirty) return;
+        form.subject = newSegnalazione.subject;
+        form.description = newSegnalazione.description;
+        form.priority = newSegnalazione.priority;
+        form.stato = newSegnalazione.stato;
+        form.condominio_id = newSegnalazione.condominio?.option?.value;
+        form.is_private = !!newSegnalazione.is_private;
+        // Da qui si riparte: senza, questi dati sembrerebbero scritti a mano e l'aggiornamento dopo non passerebbe.
+        form.defaults();
+    },
 );
 
+const guidaAperta = ref(false);
+const elenco = computed(() => route(generateRoute('segnalazioni.index')));
+
+const opzioniPriorita = computed<OpzioneFiltroSelect[]>(() =>
+    [...priorityConstants].reverse().map((p) => ({ value: p.value, label: p.label, dot: PUNTO_DELLA_PRIORITA[p.value] })),
+);
+
+const opzioniStato = computed<OpzioneFiltroSelect[]>(() =>
+    statoConstants.map((s) => ({ value: s.value, label: s.label, dot: PUNTO_DELLO_STATO[s.value] })),
+);
+
+const opzioniCondomini = computed<OpzioneFiltroSelect[]>(() =>
+    (props.condomini ?? []).map((c) => ({ value: String(c.value ?? c.id), label: String(c.label ?? c.nome ?? '') })),
+);
+
+// Il messaggio se ne va quando il campo cambia, non quando riceve il cursore: il salto al primo errore ce lo porta, e lo avrebbe cancellato.
+usePuliziaErrori(form);
+
+function cambiaPriorita(valore: string | null): void {
+    if (valore) form.priority = valore as typeof form.priority;
+}
+
+function cambiaStato(valore: string | null): void {
+    if (valore) form.stato = valore as typeof form.stato;
+}
+
+function cambiaCondominio(valore: string | null): void {
+    if (valore) form.condominio_id = Number(valore) as typeof form.condominio_id;
+}
+
 const submit = () => {
-    form.put(route(generateRoute('segnalazioni.update'), {id: props.segnalazione.id}), {
-        preserveScroll: true
+    form.put(route(generateRoute('segnalazioni.update'), { id: props.segnalazione.id }), {
+        preserveScroll: true,
+        onError: (errori) => {
+            scorriAlPrimoErrore(errori);
+        },
     });
 };
-
 </script>
 
 <template>
-
     <Head :title="trans('segnalazioni.header.edit_ticket_head')" />
-  
-    <AppLayout >
-  
-      <div class="px-4 py-6">
-        
-        <Heading 
-            :title="trans('segnalazioni.header.edit_ticket_title')" 
-            :description="trans('segnalazioni.header.edit_ticket_description')" 
-        />
 
-            <form class="space-y-2" @submit.prevent="submit">
+    <PortaleLayout>
+        <AvvisoDelPortale />
 
-                <!-- Container for buttons (wraps buttons for alignment) -->
-                <div class="flex flex-col lg:flex-row lg:justify-end space-y-2 lg:space-y-0 lg:space-x-2 items-start lg:items-center">
+        <form class="space-y-5 pb-24 lg:pb-0" novalidate @submit.prevent="submit">
+            <h1 class="sr-only">{{ trans('segnalazioni.header.edit_ticket_title') }}</h1>
 
-                    <Button :disabled="form.processing" class="lg:flex h-8 w-full lg:w-auto">
-                        <Plus class="w-4 h-4" v-if="!form.processing" />
-                        <LoaderCircle v-if="form.processing" class="h-4 w-4 animate-spin" />
-                         {{trans('segnalazioni.actions.save_ticket')}}
-                    </Button>
+            <BarraDelDettaglio :torna-href="elenco" :torna-testo="trans('portale.segnalazioni.titolo')" torna-azione="elenco" @guida="guidaAperta = true" />
 
-                    <Button type="button" class="lg:flex h-8 w-full lg:w-auto">
-                        <List class="w-4 h-4" />
-                        <Link :href="route(generateRoute('segnalazioni.index'))" class="block lg:inline">
-                        {{ trans('segnalazioni.actions.list_tickets') }}
-                        </Link>
-                    </Button>
+            <div class="grid grid-cols-1 items-start gap-5 md:grid-cols-[minmax(0,2fr)_minmax(0,340px)]">
+                <div class="min-w-0 space-y-4">
+                    <SezioneDelModulo :titolo="trans('portale.moduli.segnalazione.sezione')" :nota="trans('portale.moduli.obbligatori')">
+                        <div class="space-y-1.5">
+                            <label for="subject" class="inline-flex items-center gap-1 text-xs font-semibold text-foreground">
+                                <span>{{ trans('segnalazioni.label.object') }}</span>
+                                <span class="text-red-600 dark:text-red-400" aria-hidden="true">*</span>
+                            </label>
+                            <Input
+                                id="subject"
+                                v-model="form.subject"
+                                :class="[CAMPO, form.errors.subject ? CAMPO_ERRATO : '']"
+                                :placeholder="trans('segnalazioni.placeholder.object')"
+                            />
+                            <InputError :message="form.errors.subject" />
+                        </div>
 
+                        <div class="space-y-1.5">
+                            <label for="description" class="inline-flex items-center gap-1 text-xs font-semibold text-foreground">
+                                <span>{{ trans('segnalazioni.label.description') }}</span>
+                                <span class="text-red-600 dark:text-red-400" aria-hidden="true">*</span>
+                            </label>
+                            <Textarea
+                                id="description"
+                                v-model="form.description"
+                                :class="[CAMPO_LUNGO, 'min-h-[12rem]', form.errors.description ? CAMPO_ERRATO : '']"
+                                :placeholder="trans('segnalazioni.placeholder.description')"
+                            />
+                            <InputError :message="form.errors.description" />
+                        </div>
+                    </SezioneDelModulo>
                 </div>
 
-                <!-- Two-column layout (3:1 ratio) -->
-                <div class="grid grid-cols-1 lg:grid-cols-4 gap-3 ">
-
-                    <!-- Main Card (3/4 width) -->
-                    <div class="col-span-1 lg:col-span-3 mt-3">
-                        <div class="bg-white dark:bg-muted rounded shadow-sm p-6 space-y-4 border">
-                            
-                            <!--  subject field -->
-                            <div class="mt-2 grid grid-cols-1 gap-y-6 gap-x-4 sm:grid-cols-6">
-                                <div class="sm:col-span-3">
-                                    <Label for="subject">{{ trans('segnalazioni.label.object') }}</Label>
-                                    <Input 
-                                        id="subject" 
-                                        class="mt-1 block w-full"
-                                        v-model="form.subject" 
-                                        v-on:focus="form.clearErrors('subject')"
-                                        :placeholder="trans('segnalazioni.placeholder.object')" 
-                                    />
-                                    
-                                    <InputError :message="form.errors.subject" />
-                        
-                                </div>
-                                
-                            </div> 
-
-                            <div class="mt-2 grid grid-cols-1 gap-y-6 gap-x-4 sm:grid-cols-6">
-                                <div class="sm:col-span-6">
-                                    <Label for="description">{{ trans('segnalazioni.label.description') }}</Label>
-                                    <Textarea 
-                                        id="description" 
-                                        class="mt-1 block w-full min-h-[320px]"
-                                        v-model="form.description" 
-                                        v-on:focus="form.clearErrors('description')"
-                                        :placeholder="trans('segnalazioni.placeholder.description')" 
-                                    />
-                                    
-                                    <InputError :message="form.errors.description" />
-                        
-                                </div>
-                                
-                            </div> 
-
+                <div class="min-w-0 space-y-4">
+                    <SezioneDelModulo :titolo="trans('portale.moduli.segnalazione.stato')">
+                        <div class="space-y-1.5">
+                            <div class="flex min-h-[20px] items-center gap-1.5">
+                                <label for="stato" class="inline-flex items-center gap-1 text-xs font-semibold text-foreground">
+                                    <span>{{ trans('segnalazioni.label.status') }}</span>
+                                    <span class="text-red-600 dark:text-red-400" aria-hidden="true">*</span>
+                                </label>
+                                <SuggerimentoDellaI :testo="trans('segnalazioni.tooltip.status')" />
+                            </div>
+                            <MenuFiltroSelect
+                                id="stato"
+                                :model-value="form.stato || null"
+                                :options="opzioniStato"
+                                :placeholder="trans('segnalazioni.placeholder.status')"
+                                :searchable="false"
+                                :clearable="false"
+                                altezza-media
+                                :errore="Boolean(form.errors.stato)"
+                                @update:model-value="cambiaStato"
+                            />
+                            <InputError :message="form.errors.stato" />
                         </div>
-                    </div>
 
-                    <!-- Side Card (1/4 width) -->
-                    <div class="col-span-1 mt-3">
-                        <div class="bg-white dark:bg-muted rounded shadow-sm p-3 border">
-
-                            <div class="pt-3 grid grid-cols-1 sm:grid-cols-6">
-                                <div class="sm:col-span-6">
-                                    <div class="flex items-center text-sm font-medium mb-1 gap-x-2">
-                                        <Label for="stato">{{ trans('segnalazioni.label.priority') }}</Label>
-
-                                        <HoverCard>
-                                            <HoverCardTrigger as-child>
-                                            <button type="button" class="cursor-pointer">
-                                                <Info class="w-4 h-4 text-muted-foreground" />
-                                            </button>
-                                            </HoverCardTrigger>
-                                            <HoverCardContent class="w-80">
-                                            <div class="flex justify-between space-x-4">
-                                                <div class="space-y-1">
-                                                <h4 class="text-sm font-semibold">
-                                                {{ trans('segnalazioni.label.priority') }}
-                                                </h4>
-                                                <p class="text-sm">
-                                                    {{ trans('segnalazioni.tooltip.priority') }}
-                                                </p>
-                                                </div>
-                                            </div>
-                                            </HoverCardContent>
-                                        </HoverCard>
-                                    </div>
-
-                                    <v-select 
-                                        :options="priorityConstants" 
-                                        label="label" 
-                                        v-model="form.priority"
-                                         :placeholder="trans('segnalazioni.placeholder.priority')"
-                                        @update:modelValue="form.clearErrors('priority')" 
-                                        :reduce="(priority: PriorityType) => priority.value"
-                                    >
-                                      <template #no-options>{{ trans('segnalazioni.table.no_results') }}</template>
-                                    <!-- Dropdown list items -->
-                                    <template #option="{ label, icon }">
-                                        <div class="flex items-center gap-2">
-                                        <component :is="icon" class="w-4 h-4 text-muted-foreground" />
-                                        <span>{{ trans(label) }}</span>
-                                        </div>
-                                    </template>
-
-                                    <!-- Selected option display -->
-                                    <template #selected-option="{ label, icon }">
-                                        <div class="flex items-center gap-2">
-                                        <component :is="icon" class="w-4 h-4 text-muted-foreground" />
-                                        <span>{{ trans(label) }}</span>
-                                        </div>
-                                    </template>
-                                    </v-select>
-
-                                    <InputError :message="form.errors.priority" />
-                        
-                                </div>
+                        <div class="space-y-1.5">
+                            <div class="flex min-h-[20px] items-center gap-1.5">
+                                <label for="priority" class="inline-flex items-center gap-1 text-xs font-semibold text-foreground">
+                                    <span>{{ trans('segnalazioni.label.priority') }}</span>
+                                    <span class="text-red-600 dark:text-red-400" aria-hidden="true">*</span>
+                                </label>
+                                <SuggerimentoDellaI :testo="trans('segnalazioni.tooltip.priority')" />
                             </div>
-
-                            <div class="pt-3 grid grid-cols-1 sm:grid-cols-6">
-                                <div class="sm:col-span-6">
-                                    <div class="flex items-center text-sm font-medium mb-1 gap-x-2">
-                                        <Label for="stato">{{ trans('segnalazioni.label.status') }}</Label>
-
-                                        <HoverCard>
-                                            <HoverCardTrigger as-child>
-                                            <button type="button" class="cursor-pointer">
-                                                <Info class="w-4 h-4 text-muted-foreground" />
-                                            </button>
-                                            </HoverCardTrigger>
-                                            <HoverCardContent class="w-80">
-                                            <div class="flex justify-between space-x-4">
-                                                <div class="space-y-1">
-                                                <h4 class="text-sm font-semibold">
-                                                {{ trans('segnalazioni.label.status') }}
-                                                </h4>
-                                                <p class="text-sm">
-                                                    {{ trans('segnalazioni.tooltip.status') }}
-                                                </p>
-                                                </div>
-                                            </div>
-                                            </HoverCardContent>
-                                        </HoverCard>
-                                    </div>
-
-                                    <v-select 
-                                        :options="statoConstants" 
-                                        label="label" 
-                                        v-model="form.stato"
-                                        :placeholder="trans('segnalazioni.placeholder.status')"
-                                        @update:modelValue="form.clearErrors('stato')" 
-                                        :reduce="(stato: StatoType) => stato.value"
-                                    >
-                                      <template #no-options>{{ trans('segnalazioni.table.no_results') }}</template>
-                                    <!-- Dropdown list items -->
-                                    <template #option="{ label, icon }">
-                                        <div class="flex items-center gap-2">
-                                        <component :is="icon" class="w-4 h-4 text-muted-foreground" />
-                                        <span>{{ trans(label) }}</span>
-                                        </div>
-                                    </template>
-
-                                    <!-- Selected option display -->
-                                    <template #selected-option="{ label, icon }">
-                                        <div class="flex items-center gap-2">
-                                        <component :is="icon" class="w-4 h-4 text-muted-foreground" />
-                                        <span>{{ trans(label) }}</span>
-                                        </div>
-                                    </template>
-                                    </v-select>
-
-                                    <InputError :message="form.errors.stato" />
-                        
-                                </div>
-                            </div>
-
-                            <div class="pt-3 grid grid-cols-1 sm:grid-cols-6">
-                                <div class="sm:col-span-6">
-                                    <Label for="condomini">{{ trans('segnalazioni.label.building') }}</Label>
-
-                                    <v-select 
-                                        :options="condomini" 
-                                        label="label" 
-                                        v-model="form.condominio_id"
-                                        :placeholder="trans('segnalazioni.placeholder.building')"
-                                        @update:modelValue="form.clearErrors('condominio_id')" 
-                                        :reduce="(condominio: Building) => condominio.value"
-                                    >
-                                      <template #no-options>{{ trans('segnalazioni.table.no_results') }}</template>
-                                    </v-select>
-
-                                    <InputError :message="form.errors.condominio_id" />
-                        
-                                </div>
-                            </div>
-
-                               <Separator class="my-4" />
-
-                            <div class="grid grid-cols-1 sm:grid-cols-6">
-                                <div class="flex items-center space-x-2 sm:col-span-6">
-                                    <Checkbox 
-                                        class="size-4" 
-                                        :checked="form.is_private"
-                                        v-model="form.is_private" 
-                                        id="is_private" 
-                                        @update:checked="(val: boolean) => form.is_private = val" 
-                                        />
-                                    <label
-                                        for="is_private"
-                                        class="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-7 flex items-center"
-                                        >
-                                        {{trans('segnalazioni.label.private')}}
-
-                                        <HoverCard>
-                                            <HoverCardTrigger as-child>
-                                                <Info class="w-4 h-4 text-muted-foreground cursor-pointer ml-2" />
-                                            </HoverCardTrigger>
-                                            <HoverCardContent class="w-80">
-                                            <div class="flex justify-between space-x-4">
-                                                <div class="space-y-1">
-                                                    <h4 class="text-sm font-semibold">
-                                                        {{trans('segnalazioni.label.private')}}
-                                                    </h4>
-                                                    <p class="text-sm">
-                                                        {{trans('segnalazioni.tooltip.private')}}
-                                                    </p>
-                                                </div>
-                                            </div>
-                                            </HoverCardContent>
-                                        </HoverCard>
-
-                                    </label>
-                                </div>
-                            </div>
- 
+                            <MenuFiltroSelect
+                                id="priority"
+                                :model-value="form.priority || null"
+                                :options="opzioniPriorita"
+                                :placeholder="trans('segnalazioni.placeholder.priority')"
+                                :searchable="false"
+                                :clearable="false"
+                                altezza-media
+                                :errore="Boolean(form.errors.priority)"
+                                @update:model-value="cambiaPriorita"
+                            />
+                            <InputError :message="form.errors.priority" />
                         </div>
-                    </div>
-                
+                    </SezioneDelModulo>
+
+                    <SezioneDelModulo :titolo="trans('segnalazioni.label.building')">
+                        <div class="space-y-1.5">
+                            <label for="condominio_id" class="inline-flex items-center gap-1 text-xs font-semibold text-foreground">
+                                <span>{{ trans('segnalazioni.label.building') }}</span>
+                                <span class="text-red-600 dark:text-red-400" aria-hidden="true">*</span>
+                            </label>
+                            <MenuFiltroSelect
+                                id="condominio_id"
+                                :model-value="form.condominio_id != null ? String(form.condominio_id) : null"
+                                :options="opzioniCondomini"
+                                :placeholder="trans('segnalazioni.placeholder.building')"
+                                :placeholder-ricerca="trans('portale.moduli.cerca')"
+                                :testo-vuoto="trans('segnalazioni.table.no_results')"
+                                :clearable="false"
+                                altezza-media
+                                :errore="Boolean(form.errors.condominio_id)"
+                                @update:model-value="cambiaCondominio"
+                            />
+                            <InputError :message="form.errors.condominio_id" />
+                        </div>
+
+                        <div class="flex items-start justify-between gap-3 border-t border-border/70 pt-3.5">
+                            <label for="is_private" class="cursor-pointer">
+                                <span class="block text-[13px] font-medium text-foreground">{{ trans('segnalazioni.label.private') }}</span>
+                                <span class="mt-0.5 block text-xs leading-snug text-muted-foreground">{{ trans('segnalazioni.tooltip.private') }}</span>
+                            </label>
+                            <Switch id="is_private" v-model="form.is_private" size="sm" class="mt-0.5 shrink-0" />
+                        </div>
+                    </SezioneDelModulo>
                 </div>
+            </div>
 
-            </form>
-      </div>
-    </AppLayout> 
-  
-  </template>
+            <BarreDelModulo
+                :in-corso="form.processing"
+                :errori="form.hasErrors"
+                :annulla-href="elenco"
+                :salva="trans('portale.moduli.salva')"
+                :annulla="trans('portale.moduli.annulla')"
+            />
+        </form>
 
-<style src="vue-select/dist/vue-select.css"></style>
+        <GuidaDelModulo :open="guidaAperta" famiglia="segnalazione" @update:open="guidaAperta = $event" />
+    </PortaleLayout>
+</template>

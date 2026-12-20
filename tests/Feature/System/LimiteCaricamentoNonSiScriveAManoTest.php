@@ -62,7 +62,9 @@ function richiesteDelProgetto(): array
             continue;
         }
 
-        $classe = 'App\\'.str_replace(['/', '.php'], ['\\', ''], ltrim(str_replace(app_path(), '', $f->getPathname()), '/'));
+        // Davanti si tolgono «/» e «\»: su Windows con un «\» in testa il nome diventa `App\\Http\…`, e `class_exists()` include il file una
+        // seconda volta («Cannot redeclare class»).
+        $classe = 'App\\'.str_replace(['/', '.php'], ['\\', ''], ltrim(str_replace(app_path(), '', $f->getPathname()), '/\\'));
 
         if (class_exists($classe)) {
             $classi[] = $classe;

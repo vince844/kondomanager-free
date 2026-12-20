@@ -6,12 +6,10 @@
 namespace App\Http\Controllers\Eventi\Utenti;
 
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Evento\EventoIndexRequest;
 use App\Http\Requests\Evento\Utenti\CreateEventoRequest;
 use App\Http\Requests\Evento\Utenti\EditEventoRequest;
 use App\Http\Resources\Condominio\CondominioOptionsResource;
 use App\Http\Resources\Portale\CondominioPortaleResource;
-use App\Http\Resources\Portale\EventoPortaleResource;
 use App\Http\Resources\Evento\Categorie\CategoriaEventoResource;
 use App\Http\Resources\Evento\EditEventoResource;
 use App\Models\CategoriaEvento;
@@ -19,17 +17,14 @@ use App\Models\EccezioneEvento;
 use App\Models\Evento;
 use App\Models\RicorrenzaEvento;
 use App\Services\EventoService;
-use App\Services\RecurrenceService;
 use App\Traits\HandleFlashMessages;
-use App\Traits\HandlesUserCondominioData;
 use App\Traits\HasAnagrafica;
-use App\Traits\CalculatesFinancialWaterfall;
-use App\Traits\PaginaElenco;
+use App\Support\Portale\AgendaDelPortale;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
-use Illuminate\Support\Arr;
 use Inertia\Response;
 use Recurr\Rule;
 use Recurr\Transformer\ArrayTransformer;
@@ -39,17 +34,16 @@ use Illuminate\Support\Facades\DB;
 
 class EventoController extends Controller
 {
-    use HasAnagrafica, HandleFlashMessages, HandlesUserCondominioData, CalculatesFinancialWaterfall, PaginaElenco;
+    use HasAnagrafica, HandleFlashMessages;
 
     public function __construct(
-        private RecurrenceService $recurrenceService,
         private EventoService $eventoService
     ) {}
 
     /**
-     * Display a listing of the resource.
+     * L'agenda del portale (1.13.0-beta.5, tappa 12): `portale/agenda/Agenda`, con le prop di {@see AgendaDelPortale}.
      */
-    public function index(EventoIndexRequest $request): Response
+    public function index(Request $request): Response
     {
         // L'elenco non riguarda un Evento preciso: si autorizza sulla classe (viewAny, cioè il solo
         // permesso VIEW_EVENTS). Fino alla 1.11.0-beta.38 questo metodo riceveva un Evento vuoto,
@@ -57,76 +51,27 @@ class EventoController extends Controller
         // quello: passava solo perché EventoPolicy::view guarda il solo permesso. La PR #48
         // proponeva di restringere view() al condominio in comune, e con un Evento vuoto l'agenda
         // sarebbe andata in 403. view() è rimasta com'era (giro di sicurezza della 1.11.0-beta.39),
-        // ma questo elenco non deve dipendere da lei: è già ristretto all'utente da
-        // getUserCondominioData() e da RecurrenceService qui sotto.
+        // ma questo elenco non deve dipendere da lei: è ristretto alla persona da AgendaDelPortale.
         Gate::authorize('viewAny', Evento::class);
 
-        $validated = $request->validated();
-        // Le righe per pagina si risolvono qui, una volta: la scelta esplicita se c'è, altrimenti
-        // quella che l'utente aveva già fatto su questo elenco, altrimenti le impostazioni generali.
-        $perPage = $this->righePerPagina($request);
-        $page = (int) ($validated['page'] ?? 1);
+        return Inertia::render('portale/agenda/Agenda', AgendaDelPortale::pagina($request));
+    }
 
-        try {
-            $userData = $this->getUserCondominioData();
+    /**
+     * «Nel mio calendario» (`user.eventi.calendario`): il file `.ics` del palazzo scelto, con le stesse date dell'agenda, a giornata intera (P6).
+     * Solo con la sessione, nessun indirizzo con un token; un palazzo non della persona è un 404 del telaio.
+     */
+    public function calendario(Request $request): HttpResponse
+    {
+        Gate::authorize('viewAny', Evento::class);
+        // Con `?voce=` una sola data («Aggiungi al calendario» della scheda, tappa 14): una voce che la persona non vede è un 404.
+        $testo = AgendaDelPortale::ics($request);
+        abort_if($testo === null, 404);
 
-            // 1. Recupero eventi (Calendario completo)
-            $events = $this->recurrenceService->getEventsInNextDays(
-                days: 360,
-                filters: Arr::only($validated, ['title', 'category_id', 'search', 'date_from', 'date_to']),
-                page: $page,
-                perPage: $perPage,
-                anagrafica: $userData->anagrafica,
-                condominioIds: $userData->condominioIds
-            );
-
-            // 2. INTELLIGENZA: Selezioniamo solo i Piani Rate dell'Esercizio "Aperto"
-            // Questo esclude automaticamente i piani dell'anno scorso (2025)
-            // se l'esercizio 2025 è stato chiuso o se oggi siamo nel 2026.
-            
-            // Recuperiamo gli esercizi aperti per i condomini dell'utente
-            $eserciziApertiIds = \App\Models\Esercizio::whereIn('condominio_id', $userData->condominioIds)
-                ->where('stato', 'aperto') // Assumendo che 'aperto' sia lo status attivo
-                ->pluck('id');
-
-            // Recuperiamo le Gestioni collegate a questi esercizi aperti
-            // (La relazione Esercizio -> Gestioni è ManyToMany o OneToMany a seconda del tuo schema,
-            // ma qui passiamo per la tabella pivot o diretta).
-            // Se PianoRate ha 'gestione_id', dobbiamo trovare le gestioni attive in questo esercizio.
-            
-            // Alternativa più diretta: Filtriamo i Piani Rate tramite la Gestione -> Esercizio
-            $activePianoRateIds = \App\Models\Gestionale\PianoRate::query()
-                ->whereIn('condominio_id', $userData->condominioIds)
-                ->whereHas('gestione.esercizi', function ($q) use ($eserciziApertiIds) {
-                    $q->whereIn('esercizi.id', $eserciziApertiIds);
-                })
-                ->pluck('id')
-                ->toArray();
-
-            // 3. APPLICAZIONE WATERFALL CON FILTRI
-            $this->applyFinancialWaterfall(
-                $events, 
-                $userData->anagrafica->id,
-                $userData->condominioIds,
-                $activePianoRateIds // <--- PASSIAMO SOLO I PIANI DELL'ANNO CORRENTE
-            );
-
-        } catch (\Exception $e) {
-            Log::error('Error getting user events: ' . $e->getMessage());
-            abort(500, 'Unable to fetch reports.');
-        }
-
-        return Inertia::render('eventi/user/EventiList', [
-            'eventi' => [
-                // Coda 260: la risorsa minima del portale.
-                'data' => EventoPortaleResource::collection($events->items()),
-                'current_page' => $events->currentPage(),
-                'last_page' => $events->lastPage(),
-                'per_page' => $events->perPage(),
-                'total' => $events->total(),
-            ],
-            'search' => $validated['search'] ?? null,
-            'filters' => $validated,
+        return response($testo, 200, [
+            'Content-Type' => 'text/calendar; charset=utf-8',
+            'Content-Disposition' => 'attachment; filename="' . ($request->has('voce') ? 'appuntamento' : 'agenda-condominio') . '.ics"',
+            'Cache-Control' => 'no-store, private',
         ]);
     }
 

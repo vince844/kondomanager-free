@@ -61,4 +61,12 @@ return [
     'approve_events'            => "You don't have sufficient permissions to approve events.",
     'report_payment_events'     => "You can't report the payment for this event.",
 
+    // Coda 1122: la segnalazione bloccata dallo studio, a chi non ha il pannello.
+    'ticket_locked_comments'    => 'This ticket has been locked by the office: comments can no longer be added.',
+    'ticket_locked_attachments' => 'This ticket has been locked by the office: attachments can no longer be added, renamed or deleted.',
+    'ticket_locked_edit'        => 'This ticket has been locked by the office: it can no longer be edited.',
+    'ticket_locked_comment_edit' => 'This ticket has been locked by the office: comments already written can no longer be edited.',
+    'ticket_locked_comment_delete' => 'This ticket has been locked by the office: comments already written can no longer be deleted.',
+    'ticket_locked_delete'      => 'This ticket has been locked by the office: it can no longer be deleted.',
+
 ];

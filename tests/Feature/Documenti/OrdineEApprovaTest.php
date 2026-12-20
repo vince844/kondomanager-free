@@ -102,12 +102,13 @@ test('le comunicazioni vanno dalle più recenti, nel pannello e nel portale', fu
         Comunicazione::whereKey($c->id)->update(['created_at' => $giorno . ' 10:00:00', 'pubblicata_il' => $giorno . ' 10:00:00']);
     }
     $attese = ['Zeta, la più recente', 'Beta, in mezzo', 'Alfa, la più vecchia'];
+    // Dalla 1.13.0-beta.5 la riga della bacheca del portale ha il `titolo` (contratto `ComunicazioneNellaBacheca`).
 
     $pannello = $this->actingAs($this->admin)->get(route('admin.comunicazioni.index'))->assertOk()->viewData('page')['props']['comunicazioni'];
     $portale = $this->actingAs($this->mario)->get(route('user.comunicazioni.index'))->assertOk()->viewData('page')['props']['comunicazioni'];
 
     expect(t6i_nomi($pannello, 'subject'))->toBe($attese)
-        ->and(t6i_nomi($portale['data'] ?? $portale, 'subject'))->toBe($attese);
+        ->and(t6i_nomi($portale['data'] ?? $portale, 'titolo'))->toBe($attese);
 });
 
 test('nel portale una comunicazione programmata e uscita oggi sta in cima, anche se scritta un mese fa', function () {
@@ -124,7 +125,7 @@ test('nel portale una comunicazione programmata e uscita oggi sta in cima, anche
 
     $portale = $this->actingAs($this->mario)->get(route('user.comunicazioni.index'))->assertOk()->viewData('page')['props']['comunicazioni'];
 
-    expect(t6i_nomi($portale['data'] ?? $portale, 'subject'))->toBe(['Rinvio dell\'assemblea', 'Pulizia delle scale']);
+    expect(t6i_nomi($portale['data'] ?? $portale, 'titolo'))->toBe(['Rinvio dell\'assemblea', 'Pulizia delle scale']);
 });
 
 test('«Approva» della pagina di modifica approva il documento, e da una pagina rimasta aperta non toglie l\'approvazione', function () {

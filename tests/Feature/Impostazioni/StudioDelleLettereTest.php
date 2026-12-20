@@ -49,3 +49,22 @@ it('un\'email dello studio che non è un\'email si rifiuta', function () {
         ->assertSessionHasErrors('studio_email');
     expect(app(PrintSettings::class)->refresh()->studio_email)->toBeNull();
 });
+
+it('«Mostra i recapiti nella pagina iniziale» è spento di serie, si accende e si spegne, e la pagina lo rilegge (decisione 966)', function () {
+    expect(app(\App\Settings\PrintSettings::class)->studio_recapiti_pubblici)->toBeFalse();
+    expect($this->actingAs($this->admin)->get(route('impostazioni.stampe'))->viewData('page')['props']['studio_recapiti_pubblici'])->toBeFalse();
+
+    // Come lo manda il modulo con un file: un booleano in un FormData arriva «1» o «0».
+    $this->actingAs($this->admin)->post(route('impostazioni.stampe.store'), ['nota_legale_stampe' => 'Nota', 'studio_recapiti_pubblici' => '1'])
+        ->assertSessionHasNoErrors();
+    expect(app(\App\Settings\PrintSettings::class)->refresh()->studio_recapiti_pubblici)->toBeTrue();
+    expect($this->actingAs($this->admin)->get(route('impostazioni.stampe'))->viewData('page')['props']['studio_recapiti_pubblici'])->toBeTrue();
+
+    // Una richiesta che non lo porta lo lascia com'era.
+    $this->actingAs($this->admin)->post(route('impostazioni.stampe.store'), ['nota_legale_stampe' => 'Nota'])->assertSessionHasNoErrors();
+    expect(app(\App\Settings\PrintSettings::class)->refresh()->studio_recapiti_pubblici)->toBeTrue();
+
+    $this->actingAs($this->admin)->post(route('impostazioni.stampe.store'), ['nota_legale_stampe' => 'Nota', 'studio_recapiti_pubblici' => '0'])
+        ->assertSessionHasNoErrors();
+    expect(app(\App\Settings\PrintSettings::class)->refresh()->studio_recapiti_pubblici)->toBeFalse();
+});

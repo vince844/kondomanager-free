@@ -6,6 +6,16 @@ import { Palazzina } from './gestionale/palazzine';
 import { Scala } from './gestionale/scale';
 import { Anagrafica } from './anagrafiche';
 
+export interface EsercizioApertoCondominio {
+    id: number;
+    nome: string;
+    descrizione?: string | null;
+    note?: string | null;
+    data_inizio?: string | null;
+    data_fine?: string | null;
+    stato?: string | null;
+}
+
 export interface Building {
     id: number;
     nome: string;
@@ -35,4 +45,5 @@ export interface Building {
     };
     full?: Building;
     anagrafiche: Anagrafica[];
+    esercizio_aperto?: EsercizioApertoCondominio | null;
 }

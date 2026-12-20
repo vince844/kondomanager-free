@@ -25,7 +25,7 @@ describe('(D) i bonifici rimandati con «Ricordamelo»', () => {
     test('uno solo, rimandato: c\'è, con il giorno a cui è rimandato', () => {
         const d = azioneD({ quanti: 1, cifra: 12345, rimandati: 1, rimandatiAl: '2026-05-27', rimandatiGiorni: 1 });
         expect(d?.titolo).toBe('1 bonifico segnalato, € 123,45, rimandato al 27/05: verificalo prima di sollecitare');
-        expect(testoDiPezzi(d!.frase)).toContain('Rimandato con «Ricordamelo»: nell\'Action inbox torna il 27/05.');
+        expect(testoDiPezzi(d!.frase)).toContain('Rimandato con «Ricordamelo»: in «Da fare» torna il 27/05.');
     });
 
     test('tre, di cui uno rimandato: «di cui 1 rimandato al 27/05»', () => {
@@ -38,7 +38,7 @@ describe('(D) i bonifici rimandati con «Ricordamelo»', () => {
             .toBe('3 bonifici segnalati, € 450,00, di cui 2 rimandati al 27/05: verificali prima di sollecitare');
         const d = azioneD({ quanti: 3, cifra: 45000, rimandati: 2, rimandatiAl: '2026-05-27', rimandatiGiorni: 2 });
         expect(d?.titolo).toBe('3 bonifici segnalati, € 450,00, di cui 2 rimandati, il primo al 27/05: verificali prima di sollecitare');
-        expect(testoDiPezzi(d!.frase)).toContain('Rimandati con «Ricordamelo»: nell\'Action inbox tornano dal 27/05.');
+        expect(testoDiPezzi(d!.frase)).toContain('Rimandati con «Ricordamelo»: in «Da fare» tornano dal 27/05.');
     });
 
     test('il controllo: senza rimandati la frase di prima', () => {

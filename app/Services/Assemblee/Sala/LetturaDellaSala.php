@@ -5,6 +5,7 @@
 
 namespace App\Services\Assemblee\Sala;
 
+use App\Enums\Assemblee\ArrivoDellaDelega;
 use App\Enums\Assemblee\EsitoDelGesto;
 use App\Enums\Assemblee\StatoAssemblea;
 use App\Helpers\DateHelper;
@@ -485,7 +486,12 @@ final class LetturaDellaSala
             'unita' => $d->unita, 'punti' => $d->punti, 'arrivata_come' => $d->arrivata_come?->value, 'arrivata_parola' => $d->arrivata_come?->parola(),
             'ricevuta_il' => $d->ricevuta_il?->format('Y-m-d'), 'stato' => $d->stato?->value, 'motivo' => $d->motivo,
             'quinto' => $d->dati['quinto']['frase'] ?? null, 'da_decidere' => (bool) ($d->dati['da_decidere'] ?? false), 'documento_id' => $d->documento_id,
-            'scansione' => $d->documento_id === null ? null : route('admin.gestionale.assemblee.deleghe.scansione', [$condominioId ?? $d->assemblea?->condominio_id, $d->assemblea_id, $d->id])];
+            'scansione' => $d->documento_id === null && ! DelegaInPdf::conAccesso($d) ? null
+                : route('admin.gestionale.assemblee.deleghe.scansione', [$condominioId ?? $d->assemblea?->condominio_id, $d->assemblea_id, $d->id]),
+            // Dal portale (decisione 1541): come è firmata e quando è arrivata, per il riquadro «Dal portale dei condòmini» e «Apri la delega».
+            'firma' => in_array($d->dati['firma'] ?? null, ['accesso', 'mano'], true) ? (string) $d->dati['firma'] : null,
+            'mandata_il' => $d->arrivata_come === ArrivoDellaDelega::PORTALE && $d->created_at !== null
+                ? $d->created_at->copy()->setTimezone((string) config('app.user_timezone', 'Europe/Rome'))->format('Y-m-d H:i') : null];
     }
 
     /** @return array<string, mixed> */

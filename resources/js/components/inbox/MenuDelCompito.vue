@@ -24,7 +24,7 @@ import { eUnMemoDellAssemblea, vociDelMenu, type CompitoConRisposte, type VoceDe
 
 const props = withDefaults(defineProps<{
     compito: CompitoConRisposte;
-    /** `w-8 h-8` nella casella dello studio, `w-7 h-7` nell'Inbox del condominio: come i pulsanti accanto. */
+    /** Nell'Action inbox (grafica nuova, la 976 del registro delle decisioni) 30 px con i colori del tema, come il «⋯» delle card (997); nell'Inbox del condominio `w-7 h-7`: come i pulsanti accanto. */
     grande?: boolean;
 }>(), { grande: false });
 const emit = defineEmits<{ (e: 'scegli', voce: VoceDelCompito): void }>();
@@ -53,8 +53,10 @@ function scegli(v: VoceDelCompito) {
     <DropdownMenu>
         <DropdownMenuTrigger as-child>
             <button type="button" title="Le risposte al compito" aria-label="Le risposte al compito" data-testid="menu-del-compito"
-                class="inline-flex shrink-0 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-400 shadow-sm transition-all hover:border-slate-300 hover:bg-slate-50 hover:text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:hover:text-slate-200"
-                :class="grande ? 'w-8 h-8' : 'w-7 h-7'">
+                class="inline-flex shrink-0 items-center justify-center border shadow-2xs transition-all"
+                :class="grande
+                    ? 'size-[30px] cursor-pointer rounded-lg border-border bg-card text-foreground hover:bg-muted/70 dark:border-neutral-700 dark:bg-neutral-800 dark:hover:bg-neutral-700'
+                    : 'w-7 h-7 rounded-md border-slate-200 bg-white text-slate-400 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:hover:text-slate-200'">
                 <MoreHorizontal class="w-4 h-4" />
             </button>
         </DropdownMenuTrigger>

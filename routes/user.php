@@ -15,6 +15,10 @@ use App\Http\Controllers\Dashboard\UserDashboardController;
 use App\Http\Controllers\Eventi\Utenti\EventoController;
 use App\Http\Controllers\Eventi\Utenti\PaymentReportingController;
 use App\Http\Controllers\Notifications\NotificationPreferenceController;
+use App\Http\Controllers\Portale\AssembleeDelPortaleController;
+use App\Http\Controllers\Portale\PosizioneDelPortaleController;
+use App\Http\Controllers\Portale\ProfiloDelPortaleController;
+use App\Http\Controllers\Portale\RichiesteDalPortaleController;
 use App\Http\Controllers\Segnalazioni\CommentoController;
 use Illuminate\Support\Facades\Route;
 
@@ -26,7 +30,9 @@ Route::prefix('user')->as('user.')->middleware(['auth', 'verified'])->group(func
     Route::resource('anagrafiche', AnagraficaController::class)
         ->only(['create', 'store']);
 
+    // Il condòmino va ai suoi «Avvisi per email» del profilo (`portale.rimanda`); chi ha il pannello e un'anagrafica vede la pagina di prima.
     Route::get('settings/notifications', [NotificationPreferenceController::class, 'index'])
+        ->middleware('portale.rimanda')
         ->name('settings.notifications.index');
     
     Route::put('settings/notifications', [NotificationPreferenceController::class, 'update'])
@@ -35,10 +41,38 @@ Route::prefix('user')->as('user.')->middleware(['auth', 'verified'])->group(func
     // Il portale legge i palazzi dall'anagrafica collegata all'account: senza, le pagine andavano in
     // errore 500. Chi non ce l'ha (e non ha il pannello) va a completare i suoi dati, con la frase
     // che dice perché (decisione 134.4, `CheckHasAnagrafica`).
-    Route::middleware('CheckHasAnagrafica')->group(function () {
+    // Il profilo del portale (1.13.0-beta.5, tappa 11): «Il mio profilo», «Password e accesso», «Avvisi per email» e le due richieste allo studio
+    // (eliminare l'account, correggere i dati: decisioni 709 e 1480). Fuori dal gruppo qui sotto, come le impostazioni: l'account si apre anche
+    // senza anagrafica. Le pagine parlano solo dell'account che chiede: nessun id nell'indirizzo. La password delle richieste conta fra le prove
+    // della password attuale (`password-attuale`), come la cancellazione e il cambio dell'email.
+    Route::middleware('portale.telaio')->group(function () {
+        Route::get('profilo', [ProfiloDelPortaleController::class, 'profilo'])->name('profilo');
+        Route::get('profilo/accesso', [ProfiloDelPortaleController::class, 'accesso'])->name('profilo.accesso');
+        Route::get('profilo/avvisi', [ProfiloDelPortaleController::class, 'avvisi'])->name('profilo.avvisi');
+        Route::patch('profilo/avvisi', [ProfiloDelPortaleController::class, 'cambiaGliAvvisi'])->name('profilo.avvisi.update');
+        Route::post('profilo/eliminazione', [RichiesteDalPortaleController::class, 'chiediDiEliminare'])
+            ->middleware('throttle:password-attuale')
+            ->name('profilo.eliminazione.store');
+        Route::delete('profilo/eliminazione', [RichiesteDalPortaleController::class, 'annullaLEliminazione'])->name('profilo.eliminazione.destroy');
+        Route::post('profilo/correzione', [RichiesteDalPortaleController::class, 'chiediUnaCorrezione'])->name('profilo.correzione.store');
+        Route::delete('profilo/correzione', [RichiesteDalPortaleController::class, 'annullaLaCorrezione'])->name('profilo.correzione.destroy');
+    });
+
+    // `portale.telaio`: i palazzi della persona, il palazzo scelto (`?condominio=`, 404 se non è suo) e i numeri del menu, per ogni pagina.
+    Route::middleware(['CheckHasAnagrafica', 'portale.telaio'])->group(function () {
 
     Route::get('/dashboard', UserDashboardController::class)
         ->name('dashboard');
+
+    // «La mia posizione» (tappa 13, decisioni 1497–1506): la copia della ricevuta di un versamento e l'estratto conto in PDF, solo della persona e con
+    // «I condòmini vedono la loro posizione» acceso nel palazzo (1505), altrimenti 404. La pagina, `user.posizione`, sta in fondo al gruppo: la sua
+    // rotta accende la voce del menu.
+    Route::get('ricevute/{incasso}', [PosizioneDelPortaleController::class, 'ricevuta'])
+        ->where('incasso', '[0-9]+')
+        ->name('ricevute.show');
+    Route::get('estratto-conto/{condominio}.pdf', [PosizioneDelPortaleController::class, 'estrattoConto'])
+        ->where('condominio', '[0-9]+')
+        ->name('estratto-conto');
     
     Route::resource('segnalazioni', SegnalazioneController::class)
         ->parameters([
@@ -109,6 +143,11 @@ Route::prefix('user')->as('user.')->middleware(['auth', 'verified'])->group(func
     Route::post('eventi/{evento}/segnala-pagamento', PaymentReportingController::class)
         ->name('eventi.report_payment');
 
+    // «Nel mio calendario» dell'agenda del portale (tappa 12): il file `.ics` del palazzo scelto, solo con la sessione. Prima della risorsa, perché
+    // `eventi/{evento}` non lo prenda per un evento.
+    Route::get('eventi/calendario.ics', [EventoController::class, 'calendario'])
+        ->name('eventi.calendario');
+
     Route::resource('eventi', EventoController::class)
         ->except(['show'])   // mai scritta: gli eventi si leggono dall'agenda
         ->parameters([
@@ -131,6 +170,29 @@ Route::prefix('user')->as('user.')->middleware(['auth', 'verified'])->group(func
             'categorie-documenti' => 'categoriaDocumento'
         ])
         ->only(['index', 'show']);
+
+    // Le assemblee del portale (tappa 15; decisioni 684, 681, 640): l'elenco, la pagina, la ricerca di chi può avere la delega, «Dai la delega» e «Revoca»
+    // e i tre file della persona (il suo avviso, la delega firmata a mano, la copia del verbale pubblicata). Un'assemblea che la persona non vede è un 404.
+    // La rotta dell'elenco accende la voce «Assemblee» del menu.
+    Route::get('assemblee', [AssembleeDelPortaleController::class, 'index'])->name('assemblee.index');
+    Route::get('assemblee/{assemblea}', [AssembleeDelPortaleController::class, 'show'])->whereNumber('assemblea')->name('assemblee.show');
+    Route::get('assemblee/{assemblea}/delegabili', [AssembleeDelPortaleController::class, 'delegabili'])->whereNumber('assemblea')
+        ->middleware('throttle:60,1')->name('assemblee.delegabili');
+    Route::post('assemblee/{assemblea}/delega', [AssembleeDelPortaleController::class, 'store'])->whereNumber('assemblea')
+        ->middleware('throttle:10,1')->name('assemblee.delega.store');
+    Route::delete('assemblee/{assemblea}/delega', [AssembleeDelPortaleController::class, 'destroy'])->whereNumber('assemblea')
+        ->middleware('throttle:10,1')->name('assemblee.delega.destroy');
+    Route::get('assemblee/{assemblea}/avviso', [AssembleeDelPortaleController::class, 'avviso'])->whereNumber('assemblea')->name('assemblee.avviso');
+    Route::get('assemblee/{assemblea}/delega/file', [AssembleeDelPortaleController::class, 'delegaFile'])->whereNumber('assemblea')
+        ->name('assemblee.delega.file');
+    // «Scarica da firmare» (decisione 1541): la delega intestata, da stampare, firmare e caricare.
+    Route::get('assemblee/{assemblea}/delega/modulo', [AssembleeDelPortaleController::class, 'moduloDellaDelega'])->whereNumber('assemblea')
+        ->middleware('throttle:20,1')->name('assemblee.delega.modulo');
+    Route::get('assemblee/{assemblea}/verbale', [AssembleeDelPortaleController::class, 'verbale'])->whereNumber('assemblea')->name('assemblee.verbale');
+
+    // «La mia posizione» (tappa 13): l'ultima rotta del gruppo. La sua presenza accende la voce del menu del portale.
+    Route::get('posizione', [PosizioneDelPortaleController::class, 'posizione'])
+        ->name('posizione');
 
     }); // fine del gruppo con CheckHasAnagrafica
 

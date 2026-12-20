@@ -8,12 +8,20 @@
  *
  * Conta ciò che l'elenco mostra quando si clicca (lo stesso intervallo, dai sette giorni prima a oggi, nel calendario di chi guarda),
  * non ogni evento passato: né quelli nascosti, né quelli di giorni che l'elenco non mostra.
+ *
+ * Nella grafica nuova la carta è «Scaduti negli ultimi 7 giorni» dell'agenda dello studio (decisione 935, `AgendaDelloStudio`):
+ * il numero sta in `conteggi_card`, e cliccandola si apre la stessa card, dal settimo giorno passato a ieri.
+ *
+ * «Nascosto» qui vuol dire un compito dell'Action inbox (nascosto, con `meta` e tipo): resta fuori. Un evento «Solo lo studio» scritto a mano
+ * (nascosto al portale, senza `meta` né tipo) è dello studio, e conta (decisione 935 (3)).
  */
 
+use App\Enums\EventoTipo;
 use App\Enums\Role;
 use App\Helpers\DateHelper;
 use App\Models\Evento;
 use App\Models\User;
+use App\Services\Gestionale\InboxService;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Carbon;
 
@@ -37,28 +45,29 @@ function t6i_evento($test, string $titolo, string $quando, array $campi = []): E
 /** Il numero della carta e l'elenco che si apre cliccandola, con l'intervallo che la pagina manda. */
 function t6i_carta_ed_elenco($test): array
 {
-    $oggi = Carbon::parse(DateHelper::oggiUtente());
-    $stats = $test->actingAs($test->admin)->get(route('admin.eventi.index'))->assertOk()->viewData('page')['props']['stats'];
-    $props = $test->actingAs($test->admin)->get(route('admin.eventi.index', [
-        'date_from' => $oggi->copy()->subDays(7)->toDateString(), 'date_to' => $oggi->toDateString(), 'per_page' => 100,
-    ]))->assertOk()->viewData('page')['props'];
+    $numero = $test->actingAs($test->admin)->get(route('admin.eventi.index'))->assertOk()->viewData('page')['props']['conteggi_card']['scaduti'];
+    $props = $test->actingAs($test->admin)->get(route('admin.eventi.index', ['card' => 'scaduti', 'per_page' => 100]))
+        ->assertOk()->viewData('page')['props'];
     $titoli = collect(json_decode(json_encode($props['eventi']), true))->pluck('title')->sort()->values()->all();
 
-    return [$stats['expired_last_seven_days'], $titoli, $props['meta']['total']];
+    return [$numero, $titoli, $props['meta']['total']];
 }
 
-test('il numero della carta è quello dell\'elenco che apre: non conta i nascosti né i giorni che l\'elenco non mostra', function () {
+test('il numero della carta è quello dell\'elenco che apre: non conta i compiti dell\'Inbox né i giorni che l\'elenco non mostra, conta «Solo lo studio»', function () {
     Carbon::setTestNow('2026-11-29 12:00:00');
     t6i_evento($this, 'Assemblea fatta', '2026-11-25 18:00:00', ['is_completed' => true]);
     t6i_evento($this, 'Scadenza di oggi', '2026-11-29 09:00:00');
-    t6i_evento($this, 'Nascosto', '2026-11-26 10:00:00', ['visibility' => 'hidden']);
+    // Un compito vero dell'Action inbox, come lo scrive il programma: nascosto, con `meta` e tipo.
+    $compito = InboxService::createTask(EventoTipo::SCADENZA, 'Nascosto', 'Un compito', Carbon::parse('2026-11-26 10:00:00'), $this->admin->id);
+    expect($compito->visibility)->toBe('hidden')->and($compito->meta)->not->toBeNull()->and($compito->tipo)->not->toBeNull();
+    t6i_evento($this, 'Solo lo studio', '2026-11-27 10:00:00', ['visibility' => 'hidden']);
     t6i_evento($this, 'Dieci giorni fa', '2026-11-19 10:00:00');
 
     [$numero, $titoli, $totale] = t6i_carta_ed_elenco($this);
 
-    expect($titoli)->toBe(['Assemblea fatta'])
+    expect($titoli)->toBe(['Assemblea fatta', 'Solo lo studio'])
         ->and($numero)->toBe($totale)
-        ->and($numero)->toBe(1);
+        ->and($numero)->toBe(2);
 });
 
 test('dopo la mezzanotte di Roma l\'intervallo è quello dei giorni di chi guarda, non di Greenwich', function () {

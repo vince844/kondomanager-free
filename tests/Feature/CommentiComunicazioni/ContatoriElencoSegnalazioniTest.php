@@ -18,6 +18,7 @@ use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
 require_once __DIR__ . '/CommentiScenario.php';
+require_once __DIR__ . '/../../Support/elenchiDelPortale.php';
 
 beforeEach(function () {
     ccmPrepara($this);
@@ -40,7 +41,8 @@ function cesElenco($test, User $user, Segnalazione $s, string $porta = 'user'): 
     $props = json_decode(json_encode(
         $test->actingAs($user)->get(route($porta . '.segnalazioni.index'))->assertOk()->viewData('page')['props']
     ), true);
-    $righe = $porta === 'user' ? $props['segnalazioni']['data'] : $props['segnalazioni'];
+    // Dalla 1.13.0-beta.5 l'elenco del portale è per palazzo (e per scheda): si chiede a ognuno (`tests/Support/elenchiDelPortale.php`).
+    $righe = $porta === 'user' ? righeConIContatoriDelPortale($user, 'segnalazioni') : $props['segnalazioni'];
     $riga = collect($righe)->firstWhere('id', $s->id);
     expect($riga)->not->toBeNull("La segnalazione {$s->id} non è nell'elenco di {$user->name}");
     expect($riga)->toHaveKey('contatori');
@@ -54,6 +56,14 @@ function cesScheda($test, User $user, Segnalazione $s, string $porta = 'user'): 
     $props = json_decode(json_encode(
         $test->actingAs($user)->get(route($porta . '.segnalazioni.show', $s))->assertOk()->viewData('page')['props']
     ), true);
+
+    if ($porta === 'user') {
+        // Dalla 1.13.0-beta.5 la scheda del portale ha i commenti in `segnalazione.commenti.elenco` e i file in `segnalazione.foto`.
+        return [
+            'commenti' => count($props['segnalazione']['commenti']['elenco'] ?? []),
+            'allegati' => count($props['segnalazione']['foto']),
+        ];
+    }
 
     return [
         'commenti' => count($props['segnalazione']['commenti'] ?? []) + count($props['segnalazione']['commentiInAttesa'] ?? []),
@@ -82,9 +92,10 @@ test('nel portale l\'elenco conta i pubblicati più i propri in attesa, e la sch
     $s = cesScenario($this);
 
     // Mario: 3 pubblicati + il suo in attesa; allegati: l'approvato e il suo.
-    expect(cesElenco($this, $this->mario, $s))->toBe(['commenti' => 4, 'allegati' => 2, 'in_attesa' => 0, 'commenti_in_attesa' => 0, 'allegati_in_attesa' => 0]);
+    // Dalla 1.13.0-beta.5 la riga del portale porta solo i due numeri (`commenti` e `foto`, contratto `RigaSegnalazione`): nessun «in attesa».
+    expect(cesElenco($this, $this->mario, $s))->toBe(['commenti' => 4, 'allegati' => 2]);
     // Paolo: 3 pubblicati + il suo; allegati: l'approvato e il suo.
-    expect(cesElenco($this, $this->paolo, $s))->toBe(['commenti' => 4, 'allegati' => 2, 'in_attesa' => 0, 'commenti_in_attesa' => 0, 'allegati_in_attesa' => 0]);
+    expect(cesElenco($this, $this->paolo, $s))->toBe(['commenti' => 4, 'allegati' => 2]);
 
     foreach ([$this->mario, $this->paolo] as $chi) {
         $elenco = cesElenco($this, $chi, $s);
@@ -169,5 +180,12 @@ test('le richieste al database dell\'elenco non crescono con le righe', function
 test('il portale non manda altro del modello oltre ai contatori', function () {
     $s = ccmSegnalazione($this->aurora, $this->mario);
 
-    expect(cesElenco($this, $this->mario, $s))->toHaveKeys(['commenti', 'allegati', 'in_attesa']);
+    expect(cesElenco($this, $this->mario, $s))->toHaveKeys(['commenti', 'allegati']);
+
+    // Dalla 1.13.0-beta.5 la riga del portale ha esattamente le chiavi del contratto `RigaSegnalazione`, e nessun «in attesa».
+    $riga = righeNegliElenchiDelPortale($this->mario, 'segnalazioni')[$s->id];
+    // Tappa 14: anche i tre passi del piede (`passi`).
+    expect(array_keys($riga))->toBe(['id', 'titolo', 'incipit', 'mittente', 'stato', 'priorita', 'giorno', 'aggiornata', 'dove', 'foto', 'commenti',
+        'autore', 'ultima_tappa', 'passi', 'intervento', 'href'])
+        ->and($riga)->not->toHaveKey('in_attesa');
 });

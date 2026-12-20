@@ -42,10 +42,6 @@ export const FRASE_ELIMINA = 'Le lettere già scritte con questo modello non cam
 /** Il testo del programma, nella pagina. */
 export const FRASE_PROGRAMMA = 'Il testo da cui parte la finestra quando non scegli un modello. Non si modifica: duplicalo per farne un modello tuo.';
 
-/** In testa alla pagina: che cosa è un modello, e che le lettere ne copiano il testo. */
-export const FRASE_PAGINA = 'Nella finestra della lettera scegli il modello, che riempie il testo; il testo resta modificabile per quell\'invio. '
-    + 'La lettera copia il testo: cambiare o eliminare un modello dopo non cambia le lettere già scritte.';
-
 /** Il modello scelto l'ultima volta per un tipo non c'è più, o non vale più per questo condominio: la finestra parte dal testo del programma. */
 export function testoModelloMancante(nome: string): string {
     const quale = nome.trim() ? `Il modello «${nome.trim()}», scelto l'ultima volta per questo tipo di lettera,` : 'Il modello scelto l\'ultima volta per questo tipo di lettera';

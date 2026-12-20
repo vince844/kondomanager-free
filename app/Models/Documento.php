@@ -51,6 +51,12 @@ class Documento extends Model
         });
     }
 
+    /** Le prime aperture dal portale, una per persona (decisione 1545): dicono se il documento è ancora «nuovo» per chi lo guarda. */
+    public function letture(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(DocumentoLettura::class, 'documento_id');
+    }
+
     /**
      * Le categorie del documento — **più d'una**, dalla 1.11.0-beta.10.
      *

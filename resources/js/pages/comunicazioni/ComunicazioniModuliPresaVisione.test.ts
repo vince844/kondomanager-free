@@ -40,7 +40,9 @@ const ComunicazioniEdit = (await import('./ComunicazioniEdit.vue')).default;
 
 type Stato = { submit: () => void; form: Record<string, unknown> };
 const stato = (pagina: VueWrapper) => (pagina.vm as unknown as { $: { setupState: Stato } }).$.setupState;
-const spunta = (pagina: VueWrapper) => pagina.findAllComponents({ name: 'Checkbox' }).find((c) => c.attributes('id') === 'chiedi_presa_visione');
+const spunta = (pagina: VueWrapper) =>
+    pagina.findAllComponents({ name: 'Switch' }).find((c) => c.attributes('id') === 'chiedi_presa_visione')
+    ?? pagina.findAllComponents({ name: 'Checkbox' }).find((c) => c.attributes('id') === 'chiedi_presa_visione');
 
 function montaCrea() {
     return shallowMount(ComunicazioniNew, {
@@ -86,7 +88,7 @@ describe('ComunicazioniNew — «Chiedi la presa visione»', () => {
 
         expect(spunta(pagina)).toBeDefined();
         expect(pagina.text()).toContain('comunicazioni.label.ask_acknowledgement');
-        expect(pagina.text()).toContain('comunicazioni.tooltip.ask_acknowledgement');
+        expect(pagina.text()).toContain('Aggiunge il tasto «comunicazioni.readings.confirm_button» nel portale. Non ha valore legale.');
     });
 
     test('parte spenta, e la pagina manda il campo', async () => {
@@ -116,7 +118,7 @@ describe('ComunicazioniEdit — «Chiedi la presa visione»', () => {
 
         expect(spunta(pagina)).toBeDefined();
         expect(pagina.text()).toContain('comunicazioni.label.ask_acknowledgement');
-        expect(pagina.text()).toContain('comunicazioni.tooltip.ask_acknowledgement');
+        expect(pagina.text()).toContain('Aggiunge il tasto «comunicazioni.readings.confirm_button» nel portale. Non ha valore legale.');
     });
 
     test('aperta e mandata senza toccare niente, rimanda il valore ricevuto', async () => {

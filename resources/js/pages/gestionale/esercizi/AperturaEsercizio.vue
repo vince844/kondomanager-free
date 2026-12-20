@@ -46,6 +46,7 @@ import { avvisoDelBuco, controlloDelleDate, esempioDiDieciMesi, etichettaDelPeri
 import { MOMENTI_DELL_ESERCIZIO } from '@/lib/gestionale/esercizi/constants';
 import type { Building } from '@/types/buildings';
 import type { Flash } from '@/types/flash';
+import { PULSANTE_CHIARO } from '@/components/impostazioni/caselle/classi';
 
 type Livello = 'a_posto' | 'da_guardare' | 'per_sapere';
 /** `stato` per l'uscente: senza un esercizio in corso si parte dall'ultimo, che resta com'è (decisione 1219). */
@@ -154,10 +155,8 @@ const props = defineProps<{
 }>();
 
 /* -------------------------------------------------
- * Le classi della grafica nuova (decisione 1087), da `impostazioni/caselle/classi.ts` della grafica nuova: all'unione diventano un import.
+ * Le classi della grafica nuova (decisione 1087), da `impostazioni/caselle/classi.ts` della grafica nuova: il pulsante chiaro è già un import.
  * ------------------------------------------------- */
-/** I pulsanti chiari di 30 px: «‹ Torna agli esercizi», «‹ Il passo prima». */
-const PULSANTE_CHIARO = 'inline-flex h-[30px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-neutral-300 bg-card px-2.5 text-xs font-semibold whitespace-nowrap text-foreground shadow-2xs transition-colors hover:bg-muted/70 disabled:cursor-not-allowed disabled:opacity-50 dark:border-border';
 /** Il pulsante nero: «Guida» in alto, «Avanti» e «Apri il 2027» in basso. */
 const PULSANTE_NERO = 'inline-flex h-[30px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-neutral-950 px-2.5 text-xs font-semibold whitespace-nowrap text-white shadow-2xs transition-colors hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200';
 /** Il riquadro della pagina. */

@@ -2119,9 +2119,9 @@ onMounted(async () => {
                             <TooltipProvider>
                                 <Tooltip>
                                     <TooltipTrigger as-child>
-                                        <button type="button" class="text-sky-700 dark:text-sky-300" aria-label="Che cos'è il debito ereditato"><Info class="h-3.5 w-3.5" /></button>
+                                        <button type="button" class="cursor-help text-muted-foreground transition-colors hover:text-foreground" aria-label="Che cos'è il debito ereditato"><Info class="h-3.5 w-3.5" /></button>
                                     </TooltipTrigger>
-                                    <TooltipContent class="max-w-xs text-xs">
+                                    <TooltipContent>
                                         Per esempio: Elena ha ereditato da Ettore € 150,00 della rata di aprile e versa € 150,00. Scrivi qui € 150,00: il versamento chiude la
                                         sua parte della rata di Ettore, e il prossimo piano non glieli chiede di nuovo. Il resto dell'importo va alle sue rate.
                                     </TooltipContent>
@@ -2154,9 +2154,9 @@ onMounted(async () => {
                                 <TooltipProvider>
                                     <Tooltip>
                                         <TooltipTrigger as-child>
-                                            <button type="button" class="text-sky-700 dark:text-sky-300" aria-label="A chi va intestata la ricevuta"><Info class="h-3.5 w-3.5" /></button>
+                                            <button type="button" class="cursor-help text-muted-foreground transition-colors hover:text-foreground" aria-label="A chi va intestata la ricevuta"><Info class="h-3.5 w-3.5" /></button>
                                         </TooltipTrigger>
-                                        <TooltipContent class="max-w-xs text-xs">
+                                        <TooltipContent>
                                             Per esempio: {{ nomePosizione }} versa la sua parte del debito ereditato da {{ opzioniIntestatario.defunto }}. Di serie la ricevuta è intestata a
                                             chi ha pagato e dice da chi viene il debito: serve a dimostrare che la sua parte è chiusa. «Eredi di {{ opzioniIntestatario.defunto }}» fa una
                                             ricevuta unica per gli eredi; il defunto si sceglie per un bonifico arrivato dal suo conto.
@@ -2569,10 +2569,10 @@ onMounted(async () => {
                                                     <TooltipProvider :delayDuration="0">
                                                         <Tooltip>
                                                             <TooltipTrigger as-child>
-                                                                <div class="ml-1 inline-flex items-center cursor-help"><Info class="w-3 h-3 text-blue-400" /></div>
+                                                                <div class="ml-1 inline-flex items-center cursor-help text-muted-foreground transition-colors hover:text-foreground"><Info class="h-3.5 w-3.5" /></div>
                                                             </TooltipTrigger>
 
-                                                            <TooltipContent side="bottom" class="bg-slate-900 border-slate-700 text-slate-200 p-4 w-80 shadow-2xl rounded-lg z-[100]">
+                                                            <TooltipContent side="bottom" class="w-80 z-[100]">
                                                                 <div class="text-[10px] font-bold text-slate-400 mb-3 uppercase tracking-wider border-b border-slate-700 pb-1 text-center">
                                                                     <span v-if="parseResiduoQuota(r.residuo) < 0">Dettaglio Credito</span>
                                                                     <span v-else>Analisi Debito</span>

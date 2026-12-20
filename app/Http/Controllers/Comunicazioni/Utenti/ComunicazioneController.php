@@ -9,19 +9,16 @@ use App\Services\RegistroModifiche\RegistroModifiche;
 use App\Events\Comunicazioni\NotifyAdminOfCreatedComunicazione;
 use App\Http\Controllers\Controller;
 use App\Traits\HasAnagrafica;
-use App\Http\Requests\Comunicazione\ComunicazioneIndexRequest;
 use App\Http\Requests\Comunicazione\CreateUserComunicazioneRequest;
 use App\Http\Requests\Comunicazione\UpdateUserComunicazioneRequest;
-use App\Http\Resources\Allegati\AllegatoResource;
 use App\Http\Resources\Portale\ComunicazionePortaleResource;
 use App\Http\Resources\Condominio\CondominioOptionsResource;
 use App\Models\Comunicazione;
+use App\Support\Portale\BachecaDelPortale;
+use Illuminate\Http\Request;
 use App\Services\Allegati\AllegatoService;
 use App\Services\ComunicazioneService;
 use App\Support\Allegati\RegoleAllegati;
-use App\Support\Commenti\RegoleCommenti;
-use App\Support\Comunicazioni\ContatoriElenco;
-use App\Support\Comunicazioni\LettureComunicazione;
 use App\Traits\HandleFlashMessages;
 use App\Traits\HandlesUserCondominioData;
 use App\Traits\PaginaElenco;
@@ -48,67 +45,15 @@ class ComunicazioneController extends Controller
     ) {}
 
     /**
-     * Display a listing of the user's comunicazioni.
-     *
-     * This method handles the process of fetching the authenticated user's comunicazioni based on their `anagrafica` and related `condomini`. 
-     * It includes authorization checks and filters the results based on the validated request data.
-     * If an error occurs while retrieving the data, it logs the error and aborts with a 500 status.
-     *
-     * @param \App\Http\Requests\ComunicazioneIndexRequest $request The validated request data.
-     * @param \App\Models\Comunicazione $comunicazione The comunicazione model used for authorization.
-     * @return \Inertia\Response The Inertia response containing the view and paginated comunicazioni data.
-     *
-     * @throws \Illuminate\Auth\Access\AuthorizationException If the user is not authorized to view the comunicazioni.
-     * @throws \Symfony\Component\HttpKernel\Exception\HttpException If the user does not have a valid anagrafica.
-     * @throws \Exception If an unexpected error occurs while fetching comunicazioni.
+     * La bacheca del portale (1.13.0-beta.5, tappa 12): le comunicazioni del palazzo scelto che la persona vede, con i filtri «Tutte»,
+     * «Da confermare» e «Nuove», la ricerca e «Mostra le precedenti». Le prop sono quelle di `PaginaBacheca` ({@see BachecaDelPortale}).
+     * Decisione 134.4: l'elenco si apre anche a chi vede solo le proprie.
      */
-    public function index(ComunicazioneIndexRequest $request, Comunicazione $comunicazione): Response
+    public function index(Request $request): Response
     {
-        // Decisione 134.4: l'elenco si apre anche a chi vede solo le proprie, e il servizio gli mostra
-        // ciò che la regola del portale gli concede.
         Gate::authorize('elencoNelPortale', Comunicazione::class);
 
-        $validated = $request->validated();
-
-        // Le righe per pagina si risolvono qui, prima di passare il tutto alla Service: la
-        // scelta esplicita se c'è, altrimenti quella già fatta dall'utente su questo elenco.
-        $validated['per_page'] = $this->righePerPagina($request);
-    
-        try {
-
-            $userData = $this->getUserCondominioData();
-
-            $comunicazioni = $this->comunicazioneService->getComunicazioni(
-                anagrafica: $userData->anagrafica,
-                condominioIds: $userData->condominioIds,
-                validated: $validated
-            );
-
-            // Decisione 441: quanti commenti e allegati vede il condòmino in ogni riga, lo stesso numero della scheda.
-            ContatoriElenco::mettiSulleRighe(request()->user(), $comunicazioni->getCollection(), 'user');
-
-            // Get stats using the same service
-            $stats = $this->comunicazioneService->getComunicazioniStats();
-
-        } catch (\Exception $e) {
-
-            Log::error('Error getting user comunicazioni: ' . $e->getMessage());
-            abort(500, 'Unable to fetch reports.');
-
-        }
-
-        return Inertia::render('comunicazioni/user/ComunicazioniList', [
-            'comunicazioni' => [
-                'data' => ComunicazionePortaleResource::collection($comunicazioni)->resolve(),
-                'current_page' => $comunicazioni->currentPage(),
-                'last_page' => $comunicazioni->lastPage(),
-                'per_page' => $comunicazioni->perPage(),
-                'total' => $comunicazioni->total(),
-            ],
-            'stats' => $stats, 
-            'search' => $validated['search'] ?? null,
-            'filters' => Arr::only($validated, ['subject', 'priority', 'stato'])
-        ]);
+        return Inertia::render('portale/bacheca/Bacheca', BachecaDelPortale::pagina($request));
     }
 
     /**
@@ -239,42 +184,14 @@ class ComunicazioneController extends Controller
     }
 
     /**
-     * Display the specified comunicazione.
-     *
-     * This method handles the authorization check for the current user to view the specified
-     * comunicazione. It then fetches the related data (e.g., the `createdBy` relationship with its `anagrafica`)
-     * and passes the information to the Inertia view for rendering.
-     *
-     * @param \App\Models\Comunicazione $comunicazione The comunicazione to be displayed.
-     * @return \Inertia\Response The Inertia response containing the view and data.
-     *
-     * @throws \Illuminate\Auth\Access\AuthorizationException If the user is not authorized to view the comunicazione.
-     * @throws \Illuminate\Database\Eloquent\ModelNotFoundException If the comunicazione is not found.
+     * La comunicazione aperta dal portale (`PaginaComunicazione`, {@see BachecaDelPortale::scheda()}): registra l'apertura, mostra la lettura, gli
+     * allegati che la persona vede e la sua discussione. La policy dice chi la apre, anche a chi ha il pannello.
      */
-    public function show(Comunicazione $comunicazione): Response
+    public function show(Request $request, Comunicazione $comunicazione): Response
     {
         Gate::authorize('show', $comunicazione);
 
-        $user = request()->user();
-        $comunicazione->loadMissing('createdBy.anagrafica');
-
-        LettureComunicazione::registraApertura($comunicazione, $user, request());
-
-        return Inertia::render('comunicazioni/ComunicazioniView', [
-            // Coda 260: la risorsa minima del portale; la policy non carica più le persone collegate
-            // sul modello, e la risorsa non le mostrerebbe comunque.
-            'comunicazione' => new ComunicazionePortaleResource($comunicazione),
-            'allegati' => AllegatoResource::perScheda(
-                RegoleAllegati::visibiliInScheda($user, $comunicazione),
-                $user,
-                $comunicazione,
-                'user'
-            ),
-            'allegati_config' => RegoleAllegati::configScheda($user, $comunicazione),
-            'commenti_config' => RegoleCommenti::configSchedaComunicazione($user, $comunicazione),
-            'discussioni'     => RegoleCommenti::discussioniInScheda($user, $comunicazione, 'user'),
-            'lettura'         => LettureComunicazione::perPortale($comunicazione, $user),
-        ]);
+        return Inertia::render('portale/bacheca/Comunicazione', BachecaDelPortale::scheda($request, $comunicazione));
     }
 
     /**

@@ -65,9 +65,13 @@ final class StatiDellAssemblea
                     'annullata_da' => $utente->id, 'updated_by' => $utente->id]);
                 $copia = $vecchia->only(['condominio_id', 'ambito', 'palazzina_id', 'scala_id', 'tipo', 'origine', 'luogo', 'modalita', 'piattaforma',
                     'consenso_videoconferenza_il', 'consenso_videoconferenza_modo', 'tabella_id']);
+                // Il portale come l'aveva scelto lo studio (tappa 15): «Deleghe dal portale» e «Solo firmate a mano» restano com'erano, e se la vecchia era mostrata ai convocati lo è
+                // anche la nuova, da adesso (la vedranno quando sarà convocata e avrà i suoi convocati).
                 $nuova = Assemblea::create(array_map(fn ($v) => $v instanceof \BackedEnum ? $v->value : $v, $copia) + [
-                    'stato' => StatoAssemblea::IN_PREPARAZIONE->value, 'riconvocata_da_id' => $vecchia->id, 'created_by' => $utente->id,
-                    'updated_by' => $utente->id]);
+                    'stato' => StatoAssemblea::IN_PREPARAZIONE->value, 'riconvocata_da_id' => $vecchia->id,
+                    'deleghe_dal_portale' => (bool) $vecchia->deleghe_dal_portale, 'deleghe_solo_a_mano' => (bool) $vecchia->deleghe_solo_a_mano,
+                    'nel_portale_dal' => $vecchia->nel_portale_dal !== null ? now() : null,
+                    'created_by' => $utente->id, 'updated_by' => $utente->id]);
                 foreach ($vecchia->punti()->with('oggetti')->get() as $punto) {
                     $dati = $punto->only(['numero', 'testo', 'testo_pubblico', 'materia', 'maggioranza', 'maggioranza_libera', 'amministrazione', 'conduttore',
                         'ambito', 'palazzina_id', 'scala_id', 'tabella_id', 'esercizio_id', 'importo', 'dati', 'fonte', 'chiave_fonte']);

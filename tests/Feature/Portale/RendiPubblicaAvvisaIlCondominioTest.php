@@ -29,6 +29,8 @@ use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 
+// Dalla 1.13.0-beta.5 (decisione 1477) gli avvisi della bacheca, delle segnalazioni e dei documenti partono all'account di chi ce l'ha, non
+// alla sua anagrafica: le prove sul destinatario guardano l'account.
 beforeEach(function () {
     $this->seed(RolesAndPermissionsSeeder::class);
     Notification::fake();
@@ -87,15 +89,15 @@ test('Coda 304 — «Rendi pubblica» su una privata pubblicata e approvata: chi
 
     // I nuovi del palazzo: Anna e Zeno, che ora la aprono.
     foreach ([$this->anna, $this->zeno] as $nuovo) {
-        Notification::assertSentTo($nuovo->anagrafica, NewSegnalazioneNotification::class);
+        Notification::assertSentTo($nuovo, NewSegnalazioneNotification::class);
         $this->actingAs($nuovo)->get(route('user.segnalazioni.show', $s))->assertOk();
     }
     // Luigi la vedeva già; Carla era collegata ma è fuori dal palazzo (non la vede più); Bruno sta in un altro palazzo.
     foreach ([$this->luigi, $this->carla, $this->bruno] as $altro) {
-        Notification::assertNotSentTo($altro->anagrafica, NewSegnalazioneNotification::class);
+        Notification::assertNotSentTo($altro, NewSegnalazioneNotification::class);
     }
     // L'autore riceve «resa pubblica», non «nuova» della propria.
-    Notification::assertNotSentTo($this->mario->anagrafica, NewSegnalazioneNotification::class);
+    Notification::assertNotSentTo($this->mario, NewSegnalazioneNotification::class);
     Notification::assertSentTo($this->mario, SegnalazioneResaPubblicaNotification::class);
 });
 
@@ -105,8 +107,8 @@ test('Coda 304 — «Rendi pubblica» non manda «nuova segnalazione» a chi ha 
 
     $this->actingAs($this->admin)->put(route('admin.segnalazioni.rendi-pubblica', $s))->assertRedirect();
 
-    Notification::assertNotSentTo($this->anna->anagrafica, NewSegnalazioneNotification::class);
-    Notification::assertSentTo($this->luigi->anagrafica, NewSegnalazioneNotification::class);
+    Notification::assertNotSentTo($this->anna, NewSegnalazioneNotification::class);
+    Notification::assertSentTo($this->luigi, NewSegnalazioneNotification::class);
 });
 
 test('Coda 198 — «Rendi pubblica» su una privata in moderazione non avvisa nessuno del palazzo adesso; l\'approvazione poi lo fa, come la prima pubblicazione', function () {
@@ -115,16 +117,16 @@ test('Coda 198 — «Rendi pubblica» su una privata in moderazione non avvisa n
     $this->actingAs($this->admin)->put(route('admin.segnalazioni.rendi-pubblica', $s))->assertRedirect();
 
     foreach ([$this->luigi, $this->anna, $this->zeno, $this->mario] as $chi) {
-        Notification::assertNotSentTo($chi->anagrafica, NewSegnalazioneNotification::class);
+        Notification::assertNotSentTo($chi, NewSegnalazioneNotification::class);
     }
     $this->actingAs($this->anna)->get(route('user.segnalazioni.show', $s))->assertForbidden();
 
     $this->actingAs($this->admin)->put(route('admin.segnalazioni.toggle-approval', $s->fresh()))->assertRedirect();
 
     foreach ([$this->luigi, $this->anna, $this->zeno] as $chi) {
-        Notification::assertSentTo($chi->anagrafica, NewSegnalazioneNotification::class);
+        Notification::assertSentTo($chi, NewSegnalazioneNotification::class);
     }
-    Notification::assertNotSentTo($this->mario->anagrafica, NewSegnalazioneNotification::class);
+    Notification::assertNotSentTo($this->mario, NewSegnalazioneNotification::class);
     Notification::assertSentTo($this->mario, ApprovedSegnalazioneNotification::class);
 });
 

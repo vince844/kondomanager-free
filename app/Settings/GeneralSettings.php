@@ -37,6 +37,13 @@ class GeneralSettings extends ImpostazioniDelRegistro
     public bool $pianificatore_interno = false;
 
     /**
+     * Il logo online (decisione 1341), separato da quello delle stampe: il percorso sul disco dei file pubblici, o null. Il «Logo» va sopra le pagine di
+     * accesso, l'«Icona» quadrata nel menu e nella testa della pagina iniziale; senza, resta il «Km» di KondoManager. Vuoti di serie.
+     */
+    public ?string $logo_online_path = null;
+    public ?string $icona_online_path = null;
+
+    /**
      * Quante righe mostrano gli elenchi a chi non ha ancora scelto.
      *
      * È il valore di partenza, non un vincolo: resta la scelta di ciascuno, tabella per tabella,

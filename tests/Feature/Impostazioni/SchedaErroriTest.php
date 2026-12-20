@@ -112,3 +112,13 @@ it('chi non ha «Gestisci impostazioni generali» non apre la scheda né scarica
     seRegistri($this, ['scheda' => 'errori'], $collaboratore)->assertForbidden();
     $this->actingAs($collaboratore)->get(route('logs.errori.rapporto', $this->volta))->assertForbidden();
 });
+
+it('«Dal» e «Al» contano i giorni di Roma: un errore delle 00:30 è di quel giorno (Coda 1035)', function () {
+    $divisione = Errore::whereKeyNot($this->query->id)->sole();
+    Errore::whereKey($this->query->id)->update(['ultima_volta_il' => '2026-06-30 21:59:59']);   // a Roma il 30 giugno
+    Errore::whereKey($divisione->id)->update(['ultima_volta_il' => '2026-06-30 22:30:00']);     // a Roma le 00:30 del primo luglio
+    $ids = fn (array $date) => collect(seRegistri($this, ['scheda' => 'errori'] + $date)->assertOk()->viewData('page')['props']['errori']['data'])->pluck('id')->all();
+
+    expect($ids(['errori_dal' => '2026-07-01', 'errori_al' => '2026-07-01']))->toBe([$divisione->id])
+        ->and($ids(['errori_al' => '2026-06-30']))->toBe([$this->query->id]);
+});

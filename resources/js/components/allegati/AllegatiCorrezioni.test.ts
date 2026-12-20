@@ -127,28 +127,57 @@ describe('Allegati, il giro di correzioni (Coda 460)', () => {
 // Decisione 464: nel riquadro della scheda il caricamento chiude come «Scrivi un commento…» del riquadro accanto, una zona tratteggiata con
 // «Aggiungi allegati» scritto una volta sola, e sotto i formati e i file che si possono ancora aggiungere. I moduli «Nuova …» restano come sono.
 describe('Allegati — il fondo del riquadro come «Scrivi un commento…» (decisione 464)', () => {
-    test('con aspetto «zona»: una zona tratteggiata che apre la scelta dei file, «Aggiungi allegati» una volta, sotto formati e posti', async () => {
-        const scegli = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => undefined);
+    // Dalla 1.13.0-beta.5 (decisioni 1461 (4) e 1462 (2)) la zona è il riquadro comune «Seleziona i file»: tutto il riquadro apre la scelta dei file, il
+    // titolo si legge una volta, e i formati e i posti rimasti sono scritti nel riquadro e sono la descrizione del campo per chi non vede.
+    test('con aspetto «zona»: il riquadro «Seleziona i file» apre la scelta dei file, il titolo una volta, i formati e i posti scritti e nella descrizione', async () => {
         const wrapper = mount(AllegatiCampoModuli, {
             props: { modelValue: [], massimo: 5, rimasti: 5, limiteFile: '20 MB', formati: ['jpg', 'pdf'], aspetto: 'zona' },
+            attachTo: document.body,
         });
 
         const zona = wrapper.get('[data-zona-allegati]');
-        expect(zona.element.tagName).toBe('BUTTON');
-        expect(zona.classes()).toContain('border-dashed');
-        expect(zona.text()).toContain('allegati.upload.label');
-        expect(wrapper.text().split('allegati.upload.label').length - 1).toBe(1);
-        // Decisione 464 ➕: i formati e i posti stanno nel suggerimento della «i» dentro la zona, e per chi non vede nella descrizione
-        // del pulsante; sotto la zona non c'è più la riga.
-        expect(zona.get('[data-info-allegati]').exists()).toBe(true);
-        const descrizione = wrapper.get(`#${zona.attributes('aria-describedby')}`);
-        expect(descrizione.text()).toBe('allegati.upload.hint_zona#5');
-        expect(descrizione.classes()).toContain('sr-only');
-        expect(wrapper.findAll('p').filter((p) => p.text().includes('allegati.upload.hint_zona'))).toHaveLength(0);
+        const campo = zona.get<HTMLInputElement>('input[type="file"]');
+        // Tutto il riquadro è l'etichetta del campo file, che resta raggiungibile con la tastiera (nascosto alla vista, non `hidden`).
+        expect(zona.get('label').attributes('for')).toBe(campo.attributes('id'));
+        expect(campo.classes()).toContain('sr-only');
+        expect(campo.attributes('multiple')).toBeDefined();
+        expect(campo.attributes('accept')).toBe('.jpg,.pdf');
+        expect(zona.classes()).not.toContain('border-dashed');
+        expect(wrapper.text().split('allegati.upload.zona_titolo').length - 1).toBe(1);
+        // Il nome è il titolo; la frase e la riga dei formati e dei posti sono la descrizione, scritta e visibile.
+        expect(wrapper.get(`#${campo.attributes('aria-labelledby')}`).text()).toBe('allegati.upload.zona_titolo');
+        const descrizione = (campo.attributes('aria-describedby') ?? '').split(' ').map((id) => wrapper.get(`#${id}`).text());
+        expect(descrizione).toEqual(['allegati.upload.zona_frase', 'allegati.upload.hint_zona#5', 'allegati.upload.photo_hint']);
+        expect(wrapper.get('[data-riga-formati]').classes()).not.toContain('sr-only');
 
-        await zona.trigger('click');
-        expect(scegli).toHaveBeenCalledTimes(1);
-        scegli.mockRestore();
+        // Un clic sul riquadro arriva al campo file, cioè apre la scelta dei file.
+        const clic = vi.fn();
+        campo.element.addEventListener('click', clic);
+        await zona.get('label').trigger('click');
+        expect(clic).toHaveBeenCalledTimes(1);
+        wrapper.unmount();
+    });
+
+    test('con aspetto «zona»: i file trascinati sopra il riquadro entrano come quelli scelti, e i file scelti si vedono in riquadri con la X che dice il nome', async () => {
+        const wrapper = mount(AllegatiCampoModuli, {
+            props: { modelValue: [], massimo: 5, rimasti: 2, limiteFile: '20 MB', formati: ['jpg', 'pdf'], aspetto: 'zona' },
+        });
+        const pdf = new File(['%PDF'], 'Preventivo_tetto.pdf', { type: 'application/pdf' });
+        const altri = [new File(['%PDF'], 'b.pdf', { type: 'application/pdf' }), new File(['%PDF'], 'c.pdf', { type: 'application/pdf' })];
+        await wrapper.get('[data-zona-allegati]').trigger('drop', { dataTransfer: { files: [pdf, ...altri] } });
+        await flushPromises();
+        // Due posti: entrano i primi due.
+        const emessi = wrapper.emitted('update:modelValue') as File[][][];
+        expect(emessi[0][0].map((f) => f.name)).toEqual(['Preventivo_tetto.pdf', 'b.pdf']);
+
+        await wrapper.setProps({ modelValue: [pdf] });
+        const scelto = wrapper.get('[data-file-scelti] [data-file-scelto]');
+        expect(scelto.text()).toContain('Preventivo_tetto.pdf');
+        expect(scelto.text()).toContain('PDF · 4 B');
+        const togli = scelto.get('button');
+        expect(togli.attributes('aria-label')).toBe('allegati.upload.remove_file Preventivo_tetto.pdf');
+        await togli.trigger('click');
+        expect((wrapper.emitted('update:modelValue') as File[][][]).at(-1)?.[0]).toEqual([]);
     });
 
     test('senza aspetto il campo dei moduli resta com\'è: l\'etichetta e il pulsante', () => {
@@ -189,6 +218,135 @@ describe('Allegati — le azioni con una visita parziale', () => {
             only: ['allegati', 'allegati_config', 'flash', 'allegati_in_attesa', 'inbox_count'],
             showProgress: false,
         }));
+    });
+});
+
+describe('Allegati — caricamento diretto nella scheda studio (senzaCard)', () => {
+    test('non mostra il modulo sotto gli allegati, apre direttamente il selettore file e invia subito', async () => {
+        const post = vi.spyOn(router, 'post').mockImplementation(() => undefined as never);
+        const scegli = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {});
+
+        const wrapper = mount(AllegatiRiquadro, {
+            props: {
+                tipo: 'comunicazioni',
+                elementoId: 12,
+                porta: 'admin',
+                senzaCard: true,
+                allegati: [],
+                config: {
+                    accesso: 'aperti',
+                    moderati: false,
+                    puo_caricare: true,
+                    puo_impostare: true,
+                    massimo: 5,
+                    rimasti: 5,
+                    limite_file: '10 MB',
+                    formati: ['jpg', 'pdf'],
+                },
+            } as never,
+        });
+
+        // Nessun modulo di caricamento visibile sotto gli allegati.
+        expect(wrapper.find('[data-caricamento]').exists()).toBe(false);
+
+        (wrapper.vm as unknown as { apriSelettoreFile: () => void }).apriSelettoreFile();
+        expect(scegli).toHaveBeenCalledTimes(1);
+        expect(wrapper.find('[data-caricamento]').exists()).toBe(false);
+
+        // Simulando la scelta di un PDF, il caricamento parte subito verso la rotta store.
+        const input = wrapper.get('[data-input-caricamento-diretto]').element as HTMLInputElement;
+        const pdf = new File(['%PDF-1.4'], 'preventivo.pdf', { type: 'application/pdf' });
+        Object.defineProperty(input, 'files', { value: [pdf], configurable: true });
+        await wrapper.get('[data-input-caricamento-diretto]').trigger('change');
+        await flushPromises();
+
+        expect(post).toHaveBeenCalledTimes(1);
+        expect(post.mock.calls[0][0]).toBe('/admin.comunicazioni.allegati.store/12');
+        expect(wrapper.find('[data-caricamento]').exists()).toBe(false);
+
+        scegli.mockRestore();
+        post.mockRestore();
+    });
+
+    test('le immagini nella scheda studio aprono il lightbox con navigazione e hanno il pulsante matita per rinominare', async () => {
+        const patch = vi.spyOn(router, 'patch').mockImplementation(() => undefined as never);
+        const foto1 = {
+            id: 21,
+            nome: 'facciata.jpg',
+            mime_type: 'image/jpeg',
+            dimensione: 245000,
+            stato: 'pubblicato',
+            autore: 'Studio',
+            caricato_il: null,
+            url_apri: '/allegati/21/apri',
+            url_scarica: '/allegati/21/scarica',
+            puo_modificare: true,
+            puo_eliminare: true,
+            puo_approvare: false,
+        };
+        const foto2 = {
+            ...foto1,
+            id: 22,
+            nome: 'cortile.jpg',
+            url_apri: '/allegati/22/apri',
+            url_scarica: '/allegati/22/scarica',
+        };
+
+        const wrapper = mount(AllegatiRiquadro, {
+            props: {
+                tipo: 'segnalazioni',
+                elementoId: 5,
+                porta: 'admin',
+                senzaCard: true,
+                allegati: [foto1, foto2],
+                config: {
+                    accesso: 'aperti',
+                    moderati: false,
+                    puo_caricare: true,
+                    puo_impostare: true,
+                    massimo: 5,
+                    rimasti: 3,
+                    limite_file: '10 MB',
+                    formati: ['jpg', 'png'],
+                },
+            } as never,
+            attachTo: document.body,
+        });
+
+        try {
+            // Pulsante matita presente sulla card immagine e rinomina funzionante.
+            await wrapper.findAll('button[data-azione="rinomina-immagine"]')[0].trigger('click');
+            const campo = wrapper.get('[data-rinomina-immagine] input');
+            await campo.setValue('facciata-nord.jpg');
+            await wrapper.get('[data-azione="salva-rinomina"]').trigger('click');
+
+            expect(patch).toHaveBeenCalledWith(
+                '/admin.allegati.update/21',
+                { nome: 'facciata-nord.jpg' },
+                expect.objectContaining({ preserveState: true, preserveScroll: true }),
+            );
+
+            // Apertura lightbox dalla miniatura, passaggio alla foto successiva e chiusura.
+            expect(document.body.querySelector('[data-lightbox-immagini]')).toBeNull();
+            await wrapper.findAll('button[data-apri-lightbox]')[0].trigger('click');
+
+            const lightbox = document.body.querySelector('[data-lightbox-immagini]') as HTMLElement;
+            expect(lightbox).not.toBeNull();
+            expect(lightbox.textContent).toContain('facciata.jpg');
+            expect(lightbox.textContent).toContain('1 / 2');
+
+            (lightbox.querySelector('button[data-azione="lightbox-successiva"]') as HTMLButtonElement).click();
+            await flushPromises();
+            expect(lightbox.textContent).toContain('cortile.jpg');
+            expect(lightbox.textContent).toContain('2 / 2');
+
+            (lightbox.querySelector('button[data-azione="chiudi-lightbox"]') as HTMLButtonElement).click();
+            await flushPromises();
+            expect(document.body.querySelector('[data-lightbox-immagini]')).toBeNull();
+        } finally {
+            wrapper.unmount();
+            patch.mockRestore();
+        }
     });
 });
 

@@ -33,6 +33,7 @@ use App\Services\Posta\InvioPerPec;
 use App\Services\Posta\PecDelloStudio;
 use App\Services\RegistroModifiche\GestiDelRegistro;
 use App\Services\RegistroModifiche\RegistroModifiche;
+use App\Support\Portale\EmailDelleAssemblee;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Cache;
@@ -678,11 +679,16 @@ final class EmissioneDelleConvocazioni
      * avviso, {@see ElencoDeiConvocati::spedito()}) l'assemblea in preparazione diventa «convocata» e si chiude il compito «Convocare l'assemblea per la spesa
      * urgente» delle fatture che hanno un punto in questa assemblea (decisione 561); i compiti della convocazione si rifanno sempre. La stampa da sola non
      * spedisce: l'assemblea resta in preparazione.
+     *
+     * Con «Mostra l'assemblea ai convocati» già acceso, il gesto che fa vedere l'assemblea ai convocati la prima volta manda «Nuova assemblea nel portale»
+     * a chi ha la voce accesa (decisione 1554 (3), {@see EmailDelleAssemblee::dopoUnGesto()}): qui, una volta per gesto e dopo lo stato, non in {@see fissa()},
+     * che per le PEC gira in una transazione per persona e farebbe partire l'email con il primo convocato soltanto.
      */
     public function dopoLaSpedizione(Assemblea $assemblea, ?User $utente, bool $spedita): void
     {
         if (! $spedita) {
             app(CompitiDellaConvocazione::class)->sincronizza($assemblea);
+            EmailDelleAssemblee::dopoUnGesto($assemblea);
 
             return;
         }
@@ -708,6 +714,7 @@ final class EmissioneDelleConvocazioni
             }
         }
         app(CompitiDellaConvocazione::class)->sincronizza($assemblea);
+        EmailDelleAssemblee::dopoUnGesto($assemblea);
     }
 
     private static function dove(Assemblea $assemblea, ?string $luogoDellaSeduta): ?string

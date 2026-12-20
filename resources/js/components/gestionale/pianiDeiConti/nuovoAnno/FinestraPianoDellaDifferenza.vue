@@ -20,6 +20,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { CONTENUTO_LARGO, CORPO, GRUPPO, PIEDE, PULSANTI, TESTA, ARANCIO } from '@/components/assemblee/verbale/finestra';
 import { euro as euroIntero } from '@/lib/gestionale/fatture/fatturaRettificata';
 import { giornoItaliano } from '@/lib/giorno';
+import { PULSANTE_CHIARO, PULSANTE_NERO } from '@/components/impostazioni/caselle/classi';
 
 export interface FinestraDifferenza {
     nome: string;
@@ -38,9 +39,6 @@ export interface FinestraDifferenza {
 
 const props = defineProps<{ open: boolean; dati: FinestraDifferenza | null; href: string }>();
 const emit = defineEmits<{ (e: 'update:open', aperta: boolean): void }>();
-
-const PULSANTE_CHIARO = 'inline-flex h-[30px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-neutral-300 bg-card px-2.5 text-xs font-semibold whitespace-nowrap text-foreground shadow-2xs transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50';
-const PULSANTE_NERO = 'inline-flex h-[30px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-neutral-950 px-2.5 text-xs font-semibold whitespace-nowrap text-white shadow-2xs transition-colors hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50';
 
 const euro = (c: number) => euroIntero(c);
 const nome = ref('');
@@ -84,7 +82,7 @@ function crea() {
             <div v-if="mostrati" :class="CORPO">
                 <div :class="GRUPPO">
                     <label class="grid gap-1 text-xs text-muted-foreground">Nome del piano
-                        <input v-model="nome" type="text" maxlength="255" class="h-[30px] rounded-lg border border-neutral-300 bg-card px-2.5 text-[13px] text-foreground" aria-label="Nome del piano" data-testid="nome-del-piano">
+                        <input v-model="nome" type="text" maxlength="255" class="h-[30px] rounded-lg border border-neutral-300 bg-card px-2.5 text-[13px] text-foreground dark:border-neutral-700 dark:bg-neutral-800" aria-label="Nome del piano" data-testid="nome-del-piano">
                     </label>
                     <p v-if="errore" class="text-xs text-red-600" role="alert" data-testid="errore-differenza">{{ errore }}</p>
                     <p v-if="mostrati.errore" :class="ARANCIO" role="alert"><span>{{ mostrati.errore }}</span></p>

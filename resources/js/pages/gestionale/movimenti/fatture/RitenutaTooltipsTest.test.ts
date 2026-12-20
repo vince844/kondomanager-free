@@ -16,11 +16,11 @@
  * del control associato alla label.
  *
  * Dal 05/09/2026 le icone `.cursor-help` nello stesso form sono DUE — «Applica ritenuta
- * d'acconto» (ambra) e «Concorre alla base ritenuta» (grigia) — quindi i selettori qui sotto
- * distinguono le due per colore (`text-amber-400` vs `text-slate-300`), non per ordine nel
- * documento: un `wrapper.find('.cursor-help')` senza qualificatore becca sempre la prima,
- * e da quando ce n'è una seconda prima nel markup avrebbe silenziosamente smesso di testare
- * quella giusta.
+ * d'acconto» e «Concorre alla base ritenuta» — quindi i selettori qui sotto le distinguono per
+ * `data-testid` (`i-applica-ritenuta`, `i-concorre-base-ritenuta`; fino al 05/12/2026 per colore,
+ * ambra e grigia, poi le «i» sono diventate tutte uguali), non per ordine nel documento:
+ * un `wrapper.find('.cursor-help')` senza qualificatore becca sempre la prima, e da quando ce
+ * n'è una seconda prima nel markup avrebbe silenziosamente smesso di testare quella giusta.
  *
  * **Il componente si monta attaccato al documento (`attachTo`), ed è ciò che rende il test una
  * guardia.** Fino alla 1.11.0-beta.47 si montava senza: l'elemento non era connesso, e jsdom,
@@ -182,7 +182,7 @@ describe('FatturaRegisterNew — i tooltip di ritenuta non toccano i checkbox', 
     test('cliccare l\'icona di "Applica ritenuta d\'acconto" non spunta via il checkbox del pannello', async () => {
         const { wrapper, vm } = await conFornitoreSelezionato();
 
-        const icona = wrapper.find('.cursor-help.text-amber-400');
+        const icona = wrapper.find('[data-testid="i-applica-ritenuta"]');
         expect(icona.exists()).toBe(true, 'l\'icona del tooltip "Applica ritenuta" deve esistere nel DOM');
 
         await icona.trigger('click');
@@ -193,7 +193,7 @@ describe('FatturaRegisterNew — i tooltip di ritenuta non toccano i checkbox', 
     test('cliccare l\'icona di "Concorre alla base ritenuta" non cambia lo stato del checkbox di riga', async () => {
         const { wrapper, vm } = await conFornitoreSelezionato();
 
-        const icona = wrapper.find('.cursor-help.text-slate-300');
+        const icona = wrapper.find('[data-testid="i-concorre-base-ritenuta"]');
         expect(icona.exists()).toBe(true, 'l\'icona del tooltip "Concorre" deve esistere nel DOM');
 
         await icona.trigger('click');
@@ -222,7 +222,7 @@ describe('FatturaRegisterEdit — stessa prova, stesso rischio (markup duplicato
         const wrapper = renderEdit();
         const vm = wrapper.vm as any;
 
-        const icona = wrapper.find('.cursor-help.text-amber-400');
+        const icona = wrapper.find('[data-testid="i-applica-ritenuta"]');
         expect(icona.exists()).toBe(true);
 
         await icona.trigger('click');
@@ -234,7 +234,7 @@ describe('FatturaRegisterEdit — stessa prova, stesso rischio (markup duplicato
         const wrapper = renderEdit();
         const vm = wrapper.vm as any;
 
-        const icona = wrapper.find('.cursor-help.text-slate-300');
+        const icona = wrapper.find('[data-testid="i-concorre-base-ritenuta"]');
         expect(icona.exists()).toBe(true);
 
         await icona.trigger('click');

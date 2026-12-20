@@ -4,8 +4,9 @@
 // @vitest-environment jsdom
 
 /**
- * «Questa installazione», la riga dell'ultimo avvio (Coda 625): c'è solo quando il server la manda (nel contenitore), dice com'è
- * andato con data, ora e durata, e con un avvio non riuscito rimanda al registro. Con la riga compare la «Guida».
+ * «Questa installazione», l'ultimo avvio (Coda 625): c'è solo quando il server lo manda (nel contenitore), dice com'è andato con data, ora e
+ * durata, e con un avvio non riuscito dice il passo. Nella grafica nuova (decisione 1048) è una card: la parola nel suo colore, accanto quando; il
+ * rimando al registro del contenitore è nella guida, che c'è sempre.
  */
 import { describe, expect, test, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
@@ -13,6 +14,7 @@ import { mount } from '@vue/test-utils';
 vi.mock('@inertiajs/vue3', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@inertiajs/vue3')>()),
     Head: { template: '<div />' },
+    Link: { props: ['href'], template: '<a :href="href"><slot /></a>' },
     usePage: () => ({ props: { locale: 'it' } }),
 }));
 vi.mock('laravel-vue-i18n', () => ({
@@ -22,12 +24,6 @@ vi.mock('laravel-vue-i18n', () => ({
 
 const Pagina = (await import('./impostazioniInstallazione.vue')).default;
 
-const Intestazione = {
-    props: { hasTextGuide: Boolean, textGuideTitle: String },
-    emits: ['open-text-guide'],
-    template: '<div><button v-if="hasTextGuide" data-testid="apri-guida" @click="$emit(\'open-text-guide\')">{{ textGuideTitle }}</button></div>',
-};
-
 function monta(ultimo_avvio: Record<string, unknown> | null) {
     return mount(Pagina, {
         props: {
@@ -36,40 +32,40 @@ function monta(ultimo_avvio: Record<string, unknown> | null) {
         } as never,
         global: {
             stubs: {
-                AppLayout: { template: '<div><slot /></div>' }, PageHeaderGuide: Intestazione,
+                AppLayout: { template: '<div><slot /></div>' },
                 InstallazioneGuide: { props: ['open'], template: '<div data-testid="guida" :data-open="String(open)" />' },
             },
         },
     });
 }
 
-const riga = (w: ReturnType<typeof monta>) => w.find('[data-testid="ultimo-avvio"]');
-const testo = (w: ReturnType<typeof monta>) => riga(w).text().replace(/\s+/g, ' ');
+const card = (w: ReturnType<typeof monta>) => w.find('[data-testid="ultimo-avvio"]');
+const testo = (w: ReturnType<typeof monta>) => card(w).findAll('p').map((p) => p.text().replace(/\s+/g, ' ').trim()).join(' ');
 
 describe('l\'ultimo avvio', () => {
-    test('fuori dal contenitore la riga non c\'è, e nemmeno la guida', () => {
+    test('fuori dal contenitore la card non c\'è; la guida sì, come in ogni pagina', async () => {
         const w = monta(null);
-        expect(riga(w).exists()).toBe(false);
-        expect(w.find('[data-testid="apri-guida"]').exists()).toBe(false);
-        w.unmount();
-    });
-
-    test('riuscito: data, ora e durata, senza il rimando al registro', async () => {
-        const w = monta({ esito: 'riuscito', passo: 'Processi', data: '30/11', ora: '03:12', secondi: 48 });
-        expect(testo(w)).toContain('impostazioni.installazione.ultimo_avvio_riuscito {"data":"30/11","ora":"03:12","secondi":"48"}');
-        expect(testo(w)).not.toContain('ultimo_avvio_dettaglio');
-        await w.find('[data-testid="apri-guida"]').trigger('click');
+        expect(card(w).exists()).toBe(false);
+        await w.find('[data-azione="guida"]').trigger('click');
         expect(w.find('[data-testid="guida"]').attributes('data-open')).toBe('true');
         w.unmount();
     });
 
+    test('riuscito: in verde, con data, ora e durata', () => {
+        const w = monta({ esito: 'riuscito', passo: 'Processi', data: '30/11', ora: '03:12', secondi: 48 });
+        expect(testo(w)).toBe('L\'ultimo avvio Riuscito 30/11, 03:12, in 48 secondi');
+        expect(card(w).find('[data-valore]').classes()).toContain('text-emerald-700');
+        expect(testo(w)).not.toContain('Processi');
+        w.unmount();
+    });
+
     test.each([
-        ['fallito', 'ultimo_avvio_fallito'],
-        ['interrotto', 'ultimo_avvio_interrotto'],
-    ])('%s: il passo e il rimando al registro del contenitore', (esito, chiave) => {
+        ['fallito', 'Non riuscito', 'text-rose-700'],
+        ['interrotto', 'Non concluso', 'text-amber-700'],
+    ])('%s: la parola nel suo colore, con il passo', (esito, parola, colore) => {
         const w = monta({ esito, passo: 'Aggiornamento del database', data: '30/11', ora: '03:12', secondi: null });
-        expect(testo(w)).toContain(`impostazioni.installazione.${chiave} {"passo":"Aggiornamento del database","data":"30/11","ora":"03:12"}`);
-        expect(testo(w)).toContain('impostazioni.installazione.ultimo_avvio_dettaglio');
+        expect(testo(w)).toBe(`L'ultimo avvio ${parola} 30/11, 03:12, al passo «Aggiornamento del database»`);
+        expect(card(w).find('[data-valore]').classes()).toContain(colore);
         w.unmount();
     });
 });

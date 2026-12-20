@@ -37,16 +37,22 @@ export interface GeneralSettings extends PageProps {
   /** L'ultimo giro del pianificatore, in ISO; `null` se non ha girato negli ultimi 10 minuti. */
   ultimo_giro_del_pianificatore?: string | null
   lavori_in_attesa?: { quanti: number; arretrato: boolean; gira?: boolean }
+  /** Il logo online (decisione 1341): l'indirizzo del logo delle pagine di accesso e dell'icona del menu, o null; il file più grande che il server prende. */
+  logo_online_url?: string | null
+  icona_online_url?: string | null
+  limite_logo_online?: string
   per_andare_online?: ControlloPerAndareOnline[]
   aperture_registrate?: number
 }
 
 export type ModoDelPianificatoreInterno = 'interruttore' | 'contenitore' | 'installazione'
 
-/** Un controllo «per andare online» col portale dei condòmini acceso: a posto o da sistemare, la frase e l'azione che lo sistema. */
+/** Un controllo «per andare online» col portale dei condòmini acceso: a posto o da sistemare, la frase, i consigli per sistemarlo e l'azione che lo sistema. */
 export interface ControlloPerAndareOnline {
   chiave: string
   a_posto: boolean
   frase: string
+  /** Come si sistema, quando non c'è un pulsante che lo fa (l'indirizzo); vuoto se è a posto. */
+  consigli?: string[]
   azione: { etichetta: string; url: string } | null
 }

@@ -81,6 +81,8 @@ function amministratoreDiDocumenti(): User
     return $user;
 }
 
+// Dalla 1.13.0-beta.5 (decisione 1477) gli avvisi partono all'account di chi ce l'ha, non alla sua anagrafica: le prove sul destinatario
+// guardano l'account (`->user`).
 beforeEach(function () {
     app()[\Spatie\Permission\PermissionRegistrar::class]->forgetCachedPermissions();
 
@@ -138,8 +140,8 @@ it("chi viene aggiunto in modifica riceve il documento, che per lui è nuovo", f
         datiDocumento($this->documento, $this->condominio, [$this->giaDestinatario, $this->nuovo])
     );
 
-    Notification::assertSentTo($this->nuovo, NewDocumentoNotification::class);
-    Notification::assertNotSentTo($this->giaDestinatario, NewDocumentoNotification::class);
+    Notification::assertSentTo($this->nuovo->user, NewDocumentoNotification::class);
+    Notification::assertNotSentTo($this->giaDestinatario->user, NewDocumentoNotification::class);
 });
 
 it('con la casella spuntata, chi c\'era già riceve l\'avviso di MODIFICA', function () {
@@ -148,7 +150,7 @@ it('con la casella spuntata, chi c\'era già riceve l\'avviso di MODIFICA', func
         datiDocumento($this->documento, $this->condominio, [$this->giaDestinatario], avvisa: true)
     );
 
-    Notification::assertSentTo($this->giaDestinatario, UpdatedDocumentoNotification::class);
+    Notification::assertSentTo($this->giaDestinatario->user, UpdatedDocumentoNotification::class);
 });
 
 it('senza la casella non parte niente verso chi c\'era già', function () {
@@ -157,5 +159,5 @@ it('senza la casella non parte niente verso chi c\'era già', function () {
         datiDocumento($this->documento, $this->condominio, [$this->giaDestinatario], avvisa: false)
     );
 
-    Notification::assertNothingSentTo($this->giaDestinatario);
+    Notification::assertNothingSentTo($this->giaDestinatario->user);
 });

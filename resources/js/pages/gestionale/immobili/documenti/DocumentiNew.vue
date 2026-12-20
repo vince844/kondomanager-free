@@ -11,15 +11,12 @@ import ImmobileLayout from '@/layouts/gestionale/ImmobileLayout.vue';
 import { usePermission } from "@/composables/permissions";
 import PageHeaderGuide from '@/components/PageHeaderGuide.vue';
 import { Button } from '@/components/ui/button';
-import { UploadCloud, LoaderCircle, Info, FileText, Share2, Eye } from 'lucide-vue-next';
+import { UploadCloud, LoaderCircle, FileText, Share2, Eye } from 'lucide-vue-next';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import InputError from '@/components/InputError.vue';
 import { Textarea } from '@/components/ui/textarea';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
-import { Separator } from '@/components/ui/separator';
-import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
-import vSelect from "vue-select";
 import { trans } from 'laravel-vue-i18n';
 import { publishedConstants } from '@/lib/documenti/constants';
 import type { PublishedType } from '@/types/documenti';
@@ -27,6 +24,9 @@ import type { Building } from '@/types/buildings';
 import type { BreadcrumbItem } from '@/types';
 import type { Immobile } from '@/types/gestionale/immobili';
 import type { BaseDocumentForm } from '@/types/documenti'
+import { Separator } from '@/components/ui/separator';
+import vSelect from "vue-select";
+import SuggerimentoDellaI from '@/components/assemblee/convocazione/SuggerimentoDellaI.vue'
 
 const props = defineProps<{
   condominio: Building;
@@ -157,16 +157,7 @@ const submit = (): void => {
                   <div class="sm:col-span-4">
                     <div class="flex items-center gap-1 mb-1.5">
                       <Label for="is_published" class="font-bold text-xs uppercase tracking-widest text-slate-500">Visibilità</Label>
-                      <HoverCard>
-                        <HoverCardTrigger as-child>
-                          <button type="button" class="cursor-pointer flex items-center">
-                            <Info class="w-3.5 h-3.5 text-slate-400 hover:text-indigo-500 transition-colors" />
-                          </button>
-                        </HoverCardTrigger>
-                        <HoverCardContent class="w-80 z-50 font-sans tracking-normal lowercase first-letter:uppercase">
-                          <p class="text-sm">Scegli se il documento deve essere pubblicato sull'app dei condòmini associati o rimanere ad uso interno.</p>
-                        </HoverCardContent>
-                      </HoverCard>
+                      <SuggerimentoDellaI testo="Scegli se il documento deve essere pubblicato sull'app dei condòmini associati o rimanere ad uso interno." />
                     </div>
 
                     <v-select 

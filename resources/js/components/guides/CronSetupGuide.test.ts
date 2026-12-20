@@ -9,6 +9,8 @@
  * - Spiega a schema che cosa fa il pianificatore, chi lo fa girare e le tre card in alto, con le parole della pagina.
  * - Parole semplici: niente «demone», «background», «cron jobs» o «scheduler» sciolti, niente paragrafi lunghi, niente testo sotto i 12 px.
  * - Le frasi sui fatti portano nel sorgente la riga di codice che le prova (`<!-- prova: file:riga «testo» -->`).
+ * - Nella grafica nuova: in bianco e nero, niente carattere a spaziatura fissa, i comandi da incollare con «Copia» accanto (risposta di Vincenzo),
+ *   «Usare la pagina», e l'interruttore con il nome nuovo della pagina.
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -58,16 +60,46 @@ describe('la guida di «Automazione cloud»', () => {
     });
 
     test('parole semplici, niente paragrafi lunghi, niente testo sotto i 12 px', () => {
-        // Il nome dell'interruttore della pagina e il menu di cPanel si citano come sono scritti a video.
-        const senzaNomi = visibile.replace(/«Abilita scheduler esterno»/g, ' ').replace(/«Cron jobs»/g, ' ');
+        // Il menu di cPanel si cita come è scritto a video.
+        const senzaNomi = visibile.replace(/«Cron jobs»/g, ' ');
         expect(senzaNomi).not.toMatch(/\bdemone\b|background|scheduler\b|cron jobs?\b|mutex/i);
         const paragrafi = [...visibile.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/g)].map((m) => m[1].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim());
         expect(paragrafi.filter((p) => p.length > 170)).toEqual([]);
         expect(visibile).not.toMatch(/text-\[(?:[0-9]|1[01])px\]/);
     });
 
-    test('non indica più cose che la pagina non ha', () => {
+    test('non indica più cose che la pagina non ha; l\'interruttore con il nome che ha a video', async () => {
+        expect(await apri()).toContain('Accendi «Fai partire i lavori da cron-job.org» e copia l\'indirizzo segreto con «Copia».');
         expect(visibile).not.toContain('Processo Cron');
+        expect(visibile).not.toMatch(/Abilita scheduler esterno|Webhook URL|Sicurezza IP/);
+        // Il nome viene dal file di lingua, come nella pagina e nel passo dell'installazione.
+        expect(sorgente).toContain('trans(\'impostazioni.dialogs.enable_external_scheduler_title\')');
+        expect(leggi('resources/js/pages/impostazioni/impostazioniCron.vue')).toContain('{{ trans(\'impostazioni.dialogs.enable_external_scheduler_title\') }}</label>');
+    });
+
+    test('in bianco e nero, senza spaziatura fissa; i comandi di prima, ognuno con «Copia»', () => {
+        expect(visibile).not.toMatch(/\b(?:bg|text|border)-(?:indigo|blue|amber|red|green|emerald|orange)-/);
+        expect(visibile).not.toMatch(/font-mono|<code\b/);
+        expect(visibile.match(/<ComandoDaCopiare /g)?.length).toBe(6);
+        for (const comando of [
+            '/usr/local/bin/php /home/tuosito/public_html/artisan schedule:run >> /dev/null 2>&1',
+            '/usr/local/bin/php /home/tuosito/public_html/artisan queue:work --stop-when-empty --max-time=55 --tries=3 >> /dev/null 2>&1',
+            'SCHEDULE_QUEUE_WORKER=false',
+            'cd /var/www/vhosts/tuodominio.it/httpdocs && /opt/plesk/php/8.4/bin/php artisan optimize:clear',
+            'cd /var/www/vhosts/tuodominio.it/httpdocs && /opt/plesk/php/8.4/bin/php artisan schedule:run >> /dev/null 2>&1',
+        ]) expect(sorgente, comando).toContain(`'${comando}'`);
+    });
+
+    test('si apre dall\'inizio, non sulle schede di «Come si imposta»', () => {
+        expect(sorgente).toMatch(/<SheetContent [^>]*@open-auto-focus\.prevent/);
+    });
+
+    test('«Usare la pagina»: le card, l\'interruttore, spento, «Copia», «Nuova chiave», solo cron-job.org, il pianificatore interno, chi l\'ha cambiato', async () => {
+        await apri();
+        const voci = [...document.body.querySelectorAll('[data-testid="guida-usare-la-pagina"] li')].map((li) => li.textContent!.replace(/\s+/g, ' ').trim());
+        expect(voci.map((v) => v.split(':')[0])).toEqual(['Le card', 'L\'interruttore', 'Spento', '«Copia»', '«Nuova chiave»', 'Solo cron-job.org', 'Pianificatore interno', 'Chi l\'ha cambiato']);
+        expect(voci[1]).toContain('non c\'è un «Salva»');
+        expect(voci[7]).toContain('«Storia» delle impostazioni generali');
     });
 
     test('ogni riga di prova c\'è', () => {

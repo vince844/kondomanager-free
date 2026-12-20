@@ -9,11 +9,13 @@ import { nextTick, ref, watch } from 'vue';
 import { trans, transChoice } from 'laravel-vue-i18n';
 
 import InputError from '@/components/InputError.vue';
-import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Check, X } from 'lucide-vue-next';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { annullaConferma, confermaPasswordAperta, confermaRiuscita } from '@/composables/useConfermaPassword';
+import { FILA_PULSANTI, ICONA, PULSANTE_CHIARO, PULSANTE_SCURO } from '@/lib/finestre/pulsanti';
+import { CAMPO } from '@/lib/moduli/campi';
 
 /**
  * Coda 404 — la password ridigitata si dà qui, sulla stessa pagina, e la richiesta che l'aveva chiesta riparte da sola.
@@ -97,8 +99,8 @@ function quandoSiChiude(aperta: boolean) {
 <template>
     <Dialog :open="confermaPasswordAperta" @update:open="quandoSiChiude">
         <DialogContent class="sm:max-w-md">
-            <form class="space-y-6" @submit.prevent="conferma">
-                <DialogHeader class="space-y-3">
+            <form class="space-y-4" @submit.prevent="conferma">
+                <DialogHeader class="text-left">
                     <DialogTitle>{{ trans('auth.confirm_password_dialog.title') }}</DialogTitle>
                     <DialogDescription>{{ trans('auth.confirm_password_dialog.description') }}</DialogDescription>
                 </DialogHeader>
@@ -106,6 +108,7 @@ function quandoSiChiude(aperta: boolean) {
                 <div class="grid gap-2">
                     <Label :for="ID_CAMPO" class="sr-only">{{ trans('auth.label.confirm_password.password') }}</Label>
                     <Input
+                        :class="CAMPO"
                         :id="ID_CAMPO"
                         v-model="password"
                         type="password"
@@ -116,14 +119,16 @@ function quandoSiChiude(aperta: boolean) {
                     <InputError :message="errore" />
                 </div>
 
-                <DialogFooter class="gap-2">
-                    <Button type="button" variant="secondary" @click="annullaConferma">
-                        {{ trans('auth.confirm_password_dialog.cancel') }}
-                    </Button>
-                    <Button type="submit" :disabled="inCorso">
-                        {{ trans('auth.confirm_password_dialog.confirm') }}
-                    </Button>
-                </DialogFooter>
+                <div :class="FILA_PULSANTI">
+                    <button type="submit" :class="PULSANTE_SCURO" :disabled="inCorso">
+                        <Check :class="ICONA" aria-hidden="true" />
+                        <span>{{ trans('auth.confirm_password_dialog.confirm') }}</span>
+                    </button>
+                    <button type="button" :class="PULSANTE_CHIARO" @click="annullaConferma">
+                        <X :class="ICONA" aria-hidden="true" />
+                        <span>{{ trans('auth.confirm_password_dialog.cancel') }}</span>
+                    </button>
+                </div>
             </form>
         </DialogContent>
     </Dialog>

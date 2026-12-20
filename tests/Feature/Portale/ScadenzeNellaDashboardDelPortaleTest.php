@@ -10,8 +10,8 @@
  * La dashboard del portale fa la stessa domanda prima di mandare le scadenze dei prossimi giorni:
  * un ruolo su misura senza l'agenda non le trova nemmeno nella prima pagina dopo l'accesso.
  *
- * Senza il permesso le scadenze non arrivano alla pagina, titoli compresi. Con il permesso,
- * come prima.
+ * Senza il permesso le scadenze non arrivano alla pagina, titoli compresi: il riquadro dell'agenda della Casa è `null` (decisione 1493). Con il
+ * permesso, come prima.
  */
 
 use App\Enums\Permission;
@@ -50,24 +50,33 @@ function scadenzeDashboardUtente(string $ruolo): User
     return $user->fresh();
 }
 
-/** Le scadenze che la dashboard del portale manda alla pagina, come testo. */
-function scadenzeDashboardEventi(User $user): string
+/**
+ * Le scadenze che la dashboard del portale manda alla pagina: dalla 1.13.0-beta.5 (tappa 12) il riquadro `agenda` della Casa, `null` senza il permesso
+ * dell'agenda (decisione 1493).
+ *
+ * @return array{0: array<int, mixed>|null, 1: string}
+ */
+function scadenzeDashboardEventi(User $user): array
 {
-    $props = test()->actingAs($user)->get(route('user.dashboard'))->assertOk()->viewData('page')['props'];
+    $agenda = test()->actingAs($user)->get(route('user.dashboard'))->assertOk()->viewData('page')['props']['agenda'];
 
-    return (string) json_encode($props['eventi'] ?? null, JSON_UNESCAPED_UNICODE);
+    return [$agenda, (string) json_encode($agenda, JSON_UNESCAPED_UNICODE)];
 }
 
 test('decisione 136 — chi non ha «Visualizza scadenze in agenda» non trova le scadenze nella dashboard del portale, come l\'agenda gli nega', function () {
     $user = scadenzeDashboardUtente('Senza agenda');
 
     $this->actingAs($user)->get(route('user.eventi.index'))->assertForbidden();
-    expect(scadenzeDashboardEventi($user))->not->toContain("Assemblea straordinaria sull'ascensore");
+    [$agenda, $testo] = scadenzeDashboardEventi($user);
+    expect($testo)->not->toContain("Assemblea straordinaria sull'ascensore")
+        ->and($agenda)->toBeNull();
 });
 
 test('decisione 136 — il condòmino di serie trova le scadenze nella dashboard del portale come prima', function () {
     $user = scadenzeDashboardUtente(Role::UTENTE->value);
 
     $this->actingAs($user)->get(route('user.eventi.index'))->assertOk();
-    expect(scadenzeDashboardEventi($user))->toContain("Assemblea straordinaria sull'ascensore");
+    [$agenda, $testo] = scadenzeDashboardEventi($user);
+    expect($testo)->toContain("Assemblea straordinaria sull'ascensore")
+        ->and($agenda)->toBeArray()->toHaveCount(1);
 });

@@ -13,11 +13,14 @@ use App\Http\Resources\User\AutoreResource;
 use App\Support\Segnalazioni\AssegnazioneSegnalazioni;
 use Illuminate\Http\Request;
 use App\Http\Resources\Documenti\DocumentoResource;
+use App\Traits\DescrizioneInTesto;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Str;
 
 class SegnalazioneResource extends JsonResource
 {
+    use DescrizioneInTesto;
+
     /**
      * Transform the resource into an array.
      *
@@ -43,7 +46,7 @@ class SegnalazioneResource extends JsonResource
         return [
             'id'            => $this->id,
             'subject'       => Str::ucfirst($this->subject),
-            'description'   => $this->description,
+            'description'   => $this->descrizionePerLaPagina(),
             'priority'      => $this->priority,
             'stato'         => $this->stato,
             'is_resolved'   => $this->is_resolved,
@@ -56,6 +59,7 @@ class SegnalazioneResource extends JsonResource
             'commenti_moderati' => (bool) $this->commenti_moderati,
             'created_at'    => $this->created_at->diffForHumans(),
             'creata_il'     => $this->created_at?->timezone((string) config('app.user_timezone', 'Europe/Rome'))->format('d/m/Y H:i'),
+            'data_riferimento' => $this->created_at?->timezone((string) config('app.user_timezone', 'Europe/Rome'))->format('Y-m-d'),
             // `when` e non `whenLoaded`: con l'autore eliminato la relazione è caricata e vuota, e le pagine leggono `created_by.user`.
             'created_by' => $this->when($this->resource->relationLoaded('createdBy'), function () {
                 if ($this->createdBy === null) {

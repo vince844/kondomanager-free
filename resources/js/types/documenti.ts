@@ -14,7 +14,9 @@ export type Stats = {
   total_storage_bytes: number,
   total_documents: number,
   uploaded_this_month: number,
-  average_size_bytes: number
+  average_size_bytes: number,
+  /** Lo spazio delle versioni di prima dei documenti dell'archivio (decisione 933); solo nell'elenco dello studio. */
+  versioni_bytes?: number
 };
 
 export interface PublishedType {
@@ -48,6 +50,8 @@ export interface Documento {
   categorie: Categoria[];
   /** La data di caricamento in forma leggibile («03/07/2026»), accanto al «tre mesi fa». */
   created_at_data: string;
+  /** Quante versioni di prima ha il file: solo nell'elenco dell'archivio dello studio, che le conta (decisione 933). */
+  versioni_count?: number;
 }
 
 // Aggiungi queste interfacce

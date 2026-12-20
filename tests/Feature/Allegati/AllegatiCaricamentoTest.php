@@ -33,6 +33,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 require_once __DIR__ . '/AllegatiScenario.php';
+require_once __DIR__ . '/../../Support/elenchiDelPortale.php';
 
 beforeEach(function () {
     algPrepara($this);
@@ -188,7 +189,7 @@ test('una segnalazione nuova prende la moderazione degli allegati dall\'impostaz
     $impostazioni = app(\App\Settings\GeneralSettings::class);
     expect($impostazioni->allegati_moderati_di_serie)->toBeTrue();
 
-    $nuova = fn (string $oggetto) => $this->actingAs($this->mario)->post(route('user.segnalazioni.store'), [
+    $nuova = fn (string $oggetto) => mandaDalPortale($this->mario, [
         'subject' => $oggetto, 'description' => 'Si è rotto.', 'priority' => 'media', 'stato' => 'aperta',
         'condominio_id' => $this->aurora->id, 'is_private' => false,
     ]);
@@ -206,7 +207,7 @@ test('una segnalazione nuova prende la moderazione degli allegati dall\'impostaz
 });
 
 test('il modulo «Nuova segnalazione» del portale accetta gli allegati: la segnalazione nasce con le sue foto', function () {
-    $this->actingAs($this->mario)->post(route('user.segnalazioni.store'), [
+    mandaDalPortale($this->mario, [
         'subject' => 'Infiltrazione in cantina', 'description' => 'Macchia sul soffitto.', 'priority' => 'media', 'stato' => 'aperta',
         'condominio_id' => $this->aurora->id, 'is_private' => false,
         'allegati' => [algFoto('macchia.jpg'), algFoto('soffitto.png')],
@@ -218,7 +219,7 @@ test('il modulo «Nuova segnalazione» del portale accetta gli allegati: la segn
 });
 
 test('il modulo «Nuova segnalazione» con un file sbagliato non crea né la segnalazione né il file', function () {
-    $risposta = $this->actingAs($this->mario)->post(route('user.segnalazioni.store'), [
+    $risposta = mandaDalPortale($this->mario, [
         'subject' => 'Infiltrazione in cantina', 'description' => 'Macchia sul soffitto.', 'priority' => 'media', 'stato' => 'aperta',
         'condominio_id' => $this->aurora->id, 'is_private' => false,
         'allegati' => [algFoto('macchia.jpg'), algFile('disegno.svg', ALG_SVG)],
@@ -234,7 +235,7 @@ test('il modulo «Nuova segnalazione» del portale con i file, per chi non può 
         'Crea segnalazioni', 'Visualizza segnalazioni',
     ]));
 
-    $this->actingAs($senzaCarica)->post(route('user.segnalazioni.store'), [
+    mandaDalPortale($senzaCarica, [
         'subject' => 'Il portone', 'description' => 'Cigola.', 'priority' => 'media', 'stato' => 'aperta',
         'condominio_id' => $this->aurora->id, 'is_private' => false, 'allegati' => [algFoto('portone.jpg')],
     ]);

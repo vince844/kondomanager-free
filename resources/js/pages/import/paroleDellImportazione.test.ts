@@ -5,23 +5,26 @@
 /**
  * Le frasi dell'importazione che non dicevano il vero (Coda 759, voci 3 e 9), lette dove vivono.
  *
- * - (3) l'esito dice dei «Uniti a esistenti» che sono stati aggiornati con i dati del file, come
- *   «Unisci» fa davvero (`LivelloSoggetti`, `fill(...)->save()`), non che nulla è stato sovrascritto;
+ * - (3) l'esito dice delle persone unite che sono state aggiornate, e la guida spiega che hanno preso i dati del file, come «Unisci» fa
+ *   davvero (`LivelloSoggetti`, `fill(...)->save()`), non che nulla è stato sovrascritto;
  * - (9) l'intestazione e la guida non contano le schermate che «leggono e basta»: dicono fino a dove
- *   non entra niente in archivio, cioè fino al pulsante «Importa N record» della conferma.
+ *   non entra niente in archivio, cioè fino al pulsante «Importa» della conferma.
  */
 import { describe, expect, test } from 'vitest';
 import fs from 'node:fs';
+import { conti } from '@/components/import/esito';
+import { rigaEsito } from './datiDiProva';
 import { guideImport } from './intestazione';
 
 const esito = fs.readFileSync('resources/js/pages/import/ImportEsito.vue', 'utf8').replace(/\s+/g, ' ');
 const guida = fs.readFileSync('resources/js/components/guides/ImportGuide.vue', 'utf8').replace(/\s+/g, ' ');
 const anteprima = fs.readFileSync('resources/js/pages/import/ImportAnteprima.vue', 'utf8').replace(/\s+/g, ' ');
 
-describe('ImportEsito — «Uniti a esistenti» (759, voce 3)', () => {
-    test('non dice più «senza sovrascrivere i tuoi»: dice che li ha aggiornati con i dati del file', () => {
+describe('ImportEsito — le persone unite (759, voce 3)', () => {
+    test('non dice più «senza sovrascrivere i tuoi»: dice che le ha aggiornate, e la guida dice con che cosa', () => {
         expect(esito).not.toContain('senza sovrascrivere');
-        expect(esito).toContain('li ho aggiornati con i dati del file, come hai scelto con «Unisci»');
+        expect(conti(rigaEsito('soggetti', 'Persone', { creati: 3, uniti: 2 }))).toBe('3 nuove, 2 aggiornate');
+        expect(guida).toContain('hanno preso i dati del file, perché hai scelto «Unisci»');
     });
 });
 
@@ -38,8 +41,8 @@ describe('Le schermate che non scrivono (759, voce 9)', () => {
         expect(guida).toContain('in archivio non entra niente');
     });
 
-    test('il fatto su cui poggia: il pulsante della conferma si chiama «Importa N record»', () => {
-        expect(anteprima).toContain('Importa {{ props.anteprima.totale_record }} record');
+    test('il fatto su cui poggia: il pulsante della conferma si chiama «Importa»', () => {
+        expect(anteprima).toContain('data-azione="importa" @click="conferma(false)">Importa</button>');
     });
 });
 

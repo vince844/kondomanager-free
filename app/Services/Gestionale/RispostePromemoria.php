@@ -100,7 +100,7 @@ final class RispostePromemoria
     public const FRASE_PROMEMORIA_TOLTO = 'Il promemoria nell\'agenda è stato tolto: il compito è tornato.';
 
     /** Il messaggio dopo «Elimina» sul compito rimandato dall'agenda (Coda 1027), con il giorno a cui torna al posto di `:giorno`. */
-    public const MESSAGGIO_RINVIO_TOLTO = 'Ho tolto il rinvio: il compito è tornato nell\'Action inbox, al :giorno.';
+    public const MESSAGGIO_RINVIO_TOLTO = 'Ho tolto il rinvio: il compito è tornato in «Da fare», al :giorno.';
 
     /** Lo stesso messaggio quando il giorno del compito è stato cambiato dopo il rinvio: il giorno scelto dopo resta. */
     public const MESSAGGIO_RINVIO_TOLTO_GIORNO_CAMBIATO = 'Ho tolto il rinvio. Il giorno del compito l\'avevi cambiato dopo: resta il :giorno.';
@@ -115,7 +115,7 @@ final class RispostePromemoria
     public const TITOLO_DEL_PROMEMORIA_DELLA_SEGNALAZIONE = 'Riprendi una segnalazione · :condominio';
 
     /** La descrizione di serie dello stesso promemoria: anche qui niente oggetto. */
-    public const DESCRIZIONE_DEL_PROMEMORIA_DELLA_SEGNALAZIONE = 'La segnalazione resta nell\'Inbox al suo giorno: si legge aprendola.';
+    public const DESCRIZIONE_DEL_PROMEMORIA_DELLA_SEGNALAZIONE = 'La segnalazione resta in «Da fare» al suo giorno: si legge aprendola.';
 
     /** Il tipo del compito: la colonna, o `meta.type` per i compiti che i listener scrivono senza la colonna. */
     public static function tipoDelCompito(Evento $compito): string
@@ -154,6 +154,8 @@ final class RispostePromemoria
             // Coda 679, R10: il memo e il suo compito sono una cosa sola, e la risposta passa dal memo.
             \App\Services\Assemblee\MemoriaDelCondominio::dopoLaRispostaDelCompito($compito, self::FATTO, ['nota' => self::notaPulita($nota)], $utente);
             \App\Services\Assemblee\Seguito\CoseDaFare::dopoLaRispostaDelCompito($compito, self::FATTO, ['nota' => self::notaPulita($nota)], $utente);
+            // Le richieste dal profilo del portale (1.13.0-beta.5): la correzione fatta.
+            \App\Services\Portale\RichiesteDalPortale::dopoLaRispostaDelCompito($compito, self::FATTO, ['nota' => self::notaPulita($nota)], $utente);
 
             return $r;
         });
@@ -179,6 +181,8 @@ final class RispostePromemoria
             // R10: «Non serve più» dal menu del compito chiude anche il memo, con il motivo.
             \App\Services\Assemblee\MemoriaDelCondominio::dopoLaRispostaDelCompito($compito, self::NON_SERVE, ['motivo' => self::notaPulita($motivo)], $utente);
             \App\Services\Assemblee\Seguito\CoseDaFare::dopoLaRispostaDelCompito($compito, self::NON_SERVE, ['motivo' => self::notaPulita($motivo)], $utente);
+            // La richiesta dal profilo del portale con la risposta dello studio: per l'eliminazione, l'email alla persona con il motivo.
+            \App\Services\Portale\RichiesteDalPortale::dopoLaRispostaDelCompito($compito, self::NON_SERVE, ['motivo' => self::notaPulita($motivo)], $utente);
 
             return $r;
         });
@@ -370,7 +374,7 @@ final class RispostePromemoria
             return [Str::limit($titolo, 250, '…'), self::DESCRIZIONE_DEL_PROMEMORIA_DELLA_SEGNALAZIONE];
         }
 
-        return [Str::limit('Ricordamelo: ' . $compito->title, 250, '…'), 'Il compito «' . $compito->title . '» tiene il suo giorno: lo trovi nell\'Action inbox.'];
+        return [Str::limit('Ricordamelo: ' . $compito->title, 250, '…'), 'Il compito «' . $compito->title . '» tiene il suo giorno: lo trovi in «Da fare».'];
     }
 
     /**
@@ -404,7 +408,10 @@ final class RispostePromemoria
                 'scadenza' => in_array(self::tipoDelCompito($compito), self::COMPITI_CON_LA_SCADENZA, true)
                     ? $compito->start_time?->format('Y-m-d') : null,
                 'fatto_spento' => self::eUnBonificoSegnalato($compito) && $segnalazione !== null && ($stati[$segnalazione] ?? null) === 'reported'
-                    && app(SegnalazioneDelBonifico::class)->fattoSpento($compito) ? self::FRASE_PRIMA_L_INCASSO : null,
+                    && app(SegnalazioneDelBonifico::class)->fattoSpento($compito) ? self::FRASE_PRIMA_L_INCASSO
+                    // La richiesta di eliminare un account dal portale (1.13.0-beta.5): niente «Fatto», il controller lo rifiuta.
+                    : (self::tipoDelCompito($compito) === \App\Services\Gestionale\Inbox\CompitoDellaRichiestaDelPortale::TIPO_ELIMINAZIONE
+                        ? \App\Services\Gestionale\Inbox\CompitoDellaRichiestaDelPortale::FATTO_SPENTO : null),
             ];
         }
 
@@ -713,6 +720,10 @@ final class RispostePromemoria
         $meta['rejection_reason'] = $motivo;
         $meta['rejected_at'] = now()->toIso8601String();
         $evento->update(['meta' => $meta]);
+        // «Bonifico rivisto» (1.13.0-beta.5): il rifiuto, con il motivo, alle persone della rata.
+        if (self::eUnBonificoSegnalato($compito)) {
+            \App\Support\Portale\AvvisoDelBonifico::manda($evento, \App\Notifications\Portale\BonificoRivistoNotification::RIFIUTATO, $motivo);
+        }
 
         return (int) $evento->id;
     }

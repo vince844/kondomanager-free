@@ -31,9 +31,9 @@ return [
         'heading'               => 'Informazioni profilo',
         'description'           => 'Aggiorna il tuo nome o indirizzo email',
         'name'                  => 'Nome e cognome',
-        'name_placeholder'      => 'Inserisci il tuo nome e cognome',
+        'name_placeholder'      => 'Il tuo nome e cognome',
         'email'                 => 'Indirizzo email',
-        'email_placeholder'     => 'Inserisci il tuo indirizzo email',
+        'email_placeholder'     => 'Il tuo indirizzo email',
         'email_unverified'      => 'Il tuo indirizzo email non è verificato',
         'resend_verification'   => 'Clicca qui per ricevere una nuova email di verifica',
         'verification_sent'     => 'Un nuovo link di verifica è stato inviato al tuo indirizzo email',
@@ -41,7 +41,7 @@ return [
         'saved'                 => 'Profilo salvato',
         // Coda 261: la password attuale, solo quando l'email cambia.
         'current_password' => 'Password attuale',
-        'current_password_placeholder' => 'Inserisci la password attuale',
+        'current_password_placeholder' => 'La password attuale',
         'current_password_hint' => "Per cambiare l'indirizzo email serve la password attuale.",
     ],
 
@@ -52,7 +52,7 @@ return [
         'current_password'              => 'Password corrente',
         'current_password_placeholder'  => 'Password corrente',
         'new_password'                  => 'Nuova password',
-        'new_password_placeholder'      => 'Inserisci nuova password',
+        'new_password_placeholder'      => 'La nuova password',
         'confirm_password'              => 'Conferma password',
         'confirm_password_placeholder'  => 'Conferma la nuova password',
         'save'                          => 'Salva password',
@@ -112,7 +112,7 @@ return [
         'warning_title' => 'Attenzione',
         'warning_description' => 'Procedi con cautela, questa operazione è irreversibile.',
         'button' => 'Elimina account',
-        'confirm_title' => 'Sei sicuro di voler eliminare il tuo account?',
+        'confirm_title' => 'Eliminare il tuo account?',
         'confirm_description' => 'Le tue segnalazioni e comunicazioni restano, con i loro allegati e con autore «utente eliminato». Inserisci la password per confermare.',
         'password' => 'Password',
         'password_placeholder' => 'Password',
@@ -150,7 +150,7 @@ return [
         ],
         'error_reported' => [
             'label' => 'Errore avvisato',
-            'description' => 'Ricevi un\'email al primo avviso di un errore da un condòmino o da un collaboratore: il codice, l\'ora, la pagina e chi ha avvisato, senza il dettaglio tecnico. Gli avvisi dopo sullo stesso errore si contano nel compito della Action inbox, senza un\'altra email.',
+            'description' => 'Ricevi un\'email al primo avviso di un errore da un condòmino o da un collaboratore: il codice, l\'ora, la pagina e chi ha avvisato, senza il dettaglio tecnico. Gli avvisi dopo sullo stesso errore si contano nel compito di «Da fare», senza un\'altra email.',
         ],
         'ticket_assigned' => [
             'label' => 'Segnalazione guasto assegnata',

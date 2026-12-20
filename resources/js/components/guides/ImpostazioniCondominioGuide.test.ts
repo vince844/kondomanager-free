@@ -37,6 +37,8 @@ const sorgenti = [
     'app/Services/Gestionale/Debiti/PassoProposto.php',
     'resources/js/pages/gestionale/struttura/RegoleRecupero.vue',
     'app/Services/Assemblee/Sala/TesteDelCondominio.php',
+    // «Da fare» della dashboard del condominio, dove sta il compito dei sei mesi.
+    'resources/js/pages/gestionale/dashboard/Dashboard.vue',
 ].map(leggi).join('\n').replace(/\\'/g, '\'').replace(/\s+/g, ' ');
 
 let w: VueWrapper | null = null;

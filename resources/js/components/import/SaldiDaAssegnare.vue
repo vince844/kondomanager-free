@@ -5,19 +5,14 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 -->
 <script setup lang="ts">
 /**
- * «N saldi: scegli l'unità» nella schermata di conferma dell'importazione: i saldi del riparto il cui numero corrisponde a più unità.
+ * I saldi del riparto il cui numero corrisponde a più unità, nella schermata di conferma dell'importazione: una riga per saldo.
  *
  * Il menu di ogni saldo parte vuoto: l'unità consigliata (l'unica in cui compare la persona del saldo) è scritta sotto, e si prende solo
- * scegliendola, o con «Usa i consigli», che sceglie tutte le consigliate dei saldi ancora senza unità. Le scelte le salva il server
- * (`ImportController::decidi`); finché un saldo non ha la sua unità «Importa» resta spento.
+ * scegliendola, o con «Usa i consigli» della pagina, che sceglie tutte le consigliate dei saldi ancora senza unità. Le scelte le salva il
+ * server (`ImportController::decidi`); finché un saldo non ha la sua unità «Importa» resta spento.
  */
-import { computed } from 'vue';
-import vSelect from 'vue-select';
-import 'vue-select/dist/vue-select.css';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { Info } from 'lucide-vue-next';
+import BadgeElenco from '@/components/BadgeElenco.vue';
+import MenuFiltroSelect from '@/components/MenuFiltroSelect.vue';
 
 export type SaldoDaAssegnare = {
   chiave: string;
@@ -37,26 +32,16 @@ export type SaldoDaAssegnare = {
   scelta: string | null;
 };
 
-const props = defineProps<{ saldi: SaldoDaAssegnare[]; inviando?: boolean }>();
+defineProps<{ saldi: SaldoDaAssegnare[] }>();
 
-const emit = defineEmits<{
-  (e: 'scegli', chiave: string, unita: string): void;
-  (e: 'usa-consigli'): void;
-}>();
-
-const titolo = computed(() => (props.saldi.length === 1 ? '1 saldo: scegli l\'unità' : `${props.saldi.length} saldi: scegli l'unità`));
-
-/** I consigli che «Usa i consigli» prenderebbe: i saldi con una consigliata e ancora senza unità. */
-const consigliDaUsare = computed(() => props.saldi.filter((s) => s.consigliata && !s.scelta).length);
+const emit = defineEmits<{ (e: 'scegli', chiave: string, unita: string): void }>();
 
 function opzioni(s: SaldoDaAssegnare) {
   return s.candidate.map((c) => ({
-    chiave: c.chiave,
-    etichetta: `${c.descrizione} — ${c.persone.length ? c.persone.join(', ') : 'nessuna persona'}`,
+    value: c.chiave,
+    label: `${c.descrizione}, ${c.persone.length ? c.persone.join(', ') : 'nessuna persona'}`,
   }));
 }
-
-const chiaveDi = (o: { chiave: string }) => o.chiave;
 
 function scegli(s: SaldoDaAssegnare, unita: string | null) {
   if (unita && unita !== s.scelta) emit('scegli', s.chiave, unita);
@@ -75,6 +60,11 @@ function descrizione(s: SaldoDaAssegnare, chiave: string | null): string {
   return s.candidate.find((c) => c.chiave === chiave)?.descrizione ?? chiave ?? '';
 }
 
+function etichettaMenu(s: SaldoDaAssegnare): string {
+  const chi = s.persona ?? (s.cessato ? 'titolare cessato' : 'senza persona');
+  return `Unità per il saldo di ${chi}, unità ${numero(s)}`;
+}
+
 const PAROLE: Record<number, string> = { 2: 'due', 3: 'tre', 4: 'quattro', 5: 'cinque' };
 
 function nessunConsiglio(s: SaldoDaAssegnare): string {
@@ -87,71 +77,34 @@ function nessunConsiglio(s: SaldoDaAssegnare): string {
 </script>
 
 <template>
-  <Card class="border-amber-300 bg-amber-50/60 dark:border-amber-900/60 dark:bg-amber-950/20" data-saldi-da-assegnare>
-    <CardHeader class="flex-row items-start justify-between gap-4 space-y-0">
-      <div class="space-y-1.5">
-        <CardTitle class="flex items-center gap-2 text-base">
-          <Info class="h-4 w-4 text-amber-600 dark:text-amber-400" />
-          {{ titolo }}
-        </CardTitle>
-        <CardDescription>
-          Il riparto porta solo il numero dell'unità, e con quel numero ce ne sono più d'una. Dove la persona del saldo compare in una sola, te
-          la consiglio.
-        </CardDescription>
-      </div>
-      <Button
-        v-if="consigliDaUsare > 0"
-        size="sm"
-        variant="outline"
-        class="shrink-0 bg-background"
-        :disabled="inviando"
-        data-azione="usa-consigli"
-        @click="emit('usa-consigli')"
-      >
-        Usa i consigli ({{ consigliDaUsare }})
-      </Button>
-    </CardHeader>
-
-    <CardContent class="space-y-2">
-      <div
-        v-for="s in props.saldi"
-        :key="s.chiave"
-        class="rounded-md border bg-background p-3 text-sm"
-        :class="s.scelta ? 'border-emerald-300 dark:border-emerald-900/60' : ''"
-        data-saldo
-      >
-        <div class="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
-          <div class="flex flex-wrap items-center gap-2">
-            <Badge variant="outline">saldo</Badge>
-            <span v-if="s.persona" class="font-medium">{{ s.persona }}</span>
-            <span v-else class="font-medium">{{ s.cessato ? 'titolare cessato' : 'senza persona' }}</span>
-            <span class="text-muted-foreground">— unità «{{ numero(s) }}» del riparto<template v-if="s.riga">, riga {{ s.riga }}</template> · {{ s.importo }}{{ verso(s) }}</span>
-          </div>
-          <div class="menu-campo w-full md:w-96 md:shrink-0" data-menu-unita>
-            <v-select
-              :options="opzioni(s)"
-              label="etichetta"
-              :reduce="chiaveDi"
-              :model-value="s.scelta"
-              :clearable="false"
-              :disabled="inviando"
-              placeholder="Scegli l'unità…"
-              class="bg-background text-sm"
-              @update:model-value="scegli(s, $event)"
-            />
-          </div>
-        </div>
-
-        <p v-if="s.consigliata" class="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground" data-consiglio>
-          <Badge variant="outline" class="border-emerald-300 text-emerald-700 dark:border-emerald-900/60 dark:text-emerald-400">consigliata</Badge>
-          <span>{{ descrizione(s, s.consigliata) }}: è l'unica in cui compare {{ s.persona }}.</span>
-        </p>
-        <p v-else class="mt-2 text-xs text-muted-foreground" data-consiglio>{{ nessunConsiglio(s) }}</p>
-      </div>
-
-      <p class="pt-1 text-xs text-muted-foreground">
-        «Importa» resta spento finché non scegli. In alternativa «Importa senza i saldi» e li scrivi a mano.
+  <div
+    v-for="s in saldi"
+    :key="s.chiave"
+    class="flex flex-col gap-2 px-3.5 py-2.5 sm:flex-row sm:items-center sm:gap-4"
+    data-saldo
+  >
+    <div class="min-w-0 flex-1 text-[13px] leading-snug break-words">
+      <p class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+        <span class="font-semibold text-foreground">{{ s.persona ?? (s.cessato ? 'Titolare cessato' : 'Senza persona') }}</span>
+        <span class="text-muted-foreground tabular-nums">
+          <span class="whitespace-nowrap" data-importo>{{ s.importo }}{{ verso(s) }}</span> · unità {{ numero(s) }} del riparto<template v-if="s.riga">, riga {{ s.riga }}</template>
+        </span>
       </p>
-    </CardContent>
-  </Card>
+      <p v-if="s.consigliata" class="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground" data-consiglio>
+        <BadgeElenco tono="azzurro">consigliata</BadgeElenco>
+        <span>{{ descrizione(s, s.consigliata) }}: è l'unica in cui compare {{ s.persona }}.</span>
+      </p>
+      <p v-else class="mt-0.5 text-xs text-muted-foreground" data-consiglio>{{ nessunConsiglio(s) }}</p>
+    </div>
+    <div class="w-full min-w-0 shrink-0 sm:w-64 xl:w-72" data-menu-unita>
+      <MenuFiltroSelect
+        :model-value="s.scelta"
+        :options="opzioni(s)"
+        :clearable="false"
+        :aria-label="etichettaMenu(s)"
+        placeholder="Scegli l'unità…"
+        @update:model-value="scegli(s, $event)"
+      />
+    </div>
+  </div>
 </template>

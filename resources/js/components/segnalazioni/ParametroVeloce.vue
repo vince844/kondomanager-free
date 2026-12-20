@@ -33,12 +33,28 @@ const props = defineProps<{
     vuoto: string;
     puoModificare: boolean;
     inCorso?: boolean;
+    /** Mostra un pallino colorato pulito (stile scheda studio) al posto dell’icona cerchiata. */
+    conPallino?: boolean;
 }>();
 
 const emit = defineEmits<{ (e: 'scegli', valore: string): void }>();
 
 const scelta = computed(() => props.opzioni.find((o) => o.value === props.valore) ?? null);
 const testo = computed(() => (scelta.value ? trans(scelta.value.label) : props.vuoto));
+
+const PALLINO_PER_VALORE: Record<string, string> = {
+    aperta: 'bg-emerald-500',
+    'in lavorazione': 'bg-amber-500',
+    chiusa: 'bg-slate-400',
+    bassa: 'bg-emerald-500',
+    media: 'bg-blue-500',
+    alta: 'bg-orange-500',
+    urgente: 'bg-red-500',
+};
+
+function classePallino(valore: string): string {
+    return PALLINO_PER_VALORE[valore] ?? 'bg-slate-400';
+}
 </script>
 
 <template>
@@ -49,14 +65,20 @@ const testo = computed(() => (scelta.value ? trans(scelta.value.label) : props.v
                 :data-parametro-veloce="campo"
                 :aria-label="`${comando}: ${testo}`"
                 :disabled="inCorso"
-                class="-mx-1.5 flex min-h-8 w-[calc(100%+0.75rem)] min-w-0 items-center gap-2 rounded-md px-1.5 py-1 text-left transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60 pointer-coarse:min-h-10 dark:hover:bg-slate-800"
+                class="flex h-9 w-full min-w-0 cursor-pointer items-center gap-2 rounded-lg border border-border bg-card px-3 text-left text-[13px] transition-colors hover:border-slate-300 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60 pointer-coarse:min-h-10 dark:hover:border-slate-700"
             >
-                <component :is="scelta.icon" v-if="scelta" class="w-4 h-4 shrink-0" :class="scelta.colorClass" />
-                <span class="text-sm font-bold truncate" :class="scelta ? 'text-slate-900 dark:text-slate-100' : 'text-slate-400'" :title="testo">{{ testo }}</span>
-                <ChevronDown class="ml-auto h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" />
+                <span
+                    v-if="conPallino && scelta"
+                    aria-hidden="true"
+                    class="size-2 shrink-0 rounded-full"
+                    :class="classePallino(scelta.value)"
+                />
+                <component :is="scelta.icon" v-else-if="scelta" class="h-4 w-4 shrink-0" :class="scelta.colorClass" />
+                <span class="truncate font-medium" :class="scelta ? 'text-foreground' : 'text-muted-foreground'" :title="testo">{{ testo }}</span>
+                <ChevronDown class="ml-auto h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
             </button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" class="min-w-44">
+        <DropdownMenuContent align="start" class="min-w-48">
             <DropdownMenuItem
                 v-for="o in opzioni"
                 :key="o.value"
@@ -66,18 +88,30 @@ const testo = computed(() => (scelta.value ? trans(scelta.value.label) : props.v
                 class="gap-2 pointer-coarse:min-h-10"
                 @select="emit('scegli', o.value)"
             >
-                <component :is="o.icon" class="w-4 h-4 shrink-0" :class="o.colorClass" />
+                <span
+                    v-if="conPallino"
+                    aria-hidden="true"
+                    class="size-2 shrink-0 rounded-full"
+                    :class="classePallino(o.value)"
+                />
+                <component :is="o.icon" v-else class="h-4 w-4 shrink-0" :class="o.colorClass" />
                 <span>{{ trans(o.label) }}</span>
-                <Check v-if="o.value === valore" class="ml-auto h-4 w-4 text-slate-500" aria-hidden="true" />
+                <Check v-if="o.value === valore" class="ml-auto h-4 w-4 text-foreground" aria-hidden="true" />
             </DropdownMenuItem>
         </DropdownMenuContent>
     </DropdownMenu>
 
     <template v-else>
-        <div v-if="scelta" class="flex items-center gap-2" :data-parametro="campo">
-            <component :is="scelta.icon" class="w-4 h-4 shrink-0" :class="scelta.colorClass" />
-            <span class="text-sm font-bold text-slate-900 dark:text-slate-100 truncate" :title="testo">{{ testo }}</span>
+        <div v-if="scelta" class="flex min-h-9 items-center gap-2 rounded-lg border border-border/70 bg-muted/30 px-3" :data-parametro="campo">
+            <span
+                v-if="conPallino"
+                aria-hidden="true"
+                class="size-2 shrink-0 rounded-full"
+                :class="classePallino(scelta.value)"
+            />
+            <component :is="scelta.icon" v-else class="h-4 w-4 shrink-0" :class="scelta.colorClass" />
+            <span class="truncate text-[13px] font-medium text-foreground" :title="testo">{{ testo }}</span>
         </div>
-        <div v-else class="text-sm font-semibold text-slate-400" :data-parametro="campo">{{ vuoto }}</div>
+        <div v-else class="flex min-h-9 items-center rounded-lg border border-border/70 bg-muted/30 px-3 text-[13px] font-medium text-muted-foreground" :data-parametro="campo">{{ vuoto }}</div>
     </template>
 </template>

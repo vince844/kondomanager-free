@@ -1,6 +1,6 @@
 {
     "name": "kondomanager-free",
-    "version": "1.13.0-beta.4",
+    "version": "1.13.0-beta.5",
     "description": "KondoManager — software gestionale open source e self-hosted per amministratori di condominio, con contabilità in partita doppia.",
     "license": "AGPL-3.0-or-later",
     "homepage": "https://kondomanager.com",
@@ -46,6 +46,7 @@
         "vue-tsc": "^2.2.4"
     },
     "dependencies": {
+        "@fullcalendar/vue3": "^7.1.5",
         "@headlessui/vue": "^1.7.23",
         "@inertiajs/core": "^3.10.0",
         "@inertiajs/vue3": "^3.10.0",
@@ -75,6 +76,7 @@
         "lucide-vue-next": "^0.468.0",
         "reka-ui": "^2.12.0",
         "tailwind-merge": "^3.7.3",
+        "temporal-polyfill": "^1.0.9",
         "v-money3": "^3.27.0",
         "vaul-vue": "^0.4.1",
         "vee-validate": "^4.15.0",

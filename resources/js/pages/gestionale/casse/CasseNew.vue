@@ -12,15 +12,13 @@ import PageHeaderGuide from '@/components/PageHeaderGuide.vue';
 import { usePermission } from "@/composables/permissions";
 import CondominioDropdown from '@/components/CondominioDropdown.vue';
 import { Button } from '@/components/ui/button';
-import { Plus, LoaderCircle, Banknote, Building2, Wallet, Info, CheckCircle2, AlertTriangle } from 'lucide-vue-next'; 
+import { Plus, LoaderCircle, Banknote, Building2, Wallet, CheckCircle2, AlertTriangle } from 'lucide-vue-next'; 
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import InputError from '@/components/InputError.vue';
 import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Switch } from '@/components/ui/switch';
-import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'; 
-import MoneyInput from '@/components/MoneyInput.vue'; 
 import vSelect from "vue-select";
 import type { Building } from '@/types/buildings';
 import type { BreadcrumbItem } from '@/types';
@@ -28,6 +26,8 @@ import type { CassaOption, TipoCassa } from '@/types/gestionale/casse';
 import ScegliLaDelibera from '@/components/assemblee/ScegliLaDelibera.vue';
 import { gestisceLeAssemblee } from '@/lib/assemblee/permessi';
 import type { DeliberaDelMenu } from '@/types/assemblee';
+import MoneyInput from '@/components/MoneyInput.vue';
+import SuggerimentoDellaI from '@/components/assemblee/convocazione/SuggerimentoDellaI.vue';
 
 interface ContoOption {
     label: string;
@@ -258,22 +258,10 @@ const submit = () => {
                   <div class="sm:col-span-3">
                     <div class="flex items-center gap-2 mb-1.5">
                       <Label for="saldo_iniziale" class="font-bold text-xs uppercase tracking-widest text-slate-500">Saldo iniziale (apertura)</Label>
-                      <HoverCard>
-                        <HoverCardTrigger as-child>
-                          <button type="button" class="text-slate-400 hover:text-primary outline-none">
-                            <Info class="w-4 h-4" />
-                          </button>
-                        </HoverCardTrigger>
-                        <HoverCardContent class="w-72 p-4 bg-white dark:bg-slate-900 border-slate-200 shadow-xl">
-                          <h4 class="text-sm font-bold mb-2">Saldo di apertura</h4>
-                          <p class="text-xs text-slate-500 leading-relaxed">
-                            Inserisci l'importo presente sul conto al momento dell'apertura del gestionale.
-                          </p>
-                          <p class="text-xs text-slate-400 mt-2 italic">
-                            <strong>Positivo:</strong> soldi presenti · <strong>Negativo:</strong> conto in rosso
-                          </p>
-                        </HoverCardContent>
-                      </HoverCard>
+                      <SuggerimentoDellaI titolo="Saldo di apertura" testo="Inserisci l'importo presente sul conto al momento dell'apertura del gestionale. Positivo: soldi presenti. Negativo: conto in rosso.">
+                        <p>Inserisci l'importo presente sul conto al momento dell'apertura del gestionale.</p>
+                        <p class="text-neutral-300"><strong class="font-semibold text-white">Positivo:</strong> soldi presenti · <strong class="font-semibold text-white">Negativo:</strong> conto in rosso</p>
+                      </SuggerimentoDellaI>
                     </div>
                     <MoneyInput
                       id="saldo_iniziale"

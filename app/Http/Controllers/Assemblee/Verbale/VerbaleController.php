@@ -6,6 +6,7 @@
 namespace App\Http\Controllers\Assemblee\Verbale;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Assemblee\PortaleDelloStudioRequest;
 use App\Http\Requests\Assemblee\Verbale\GestiDelVerbaleRequest;
 use App\Http\Requests\Assemblee\Verbale\RegistraIlVerbaleRequest;
 use App\Models\Assemblee\Assemblea;
@@ -14,6 +15,7 @@ use App\Models\Assemblee\VerbaleDellAssemblea;
 use App\Models\Condominio;
 use App\Models\Documento;
 use App\Services\Assemblee\AccessoAlleAssemblee;
+use App\Services\Assemblee\PortaleDelleAssemblee;
 use App\Services\Assemblee\Verbale\ChiScriveIlVerbale;
 use App\Services\Assemblee\Verbale\ComposizioneDelVerbale;
 use App\Services\Assemblee\Verbale\GestiDelVerbale;
@@ -269,6 +271,17 @@ class VerbaleController extends Controller
         app(RegistrazioneDelVerbale::class)->annulla($verbaleDellAssemblea, (string) $request->input('motivo'), $request->user());
 
         return back()->with($this->flashSuccess('Registrazione n. ' . $numero . ' annullata: la riga resta nel registro, e il testo torna in bozza.'));
+    }
+
+    /** «Pubblica nel portale» (decisione 684): la copia del verbale registrato e i voti si leggono nel portale; toglierla chiede il motivo, e resta nel registro. */
+    public function nelPortale(PortaleDelloStudioRequest $request, Condominio $condominio, Assemblea $assemblea, VerbaleDellAssemblea $verbaleDellAssemblea): RedirectResponse
+    {
+        $this->assicuraLAssemblea($condominio, $assemblea);
+        abort_unless((int) $verbaleDellAssemblea->assemblea_id === (int) $assemblea->id, 404);
+        Gate::allowIf(AccessoAlleAssemblee::gestisce($request->user()), __('errors.403_message'));
+        PortaleDelleAssemblee::verbale($verbaleDellAssemblea, $request->boolean('acceso'), $request->input('motivo'), $request->user());
+
+        return back();
     }
 
     /** La pagina per il libro di carta del verbale registrato (decisione 595 (2)). */

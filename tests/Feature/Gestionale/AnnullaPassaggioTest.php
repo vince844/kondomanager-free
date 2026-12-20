@@ -61,10 +61,13 @@ use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 
 require_once __DIR__.'/GestionaleTestHelpers.php';
+require_once __DIR__ . '/../../Support/agendaDelPortale.php';
 
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
+    // Le cifre del portale accese: con l'interruttore spento la segnalazione del bonifico è un 404 (1505).
+    cifreDelPortaleAccese();
     app()[\Spatie\Permission\PermissionRegistrar::class]->forgetCachedPermissions();
     $permesso = Permission::firstOrCreate(['name' => 'Accesso pannello amministratore', 'guard_name' => 'web']);
     $ruolo = Role::firstOrCreate(['name' => 'admin', 'guard_name' => 'web']);

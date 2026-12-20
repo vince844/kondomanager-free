@@ -28,6 +28,7 @@ import {
     type Carta, type PersonaDaCompensare, type RataMaiEmessa, type Scelte, type SceltaDellAcconto, type SceltaDellInquilino,
 } from '@/lib/gestionale/esercizi/approvazione';
 import { centesimiDaImporto } from '@/lib/gestionale/pianiRate/totaliPerTipo';
+import { PULSANTE_CHIARO } from '@/components/impostazioni/caselle/classi';
 
 const props = defineProps<{
     carte: Carta[];
@@ -49,11 +50,10 @@ const AMBRA = 'bg-amber-50 text-amber-800 dark:bg-amber-950/50 dark:text-amber-3
 const VERDE = 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300';
 const GRIGIO = 'bg-muted text-muted-foreground';
 const VIOLA = 'bg-violet-50 text-violet-800 dark:bg-violet-950/50 dark:text-violet-300';
-const PULSANTE_CHIARO = 'inline-flex h-[30px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-neutral-300 bg-card px-2.5 text-xs font-semibold whitespace-nowrap text-foreground shadow-2xs transition-colors hover:bg-muted/70 disabled:cursor-not-allowed disabled:opacity-50 dark:border-border';
 const COLLEGAMENTO = 'text-xs font-medium whitespace-nowrap text-foreground underline underline-offset-2 hover:text-muted-foreground';
 const AVVISO = 'flex items-start gap-1.5 rounded-md border border-border bg-muted/50 px-3 py-2 text-xs leading-snug text-foreground';
 const SCHEDE = 'grid gap-2 sm:grid-cols-2';
-const CAMPO = 'h-[30px] w-full rounded-lg border border-neutral-300 bg-card px-2.5 text-[13px] tabular-nums text-foreground dark:border-border';
+const CAMPO = 'h-[30px] w-full rounded-lg border border-neutral-300 bg-card px-2.5 text-[13px] tabular-nums text-foreground dark:border-neutral-700 dark:bg-neutral-800';
 /** Il campo scrive «50,00», non «0.00»: la virgola dei decimali e il punto delle migliaia, due cifre, vuoto finché non si scrive. */
 const OPZIONI_DEL_CAMPO = { prefix: '', suffix: '', thousands: '.', decimal: ',', precision: 2, allowBlank: true, masked: true, disableNegative: true };
 
@@ -256,7 +256,7 @@ const minimoAMano = (somma: number, totale: number) => (somma > totale ? `${euro
                             <span class="mt-0.5 block text-xs break-words text-muted-foreground" data-testid="frase-dell-acconto">{{ a.frase }}</span>
                         </span>
                         <span class="flex shrink-0 flex-wrap gap-2" role="radiogroup" :aria-label="`Che cosa diventa l'acconto di ${a.nome}`">
-                            <label v-for="x in SCELTE_DELL_ACCONTO" :key="x.valore" class="inline-flex h-[30px] cursor-pointer items-center gap-1.5 rounded-lg border border-neutral-300 bg-card px-2.5 text-[13px] font-semibold whitespace-nowrap text-foreground shadow-2xs transition-colors hover:bg-muted/70 has-[:checked]:border-neutral-950 dark:border-border dark:has-[:checked]:border-white"
+                            <label v-for="x in SCELTE_DELL_ACCONTO" :key="x.valore" class="inline-flex h-[30px] cursor-pointer items-center gap-1.5 rounded-lg border border-neutral-300 bg-card px-2.5 text-[13px] font-semibold whitespace-nowrap text-foreground shadow-2xs transition-colors hover:bg-muted/70 has-[:checked]:border-neutral-950 dark:border-neutral-700 dark:bg-neutral-800 dark:hover:bg-neutral-700 dark:has-[:checked]:border-white"
                                 :class="x.valore === 'acconto' && !c.ordinaria ? 'cursor-not-allowed opacity-50' : ''"
                                 :data-scelta="x.valore">
                                 <input type="radio" :name="`acconto-${chiaveDellAcconto(a)}`" :value="x.valore" :checked="scelte.acconti[chiaveDellAcconto(a)] === x.valore"
@@ -291,7 +291,7 @@ const minimoAMano = (somma: number, totale: number) => (somma > totale ? `${euro
                         </span>
                         <span v-if="p.ha_stessa" class="flex shrink-0 flex-wrap gap-1.5" role="radiogroup" :aria-label="`Le unità di ${p.nome}`">
                             <label v-for="x in [{ valore: 'unita', nome: 'Per unità' }, { valore: 'compensa', nome: 'Compensa' }]" :key="x.valore"
-                                class="inline-flex h-[30px] cursor-pointer items-center gap-1.5 rounded-lg border border-neutral-300 bg-card px-2.5 text-xs font-semibold whitespace-nowrap text-foreground shadow-2xs transition-colors hover:bg-muted/70 has-[:checked]:border-neutral-950 dark:border-border dark:has-[:checked]:border-white"
+                                class="inline-flex h-[30px] cursor-pointer items-center gap-1.5 rounded-lg border border-neutral-300 bg-card px-2.5 text-xs font-semibold whitespace-nowrap text-foreground shadow-2xs transition-colors hover:bg-muted/70 has-[:checked]:border-neutral-950 dark:border-neutral-700 dark:bg-neutral-800 dark:hover:bg-neutral-700 dark:has-[:checked]:border-white"
                                 :data-scelta="x.valore">
                                 <input type="radio" :name="`compensa-${p.anagrafica_id}`" :value="x.valore" :checked="x.valore === 'unita' ? modo(p) === 'unita' : modo(p) !== 'unita'"
                                     class="shrink-0 accent-neutral-950 dark:accent-white" @change="scegliIlCompenso(scelte, p, x.valore === 'unita' ? 'unita' : 'compensa')" />

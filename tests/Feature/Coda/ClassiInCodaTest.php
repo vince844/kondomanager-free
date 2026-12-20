@@ -41,7 +41,9 @@ it('ogni classe ShouldQueue di app/ è in un elenco solo: si trattiene o gira se
     expect($senza)->toBe([], 'Classi in coda senza un elenco: ' . implode(', ', $senza))
         ->and($doppie)->toBe([])
         ->and($sparite)->toBe([], 'Classi negli elenchi che non ci sono più: ' . implode(', ', $sparite))
-        ->and(count($classi))->toBe(52);
+        // 53 dalla 1.13.0-beta.5: «Comunicazione da confermare» (ComunicazioneDaConfermareNotification); 55 dalla tappa 16 (decisione 1554 (3)):
+        // «Nuova assemblea nel portale» e «Verbale pubblicato».
+        ->and(count($classi))->toBe(55);
 });
 
 it('gli ascoltatori del gestionale e l\'avviso di sicurezza non si trattengono mai; ogni trattenuta ha una famiglia che dice chi decide', function () {
@@ -52,7 +54,7 @@ it('gli ascoltatori del gestionale e l\'avviso di sicurezza non si trattengono m
         expect(ClassiInCoda::siTrattiene($classe), $classe)->toBeFalse();
     }
     expect(ClassiInCoda::siTrattiene(\App\Notifications\Users\AvvisoDiSicurezzaNotification::class))->toBeFalse()
-        ->and(ClassiInCoda::TRATTENUTE)->toHaveCount(45);
+        ->and(ClassiInCoda::TRATTENUTE)->toHaveCount(48);
     foreach (ClassiInCoda::TRATTENUTE as $classe => $famiglia) {
         expect(in_array($famiglia, ['gestionale', 'comunicazioni', 'documenti', 'segnalazioni', 'commenti', 'allegati', 'utenti', 'portale'], true), $classe)->toBeTrue();
     }

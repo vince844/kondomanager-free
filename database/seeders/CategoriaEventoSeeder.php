@@ -11,16 +11,11 @@ use Illuminate\Database\Seeder;
 
 class CategoriaEventoSeeder extends Seeder
 {
-    /**
-     * Run the database seeds.
-     */
+    /** Le categorie di serie che mancano. Quelle che ci sono restano come sono: il colore l'ha scelto lo studio. */
     public function run(): void
     {
-        foreach (CategoriaEventoEnum::cases() as $categoriaEnum) {
-            CategoriaEvento::updateOrCreate(
-                ['name' => $categoriaEnum->value],
-                ['description' => $categoriaEnum->description()]
-            );
+        foreach (CategoriaEventoEnum::cases() as $quale) {
+            CategoriaEvento::diSerie($quale);
         }
     }
 }

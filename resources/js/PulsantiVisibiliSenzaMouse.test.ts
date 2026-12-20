@@ -14,6 +14,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { describe, expect, test } from 'vitest';
+import { ancoraVecchio } from '@/lib/cartelleAncoraVecchie';
 
 const RADICE = join(__dirname);
 
@@ -23,7 +24,12 @@ const NON_PULSANTI: Record<string, string> = {
     'components/gestionale/pianiDeiConti/conti/DettaglioConto.vue': 'freccia decorativa',
     // la «x» del messaggio a comparsa, che si chiude da solo e si chiude anche toccandolo
     'components/ui/toast/ToastClose.vue': 'chiusura del messaggio a comparsa',
+    // il bordo da cui si allunga un evento con il mouse; con il dito la griglia ne mostra un altro, tondo, dopo aver tenuto premuto l'evento (Coda 1055)
+    'components/eventi/GrigliaCalendarioAgenda.vue': 'bordo per allungare, con il mouse',
 };
+
+/** I file di `NON_PULSANTI` che arrivano con una tappa più avanti della 1.13.0-beta.5, per nome: la griglia dell'agenda, con la tappa 6. */
+const ARRIVANO_PIU_TARDI = ['components/eventi/GrigliaCalendarioAgenda.vue'];
 
 function componenti(cartella: string): string[] {
     return readdirSync(cartella).flatMap((nome) => {
@@ -77,6 +83,9 @@ describe('I pulsanti che compaiono al passaggio del mouse compaiono anche sul te
     test('gli elementi lasciati fuori esistono ancora e hanno ancora il gruppo nascosto', () => {
         for (const file of Object.keys(NON_PULSANTI)) {
             const trovato = tutti.find((c) => c.file === file);
+            // Si salta solo un file che arriva più tardi, scritto per nome e ancora nell'elenco delle cartelle vecchie (`lib/cartelleAncoraVecchie.ts`):
+            // se manca un altro file, anche del core, la prova è rossa.
+            if (!trovato && ARRIVANO_PIU_TARDI.includes(file) && ancoraVecchio(file)) continue;
             expect(trovato, file).toBeDefined();
             expect(classiNascosteAlMouse(trovato!.sorgente).length, file).toBeGreaterThan(0);
         }

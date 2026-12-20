@@ -154,6 +154,8 @@ function datiDiModifica(Comunicazione $c, Condominio $condominio, array $anagraf
     ];
 }
 
+// Dalla 1.13.0-beta.5 (decisione 1477) gli avvisi partono all'account di chi ce l'ha, non alla sua anagrafica: le prove sul destinatario
+// guardano l'account (`->user`).
 beforeEach(function () {
     app()[\Spatie\Permission\PermissionRegistrar::class]->forgetCachedPermissions();
 
@@ -177,7 +179,7 @@ it("chi viene aggiunto in modifica riceve la comunicazione, che per lui è nuova
         datiDiModifica($this->comunicazione, $this->condominio, [$this->giaDestinatario, $this->nuovo])
     );
 
-    Notification::assertSentTo($this->nuovo, NewComunicazioneNotification::class);
+    Notification::assertSentTo($this->nuovo->user, NewComunicazioneNotification::class);
 });
 
 it("chi era già destinatario non riceve un secondo «nuova comunicazione»", function () {
@@ -188,7 +190,7 @@ it("chi era già destinatario non riceve un secondo «nuova comunicazione»", fu
         datiDiModifica($this->comunicazione, $this->condominio, [$this->giaDestinatario, $this->nuovo])
     );
 
-    Notification::assertNotSentTo($this->giaDestinatario, NewComunicazioneNotification::class);
+    Notification::assertNotSentTo($this->giaDestinatario->user, NewComunicazioneNotification::class);
 });
 
 it('senza la casella, chi c\'era già non riceve niente del tutto', function () {
@@ -197,8 +199,8 @@ it('senza la casella, chi c\'era già non riceve niente del tutto', function () 
         datiDiModifica($this->comunicazione, $this->condominio, [$this->giaDestinatario], avvisa: false)
     );
 
-    Notification::assertNotSentTo($this->giaDestinatario, UpdatedComunicazioneNotification::class);
-    Notification::assertNotSentTo($this->giaDestinatario, NewComunicazioneNotification::class);
+    Notification::assertNotSentTo($this->giaDestinatario->user, UpdatedComunicazioneNotification::class);
+    Notification::assertNotSentTo($this->giaDestinatario->user, NewComunicazioneNotification::class);
 });
 
 it('con la casella spuntata, chi c\'era già riceve l\'avviso di MODIFICA', function () {
@@ -207,7 +209,7 @@ it('con la casella spuntata, chi c\'era già riceve l\'avviso di MODIFICA', func
         datiDiModifica($this->comunicazione, $this->condominio, [$this->giaDestinatario], avvisa: true)
     );
 
-    Notification::assertSentTo($this->giaDestinatario, UpdatedComunicazioneNotification::class);
+    Notification::assertSentTo($this->giaDestinatario->user, UpdatedComunicazioneNotification::class);
 });
 
 it("e il nuovo arrivato riceve comunque «nuova», non «aggiornata», anche con la casella spuntata", function () {
@@ -219,8 +221,8 @@ it("e il nuovo arrivato riceve comunque «nuova», non «aggiornata», anche con
         datiDiModifica($this->comunicazione, $this->condominio, [$this->giaDestinatario, $this->nuovo], avvisa: true)
     );
 
-    Notification::assertSentTo($this->nuovo, NewComunicazioneNotification::class);
-    Notification::assertNotSentTo($this->nuovo, UpdatedComunicazioneNotification::class);
+    Notification::assertSentTo($this->nuovo->user, NewComunicazioneNotification::class);
+    Notification::assertNotSentTo($this->nuovo->user, UpdatedComunicazioneNotification::class);
 });
 
 it('chi viene tolto dalla platea non riceve niente', function () {
@@ -231,7 +233,7 @@ it('chi viene tolto dalla platea non riceve niente', function () {
         datiDiModifica($this->comunicazione, $this->condominio, [$this->nuovo], avvisa: true)
     );
 
-    Notification::assertNothingSentTo($this->giaDestinatario);
+    Notification::assertNothingSentTo($this->giaDestinatario->user);
 });
 
 it('chi spegne solo «aggiornate» continua a ricevere le nuove', function () {
@@ -251,10 +253,10 @@ it('chi spegne solo «aggiornate» continua a ricevere le nuove', function () {
     );
 
     // A lui l'avviso di modifica non arriva…
-    Notification::assertNotSentTo($this->giaDestinatario, UpdatedComunicazioneNotification::class);
+    Notification::assertNotSentTo($this->giaDestinatario->user, UpdatedComunicazioneNotification::class);
 
     // …ma la preferenza sulle nuove è rimasta accesa, e il nuovo arrivato riceve la sua.
-    Notification::assertSentTo($this->nuovo, NewComunicazioneNotification::class);
+    Notification::assertSentTo($this->nuovo->user, NewComunicazioneNotification::class);
 });
 
 it("e chi spegne solo «nuove» non riceve la comunicazione da neo-destinatario", function () {
@@ -270,6 +272,6 @@ it("e chi spegne solo «nuove» non riceve la comunicazione da neo-destinatario"
         datiDiModifica($this->comunicazione, $this->condominio, [$this->giaDestinatario, $this->nuovo], avvisa: true)
     );
 
-    Notification::assertNotSentTo($this->nuovo, NewComunicazioneNotification::class);
-    Notification::assertSentTo($this->giaDestinatario, UpdatedComunicazioneNotification::class);
+    Notification::assertNotSentTo($this->nuovo->user, NewComunicazioneNotification::class);
+    Notification::assertSentTo($this->giaDestinatario->user, UpdatedComunicazioneNotification::class);
 });

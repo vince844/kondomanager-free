@@ -98,6 +98,8 @@ it('la mappa delle prossime azioni copre ogni tipo: ogni caso di EventoTipo e og
         'errore_avvisato' => 'Apri l\'errore',
         // Le email in attesa da più di 72 ore: l'elenco salvato nel compito.
         'email_ferme' => 'Scegli quali mandare',
+        // Le richieste dal profilo del portale (1.13.0-beta.5): l'elenco utenti filtrato sulla persona, o la sua anagrafica.
+        'richiesta_eliminazione_account' => 'Apri la richiesta', 'richiesta_correzione_dati' => 'Apri l\'anagrafica',
     ]);
 });
 
@@ -239,7 +241,7 @@ it('le ritenute da versare sono un tipo solo, anche scritte da due punti del pro
     icsCompito($this, 'versamento_ritenuta', ['importo' => 2000, 'fornitore' => 'Studio Bianchi'], 'F24 Ritenuta — Studio Bianchi');
     icsCompito($this, 'f24', [], 'Versare la ritenuta d\'acconto del mese');
     icsCompito($this, 'emissione_rata', [], 'Emettere rata 2');
-    $p = $this->actingAs($this->admin)->get(route('admin.inbox'))->viewData('page')['props'];
+    $p = inboxConIRiquadri($this->actingAs($this->admin));
 
     expect(collect($p['grafici']['tipi'])->firstWhere('tipo', 'versamento_ritenuta'))->toMatchArray(['etichetta' => 'Ritenute da versare', 'valore' => 2])
         ->and(collect($p['grafici']['tipi'])->pluck('tipo')->all())->not->toContain('f24');

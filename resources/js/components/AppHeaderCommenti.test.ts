@@ -13,12 +13,12 @@
 import { describe, expect, test, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 
-const utente = vi.hoisted(() => ({ permissions: [] as string[] }));
+const utente = vi.hoisted(() => ({ permissions: [] as string[], commenti: 0 }));
 
 vi.mock('@inertiajs/vue3', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@inertiajs/vue3')>()),
     Link: { props: ['href'], template: '<a :href="href"><slot /></a>' },
-    usePage: () => ({ url: '/admin/dashboard', props: { auth: { user: { id: 1, name: 'Studio', roles: [], permissions: utente.permissions } }, system_update: null, allegati_in_attesa: 0 } }),
+    usePage: () => ({ url: '/admin/dashboard', props: { auth: { user: { id: 1, name: 'Studio', roles: [], permissions: utente.permissions } }, system_update: null, allegati_in_attesa: 0, commenti_in_attesa: utente.commenti } }),
 }));
 vi.mock('laravel-vue-i18n', () => ({
     trans: (chiave: string) => chiave,
@@ -30,15 +30,17 @@ vi.mock('laravel-vue-i18n', () => ({
 
 const AppHeader = (await import('./AppHeader.vue')).default;
 
-function voci(permessi: string[]): string[] {
+function monta(permessi: string[]) {
     utente.permissions = permessi;
-    const w = mount(AppHeader, {
+    return mount(AppHeader, {
         global: {
             stubs: { Sheet: true, SheetContent: true, SheetTrigger: true, DropdownMenu: true, HoverCard: true, Tooltip: true, TooltipProvider: { template: '<div><slot /></div>' }, Breadcrumbs: true, UserMenuContent: true, AppLogo: true, AppLogoIcon: true },
         },
     });
+}
 
-    return w.findAll('a').map((a) => a.attributes('href') ?? '');
+function voci(permessi: string[]): string[] {
+    return monta(permessi).findAll('a').map((a) => a.attributes('href') ?? '');
 }
 
 describe('AppHeader — la voce «Commenti»', () => {
@@ -53,5 +55,22 @@ describe('AppHeader — la voce «Commenti»', () => {
     test('non c\'è senza il pannello o senza un permesso di lettura dei commenti', () => {
         expect(voci(['Visualizza commenti segnalazioni', 'Visualizza commenti comunicazioni'])).not.toContain('/admin/commenti');
         expect(voci(['Accesso pannello amministratore', 'Visualizza segnalazioni'])).not.toContain('/admin/commenti');
+    });
+});
+
+describe('AppHeader — il numero dei commenti da moderare', () => {
+    test('è il badge del menu di lato: quadrato nero con il numero bianco, non la pillola arancione', () => {
+        utente.commenti = 3;
+        const w = monta(['Accesso pannello amministratore', 'Visualizza commenti segnalazioni']);
+        const badge = w.findAll('[data-badge-menu-alto]');
+        expect(badge.length).toBeGreaterThan(0);
+        for (const b of badge) {
+            expect(b.text()).toBe('3');
+            expect(b.classes()).toEqual(expect.arrayContaining(['rounded-md', 'bg-slate-900', 'text-white', 'dark:bg-slate-100', 'h-[18px]']));
+            expect(b.classes()).not.toContain('rounded-full');
+            expect(b.classes().some((c) => c.includes('amber'))).toBe(false);
+        }
+        utente.commenti = 0;
+        expect(monta(['Accesso pannello amministratore', 'Visualizza commenti segnalazioni']).find('[data-badge-menu-alto]').exists()).toBe(false);
     });
 });

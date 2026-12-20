@@ -36,7 +36,8 @@ interface Voce {
   titolo: string; messaggio_originale: string; rimedio: string | null;
   perche: string | null; quante: number; righe: number[];
   origine: string; importata_il: string | null;
-  stato: 'aperto' | 'risolto' | 'superato' | 'spuntato' | 'messo_da_parte';
+  /** «nota» non chiede niente: dice com'è andata, e sta sotto, senza pulsanti. */
+  stato: 'aperto' | 'risolto' | 'superato' | 'spuntato' | 'messo_da_parte' | 'nota';
   verificabile: boolean; superata: boolean; nota: string | null;
   destinazione: { etichetta: string; url: string } | null;
 }
@@ -78,7 +79,8 @@ const sottotitolo = computed(() => {
 const mostraChiuse = ref(false);
 
 const aperte = computed(() => props.voci.filter((v) => v.stato === 'aperto' || v.stato === 'superato'));
-const chiuse = computed(() => props.voci.filter((v) => v.stato !== 'aperto' && v.stato !== 'superato'));
+const note = computed(() => props.voci.filter((v) => v.stato === 'nota'));
+const chiuse = computed(() => props.voci.filter((v) => !['aperto', 'superato', 'nota'].includes(v.stato)));
 
 const ETICHETTA_STATO: Record<string, string> = {
   risolto: 'sistemato',
@@ -205,6 +207,19 @@ function agisci(v: Voce, azione: 'spunta' | 'metti_da_parte' | 'riapri') {
               <Archive class="mr-1.5 h-3.5 w-3.5" />
               Metti da parte
             </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      <!-- Ciò che non chiede niente: si legge e basta, e non conta fra le cose da sistemare. -->
+      <Card v-if="note.length" data-testid="note">
+        <CardHeader class="pb-3">
+          <CardTitle class="flex items-center gap-2 text-base"><Info class="h-4 w-4 text-muted-foreground" /> Solo per saperlo</CardTitle>
+        </CardHeader>
+        <CardContent class="space-y-3 text-sm">
+          <div v-for="v in note" :key="v.chiave">
+            <p class="font-medium">{{ v.titolo }}<template v-if="v.quante > 1"> — e altre {{ v.quante - 1 }} righe simili.</template></p>
+            <p v-if="v.rimedio" class="text-muted-foreground">{{ v.rimedio }}</p>
           </div>
         </CardContent>
       </Card>

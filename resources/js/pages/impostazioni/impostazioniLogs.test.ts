@@ -52,12 +52,17 @@ function apri(righe = RIGHE) {
 
 const pulisci = (t: string | null | undefined) => (t ?? '').replace(/\s+/g, ' ').trim();
 const trDi = (destinatario: string) => {
-    const tr = pagina!.findAll('tbody tr').find((r) => r.text().includes(destinatario));
+    const tr = pagina!.findAll('[data-testid="riga-email"]').find((r) => r.text().includes(destinatario));
     if (!tr) throw new Error(`nessuna riga per ${destinatario}`);
     return tr;
 };
-/** Il testo della riga, una cella dopo l'altra (e le righe dentro la cella una dopo l'altra). */
-const riga = (destinatario: string) => pulisci(trDi(destinatario).findAll('td').map((td) => td.element.innerHTML.replace(/<[^>]+>/g, ' ')).join(' '));
+/** Il testo della riga come si legge dal computer, una colonna dopo l'altra: senza ciò che si vede solo al telefono (l'oggetto e la data ripetuti). */
+const riga = (destinatario: string) => {
+    const copia = trDi(destinatario).element.cloneNode(true) as HTMLElement;
+    copia.querySelectorAll('.md\\:hidden').forEach((n) => n.remove());
+
+    return pulisci(copia.innerHTML.replace(/<[^>]+>/g, ' '));
+};
 
 afterEach(() => {
     pagina?.unmount();
@@ -77,7 +82,7 @@ describe('il registro delle email scrive il motivo degli invii falliti (Coda 121
         expect(motivo.attributes('title')).toBe(MOTIVO);
     });
 
-    test('la riga riuscita e quella solo registrata non scrivono altro che il destinatario, l\'oggetto, il driver e la data', () => {
+    test('la riga riuscita e quella solo registrata non scrivono altro che lo stato, il destinatario, l\'oggetto, come è partita e la data', () => {
         apri();
         expect(trDi('riuscita@studio.example').find('[data-motivo-invio]').exists()).toBe(false);
         expect(trDi('registrata@studio.example').find('[data-motivo-invio]').exists()).toBe(false);
@@ -87,8 +92,8 @@ describe('il registro delle email scrive il motivo degli invii falliti (Coda 121
 
     test('controprova: una riga fallita senza motivo (registrata da una versione più vecchia) non scrive niente di più', () => {
         apri();
-        // Il destinatario, l'oggetto, il driver e la data (nel formato italiano della pagina).
-        expect(riga('vecchia@studio.example')).toMatch(/^vecchia@studio\.example Avviso smtp \d{2}\/\d{2}\/\d{4}/);
+        // Lo stato, il destinatario, l'oggetto, come è partita e la data (nel formato italiano della pagina).
+        expect(riga('vecchia@studio.example')).toMatch(/^Fallita vecchia@studio\.example Avviso Server SMTP \d{2}\/\d{2}\/\d{4}, \d{2}:\d{2}$/);
         expect(trDi('vecchia@studio.example').find('[data-motivo-invio]').exists()).toBe(false);
     });
 });
@@ -103,4 +108,9 @@ describe('senza un server di posta il registro dice che il messaggio non è part
         expect(trDi('riuscita@studio.example').find('[data-non-partita]').exists()).toBe(false);
         expect(trDi('fallita@studio.example').find('[data-non-partita]').exists()).toBe(false);
     });
+});
+
+test('la data di un\'email è con l\'ora di Roma, qualunque sia quella del computer (Coda 1035)', () => {
+    apri([{ ...RIGHE[0], sent_at: '2026-06-08T22:30:00Z' }]);
+    expect(riga('riuscita@studio.example')).toContain('09/06/2026, 00:30');
 });

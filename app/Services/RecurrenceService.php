@@ -8,6 +8,8 @@ namespace App\Services;
 use App\Helpers\DateHelper;
 use App\Models\Anagrafica;
 use App\Models\Evento;
+use App\Models\User;
+use App\Services\Assemblee\AccessoAlleAssemblee;
 use Carbon\Carbon;
 use App\Enums\Permission;
 use App\Enums\Role;
@@ -39,7 +41,8 @@ class RecurrenceService
      * Applica controlli di visibilità in base al ruolo (Admin vs Condòmino).
      *
      * @param int $days Giorni di ricerca (default 7)
-     * @param array $filters Filtri (date_from, date_to, search, category_id, ecc.)
+     * @param array $filters Filtri (date_from, date_to, search, category_id, ecc.); con `in_corso` anche gli eventi cominciati prima e non ancora
+     *                       finiti, nella lettura dello studio
      * @param int|null $page Pagina per impaginazione
      * @param int|null $perPage Elementi per pagina
      * @param Anagrafica|null $anagrafica Anagrafica dell'utente loggato
@@ -54,7 +57,9 @@ class RecurrenceService
         ?Anagrafica $anagrafica = null,
         ?Collection $condominioIds = null
     ): Collection|LengthAwarePaginator {
-        $now = Carbon::now();
+        // Adesso come l'agenda scrive le ore, cioè come si leggono a Roma (decisione 1443 (1)). Con l'ora di Greenwich alle 11:00 di Roma la riunione delle
+        // 10:30 era ancora fra le «Scadenze imminenti» della dashboard, del condòmino e di «Le mie scadenze»; d'estate lo scarto era di due ore.
+        $now = DateHelper::adessoComeSiLegge();
         $start = !empty($filters['date_from']) ? Carbon::parse($filters['date_from']) : $now;
         $end = !empty($filters['date_to']) ? Carbon::parse($filters['date_to']) : $now->copy()->addDays(min($days, self::MAX_DAYS));
 
@@ -71,6 +76,19 @@ class RecurrenceService
         return $page && $perPage
             ? $this->paginateResults($combined, $page, $perPage)
             : $combined;
+    }
+
+    /**
+     * Le date che una persona vede nell'agenda del portale (1.13.0-beta.5, tappa 12), fra due istanti: le regole del condòmino qui sotto, per
+     * chiunque guardi. Chi ha il pannello e un'anagrafica vede nel portale solo ciò che vede un condòmino (D3 della tappa 11): `getEventsInNextDays()`
+     * gli mostrerebbe l'agenda dello studio, e per questo il portale non la usa. Le rate non pagate restano anche se scadute, come prima.
+     */
+    public function perIlPortale(Carbon $inizio, Carbon $fine, Anagrafica $anagrafica, Collection $condominioIds): Collection
+    {
+        return $this->getUserScopedOneTimeEvents($inizio, $fine, [], $anagrafica, $condominioIds)
+            ->concat($this->getUserScopedRecurringEvents($inizio, $fine, [], $anagrafica, $condominioIds))
+            ->sortBy('occurs_at')
+            ->values();
     }
 
     /**
@@ -93,8 +111,10 @@ class RecurrenceService
             ->where(fn (Builder $q) => $this->visibiliAllAmministratore($q))
             ->with('categoria', 'condomini', 'anagrafiche');
 
-        $query->where(function ($q) use ($start, $end) {
+        $query->where(function ($q) use ($start, $end, $filters) {
             $q->whereBetween('start_time', [$start, $end])
+              ->when(! empty($filters['in_corso']), fn (Builder $c) => $c
+                  ->orWhere(fn (Builder $p) => $p->where('start_time', '<', $start)->where('end_time', '>', $start)))
               ->orWhere(function ($sub) {
                   // whereJsonContains è universale: gestisce MySQL e MariaDB senza whereRaw fragili
                   $sub->whereJsonContains('meta->requires_action', true)
@@ -210,7 +230,20 @@ class RecurrenceService
 
         $this->applyFilters($query, $filters);
 
-        return $query->get()->flatMap(fn($event) => $this->expandRecurringEvent($event, $start, $end, $filters));
+        return $query->get()->flatMap(fn($event) => $this->expandRecurringEvent($event, $this->inizioDellaLettura($event, $start, $filters), $end, $filters));
+    }
+
+    /**
+     * Con `in_corso` (il calendario, Coda 1055) una serie si legge da prima dell'inizio chiesto, di quanto dura un suo evento: la data cominciata il giorno
+     * prima e non ancora finita c'è. Chi chiama toglie quelle già finite.
+     */
+    private function inizioDellaLettura(Evento $event, Carbon $start, array $filters): Carbon
+    {
+        if (empty($filters['in_corso']) || ! $event->start_time || ! $event->end_time) {
+            return $start;
+        }
+
+        return $start->copy()->subSeconds((int) abs($event->start_time->diffInSeconds($event->end_time)));
     }
 
     /**
@@ -218,10 +251,25 @@ class RecurrenceService
      * («Ricordamelo», «Mettilo in agenda»: tipo `promemoria`) e i compiti aperti spostati da un «Ricordamelo» in attesa, nel giorno scelto. Gli altri compiti
      * dell'Inbox restano fuori dall'agenda, come prima. Il promemoria a parte di un compito che non c'è più o che il programma ha chiuso da solo non si mostra:
      * il compito è fatto. Ai condòmini niente di questo (le loro letture sono a parte).
+     *
+     * Le azioni in blocco dell'agenda (`EventiInBloccoController`) lavorano solo dentro queste righe: per questo è pubblico, e prende chi guarda.
      */
-    private function visibiliAllAmministratore(Builder $query): void
+    public function visibiliAllAmministratore(Builder $query, ?User $chi = null): void
     {
+        // Le sedute solo a chi vede le assemblee (1.13.0-beta.5): la regola della card dell'assemblea, `AccessoAlleAssemblee::vede()`.
+        $vedeLeSedute = AccessoAlleAssemblee::vede($chi ?? Auth::user());
+
         $query->where('eventi.visibility', '!=', 'hidden')
+            // Gli eventi «Solo lo studio» scritti a mano nell'agenda (decisione 935 (3)): nascosti al portale, non allo studio.
+            // Sono quelli senza `meta` e senza un tipo di compito; i compiti dell'Inbox hanno sempre l'uno e l'altro.
+            // Senza un legame (`eventable`), come `EventoPolicy::eDAgenda()`: una voce scritta dal programma per un'altra scheda non passa di qui.
+            ->orWhere(fn (Builder $s) => $s->where('eventi.visibility', 'hidden')
+                ->whereNull('eventi.meta')
+                ->whereNull('eventi.eventable_type')
+                ->where(fn (Builder $t) => $t->whereNull('eventi.tipo')->orWhere('eventi.tipo', \App\Enums\EventoTipo::AGENDA->value)))
+            // Le sedute delle assemblee (`AgendaDellAssemblea`): nascoste al portale (decisione 452 (4)), scritte per lo studio. Solo a chi vede le assemblee.
+            ->when($vedeLeSedute, fn (Builder $q) => $q->orWhere(fn (Builder $s) => $s->where('eventi.visibility', 'hidden')
+                ->where('eventi.eventable_type', (new \App\Models\Assemblee\Assemblea())->getMorphClass())))
             ->orWhere(fn (Builder $p) => $p->where('eventi.tipo', \App\Enums\EventoTipo::PROMEMORIA->value)
                 ->whereNotExists(fn ($r) => $r->selectRaw('1')->from('risposte_promemoria as rp')
                     ->leftJoin('eventi as compito', 'compito.id', '=', 'rp.evento_id')
@@ -276,13 +324,18 @@ class RecurrenceService
 
         try {
             $rule = new Rule($rec->rrule, new \DateTime($event->start_time, new \DateTimeZone($timezone)));
-            $transformer = new ArrayTransformer();
 
+            // Recurr si ferma a 732 date contate dall'inizio della serie, non della lettura: una serie giornaliera cominciata più di due anni prima
+            // spariva dall'elenco, dalle card, dal calendario e dalla dashboard (decisione 1443 (2)). Ora le date prima della lettura non si contano
+            // (il terzo argomento di `transform`), la lettura si ferma alla sua ultima data e il limite vale per le date lette, fino all'ultimo giorno.
+            // Una regola con COUNT (l'agenda non lo scrive) conta ogni data dall'inizio, come vuole la regola: lì il limite è il COUNT.
+            $conCount = $rule->getCount() !== null;
+            $config = new ArrayTransformerConfig();
+            $config->setVirtualLimit(max(732, $conCount ? (int) $rule->getCount() : (int) $start->diffInDays($end, true) + 2));
             if (strtolower($rec->frequency) === 'monthly') {
-                $config = new ArrayTransformerConfig();
                 $config->enableLastDayOfMonthFix();
-                $transformer->setConfig($config);
             }
+            $transformer = new ArrayTransformer($config);
 
             $constraint = new BetweenConstraint(
                 new \DateTime($start, new \DateTimeZone($timezone)),
@@ -290,7 +343,7 @@ class RecurrenceService
                 true
             );
 
-            $occurrences = $transformer->transform($rule, $constraint);
+            $occurrences = $transformer->transform($rule, $constraint, $conCount);
 
             return collect($occurrences)
                 ->map(fn($occurrence) => $this->buildOccurrenceClone($event, Carbon::instance($occurrence->getStart())))
@@ -330,6 +383,11 @@ class RecurrenceService
             $query->whereIn('category_id', $filters['category_id']);
         }
 
+        if (!empty($filters['condominio_id'])) {
+            $condominioId = (int) $filters['condominio_id'];
+            $query->whereHas('condomini', fn (Builder $q) => $q->where('condomini.id', $condominioId));
+        }
+
         if (!empty($filters['exclude_type'])) {
             $query->where(function ($q) use ($filters) {
                 $q->whereRaw(
@@ -365,41 +423,6 @@ class RecurrenceService
             $page,
             ['path' => LengthAwarePaginator::resolveCurrentPath(), 'query' => request()->query()]
         );
-    }
-
-    /**
-     * Recupera le statistiche in tempo reale (badge numerici) per la dashboard dell'Admin.
-     */
-    public function getUpcomingStats(): array
-    {
-        return [
-            'next_seven_days'          => $this->countEventsInNextDays(7),
-            'next_fourteen_days'       => $this->countEventsInNextDays(14),
-            'next_twentyeight_days'    => $this->countEventsInNextDays(28),
-            'expired_last_seven_days'  => $this->countExpiredEventsLast7Days(),
-        ];
-    }
-
-    /**
-     * Helper per il conteggio veloce degli eventi in scadenza nei prossimi X giorni.
-     */
-    private function countEventsInNextDays(int $days): int
-    {
-        return $this->getEventsInNextDays($days)->count();
-    }
-
-    /**
-     * La carta «Ultimi 7 giorni»: conta ciò che l'elenco mostra cliccandola, lo stesso intervallo (dai sette giorni prima a oggi) con la
-     * stessa lettura. «Oggi» è il giorno di chi guarda, non quello di Greenwich: la pagina manda le date del suo calendario.
-     */
-    public function countExpiredEventsLast7Days(): int
-    {
-        $oggi = Carbon::parse(DateHelper::oggiUtente());
-
-        return $this->getEventsInNextDays(filters: [
-            'date_from' => $oggi->copy()->subDays(7)->toDateString(),
-            'date_to'   => $oggi->toDateString(),
-        ])->count();
     }
 
     /**

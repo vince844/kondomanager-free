@@ -97,7 +97,10 @@ it('la comunicazione salvata dalla pagina: l\'oggetto cambiato e i condomini, co
         ->toBe(['Oggetto comunicazione: Chiusura dell\'acqua → Lavori al portone', 'Priorità comunicazione: Media → Alta'])
         ->and($dati->oggetto_nome)->toBe('Comunicazione «Lavori al portone»')
         ->and($righe->firstWhere(fn ($r) => ($r->campi[0]['chiave'] ?? null) === 'condomini')->campi[0])
-        ->toMatchArray(['etichetta' => 'Condomini', 'prima' => 'Via Roma 12', 'dopo' => 'Via Roma 12, Corso Italia 3']);
+        ->toMatchArray(['etichetta' => 'Condomini', 'prima' => 'Via Roma 12', 'dopo' => 'Via Roma 12, Corso Italia 3'])
+        // I condomìni di una comunicazione restano «Condomini» anche alla lettura: «collegati» è solo della persona (decisione 1009).
+        ->and(\App\Services\RegistroModifiche\LetturaDelRegistro::perLaPagina($righe->firstWhere(fn ($r) => ($r->campi[0]['chiave'] ?? null) === 'condomini'))['campi'][0]['etichetta'])
+        ->toBe('Condomini');
 });
 
 it('la segnalazione: lo stato cambiato e le persone collegate, che entrano fra i soggetti', function () {

@@ -829,11 +829,11 @@ const getImportoStyle = (riga: any) => {
                                 <Tooltip>
                                     <TooltipTrigger as-child>
                                         <button type="button" aria-label="Che cosa vuol dire" data-testid="spiegazione-del-credito"
-                                            class="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300">
+                                            class="inline-flex h-4 w-4 shrink-0 items-center justify-center cursor-help text-muted-foreground transition-colors hover:text-foreground">
                                             <Info class="h-3.5 w-3.5" />
                                         </button>
                                     </TooltipTrigger>
-                                    <TooltipContent side="bottom" class="max-w-xs">
+                                    <TooltipContent side="bottom">
                                         <div class="space-y-1 text-xs leading-snug" data-testid="note-del-credito">
                                             <p v-if="stats.credito_per_gestione.length > 1">Il credito di una gestione copre le rate della stessa gestione.</p>
                                             <!-- Il lordo, quando non coincide con il netto: comprende le quote a credito delle rate in bozza, e quelle già tolte dal debito. -->
@@ -1187,11 +1187,11 @@ const getImportoStyle = (riga: any) => {
                                        <TooltipProvider v-if="riga.breakdown" :delayDuration="0">
                                             <Tooltip>
                                                 <TooltipTrigger as-child>
-                                                    <div class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-blue-50 text-blue-500 hover:bg-blue-100 hover:text-blue-600 transition-colors cursor-help shadow-sm border border-blue-100 dark:bg-blue-950/40 dark:border-blue-900/50 dark:hover:bg-blue-900/40">
-                                                        <Info class="w-3 h-3" />
+                                                    <div class="inline-flex items-center justify-center w-5 h-5 cursor-help text-muted-foreground transition-colors hover:text-foreground">
+                                                        <Info class="h-3.5 w-3.5" />
                                                     </div>
                                                 </TooltipTrigger>
-                                                <TooltipContent side="right" class="bg-slate-900 border-slate-700 text-slate-200 p-4 w-80 shadow-xl rounded-lg z-50">
+                                                <TooltipContent side="right" class="w-80 z-50">
                                                     
                                                     <div class="text-xs font-bold text-slate-400 mb-3 uppercase tracking-wider border-b border-slate-700 pb-1 flex justify-between">
                                                         <span>

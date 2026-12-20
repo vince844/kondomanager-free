@@ -18,6 +18,7 @@ use App\Models\User;
 use App\Settings\GeneralSettings;
 use App\Traits\HandleFlashMessages;
 use App\Traits\HasProtectedRoles;
+use App\Support\Utenti\SchedeDellaSezioneUtenti;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
@@ -59,7 +60,9 @@ class RoleController extends Controller
         });
         
         return Inertia::render('ruoli/ElencoRuoli', [
-            'roles' => RoleResource::collection($roles)
+            'roles' => RoleResource::collection($roles),
+            // Le schede della sezione con i loro numeri (decisione 950 (3)), in una chiusura: un ricarico parziale non la ricalcola.
+            'schede' => fn () => SchedeDellaSezioneUtenti::per(request()->user()),
         ]);
     }
 

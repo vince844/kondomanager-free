@@ -123,7 +123,7 @@ final class NuovoTitolareNonConvocato
         $notaTitolo = 'Dopo l\'invio, l\'' . $nomeUnita . ' ' . $cosa . '.';
         $notaFrase = 'Il passaggio' . ($uscente !== null ? ' da ' . $uscente : '') . ' a ' . $nome . ' è registrato con decorrenza '
             . $subentro->decorrenza->format('d/m') . '. ' . $nome . ' non ha ricevuto la convocazione, e all\'assemblea vota ' . $nome
-            . '. Un compito nell\'Action inbox te lo ricorda; decidi tu come procedere.';
+            . '. Un compito in «Da fare» te lo ricorda; decidi tu come procedere.';
 
         return InboxService::createTask(EventoTipo::NUOVO_TITOLARE_NON_CONVOCATO, $titolo, $notaFrase,
             Carbon::parse(now()->setTimezone((string) config('app.user_timezone', 'Europe/Rome'))->format('Y-m-d') . ' ' . CompitiDellaConvocazione::ORA . ':00',

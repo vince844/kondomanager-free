@@ -4,282 +4,213 @@ Copyright (C) Vincenzo Vecchio — KondoManager, https://github.com/vince844/kon
 Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 -->
 <script setup lang="ts">
-
-import { Head, useForm, Link } from '@inertiajs/vue3';
-import { onMounted } from 'vue';
-import AppLayout from '@/layouts/AppLayout.vue';
-import { Button } from '@/components/ui/button';
-import Heading from '@/components/Heading.vue';
-import { Label } from '@/components/ui/label';
-import { Input } from '@/components/ui/input';
-import { Checkbox } from '@/components/ui/checkbox';
-import InputError from '@/components/InputError.vue';
-import { Textarea } from '@/components/ui/textarea';
-import { LoaderCircle, Pencil, List, Info } from 'lucide-vue-next';
-import vSelect from "vue-select";
-import { Separator } from '@/components/ui/separator';
-import { priorityConstants } from '@/lib/comunicazioni/constants';
-import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
-import { usePermission } from "@/composables/permissions";
+/**
+ * «Modifica comunicazione» del condòmino con i permessi in più, nella forma di «Modifica comunicazione» dello studio (decisione 1547 (3)):
+ * in alto «‹ Bacheca» e «Guida», i campi in riquadri, «Salva» e «Annulla» in fondo. I campi sono quelli di prima
+ * (`UpdateUserComunicazioneRequest`): l'oggetto, il testo, i condomini, la priorità, «In evidenza» e «Privata». Gli allegati si
+ * aggiungono dalla pagina della comunicazione, come prima.
+ */
+import { computed, onMounted, ref } from 'vue';
+import { Head, useForm } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
-import type { Building } from '@/types/buildings';
+import PortaleLayout from '@/layouts/PortaleLayout.vue';
+import InputError from '@/components/InputError.vue';
+import SuggerimentoDellaI from '@/components/assemblee/convocazione/SuggerimentoDellaI.vue';
+import MenuFiltroSelect, { type OpzioneFiltroSelect } from '@/components/MenuFiltroSelect.vue';
+import MenuFiltroMultiSelect, { type OpzioneMultiSelect } from '@/components/MenuFiltroMultiSelect.vue';
+import AvvisoDelPortale from '@/components/portale/telaio/AvvisoDelPortale.vue';
+import BarraDelDettaglio from '@/components/portale/dettaglio/BarraDelDettaglio.vue';
+import BarreDelModulo from '@/components/portale/moduli/BarreDelModulo.vue';
+import GuidaDelModulo from '@/components/portale/moduli/GuidaDelModulo.vue';
+import SezioneDelModulo from '@/components/portale/moduli/SezioneDelModulo.vue';
+import { Input } from '@/components/ui/input';
+import { Switch } from '@/components/ui/switch';
+import { Textarea } from '@/components/ui/textarea';
+import { usePermission } from '@/composables/permissions';
+import { usePuliziaErrori } from '@/composables/usePuliziaErrori';
+import { priorityConstants } from '@/lib/comunicazioni/constants';
+import { CAMPO, CAMPO_ERRATO, CAMPO_LUNGO } from '@/lib/moduli/campi';
+import { PUNTO_DELLA_PRIORITA } from '@/lib/portale/moduli';
+import { scorriAlPrimoErrore } from '@/lib/scorrimentoAlPrimoErrore';
 import type { Comunicazione } from '@/types/comunicazioni';
-import type { PriorityType } from '@/types/comunicazioni';
+
+defineOptions({ name: 'ComunicazioniEditDelCondomino' });
+
+/** Un condominio del menu: dal server arriva come `{ value, label }` (`CondominioOptionsResource`). */
+type CondominioDelMenu = { value?: number | string; label?: string; id?: number; nome?: string };
 
 const props = defineProps<{
-  comunicazione: Comunicazione;
-  condomini: Building[];
-}>();  
+    comunicazione: Comunicazione;
+    condomini: CondominioDelMenu[];
+}>();
 
 const { generateRoute } = usePermission();
 
 const form = useForm({
-  subject: props.comunicazione?.subject ?? '',
-  description: props.comunicazione?.description ?? '',
-  priority: props.comunicazione?.priority ?? '',
-  condomini_ids: props.comunicazione?.condomini?.options?.map(c => c.value) ?? [],
-  is_featured: !!props.comunicazione?.is_featured,
-  is_private: !!props.comunicazione?.is_private,
+    subject: props.comunicazione?.subject ?? '',
+    description: props.comunicazione?.description ?? '',
+    priority: props.comunicazione?.priority ?? '',
+    condomini_ids: props.comunicazione?.condomini?.options?.map((c) => c.value) ?? [],
+    is_featured: !!props.comunicazione?.is_featured,
+    is_private: !!props.comunicazione?.is_private,
 });
 
 onMounted(() => {
-    form.condomini_ids = props.comunicazione?.condomini?.options?.map(c => c.value) ?? [];
-})
+    form.condomini_ids = props.comunicazione?.condomini?.options?.map((c) => c.value) ?? [];
+});
+
+const guidaAperta = ref(false);
+const elenco = computed(() => route(generateRoute('comunicazioni.index')));
+
+const opzioniCondomini = computed<OpzioneMultiSelect[]>(() =>
+    (props.condomini ?? []).map((c) => ({ value: Number(c.value ?? c.id), label: String(c.label ?? c.nome ?? '') })),
+);
+
+const opzioniPriorita = computed<OpzioneFiltroSelect[]>(() =>
+    [...priorityConstants].reverse().map((p) => ({ value: p.value, label: p.label, dot: PUNTO_DELLA_PRIORITA[p.value] })),
+);
+
+// Il messaggio se ne va quando il campo cambia, non quando riceve il cursore: il salto al primo errore ce lo porta, e lo avrebbe cancellato.
+usePuliziaErrori(form);
+
+function cambiaPriorita(valore: string | null): void {
+    if (valore) form.priority = valore;
+}
+
+function cambiaCondomini(valori: Array<string | number>): void {
+    form.condomini_ids = valori.map((v) => Number(v));
+}
 
 const submit = () => {
-  form.put(route(generateRoute('comunicazioni.update'), { id: props.comunicazione.id }), {
-    preserveScroll: true
-  });
+    form.put(route(generateRoute('comunicazioni.update'), { id: props.comunicazione.id }), {
+        preserveScroll: true,
+        onError: (errori) => {
+            scorriAlPrimoErrore(errori);
+        },
+    });
 };
-
 </script>
 
 <template>
-  <Head :title="trans('comunicazioni.header.edit_communication_head')" />
-  
-  <AppLayout>
-    <div class="px-4 py-6">
+    <Head :title="trans('comunicazioni.header.edit_communication_head')" />
 
-      <Heading 
-        :title="trans('comunicazioni.header.edit_communication_title')" 
-        :description="trans('comunicazioni.header.edit_communication_description')" 
-      />
+    <PortaleLayout>
+        <AvvisoDelPortale />
 
-      <form class="space-y-2" @submit.prevent="submit">
-        
-        <!-- Container for buttons (wraps buttons for alignment) -->
-        <div class="flex flex-col lg:flex-row lg:justify-end space-y-2 lg:space-y-0 lg:space-x-2 items-start lg:items-center">
+        <form class="space-y-5 pb-24 lg:pb-0" novalidate @submit.prevent="submit">
+            <h1 class="sr-only">{{ trans('comunicazioni.header.edit_communication_title') }}</h1>
 
-            <Button :disabled="form.processing" class="lg:flex h-8 w-full lg:w-auto">
-                <Pencil class="w-4 h-4" v-if="!form.processing" />
-                <LoaderCircle v-if="form.processing" class="h-4 w-4 animate-spin" />
-                {{trans('comunicazioni.actions.save_communication')}}
-            </Button>
+            <BarraDelDettaglio :torna-href="elenco" :torna-testo="trans('portale.bacheca.azioni.torna')" torna-azione="bacheca" @guida="guidaAperta = true" />
 
-            <Button type="button" class="lg:flex h-8 w-full lg:w-auto">
-                <List class="w-4 h-4" />
-                <Link :href="route(generateRoute('comunicazioni.index'))" class="block lg:inline">
-                  {{ trans('comunicazioni.actions.list_communications') }}
-                </Link>
-            </Button>
+            <div class="grid grid-cols-1 items-start gap-5 md:grid-cols-[minmax(0,2fr)_minmax(0,340px)]">
+                <div class="min-w-0 space-y-4">
+                    <SezioneDelModulo :titolo="trans('portale.moduli.comunicazione.sezione')" :nota="trans('portale.moduli.obbligatori')">
+                        <div class="space-y-1.5">
+                            <label for="subject" class="inline-flex items-center gap-1 text-xs font-semibold text-foreground">
+                                <span>{{ trans('comunicazioni.label.subject') }}</span>
+                                <span class="text-red-600 dark:text-red-400" aria-hidden="true">*</span>
+                            </label>
+                            <Input
+                                id="subject"
+                                v-model="form.subject"
+                                :class="[CAMPO, form.errors.subject ? CAMPO_ERRATO : '']"
+                                :placeholder="trans('comunicazioni.placeholder.subject')"
+                            />
+                            <InputError :message="form.errors.subject" />
+                        </div>
 
-        </div>
-
-        <!-- Two-column layout (3:1 ratio) -->
-        <div class="grid grid-cols-1 lg:grid-cols-4 gap-3">
-          <!-- Main Card (3/4 width) -->
-          <div class="col-span-1 lg:col-span-3 mt-3">
-            <div class="bg-white dark:bg-muted rounded shadow-sm p-6 space-y-4 border">
-              <!-- subject field -->
-              <div class="mt-2 grid grid-cols-1 gap-y-6 gap-x-4 sm:grid-cols-6">
-                <div class="sm:col-span-3">
-                  <Label for="subject">{{ trans('comunicazioni.label.subject') }}</Label>
-                  <Input 
-                    id="subject" 
-                    class="mt-1 block w-full"
-                    v-model="form.subject" 
-                    v-on:focus="form.clearErrors('subject')"
-                    :placeholder="trans('comunicazioni.placeholder.subject')" 
-                  />
-                  <InputError :message="form.errors.subject" />
+                        <div class="space-y-1.5">
+                            <label for="description" class="inline-flex items-center gap-1 text-xs font-semibold text-foreground">
+                                <span>{{ trans('comunicazioni.label.description') }}</span>
+                                <span class="text-red-600 dark:text-red-400" aria-hidden="true">*</span>
+                            </label>
+                            <Textarea
+                                id="description"
+                                v-model="form.description"
+                                :class="[CAMPO_LUNGO, 'min-h-[12rem]', form.errors.description ? CAMPO_ERRATO : '']"
+                                :placeholder="trans('comunicazioni.placeholder.description')"
+                            />
+                            <InputError :message="form.errors.description" />
+                        </div>
+                    </SezioneDelModulo>
                 </div>
-              </div> 
 
-              <div class="mt-2 grid grid-cols-1 gap-y-6 gap-x-4 sm:grid-cols-6">
-                <div class="sm:col-span-6">
-                  <Label for="description">{{ trans('comunicazioni.label.description') }}</Label>
-                  <Textarea 
-                    id="description" 
-                    class="mt-1 block w-full min-h-[320px]"
-                    v-model="form.description" 
-                    v-on:focus="form.clearErrors('description')"
-                    :placeholder="trans('comunicazioni.placeholder.description')" 
-                  />
-                  <InputError :message="form.errors.description" />
-                </div>
-              </div> 
-            </div>
-          </div>
+                <div class="min-w-0 space-y-4">
+                    <SezioneDelModulo :titolo="trans('comunicazioni.label.buildings')">
+                        <div class="space-y-1.5">
+                            <label for="condomini_ids" class="inline-flex items-center gap-1 text-xs font-semibold text-foreground">
+                                <span>{{ trans('comunicazioni.label.buildings') }}</span>
+                                <span class="text-red-600 dark:text-red-400" aria-hidden="true">*</span>
+                            </label>
+                            <MenuFiltroMultiSelect
+                                id="condomini_ids"
+                                :model-value="form.condomini_ids"
+                                :options="opzioniCondomini"
+                                :placeholder="trans('comunicazioni.placeholder.buildings')"
+                                :placeholder-ricerca="trans('portale.moduli.cerca')"
+                                :testo-vuoto="trans('comunicazioni.table.no_results')"
+                                :etichetta-singolare="trans('portale.moduli.condominio_scelto')"
+                                :etichetta-plurale="trans('portale.moduli.condomini_scelti')"
+                                :errore="Boolean(form.errors.condomini_ids)"
+                                @update:model-value="cambiaCondomini"
+                            />
+                            <InputError :message="form.errors.condomini_ids" />
+                        </div>
+                    </SezioneDelModulo>
 
-          <!-- Side Card (1/4 width) -->
-          <div class="col-span-1 mt-3">
-            <div class="bg-white dark:bg-muted rounded shadow-sm p-3 border">
-
-              <div class="pt-3 grid grid-cols-1 sm:grid-cols-6">
-                <div class="sm:col-span-6">
-                  <div class="flex items-center text-sm font-medium mb-1 gap-x-2">
-                        <Label for="priority">{{ trans('comunicazioni.label.priority') }}</Label>
-
-                        <HoverCard>
-                            <HoverCardTrigger as-child>
-                            <button type="button" class="cursor-pointer">
-                                <Info class="w-4 h-4 text-muted-foreground" />
-                            </button>
-                            </HoverCardTrigger>
-                            <HoverCardContent class="w-80">
-                            <div class="flex justify-between space-x-4">
-                                <div class="space-y-1">
-                                <h4 class="text-sm font-semibold">{{ trans('comunicazioni.label.priority') }}</h4>
-                                <p class="text-sm">
-                                    {{ trans('comunicazioni.tooltip.priority') }}
-                                </p>
-                                </div>
+                    <SezioneDelModulo :titolo="trans('portale.moduli.comunicazione.opzioni')">
+                        <div class="space-y-1.5">
+                            <div class="flex min-h-[20px] items-center gap-1.5">
+                                <label for="priority" class="inline-flex items-center gap-1 text-xs font-semibold text-foreground">
+                                    <span>{{ trans('comunicazioni.label.priority') }}</span>
+                                    <span class="text-red-600 dark:text-red-400" aria-hidden="true">*</span>
+                                </label>
+                                <SuggerimentoDellaI :testo="trans('comunicazioni.tooltip.priority')" />
                             </div>
-                            </HoverCardContent>
-                        </HoverCard>
-                  </div>
-                  <v-select 
-                    id="priority" 
-                    :options="priorityConstants" 
-                    label="label" 
-                    v-model="form.priority"
-                    :placeholder="trans('comunicazioni.placeholder.priority')" 
-                    @update:modelValue="form.clearErrors('priority')" 
-                    :reduce="(priority: PriorityType) => priority.value"
-                  >
-                    <template #no-options>{{ trans('comunicazioni.table.no_results') }}</template>
-                    <!-- Dropdown list items -->
-                    <template #option="{ label, icon }">
-                      <div class="flex items-center gap-2">
-                        <component :is="icon" class="w-4 h-4 text-muted-foreground" />
-                        <span>{{ trans(label) }}</span>
-                      </div>
-                    </template>
-
-                    <!-- Selected option display -->
-                    <template #selected-option="{ label, icon }">
-                      <div class="flex items-center gap-2">
-                        <component :is="icon" class="w-4 h-4 text-muted-foreground" />
-                        <span>{{ trans(label) }}</span>
-                      </div>
-                    </template>
-                  </v-select>
-
-                  <InputError :message="form.errors.priority" />
-                </div>
-              </div>
-
-              <div class="pt-3 grid grid-cols-1 sm:grid-cols-6">
-                  <div class="sm:col-span-6">
-                  <Label for="condomini">{{ trans('comunicazioni.label.buildings') }}</Label>
-                  <v-select 
-                    multiple
-                    :options="condomini"
-                    label="label"
-                    v-model="form.condomini_ids"
-                    :placeholder="trans('comunicazioni.placeholder.buildings')"
-                    @update:modelValue="form.clearErrors('condomini_ids')" 
-                    :reduce="(option: Building) => option.value"
-                  >
-                    <template #no-options>{{ trans('comunicazioni.table.no_results') }}</template>
-                  </v-select>
-              
-                  <InputError :message="form.errors.condomini_ids" />
-
-                  </div>
-              </div>
-
-              <Separator class="my-4" />
-
-                <div class="grid grid-cols-1 sm:grid-cols-6">
-                    <div class="flex items-center space-x-2 sm:col-span-6">
-                        <Checkbox 
-                            class="size-4" 
-                            :checked="form.is_private"
-                            v-model="form.is_private" 
-                            id="is_private" 
-                            @update:checked="(val: boolean) => form.is_private = val" 
+                            <MenuFiltroSelect
+                                id="priority"
+                                :model-value="form.priority || null"
+                                :options="opzioniPriorita"
+                                :placeholder="trans('comunicazioni.placeholder.priority')"
+                                :searchable="false"
+                                :clearable="false"
+                                altezza-media
+                                :errore="Boolean(form.errors.priority)"
+                                @update:model-value="cambiaPriorita"
                             />
-                        <label
-                            for="is_private"
-                            class="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-7 flex items-center"
-                            >
-                            {{ trans('comunicazioni.label.private') }}
+                            <InputError :message="form.errors.priority" />
+                        </div>
 
-                            <HoverCard>
-                                <HoverCardTrigger as-child>
-                                    <Info class="w-4 h-4 text-muted-foreground cursor-pointer ml-2" />
-                                </HoverCardTrigger>
-                                <HoverCardContent class="w-80">
-                                <div class="flex justify-between space-x-4">
-                                    <div class="space-y-1">
-                                        <h4 class="text-sm font-semibold">
-                                            {{ trans('comunicazioni.label.private') }}
-                                        </h4>
-                                        <p class="text-sm">
-                                            {{ trans('comunicazioni.tooltip.private') }}
-                                        </p>
-                                    </div>
-                                </div>
-                                </HoverCardContent>
-                            </HoverCard>
+                        <div class="divide-y divide-border/60 border-t border-border/70">
+                            <div class="flex items-start justify-between gap-3 py-3.5">
+                                <label for="is_featured" class="cursor-pointer">
+                                    <span class="block text-[13px] font-medium text-foreground">{{ trans('comunicazioni.label.featured') }}</span>
+                                    <span class="mt-0.5 block text-xs leading-snug text-muted-foreground">{{ trans('comunicazioni.tooltip.featured') }}</span>
+                                </label>
+                                <Switch id="is_featured" v-model="form.is_featured" size="sm" class="mt-0.5 shrink-0" />
+                            </div>
 
-                        </label>
-                    </div>
-                </div>
-
-                <div class="pt-4 grid grid-cols-1 sm:grid-cols-6">
-                    <div class="flex items-center space-x-2 sm:col-span-6">
-                        <Checkbox 
-                            class="size-4" 
-                            :checked="form.is_featured"
-                            v-model="form.is_featured" 
-                            id="is_featured" 
-                            @update:checked="(val: boolean) => form.is_featured = val" 
-                            />
-                        <label
-                            for="is_featured"
-                            class="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-7 flex items-center"
-                            >
-                              {{trans('comunicazioni.label.featured')}}
-
-                            <HoverCard>
-                                <HoverCardTrigger as-child>
-                                    <Info class="w-4 h-4 text-muted-foreground cursor-pointer ml-2" />
-                                </HoverCardTrigger>
-                                <HoverCardContent class="w-80">
-                                <div class="flex justify-between space-x-4">
-                                    <div class="space-y-1">
-                                        <h4 class="text-sm font-semibold">
-                                            {{trans('comunicazioni.label.featured')}}
-                                        </h4>
-                                        <p class="text-sm">
-                                            {{trans('comunicazioni.tooltip.featured')}}
-                                        </p>
-                                    </div>
-                                </div>
-                                </HoverCardContent>
-                            </HoverCard>
-
-                        </label>
-                    </div>
+                            <div class="flex items-start justify-between gap-3 pt-3.5">
+                                <label for="is_private" class="cursor-pointer">
+                                    <span class="block text-[13px] font-medium text-foreground">{{ trans('comunicazioni.label.private') }}</span>
+                                    <span class="mt-0.5 block text-xs leading-snug text-muted-foreground">{{ trans('comunicazioni.tooltip.private') }}</span>
+                                </label>
+                                <Switch id="is_private" v-model="form.is_private" size="sm" class="mt-0.5 shrink-0" />
+                            </div>
+                        </div>
+                    </SezioneDelModulo>
                 </div>
             </div>
-          </div>
-        </div>
-      </form>
-    </div>
-  </AppLayout> 
-</template>
 
-<style src="vue-select/dist/vue-select.css"></style>
+            <BarreDelModulo
+                :in-corso="form.processing"
+                :errori="form.hasErrors"
+                :annulla-href="elenco"
+                :salva="trans('portale.moduli.salva')"
+                :annulla="trans('portale.moduli.annulla')"
+            />
+        </form>
+
+        <GuidaDelModulo :open="guidaAperta" famiglia="comunicazione" @update:open="guidaAperta = $event" />
+    </PortaleLayout>
+</template>

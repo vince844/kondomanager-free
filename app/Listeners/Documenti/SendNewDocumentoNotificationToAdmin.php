@@ -5,6 +5,7 @@
 
 namespace App\Listeners\Documenti;
 
+use App\Support\Notifiche\DestinatariDelPortale;
 use App\Enums\NotificationType;
 use App\Enums\Permission;
 use App\Events\Documenti\NotifyAdminOfCreatedDocumento;
@@ -53,8 +54,10 @@ class SendNewDocumentoNotificationToAdmin implements ShouldQueue
 
                     $anagrafiche = $this->getAnagrafiche($documento, $validated);
 
-                    $recipients = $admins->keyBy('email')
-                        ->union($anagrafiche)
+                    // Le persone del palazzo all'email del loro account, non a quella dell'anagrafica (decisione 1477, `DestinatariDelPortale`);
+                    // chi è fra gli amministratori e ha anche un'anagrafica nel palazzo riceve una volta sola.
+                    $recipients = $admins->concat(DestinatariDelPortale::degliAccount($anagrafiche))
+                        ->unique(fn ($chi) => $chi::class . ':' . $chi->getKey())
                         ->values();
 
                     Notification::send($recipients, new NewDocumentoNotification($documento));
@@ -63,7 +66,7 @@ class SendNewDocumentoNotificationToAdmin implements ShouldQueue
 
             } else {
 
-                Notification::send($admins, new ApproveDocumentoNotification($documento));
+                Notification::send($admins, new ApproveDocumentoNotification($documento, $event->fileCambiato));
                 
             }
 
@@ -84,7 +87,6 @@ class SendNewDocumentoNotificationToAdmin implements ShouldQueue
         
         return $filtered
             ->reject(fn ($a) => $a->user_id === $validated['created_by'])
-            ->unique('email')
             ->values();
     }
 }

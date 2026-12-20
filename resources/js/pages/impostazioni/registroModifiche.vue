@@ -8,19 +8,22 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
  * Il registro delle modifiche dello studio (§14 del progetto della tappa 1; la bozza: «In Impostazioni la stessa pagina per tutti i condomini dello studio,
  * con il condominio fra i filtri»): la card in Impostazioni. Le righe di tutti i condomini e quelle dello studio (utenti, ruoli, impostazioni).
  *
- * Qui si sceglie per quanto tempo si tengono le righe (scena 4 della bozza, decisione 518 (1)): la carta sotto la tabella; la card «Conservazione» la
- * ridice, e si ricarica con una chiave nuova quando la durata cambia o si toglie la sospensione di un condominio eliminato.
+ * Nella grafica nuova, come le altre pagine delle impostazioni: il fondo grigio, larga al massimo 1280 pixel, il titolo solo per chi legge con la voce; in
+ * alto «‹ Impostazioni» a sinistra, a destra «Stampa» e «Registro ▾» chiari e «Guida» nera, per ultima. Le tre card colorate della guida che stavano in
+ * testa sono nella guida. Il corpo è quello del registro del condominio con `grafica-nuova`: lì, nel gestionale, resta com'era.
+ *
+ * Per quanto tempo si tengono le righe (decisione 518 (1)) si sceglie da «Cambia» sulla card «Conservazione»: prima era una carta sotto la tabella. Il
+ * salvataggio è una riga del registro: le righe e il conto del mese si rileggono senza ricaricare la pagina.
  */
 import { computed, ref } from 'vue';
-import { Head } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
+import { BookOpen, ChevronLeft } from 'lucide-vue-next';
 import AppLayout from '@/layouts/AppLayout.vue';
-import PageHeaderGuide from '@/components/PageHeaderGuide.vue';
 import PulsantiDelRegistro from '@/components/registroModifiche/PulsantiDelRegistro.vue';
 import RegistroDelleModifiche from '@/components/registroModifiche/RegistroDelleModifiche.vue';
 import ConservazioneDelRegistro from '@/components/registroModifiche/ConservazioneDelRegistro.vue';
 import RegistroModificheGuide from '@/components/guides/RegistroModificheGuide.vue';
-import { cardDelRegistro } from '@/lib/registroModifiche/cardDellaGuida';
-import type { BreadcrumbItem } from '@/types';
+import { PULSANTE_CHIARO, PULSANTE_NERO } from '@/components/impostazioni/caselle/classi';
 import type { FiltriDelRegistro, PaginaDelleRighe } from '@/lib/registroModifiche/registro';
 import type { StampaDelRegistro } from '@/lib/registroModifiche/stampa';
 
@@ -34,11 +37,9 @@ const props = defineProps<{
 }>();
 
 const mostraGuida = ref(false);
-const chiaveDellaConservazione = ref(0);
-const breadcrumbs: BreadcrumbItem[] = [
-    { title: 'Impostazioni', href: '/impostazioni' },
-    { title: 'Registro delle modifiche', href: '/impostazioni/registro-modifiche' },
-];
+
+/** La durata cambiata è una riga del registro: le righe e il conto del mese si rileggono, senza ricaricare la pagina. */
+const quandoCambiaLaDurata = () => router.reload({ only: ['righe', 'riepilogo'] });
 
 /** La stampa: la finestra parte dai filtri della pagina, con il condominio fra i filtri e senza «L'esercizio» (lo studio non ne ha uno). */
 const stampa = computed<StampaDelRegistro>(() => ({
@@ -54,31 +55,31 @@ const stampa = computed<StampaDelRegistro>(() => ({
 
 <template>
     <Head title="Registro delle modifiche" />
-    <AppLayout :breadcrumbs="breadcrumbs">
-        <div class="space-y-4 px-4 py-6">
-            <PageHeaderGuide
-                page-title="Registro delle modifiche"
-                page-subtitle="Chi ha cambiato che cosa e quando, in tutti i condomini e nello studio. Nessuno lo può modificare o cancellare."
-                :guides="cardDelRegistro(true)"
-                :video-url="null"
-                has-text-guide
-                text-guide-title="Guida"
-                una-fila
-                @open-text-guide="mostraGuida = true"
-            >
-                <template #actions>
-                    <PulsantiDelRegistro :stampa="stampa" />
-                </template>
-            </PageHeaderGuide>
+    <AppLayout :breadcrumbs="[]" sfondo="grigio">
+        <div class="mx-auto w-full max-w-7xl space-y-4 px-4 pt-4 pb-8 sm:px-6 md:pt-6">
+            <h1 class="sr-only">Registro delle modifiche</h1>
 
-            <RegistroDelleModifiche :righe="props.righe" :riepilogo="props.riepilogo" :scelte="props.scelte" :filtri="props.filtri" :dello-studio="true">
+            <!-- In alto: «‹ Impostazioni» a sinistra; «Stampa», «Registro ▾» e «Guida» nera, per ultima, a destra. -->
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <Link href="/impostazioni" data-azione="impostazioni" :class="PULSANTE_CHIARO">
+                    <ChevronLeft class="size-3.5 shrink-0" aria-hidden="true" />
+                    <span>Impostazioni</span>
+                </Link>
+                <div class="sm:min-h-[38px] flex flex-wrap items-center justify-end gap-2">
+                    <PulsantiDelRegistro :stampa="stampa" grafica-nuova />
+                    <button type="button" data-azione="guida" :class="PULSANTE_NERO" @click="mostraGuida = true">
+                        <BookOpen class="size-3.5 shrink-0" aria-hidden="true" />
+                        <span>Guida</span>
+                    </button>
+                </div>
+            </div>
+
+            <RegistroDelleModifiche :righe="props.righe" :riepilogo="props.riepilogo" :scelte="props.scelte" :filtri="props.filtri" :dello-studio="true" grafica-nuova>
                 <template #conservazione>
-                    <ConservazioneDelRegistro :key="chiaveDellaConservazione" forma="riquadro" />
+                    <ConservazioneDelRegistro cambia @cambiata="quandoCambiaLaDurata" />
                 </template>
             </RegistroDelleModifiche>
-
-            <ConservazioneDelRegistro @cambiata="chiaveDellaConservazione++" />
         </div>
-        <RegistroModificheGuide v-model:open="mostraGuida" />
+        <RegistroModificheGuide v-model:open="mostraGuida" grafica-nuova />
     </AppLayout>
 </template>

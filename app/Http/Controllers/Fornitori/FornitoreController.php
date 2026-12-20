@@ -14,7 +14,10 @@ use App\Enums\RuoloRappresentanteFornitore;
 use App\Helpers\RedirectHelper;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Fornitore\CreateFornitoreRequest;
+use App\Http\Requests\Fornitore\EsportaFornitoriRequest;
 use App\Http\Requests\Fornitore\FornitoreIndexRequest;
+use App\Support\Elenchi\ColonneFornitori;
+use App\Support\Elenchi\EsportaElenco;
 use App\Http\Requests\Fornitore\UpdateFornitoreRequest;
 use App\Http\Resources\Anagrafica\AnagraficaConIndirizzoResource;
 use App\Http\Resources\Fornitore\Categorie\CategoriaFornitoreResource;
@@ -23,6 +26,8 @@ use App\Http\Resources\Fornitore\FornitoreResource;
 use App\Models\Anagrafica;
 use App\Models\CategoriaFornitore;
 use App\Models\Fornitore;
+use App\Support\Fornitori\TestaDelFornitore;
+use App\Services\Fornitori\CardElencoFornitori;
 use App\Traits\HandleFlashMessages;
 use App\Traits\PaginaElenco;
 use Inertia\Inertia;
@@ -42,6 +47,10 @@ class FornitoreController extends Controller
     use OrdinaElenco;
     use HandleFlashMessages;
     use PaginaElenco;
+
+    public function __construct(private CardElencoFornitori $cardElencoFornitori)
+    {
+    }
 
     /**
      * Display paginated list of fornitori with filtering options.
@@ -63,25 +72,23 @@ class FornitoreController extends Controller
         // quella che l'utente aveva già fatto su questo elenco, altrimenti le impostazioni generali.
         $validated['per_page'] = $this->righePerPagina($request);
 
-        $fornitori = Fornitore::with(['referenti:id,nome,indirizzo', 'categoria'])
-            ->when($validated['ragione_sociale'] ?? false, function ($query, $ragioneSociale) {
-                $query->where('ragione_sociale', 'like', "%{$ragioneSociale}%");
-            })
-            // ⚠️ **Il filtro per categoria, dalla 1.11.0-beta.9.**
-            //
-            // La categoria arrivava al browser in ogni riga — `with(['categoria'])` qui sopra,
-            // `FornitoreResource` la serializza — e **nessuno la mostrava né la usava**: niente
-            // colonna, niente filtro. Cioè si poteva classificare un fornitore e poi non c'era
-            // modo di chiedere «mostrami tutti gli idraulici». È molto probabilmente il motivo per
-            // cui, misurato il 30/08/2026, **sei fornitori su otto non avevano categoria**:
-            // compilarla non serviva a niente.
-            ->when($validated['categoria_id'] ?? false, function ($query, array $categorie) {
-                $query->whereIn('categoria_id', $categorie);
-            })
-            ->tap(fn ($q) => $this->ordina($q, $validated, FornitoreIndexRequest::colonneOrdinabili(), predefinita: 'ragione_sociale', versoPredefinito: 'asc'))
+        // ⚠️ **Il filtro per categoria, dalla 1.11.0-beta.9.**
+        //
+        // La categoria arrivava al browser in ogni riga — `with(['categoria'])` qui sotto,
+        // `FornitoreResource` la serializza — e **nessuno la mostrava né la usava**: niente
+        // colonna, niente filtro. Cioè si poteva classificare un fornitore e poi non c'era
+        // modo di chiedere «mostrami tutti gli idraulici». È molto probabilmente il motivo per
+        // cui, misurato il 30/08/2026, **sei fornitori su otto non avevano categoria**:
+        // compilarla non serviva a niente.
+        //
+        // La ricerca, le categorie, le card, il menu «Filtri», «Tutti i condomini» (decisione 926) e l'ordine sono nel servizio: l'esportazione
+        // dell'elenco (decisione 1466) prende la stessa query. Il perché di ogni regola è lì.
+        $fornitori = $this->cardElencoFornitori->elenco($request->user(), $validated)
+            ->with(['referenti:id,nome,indirizzo', 'categoria'])
+            ->tap(fn ($q) => $this->cardElencoFornitori->conFattureDaPagare($q))
             ->paginate($validated['per_page'])
             ->withQueryString();
-    
+
         return Inertia::render('fornitori/FornitoriList', [
             'fornitori' => FornitoreResource::collection($fornitori)->resolve(),
             'meta' => [
@@ -97,10 +104,28 @@ class FornitoreController extends Controller
             // segnalazione di Vincenzo sull'elenco documenti: qui non può darsi.
             'categorie' => CategoriaFornitore::orderBy('name')->get(['id', 'name']),
 
-            'filters' => $request->only(['ragione_sociale', 'categoria_id']), 
+            'filters' => $request->only(['ragione_sociale', 'categoria_id', 'card', 'filtri', 'condominio_id']),
+            'conteggi_card' => fn () => $this->cardElencoFornitori->conteggi(),
+            'conteggi_filtri' => fn () => $this->cardElencoFornitori->conteggiFiltri(),
+            'fornitori_per_condominio' => fn () => $this->cardElencoFornitori->fornitoriPerCondominio(),
             'sort'      => $validated['sort'] ?? null,
             'direction' => $validated['direction'] ?? null,
         ]);
+    }
+
+    /**
+     * Tutto l'elenco in Excel, in CSV o in stampa (decisione 1466): la stessa query della pagina, con la ricerca, le categorie, la card, i
+     * filtri, i condomini e l'ordine, su tutte le pagine. Il permesso è quello della pagina.
+     */
+    public function esporta(EsportaFornitoriRequest $request, EsportaElenco $esporta): \Symfony\Component\HttpFoundation\Response
+    {
+        Gate::authorize('viewAny', Fornitore::class);
+
+        $validated = $request->validated();
+        $colonne = new ColonneFornitori();
+
+        return $esporta->risposta($colonne, $this->cardElencoFornitori->elenco($request->user(), $validated)->with('categoria')->get(), $validated,
+            scelte: false, filtri: $colonne->filtri($validated));
     }
 
     /**
@@ -120,7 +145,7 @@ class FornitoreController extends Controller
             'anagrafiche' => AnagraficaConIndirizzoResource::collection(Anagrafica::get(['id', 'nome', 'indirizzo'])),
             'categorie'   => CategoriaFornitoreResource::collection(CategoriaFornitore::all()),
             // I sei ruoli vengono dall'enum, non da una lista scritta a mano nella pagina: erano
-            // già duplicati fra `CreateFornitoreAnagraficaRequest` e `AnagraficheNew.vue`.
+            // già duplicati fra `CreateFornitoreAnagraficaRequest` e la pagina che aggiungeva un referente.
             'ruoliRappresentante' => RuoloRappresentanteFornitore::opzioni(),
             ...$this->regimeFiscaleOptions(),
         ]);
@@ -235,6 +260,9 @@ class FornitoreController extends Controller
 
         return Inertia::render('fornitori/FornitoriView', [
             'fornitore' => new FornitoreResource($fornitore),
+            'testa'     => TestaDelFornitore::per($fornitore),
+            // Il nome del regime della ritenuta, come lo scrive il modulo di modifica (decisione 947).
+            'regimeRitenuta' => $fornitore->tipo_ritenuta?->label(),
         ]);
      
     }

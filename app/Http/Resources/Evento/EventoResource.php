@@ -95,6 +95,11 @@ class EventoResource extends JsonResource
             'occurs_at_human' => Carbon::parse($occursAt)->diffForHumans(),
             'occurs'          => $this->occurs_at,
             'occurs_at'       => Carbon::parse($occursAt)->format('d/m/Y \a\l\l\e H:i'),
+            // Il giorno e le ore nel fuso del programma, come `occurs_at`: l'agenda dello studio raggruppa per giorno e scrive
+            // «In giornata» per le scadenze senza ora (decisione 935). Dalla stringa ISO il browser sposterebbe l'ora.
+            'giorno'          => Carbon::parse($occursAt)->toDateString(),
+            'ora'             => Carbon::parse($occursAt)->format('H:i'),
+            'ora_fine'        => $this->end_time ? Carbon::parse($this->end_time)->format('H:i') : null,
             'updated_at'      => $this->updated_at,
             
             // Relazioni
@@ -102,6 +107,13 @@ class EventoResource extends JsonResource
             'condomini'       => CondominioResource::collection($this->whenLoaded('condomini')),
             // I destinatari: l'elenco e la dashboard ne leggono id e nome (Coda 408).
             'anagrafiche'     => AnagraficaNomeResource::collection($this->whenLoaded('anagrafiche')),
+            // Come si ripete, per la riga dell'agenda dello studio («Ogni 2 settimane, il lunedì», decisione 935).
+            'ricorrenza'      => $this->whenLoaded('ricorrenza', fn () => $this->ricorrenza ? [
+                'frequency' => $this->ricorrenza->frequency,
+                'interval'  => (int) ($this->ricorrenza->interval ?? 1),
+                'by_day'    => $this->ricorrenza->giorni(),
+                'until'     => $this->ricorrenza->until,
+            ] : null),
             
             // Configurazione
             'timezone'        => $this->timezone,

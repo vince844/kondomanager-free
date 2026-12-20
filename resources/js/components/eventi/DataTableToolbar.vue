@@ -113,7 +113,7 @@ const formattedRange = computed(() => {
       <!-- Search and Category Filters -->
       <div class="flex items-center space-x-2">
         <Input
-          placeholder="Filtra per nome..."
+          placeholder="Cerca per nome…"
           v-model="nameFilter"
           class="h-8 w-[150px] lg:w-[250px]"
         />

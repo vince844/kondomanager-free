@@ -19,6 +19,8 @@ use App\Models\Segnalazione;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
 
+require_once __DIR__ . '/../../Support/elenchiDelPortale.php';
+
 beforeEach(function () {
     $this->seed(RolesAndPermissionsSeeder::class);
     $this->withoutVite();
@@ -60,9 +62,14 @@ function proprieAttesaComunicazione(Condominio $condominio, User $autore, string
 /** Le righe dell'elenco del portale, per oggetto. */
 function proprieAttesaElenco(User $user, string $rotta, string $chiave): array
 {
-    $props = test()->actingAs($user)->get(route($rotta))->assertOk()->viewData('page')['props'];
+    // Dalla 1.13.0-beta.5 l'elenco è per palazzo e in due schede, e la riga ha il `titolo` (`tests/Support/elenchiDelPortale.php`). La riga del
+    // contratto nuovo non porta `is_approved` né `is_published`: lo stato si legge dal modello della riga trovata.
+    expect($rotta)->toBe('user.' . $chiave . '.index');
+    $modello = $chiave === 'segnalazioni' ? Segnalazione::class : Comunicazione::class;
 
-    return collect(json_decode(json_encode($props[$chiave]['data']), true))->keyBy('subject')->all();
+    return collect(righeNegliElenchiDelPortale($user, $chiave))
+        ->map(fn (array $riga) => $riga + $modello::query()->findOrFail($riga['id'])->only(['is_approved', 'is_published']))
+        ->keyBy('titolo')->all();
 }
 
 test('Coda 389 — nell\'elenco delle segnalazioni il condòmino ritrova la sua in attesa, con il suo stato; quella del vicino in attesa no', function () {

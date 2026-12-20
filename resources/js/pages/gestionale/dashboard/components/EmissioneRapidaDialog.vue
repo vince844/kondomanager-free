@@ -42,6 +42,7 @@ import {
     AVVISA, dataDellaRata, esitoDellaRisposta, etichettaDelPiano, frasiDegliErrori, quandoScade, riepilogo, spuntateDiSerie, testoDelPulsante, testoDelRiepilogo,
     type DatiDellaFinestra, type FlashDellEmissione,
 } from '@/lib/gestionale/tesoreria/emissioneRapida';
+import { CROCETTA } from '@/lib/finestre/pulsanti';
 
 const props = defineProps<{
     open: boolean;
@@ -232,10 +233,7 @@ function emetti() {
                         <div class="shrink-0 rounded-lg bg-indigo-100 p-1.5 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300"><Receipt class="h-4 w-4" /></div>
                         <DialogTitle class="text-lg font-bold text-slate-900 dark:text-white">Emetti le rate</DialogTitle>
                     </div>
-                    <DialogClose data-testid="chiudi-finestra"
-                        class="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-bold text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200">
-                        <X class="h-4 w-4" /> Chiudi
-                    </DialogClose>
+                    <DialogClose data-testid="chiudi-finestra" :class="CROCETTA"><X class="size-4" aria-hidden="true" /><span class="sr-only">Chiudi</span></DialogClose>
                 </div>
                 <DialogDescription class="mt-2 text-sm text-slate-600 dark:text-slate-300">
                     Le rate spuntate vanno a giornale con la data di emissione, come dalla pagina del piano e con gli stessi controlli.
@@ -336,11 +334,11 @@ function emetti() {
                                 <Tooltip>
                                     <TooltipTrigger as-child>
                                         <span tabindex="0" role="img" :aria-label="AVVISA.esempio" data-testid="info-avvisa"
-                                            class="inline-flex cursor-help items-center rounded text-slate-400 hover:text-slate-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 dark:text-slate-500 dark:hover:text-slate-300">
+                                            class="inline-flex cursor-help items-center rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 text-muted-foreground transition-colors hover:text-foreground">
                                             <Info class="h-3.5 w-3.5" />
                                         </span>
                                     </TooltipTrigger>
-                                    <TooltipContent class="max-w-80 text-xs leading-snug"><p>{{ AVVISA.esempio }}</p></TooltipContent>
+                                    <TooltipContent><p>{{ AVVISA.esempio }}</p></TooltipContent>
                                 </Tooltip>
                             </TooltipProvider>
                         </div>

@@ -171,7 +171,7 @@ final class AddebitiIndividuali
         $rate = \App\Services\RegistroModifiche\RegistroModifiche::durante($gesto, function () use ($condominio, $gestione, $esercizio, $esercizioDellaScrittura, $pronte, $conti, $data, $utenteId) {
             $piano = $this->pianoPer($condominio, $gestione, $esercizio, $utenteId);
             $this->ricontrollaIlTetto($pronte);
-            $categoria = CategoriaEvento::firstOrCreate(['name' => CategoriaEventoEnum::SCADENZE_RATE_CONDOMINIALI->value], ['description' => 'Auto'])->id;
+            $categoria = CategoriaEvento::diSerie(CategoriaEventoEnum::SCADENZE_RATE_CONDOMINIALI)->id;
             $rate = [];
             // Gli accessori senza fattura hanno la loro contropartita: il conto nasce alla prima richiesta.
             if (collect($pronte)->contains(fn (array $v) => self::senzaFattura($v))) {

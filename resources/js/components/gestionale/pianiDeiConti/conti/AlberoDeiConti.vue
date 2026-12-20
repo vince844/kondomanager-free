@@ -213,7 +213,7 @@ const getTextColor = (conto: Conto) => {
                       <AlertTriangle class="w-3.5 h-3.5 text-amber-500" />
                     </span>
                   </TooltipTrigger>
-                  <TooltipContent class="max-w-xs text-left">
+                  <TooltipContent>
                     {{ AVVISO_FUORI_STRUTTURA }}
                   </TooltipContent>
                 </Tooltip>
@@ -255,14 +255,14 @@ const getTextColor = (conto: Conto) => {
                     <!-- Il tooltip ha sfondo scuro (bg-foreground): il testo secondario
                          va schiarito partendo da `background`, non da muted-foreground,
                          che è pensato per fondi chiari e qui risulta illeggibile. -->
-                    <TooltipContent class="text-center">
+                    <TooltipContent>
                       <div v-if="spesoInfo(conto).isSforo" class="font-semibold">
                         Sfora di {{ euro(spesoInfo(conto).eccedenza) }}<span v-if="spesoInfo(conto).percentuale !== null"> ({{ spesoInfo(conto).percentuale }}%)</span>
                       </div>
                       <div v-if="spesoInfo(conto).entrata" class="font-semibold" data-testo="incassato">
                         Incassato {{ euro(spesoInfo(conto).speso) }}
                       </div>
-                      <div class="text-background/75">Clicca per i movimenti</div>
+                      <div class="text-neutral-400">Clicca per i movimenti</div>
                     </TooltipContent>
                   </Tooltip>
                 </TooltipProvider>

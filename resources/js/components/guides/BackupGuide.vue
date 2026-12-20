@@ -4,9 +4,13 @@ Copyright (C) Vincenzo Vecchio — KondoManager, https://github.com/vince844/kon
 Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 -->
 <script setup lang="ts">
+/**
+ * La «Guida» della pagina «Backup e ripristino», nel cassetto: come si usa la pagina, che cosa c'è nell'archivio, come si ripristina e come si custodisce.
+ * In bianco e nero, come le altre guide delle impostazioni nella grafica nuova; i nomi dei file in grassetto, non nel carattere a spaziatura fissa.
+ */
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { AlertTriangle, Info, DatabaseBackup, ShieldAlert, CheckCircle2 } from 'lucide-vue-next';
+import { AlertTriangle, ChevronRight, DatabaseBackup, Info, MousePointerClick } from 'lucide-vue-next';
 
 defineProps<{
     open: boolean;
@@ -17,178 +21,185 @@ defineEmits(['update:open']);
 
 <template>
   <Sheet :open="open" @update:open="$emit('update:open', $event)">
-    <SheetContent class="sm:max-w-2xl overflow-y-auto w-full sm:w-[600px] p-0">
+    <!-- Si apre dall'inizio: senza `.prevent` il cassetto mette il cursore sulle schede e scende fin lì. -->
+    <SheetContent class="sm:max-w-2xl overflow-y-auto w-full sm:w-[600px] p-0" data-testid="guida-backup" @open-auto-focus.prevent>
       <div class="px-6 py-8">
-        <SheetHeader class="mb-8">
+        <SheetHeader class="mb-7">
           <div class="flex items-center gap-3 mb-2">
-            <div class="p-2 bg-indigo-100 text-indigo-700 rounded-lg dark:bg-indigo-900 dark:text-indigo-300">
-              <DatabaseBackup class="w-6 h-6" />
+            <div class="rounded-lg bg-neutral-950 p-2 text-white dark:bg-white dark:text-neutral-950">
+              <DatabaseBackup class="size-5" aria-hidden="true" />
             </div>
-            <SheetTitle class="text-2xl font-extrabold tracking-tight">Guida: Backup e ripristino</SheetTitle>
+            <SheetTitle class="text-xl font-bold tracking-tight">Guida: backup e ripristino</SheetTitle>
           </div>
-          <SheetDescription class="text-base text-slate-600 dark:text-slate-400">
-            Cosa contiene l'archivio di backup, come custodirlo e la procedura passo-passo per ripristinare o trasferire l'installazione.
+          <SheetDescription class="text-sm text-muted-foreground">
+            Un backup è una copia del programma in un file zip: serve a tornare indietro o a spostarlo su un altro server.
           </SheetDescription>
         </SheetHeader>
 
-        <Tabs defaultValue="contenuto" class="w-full">
-          <TabsList class="grid w-full grid-cols-3 mb-6">
-            <TabsTrigger value="contenuto">Contenuto</TabsTrigger>
-            <TabsTrigger value="ripristino">Ripristino</TabsTrigger>
-            <TabsTrigger value="sicurezza">Sicurezza</TabsTrigger>
-          </TabsList>
-
-          <!-- TAB: Contenuto -->
-          <TabsContent value="contenuto" class="space-y-6 text-sm text-slate-700 dark:text-slate-300">
-            <section data-testid="guida-descrizione">
-              <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3">La descrizione</h3>
-              <ul class="space-y-2 list-disc pl-5">
-                <li><strong>Quando la scrivi:</strong> sotto la scelta del tipo, prima di «Crea backup». È facoltativa, fino a 200 caratteri.</li>
-                <li><strong>Esempio:</strong> «Prima della chiusura del 2025».</li>
-                <li><strong>Dove la ritrovi:</strong> nell'elenco e nella finestra «Ripristina», anche dopo un ripristino.</li>
-                <li><strong>Per cambiarla:</strong> «Altro» sulla riga, poi «Cambia la descrizione».</li>
-                <li><strong>I backup che fa il programma</strong> se la scrivono da soli: prima di un aggiornamento e prima di un ripristino.</li>
-                <li><strong>Nel file dell'archivio</strong> resta quella di quando il backup è nato: le modifiche fatte dopo stanno nell'elenco.</li>
+        <div class="space-y-8 text-sm text-slate-700 dark:text-slate-300">
+          <section data-testid="guida-usare-la-pagina">
+            <h3 class="mb-3 flex items-center gap-2 text-lg font-bold text-slate-900 dark:text-white"><MousePointerClick class="h-5 w-5" /> Usare la pagina</h3>
+            <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-800/50">
+              <ul class="space-y-2">
+                <!-- prova: resources/js/pages/impostazioni/impostazioniBackups.vue:709 «find((b: BackupItem) => b.status === 'completed')» -->
+                <li class="flex gap-2"><ChevronRight class="mt-0.5 h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400" /><span><strong>Le card:</strong> l'ultimo backup riuscito, quanti ce ne sono sul server e se la password dei backup c'è.</span></li>
+                <!-- prova: resources/js/pages/impostazioni/impostazioniBackups.vue:909 «preflight.ok_db_only : preflight.ok» -->
+                <li class="flex gap-2"><ChevronRight class="mt-0.5 h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400" /><span><strong>«Crea backup»:</strong> sta sotto le scelte. È spento se il server non può fare quel backup: accanto, in rosso, c'è che cosa manca.</span></li>
+                <!-- prova: resources/js/pages/impostazioni/impostazioniBackups.vue:201 «if (isRunning(running.value)) pump()» -->
+                <li class="flex gap-2"><ChevronRight class="mt-0.5 h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400" /><span><strong>Mentre gira:</strong> lascia la pagina aperta. Se si interrompe, riaprendo la pagina riprende da dove era rimasto.</span></li>
+                <!-- prova: resources/js/pages/impostazioni/impostazioniBackups.vue:998 «:disabled="unBackupInCorso"» -->
+                <li class="flex gap-2"><ChevronRight class="mt-0.5 h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400" /><span><strong>«Ripristina»:</strong> è spento mentre un backup è in corso. Aspetta che finisca, o annullalo dalla sua riga.</span></li>
+                <!-- prova: resources/js/pages/impostazioni/impostazioniBackups.vue:354 «else richiediConferma(vai)» -->
+                <li class="flex gap-2"><ChevronRight class="mt-0.5 h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400" /><span><strong>«Scarica»:</strong> se non hai ridigitato la password da poco, prima te la chiede; poi lo scarico parte da solo.</span></li>
+                <!-- prova: resources/js/pages/impostazioni/impostazioniBackups.vue:1029 «@select="copyChecksum(backup.checksum)"» -->
+                <li class="flex gap-2"><ChevronRight class="mt-0.5 h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400" /><span><strong>«Altro»:</strong> cambia la descrizione, copia l'impronta SHA-256, elimina il backup (con la conferma).</span></li>
+                <!-- prova: app/Services/Backup/BackupManager.php:503 «->slice($keepLast)» -->
+                <li class="flex gap-2"><ChevronRight class="mt-0.5 h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400" /><span><strong>«Backup da conservare»:</strong> alla fine di ogni backup nuovo, quelli riusciti oltre questo numero si cancellano da soli, dal più vecchio.</span></li>
+                <!-- prova: resources/js/pages/impostazioni/impostazioniBackups.vue:749 «const impostazioniCambiate = computed(» -->
+                <li class="flex gap-2"><ChevronRight class="mt-0.5 h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400" /><span><strong>«Salva impostazioni»:</strong> si accende quando cambi il numero, e salva solo «Backup da conservare».</span></li>
+                <!-- prova: resources/js/pages/impostazioni/impostazioniBackups.vue:601 «const salvaLaPassword = () => {» -->
+                <li class="flex gap-2"><ChevronRight class="mt-0.5 h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400" /><span><strong>«Imposta password»:</strong> in fondo alla pagina, nella riga «La password dei backup». Apre una finestra: «Salva la password» la salva subito.</span></li>
+                <!-- prova: app/Services/RegistroModifiche/ImpostazioniNelRegistro.php:96 «'retention_keep_last' => ['Backup da conservare'» -->
+                <!-- prova: app/Services/Restore/RegistroNelRipristino.php:621 «->scheda('impostazioni_backup', null)» -->
+                <li class="flex gap-2"><ChevronRight class="mt-0.5 h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400" /><span><strong>«Storia»:</strong> chi ha cambiato «Backup da conservare», e i ripristini fatti da questa pagina.</span></li>
               </ul>
-            </section>
+            </div>
+          </section>
 
-            <section>
-              <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3">Cosa c'è dentro lo zip</h3>
-              <div class="mb-3 divide-y divide-slate-200 overflow-hidden rounded-lg border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
-                <div class="grid gap-1 p-3 sm:grid-cols-[9rem_1fr] sm:gap-3">
-                  <p class="font-bold text-slate-900 dark:text-white">Backup completo</p>
-                  <p>Un archivio autosufficiente: contiene tutto il necessario per trasferire o ripristinare KondoManager su qualsiasi server.</p>
+          <Tabs defaultValue="contenuto" class="w-full">
+            <TabsList class="grid w-full grid-cols-3 mb-6">
+              <TabsTrigger value="contenuto">Contenuto</TabsTrigger>
+              <TabsTrigger value="ripristino">Ripristino</TabsTrigger>
+              <TabsTrigger value="sicurezza">Sicurezza</TabsTrigger>
+            </TabsList>
+
+            <!-- Contenuto -->
+            <TabsContent value="contenuto" class="space-y-6">
+              <section data-testid="guida-descrizione">
+                <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3">La descrizione</h3>
+                <ul class="space-y-2 list-disc pl-5">
+                  <li><strong>Quando la scrivi:</strong> sotto la scelta del tipo, prima di «Crea backup». È facoltativa, fino a 200 caratteri.</li>
+                  <li><strong>Esempio:</strong> «Prima della chiusura del 2025».</li>
+                  <li><strong>Dove la ritrovi:</strong> nell'elenco e nella finestra «Ripristina», anche dopo un ripristino.</li>
+                  <li><strong>Per cambiarla:</strong> «Altro» sulla riga, poi «Cambia la descrizione».</li>
+                  <li><strong>I backup che fa il programma</strong> se la scrivono da soli: prima di un aggiornamento e prima di un ripristino.</li>
+                  <li><strong>Nel file dell'archivio</strong> resta quella di quando il backup è nato: le modifiche fatte dopo stanno nell'elenco.</li>
+                </ul>
+              </section>
+
+              <section>
+                <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3">I due tipi</h3>
+                <div class="divide-y divide-slate-200 overflow-hidden rounded-lg border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
+                  <div class="grid gap-1 p-3 sm:grid-cols-[9rem_1fr] sm:gap-3">
+                    <p class="font-bold text-slate-900 dark:text-white">Completo</p>
+                    <p>Database, documenti e configurazione: basta da solo per ripristinare o trasferire KondoManager su un altro server.</p>
+                  </div>
+                  <div class="grid gap-1 p-3 sm:grid-cols-[9rem_1fr] sm:gap-3">
+                    <p class="font-bold text-slate-900 dark:text-white">Solo database</p>
+                    <ul class="list-disc space-y-1 pl-5">
+                      <li>Solo i dati, senza i documenti: più veloce e più leggero.</li>
+                      <li>Utile prima di un'operazione delicata, come una chiusura d'esercizio.</li>
+                      <li>Da solo non basta per un trasferimento.</li>
+                    </ul>
+                  </div>
                 </div>
-                <div class="grid gap-1 p-3 sm:grid-cols-[9rem_1fr] sm:gap-3">
-                  <p class="font-bold text-slate-900 dark:text-white">Solo database</p>
-                  <ul class="list-disc space-y-1 pl-5">
-                    <li>Si sceglie alla creazione: l'archivio contiene soltanto il dump del database e il manifest.</li>
-                    <li>Più veloce e leggero, utile come salvataggio rapido prima di un'operazione delicata.</li>
-                    <li>Non sufficiente da solo per un trasferimento completo.</li>
+              </section>
+
+              <section>
+                <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3">Che cosa c'è nello zip</h3>
+                <ul class="space-y-2 list-disc pl-5">
+                  <li><strong>db/database.sql:</strong> il database intero, da importare con phpMyAdmin o con MySQL.</li>
+                  <li><strong>files/.env:</strong> la configurazione, con la APP_KEY (la chiave di cifratura, che non si ricostruisce) e le credenziali.</li>
+                  <li><strong>files/storage/app:</strong> i documenti caricati: allegati dei condomini, firme, immagini.</li>
+                  <li><strong>manifest.json:</strong> la carta d'identità del backup: versione, aggiornamenti del database, conteggi e impronte.</li>
+                </ul>
+                <div class="mt-4 flex gap-3 rounded-lg border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-800/50">
+                  <Info class="mt-0.5 h-5 w-5 shrink-0 text-slate-500 dark:text-slate-400" />
+                  <ul class="space-y-1 text-[13px] leading-relaxed">
+                    <li>Il manifest.json lo scrive il programma: non va modificato né tolto dall'archivio.</li>
+                    <li>«Ripristina» lo legge per controllare versione e integrità prima di toccare i dati.</li>
                   </ul>
                 </div>
-              </div>
-              <ul class="space-y-3 list-disc pl-5">
-                <li>
-                  <code class="text-[12px] bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">db/database.sql</code> —
-                  il dump completo del database, già pronto per essere importato con phpMyAdmin o dal client MySQL. Non richiede utenti o privilegi speciali.
-                </li>
-                <li>
-                  <code class="text-[12px] bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">files/.env</code> —
-                  il file di configurazione dell'applicazione, con la <strong>APP_KEY</strong> (la chiave di cifratura, non ricostruibile) e le credenziali.
-                </li>
-                <li>
-                  <code class="text-[12px] bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">files/storage/app/...</code> —
-                  tutti i documenti caricati: allegati dei condomini, firme, immagini.
-                </li>
-                <li>
-                  <code class="text-[12px] bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">manifest.json</code> —
-                  la "carta d'identità" del backup: versione dell'applicazione, elenco delle migrazioni, conteggi e checksum di integrità.
-                </li>
-              </ul>
-              <div class="mt-4 p-4 rounded-lg border border-blue-200 bg-blue-50 dark:bg-blue-900/20 dark:border-blue-800/50 flex gap-3">
-                <Info class="w-5 h-5 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
-                <div class="text-[13px] text-blue-800 dark:text-blue-200/90 leading-relaxed">
-                  Il file <strong>manifest.json</strong> è generato automaticamente: non va modificato né rimosso dall'archivio. È la base del <strong>ripristino guidato dall'interfaccia</strong> (scheda Ripristino), che lo usa per verificare compatibilità di versione e integrità prima di toccare qualsiasi dato.
-                </div>
-              </div>
-            </section>
-          </TabsContent>
+              </section>
+            </TabsContent>
 
-          <!-- TAB: Ripristino -->
-          <TabsContent value="ripristino" class="space-y-6 text-sm text-slate-700 dark:text-slate-300">
-            <section>
-              <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3">Ripristinare dal pannello (con un clic)</h3>
-              <p class="mb-3">
-                Sulla riga di ogni backup completato c'è il pulsante <strong>Ripristina</strong>: riporta l'installazione allo stato di quel backup senza phpMyAdmin né terminale. Mentre un backup è in corso è spento: aspetta che finisca, o annullalo dalla sua riga.
-              </p>
-              <ul class="space-y-3 list-decimal pl-5">
-                <li>Premi <strong>Ripristina</strong> sul backup desiderato: si apre una finestra di conferma con data, descrizione, tipo e dimensione.</li>
-                <li>Se il backup è <strong>protetto da password</strong>, inseriscila (è quella con cui l'hai cifrato).</li>
-                <li>Lascia attivo il <strong>backup di sicurezza</strong> (consigliato): prima di sovrascrivere fa una copia di com'è adesso, del solo database oppure completa (database e documenti) se stai ripristinando un backup completo.</li>
-                <li>Conferma con la <strong>password del tuo account</strong> e avvia.</li>
-                <li>L'applicazione entra in <strong>modalità ripristino</strong> e mostra una schermata di avanzamento. Al termine, tutti gli utenti (te compreso) dovranno effettuare di nuovo l'accesso.</li>
-              </ul>
-              <div class="mt-4 p-4 rounded-lg border border-emerald-200 bg-emerald-50 dark:bg-emerald-900/20 dark:border-emerald-800/50 flex gap-3">
-                <CheckCircle2 class="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-                <div class="text-[13px] text-emerald-800 dark:text-emerald-200/90 leading-relaxed">
-                  <strong>Versioni diverse?</strong> Nessun problema: se ripristini un backup di una versione più vecchia, KondoManager applica automaticamente gli aggiornamenti del database necessari e riallinea la versione. Non devi installare prima la vecchia versione.
-                </div>
-              </div>
-            </section>
-
-            <section>
-              <h3 class="text-base font-bold text-slate-900 dark:text-white mb-3">Installazioni SQLite</h3>
-              <p>
-                Il loro backup non si ripristina dal pannello: si copia il file <code class="text-[12px] bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">db/database.sqlite</code> dell'archivio al posto del database.
-              </p>
-            </section>
-
-            <section>
-              <h3 class="text-base font-bold text-slate-900 dark:text-white mb-3">Trasferire su un altro server</h3>
-              <p class="mb-3">
-                Per spostare l'installazione su un nuovo dominio o hosting, la strada naturale è ripartire da un'installazione pulita e ripristinare lì il backup. In alternativa, la procedura manuale funziona ovunque (servono phpMyAdmin e accesso ai file):
-              </p>
-              <ul class="space-y-2 list-decimal pl-5 text-[13px]">
-                <li>Estrai lo zip e importa <code class="text-[12px] bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">db/database.sql</code> nel database del nuovo server (svuotalo prima se non è vuoto).</li>
-                <li>Copia il contenuto di <code class="text-[12px] bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">files/storage/app</code> dentro <code class="text-[12px] bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">storage/app</code>, sovrascrivendo.</li>
-                <li>Copia <code class="text-[12px] bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">files/.env</code> come <code class="text-[12px] bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">.env</code>, aggiornando <strong>solo</strong> le credenziali database (<code class="text-[12px]">DB_*</code>) e l'indirizzo del sito (<code class="text-[12px]">APP_URL</code>).</li>
-              </ul>
-              <div class="mt-4 p-4 rounded-lg border border-amber-200 bg-amber-50 dark:bg-amber-900/20 dark:border-amber-800/50 flex gap-3">
-                <AlertTriangle class="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-                <div class="text-[13px] text-amber-800 dark:text-amber-200/90 leading-relaxed">
-                  Nel trasferimento manuale <strong>non rigenerare mai la APP_KEY</strong> del file .env del backup: è la chiave con cui sono cifrati alcuni dati (autenticazione a due fattori, password email). Con una chiave diversa quei dati diventano illeggibili e vanno riconfigurati.
-                </div>
-              </div>
-            </section>
-          </TabsContent>
-
-          <!-- TAB: Sicurezza -->
-          <TabsContent value="sicurezza" class="space-y-6 text-sm text-slate-700 dark:text-slate-300">
-            <section>
-              <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3">Buone pratiche di custodia</h3>
-              <ul class="space-y-3 list-disc pl-5 mb-4">
-                <li>
-                  <strong>Scarica e porta fuori dal server.</strong> Un backup che vive solo sul server protegge dagli errori, non dai guasti del server stesso. La regola d'oro è averne una copia in un posto diverso (computer locale, disco esterno, cloud personale).
-                </li>
-                <li>
-                  <strong>Trattalo come un documento riservato.</strong> L'archivio contiene l'intero database, i documenti dei condomini e le chiavi dell'applicazione: chiunque lo possieda può leggere tutto. Conservalo in una posizione protetta.
-                </li>
-                <li>
-                  <strong>Verifica i trasferimenti.</strong> Sulla riga di ogni backup trovi l'impronta <strong>SHA-256</strong>: dopo aver copiato il file altrove, puoi ricalcolarla e confrontarla per essere certo che la copia sia integra al byte.
-                </li>
-                <li>
-                  <strong>Scegli il momento giusto.</strong> Il backup fotografa i dati "a caldo": eseguilo preferibilmente quando nessuno sta inserendo pagamenti o caricando documenti.
-                </li>
-              </ul>
-              <div class="mb-4 space-y-3">
-                <div>
-                  <h4 class="font-bold text-slate-900 dark:text-white">Password opzionale (AES-256)</h4>
-                  <ul class="mt-1.5 list-disc space-y-1 pl-5">
-                    <li>Imposta una volta sola la password di protezione nelle impostazioni in fondo alla pagina (accanto al numero di backup da conservare).</li>
-                    <li>L'interruttore "Proteggi con la password salvata (AES-256)" si attiva da solo e ogni backup protetto viene cifrato per intero.</li>
-                    <li>La password è custodita cifrata sul server e non finisce mai dentro gli archivi.</li>
-                    <li><strong>Attenzione:</strong> password dimenticata = backup irrecuperabile.</li>
-                    <li>Su Windows serve 7-Zip per aprire gli zip cifrati (Esplora Risorse non li supporta); su Mac va bene Keka.</li>
+            <!-- Ripristino -->
+            <TabsContent value="ripristino" class="space-y-6">
+              <section>
+                <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3">Dalla pagina, con «Ripristina»</h3>
+                <p class="mb-3">Riporta il programma a com'era nel backup, senza phpMyAdmin né terminale.</p>
+                <ol class="space-y-2 list-decimal pl-5">
+                  <li>«Ripristina» sulla riga del backup: la finestra mostra data, descrizione, tipo e dimensione.</li>
+                  <li>Se il backup è protetto, scrivi la sua password.</li>
+                  <li>Lascia acceso il backup di sicurezza: prima di sostituire i dati fa una copia di com'è adesso.</li>
+                  <li>Conferma con la password del tuo account.</li>
+                  <li>Il programma si ferma e mostra l'avanzamento. Alla fine tutti, tu compreso, rifanno l'accesso.</li>
+                </ol>
+                <div class="mt-4 flex gap-3 rounded-lg border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-800/50">
+                  <Info class="mt-0.5 h-5 w-5 shrink-0 text-slate-500 dark:text-slate-400" />
+                  <ul class="space-y-1 text-[13px] leading-relaxed">
+                    <li><strong>Un backup di una versione più vecchia</strong> si ripristina lo stesso.</li>
+                    <li>Il programma aggiorna da solo il database alla versione di adesso: non serve reinstallare quella vecchia.</li>
                   </ul>
                 </div>
-                <div>
-                  <h4 class="font-bold text-slate-900 dark:text-white">L'elenco dei file resta visibile: è normale</h4>
-                  <ul class="mt-1.5 list-disc space-y-1 pl-5">
-                    <li>Aprendo un archivio cifrato, il tuo programma di compressione mostra subito i nomi dei file senza chiedere nulla: nel formato zip la cifratura protegge il <em>contenuto</em> dei file, non l'elenco.</li>
-                    <li>La password viene chiesta al primo file che apri o estrai — prova con <code class="text-[12px]">db/database.sql</code>: è la verifica che la protezione sta funzionando.</li>
+              </section>
+
+              <section>
+                <h3 class="text-base font-bold text-slate-900 dark:text-white mb-3">Installazioni con SQLite</h3>
+                <p>Il backup non si ripristina dalla pagina: si mette il file db/database.sqlite dell'archivio al posto del database.</p>
+              </section>
+
+              <section>
+                <h3 class="text-base font-bold text-slate-900 dark:text-white mb-3">Spostare su un altro server</h3>
+                <p class="mb-3">La strada più semplice: un'installazione nuova, e lì «Ripristina». A mano, con phpMyAdmin e l'accesso ai file:</p>
+                <ol class="space-y-2 list-decimal pl-5">
+                  <li>Estrai lo zip e importa db/database.sql nel database nuovo (vuoto).</li>
+                  <li>Copia il contenuto di files/storage/app dentro storage/app, sovrascrivendo.</li>
+                  <li>Copia files/.env come .env e cambia <strong>solo</strong> le credenziali del database (DB_…) e l'indirizzo del sito (APP_URL).</li>
+                </ol>
+                <div class="mt-4 flex gap-3 rounded-lg border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-800/50">
+                  <AlertTriangle class="mt-0.5 h-5 w-5 shrink-0 text-slate-900 dark:text-white" />
+                  <ul class="space-y-1 text-[13px] leading-relaxed">
+                    <li><strong>Non rigenerare mai la APP_KEY</strong> del .env del backup.</li>
+                    <li>Con quella chiave sono cifrati alcuni dati (i due passaggi, la password della posta): con un'altra diventano illeggibili.</li>
                   </ul>
                 </div>
-              </div>
-              <div class="p-4 rounded-lg border border-blue-200 bg-blue-50 dark:bg-blue-900/20 dark:border-blue-800/50 flex gap-3">
-                <ShieldAlert class="w-5 h-5 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
-                <div class="text-[13px] text-blue-800 dark:text-blue-200/90 leading-relaxed">
-                  I backup restano in <code class="text-[12px]">storage/app/backups</code>, fuori dalla cartella pubblica del sito: non sono raggiungibili via web e si scaricano solo da questa pagina, con un account amministratore.
+              </section>
+            </TabsContent>
+
+            <!-- Sicurezza -->
+            <TabsContent value="sicurezza" class="space-y-6">
+              <section>
+                <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3">Come custodirlo</h3>
+                <ul class="space-y-2 list-disc pl-5">
+                  <li><strong>Scaricalo e tienilo fuori dal server</strong> (computer, disco esterno): un backup solo sul server non ti salva se si guasta il server.</li>
+                  <li><strong>È un documento riservato:</strong> chi ha il file legge tutto, dati, documenti dei condomini e chiavi.</li>
+                  <li><strong>L'impronta SHA-256</strong> («Altro», «Copia l'impronta SHA-256») serve a controllare che il file copiato altrove sia integro.</li>
+                  <li><strong>Il momento giusto:</strong> quando nessuno sta registrando pagamenti o caricando documenti.</li>
+                </ul>
+              </section>
+
+              <section>
+                <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3">La password dei backup (AES-256)</h3>
+                <ul class="space-y-2 list-disc pl-5">
+                  <li>Si imposta una volta sola, con «Imposta password» in fondo alla pagina.</li>
+                  <li>Con la password impostata, «Cifra questo backup» parte acceso: lo spegni per un backup senza password.</li>
+                  <li>È salvata cifrata sul server e non finisce mai dentro gli archivi.</li>
+                  <li><strong>Password dimenticata = backup che non si apre più.</strong></li>
+                  <li>Su Windows gli zip cifrati si aprono con 7-Zip (Esplora risorse non ci riesce); sul Mac con Keka.</li>
+                  <li>Aprendo l'archivio i nomi dei file si vedono subito: la password la chiede al primo file che estrai. È normale.</li>
+                </ul>
+                <div class="mt-4 flex gap-3 rounded-lg border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-800/50">
+                  <Info class="mt-0.5 h-5 w-5 shrink-0 text-slate-500 dark:text-slate-400" />
+                  <ul class="space-y-1 text-[13px] leading-relaxed">
+                    <li>I backup stanno in storage/app/backups, fuori dalla cartella pubblica del sito.</li>
+                    <li>Non si raggiungono dal web: si scaricano solo da questa pagina, da amministratore.</li>
+                  </ul>
                 </div>
-              </div>
-            </section>
-          </TabsContent>
-        </Tabs>
+              </section>
+            </TabsContent>
+          </Tabs>
+        </div>
       </div>
     </SheetContent>
   </Sheet>

@@ -5,6 +5,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Enums\Role;
 use App\Helpers\RouteHelper;
 use App\Traits\HandleFlashMessages;
 use Closure;
@@ -25,6 +26,11 @@ class CheckHasAnagrafica
      *   (`RedirectHelper::userHomeRoute`), e una frase dice perché.
      * Chi ha il pannello **e** un'anagrafica passa come chiunque abbia un'anagrafica.
      *
+     * Il condòmino (ruolo `utente`) con un'anagrafica non collegata a un condominio entra su «Benvenuto», che dice che cosa
+     * succede e gli lascia completare i dati, finché lo studio non lo collega (la 987 del registro delle decisioni): lo rimanda
+     * l'ingresso del portale, la Casa, non le altre pagine, che restano aperte a chi è stato scollegato da un palazzo (segnala
+     * ancora il pagamento delle sue rate, corregge le sue segnalazioni). Il fornitore e gli altri ruoli passano come prima.
+     *
      * «Ha il pannello» è la stessa domanda che sceglie il prefisso degli indirizzi e dei pulsanti delle
      * mail (`RouteHelper::getRoutePrefixForUser`): un pulsante che porta al portale lo riceve solo chi
      * questo middleware non rimanda al pannello.
@@ -33,6 +39,13 @@ class CheckHasAnagrafica
     {
         $user = Auth::user();
 
+        // Il condòmino con un'anagrafica non collegata a un condominio entra su «Benvenuto», che dice che cosa succede (la 987 del registro delle
+        // decisioni). Lo rimanda solo l'ingresso del portale, la Casa: le altre pagine restano aperte come prima, perché chi è stato scollegato
+        // da un palazzo segnala ancora il pagamento delle sue rate e corregge le sue segnalazioni. Gli altri ruoli passano come prima.
+        if ($user !== null && $user->anagrafica && $request->routeIs('user.dashboard')
+            && $user->hasRole(Role::UTENTE->value) && ! $user->anagrafica->condomini()->exists()) {
+            return redirect()->route('user.anagrafiche.create');
+        }
         if ($user === null || $user->anagrafica) {
             return $next($request);
         }

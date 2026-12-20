@@ -79,7 +79,7 @@ class CategoriaFornitoreController extends Controller
             // ogni riga di ogni categoria.
             'categorie' => CategoriaFornitore::with([
                 'fornitori' => fn ($q) => $q
-                    ->select('id', 'categoria_id', 'ragione_sociale', 'indirizzo')
+                    ->select('id', 'categoria_id', 'ragione_sociale', 'indirizzo', 'comune')
                     ->orderBy('ragione_sociale'),
             ])
                 ->orderBy('name')
@@ -101,6 +101,8 @@ class CategoriaFornitoreController extends Controller
                         'id'        => $f->id,
                         'nome'      => $f->ragione_sociale,
                         'indirizzo' => $f->indirizzo,
+                        // Il comune, sotto il nome nella finestrella «N fornitori» della card (decisione 947).
+                        'comune'    => $f->comune,
                         'url'       => route('admin.fornitori.show', $f->id),
                     ])->values(),
                 ]),

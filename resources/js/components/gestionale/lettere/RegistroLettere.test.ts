@@ -44,7 +44,7 @@ describe('il registro', () => {
                 rimandabile: false, ferma: { dal: '2026-03-20', url: '/admin/inbox?condominio_id=3&email_ferme=3' } },
         ] })]);
         const ferma = w!.get('[data-testid="ferma-12"]');
-        expect(pulito(ferma.text())).toBe('Ferma dal 20/03: decidi nell\'Action inbox');
+        expect(pulito(ferma.text())).toBe('Ferma dal 20/03: decidi in «Da fare»');
         expect(ferma.get('a').attributes('href')).toBe('/admin/inbox?condominio_id=3&email_ferme=3');
         expect(pulito(w!.text())).toContain('In coda dal 20/03/2026 alle 10:00, per ugo@x.it');
     });

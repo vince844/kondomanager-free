@@ -1,0 +1,371 @@
+{
+  "oggi": "2026-11-22",
+  "soglia_mesi_iniziali": "2026-12",
+  "palazzi": {
+    "1": {
+      "voci": [
+        {
+          "id": "ag-1-990104",
+          "tipo": "rata",
+          "giorno": "2026-11-30",
+          "titolo": "Rata 4 · gestione ordinaria 2026/2027",
+          "dettaglio": "Scala A interno 8 e box 12",
+          "importo": 24500,
+          "stato_rata": "da_pagare",
+          "promemoria_id": 990104,
+          "segnalabile": true,
+          "href": null,
+          "azione": null
+        },
+        {
+          "id": "ag-1-grondaie",
+          "tipo": "condominio",
+          "giorno": "2026-12-04",
+          "titolo": "Pulizia delle grondaie",
+          "dettaglio": "dalle 8:30 alle 12 · cortile e tetto",
+          "importo": null,
+          "stato_rata": null,
+          "promemoria_id": null,
+          "segnalabile": false,
+          "href": null,
+          "azione": null
+        },
+        {
+          "id": "ag-1-990105",
+          "tipo": "rata",
+          "giorno": "2026-12-30",
+          "titolo": "Rata 5 · gestione ordinaria 2026/2027",
+          "dettaglio": "Lo studio la chiederà più avanti",
+          "importo": 24500,
+          "stato_rata": "non_emessa",
+          "promemoria_id": 990105,
+          "segnalabile": false,
+          "href": null,
+          "azione": null
+        },
+        {
+          "id": "ag-1-caldaia",
+          "tipo": "condominio",
+          "giorno": "2027-01-18",
+          "titolo": "Controllo della caldaia condominiale",
+          "dettaglio": "dalle 9 alle 11:30 · locale termico",
+          "importo": null,
+          "stato_rata": null,
+          "promemoria_id": null,
+          "segnalabile": false,
+          "href": null,
+          "azione": null
+        }
+      ],
+      "prossima_rata": {
+        "titolo": "Rata 4",
+        "descrizione": "Gestione ordinaria 2026/2027",
+        "importo": 24500,
+        "scadenza": "2026-11-30",
+        "stato": "da_pagare",
+        "promemoria_id": 990104,
+        "segnalabile": true
+      }
+    },
+    "2": {
+      "voci": [
+        {
+          "id": "ag-2-990203",
+          "tipo": "rata",
+          "giorno": "2026-10-15",
+          "titolo": "Rata 3 · gestione ordinaria 2026/2027",
+          "dettaglio": "Scala B, interno 3 · rata scaduta",
+          "importo": 30000,
+          "stato_rata": "scaduta",
+          "promemoria_id": 990203,
+          "segnalabile": true,
+          "href": null,
+          "azione": null
+        },
+        {
+          "id": "ag-2-contatori",
+          "tipo": "condominio",
+          "giorno": "2026-11-27",
+          "titolo": "Lettura dei contatori",
+          "dettaglio": "dalle 8 alle 12 · acqua e riscaldamento",
+          "importo": null,
+          "stato_rata": null,
+          "promemoria_id": null,
+          "segnalabile": false,
+          "href": null,
+          "azione": null
+        },
+        {
+          "id": "ag-2-990204",
+          "tipo": "rata",
+          "giorno": "2026-11-30",
+          "titolo": "Rata 4 · gestione ordinaria 2026/2027",
+          "dettaglio": "Scala B, interno 3",
+          "importo": 30000,
+          "stato_rata": "da_pagare",
+          "promemoria_id": 990204,
+          "segnalabile": true,
+          "href": null,
+          "azione": null
+        },
+        {
+          "id": "ag-2-990205",
+          "tipo": "rata",
+          "giorno": "2026-12-30",
+          "titolo": "Rata 5 · gestione ordinaria 2026/2027",
+          "dettaglio": "Lo studio la chiederà più avanti",
+          "importo": 30000,
+          "stato_rata": "non_emessa",
+          "promemoria_id": 990205,
+          "segnalabile": false,
+          "href": null,
+          "azione": null
+        },
+        {
+          "id": "ag-2-990802",
+          "tipo": "assemblea",
+          "giorno": "2027-01-09",
+          "titolo": "Assemblea straordinaria",
+          "dettaglio": "prima convocazione alle 18:00 · sala condominiale, Via delle Magnolie 3",
+          "importo": null,
+          "stato_rata": null,
+          "promemoria_id": null,
+          "segnalabile": false,
+          "href": "/user/assemblee/990802",
+          "azione": "apri_assemblea"
+        }
+      ],
+      "prossima_rata": {
+        "titolo": "Rata 4",
+        "descrizione": "Gestione ordinaria 2026/2027",
+        "importo": 30000,
+        "scadenza": "2026-11-30",
+        "stato": "da_pagare",
+        "promemoria_id": 990204,
+        "segnalabile": true
+      }
+    },
+    "3": {
+      "voci": [],
+      "prossima_rata": null
+    },
+    "4": {
+      "voci": [
+        {
+          "id": "ag-4-cortile",
+          "tipo": "condominio",
+          "giorno": "2026-12-05",
+          "titolo": "Pulizia straordinaria del cortile",
+          "dettaglio": "dalle 8 · lasciare liberi gli spazi comuni",
+          "importo": null,
+          "stato_rata": null,
+          "promemoria_id": null,
+          "segnalabile": false,
+          "href": null,
+          "azione": null
+        },
+        {
+          "id": "ag-4-caldaia",
+          "tipo": "condominio",
+          "giorno": "2026-12-10",
+          "titolo": "Verifica della caldaia",
+          "dettaglio": "dalle 9 alle 11 · tecnico manutentore",
+          "importo": null,
+          "stato_rata": null,
+          "promemoria_id": null,
+          "segnalabile": false,
+          "href": null,
+          "azione": null
+        }
+      ],
+      "prossima_rata": null
+    },
+    "5": {
+      "voci": [
+        {
+          "id": "ag-5-990501",
+          "tipo": "rata",
+          "giorno": "2026-12-15",
+          "titolo": "Rata 1 · gestione ordinaria 2026/2027",
+          "dettaglio": "Residuo dopo l'acconto già versato",
+          "importo": 10000,
+          "stato_rata": "parziale",
+          "promemoria_id": 990501,
+          "segnalabile": true,
+          "href": null,
+          "azione": null
+        },
+        {
+          "id": "ag-5-cancello",
+          "tipo": "condominio",
+          "giorno": "2026-12-18",
+          "titolo": "Manutenzione del cancello carraio",
+          "dettaglio": "dalle 10 alle 12 · accesso pedonale sempre aperto",
+          "importo": null,
+          "stato_rata": null,
+          "promemoria_id": null,
+          "segnalabile": false,
+          "href": null,
+          "azione": null
+        }
+      ],
+      "prossima_rata": {
+        "titolo": "Rata 1",
+        "descrizione": "Gestione ordinaria 2026/2027",
+        "importo": 10000,
+        "scadenza": "2026-12-15",
+        "stato": "parziale",
+        "promemoria_id": 990501,
+        "segnalabile": true
+      }
+    },
+    "6": {
+      "voci": [
+        {
+          "id": "ag-6-990941",
+          "tipo": "condominio",
+          "giorno": "2026-11-23",
+          "titolo": "Tecnico dell'ascensore",
+          "dettaglio": "in giornata · segnalazione «Ascensore fermo al quarto piano»",
+          "importo": null,
+          "stato_rata": null,
+          "promemoria_id": null,
+          "segnalabile": false,
+          "href": "/user/segnalazioni/990941",
+          "azione": "apri"
+        },
+        {
+          "id": "ag-6-990939",
+          "tipo": "condominio",
+          "giorno": "2026-11-26",
+          "titolo": "Edilizia Conti al secondo piano",
+          "dettaglio": "alle 14:30 · segnalazione «Macchia di umidità sul soffitto del secondo piano»",
+          "importo": null,
+          "stato_rata": null,
+          "promemoria_id": null,
+          "segnalabile": false,
+          "href": "/user/segnalazioni/990939",
+          "azione": "apri"
+        },
+        {
+          "id": "ag-6-acqua",
+          "tipo": "condominio",
+          "giorno": "2026-11-27",
+          "titolo": "Chiusura dell'acqua",
+          "dettaglio": "dalle 9 alle 13 · lavori sulla colonna montante",
+          "importo": null,
+          "stato_rata": null,
+          "promemoria_id": null,
+          "segnalabile": false,
+          "href": null,
+          "azione": null
+        },
+        {
+          "id": "ag-6-990935",
+          "tipo": "condominio",
+          "giorno": "2026-11-28",
+          "titolo": "L'idraulico nel box 2",
+          "dettaglio": "alle 9 · la tua segnalazione «Infiltrazione nel box 2»",
+          "importo": null,
+          "stato_rata": null,
+          "promemoria_id": null,
+          "segnalabile": false,
+          "href": "/user/segnalazioni/990935",
+          "azione": "apri"
+        },
+        {
+          "id": "ag-6-ponteggio",
+          "tipo": "condominio",
+          "giorno": "2026-12-01",
+          "titolo": "Montaggio del ponteggio",
+          "dettaglio": "per circa sei settimane · facciata lato cortile",
+          "importo": null,
+          "stato_rata": null,
+          "promemoria_id": null,
+          "segnalabile": false,
+          "href": null,
+          "azione": null
+        },
+        {
+          "id": "ag-6-990801",
+          "tipo": "assemblea",
+          "giorno": "2026-12-15",
+          "titolo": "Assemblea ordinaria",
+          "dettaglio": "seconda convocazione alle 18:30 · sala condominiale, Via Roma 12",
+          "importo": null,
+          "stato_rata": null,
+          "promemoria_id": null,
+          "segnalabile": false,
+          "href": "/user/assemblee/990801",
+          "azione": "apri_assemblea"
+        },
+        {
+          "id": "ag-6-990604",
+          "tipo": "rata",
+          "giorno": "2026-12-31",
+          "titolo": "Rata 4 · gestione ordinaria 2026",
+          "dettaglio": "Interno 4, scala B e box 2",
+          "importo": 31200,
+          "stato_rata": "da_pagare",
+          "promemoria_id": 990604,
+          "segnalabile": true,
+          "href": null,
+          "azione": null
+        },
+        {
+          "id": "ag-6-990612",
+          "tipo": "rata",
+          "giorno": "2027-01-15",
+          "titolo": "Rata 2 · lavori al tetto",
+          "dettaglio": "Gestione straordinaria · lo studio la chiederà più avanti",
+          "importo": 45000,
+          "stato_rata": "non_emessa",
+          "promemoria_id": 990612,
+          "segnalabile": false,
+          "href": null,
+          "azione": null
+        },
+        {
+          "id": "ag-6-ascensore",
+          "tipo": "condominio",
+          "giorno": "2027-01-22",
+          "titolo": "Verifica periodica dell'ascensore",
+          "dettaglio": "dalle 9 alle 11 · tecnico incaricato",
+          "importo": null,
+          "stato_rata": null,
+          "promemoria_id": null,
+          "segnalabile": false,
+          "href": null,
+          "azione": null
+        }
+      ],
+      "prossima_rata": {
+        "titolo": "Rata 4",
+        "descrizione": "Gestione ordinaria 2026",
+        "importo": 31200,
+        "scadenza": "2026-12-31",
+        "stato": "da_pagare",
+        "promemoria_id": 990604,
+        "segnalabile": true
+      }
+    },
+    "7": {
+      "voci": [
+        {
+          "id": "ag-7-990703",
+          "tipo": "rata",
+          "giorno": "2027-02-28",
+          "titolo": "Rata 3 · gestione ordinaria 2026/2027",
+          "dettaglio": "Lo studio la chiederà più avanti",
+          "importo": 20000,
+          "stato_rata": "non_emessa",
+          "promemoria_id": 990703,
+          "segnalabile": false,
+          "href": null,
+          "azione": null
+        }
+      ],
+      "prossima_rata": null
+    }
+  }
+}

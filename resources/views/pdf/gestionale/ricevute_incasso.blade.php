@@ -11,6 +11,8 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
   assolto, nota, «Stampa la causale»), la data di emissione e, per la posta, se in alto a destra va l'indirizzo della persona.
 
   `etichetta` ('ANTEPRIMA' o 'PROVA', decisione 204) dice in testa che il PDF non è una ricevuta: non è stato emesso, e non ha un numero di emissione.
+  `copia_per_il_portale` (decisione 1499) è la copia della ricevuta già emessa che il condòmino scarica dal portale: il numero dell'originale e
+  «Copia — l'originale è stato emesso il …», senza la fascia dell'anteprima.
 
   La firma dell'amministratore va su ogni ricevuta, non una volta in fondo al documento: il layout la stampa alla fine del contenuto, quindi
   qui la si prende per sé e la si toglie al layout.
@@ -139,10 +141,13 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
             Numero <strong>{{ $r['numero'] }}</strong>
             @if(!empty($voce['etichetta']))
                 &nbsp;|&nbsp; <strong>Non emessa</strong>
+            @elseif(!empty($voce['copia_per_il_portale']))
+                {{-- La copia che il condòmino scarica dal portale (1499): il numero e il giorno sono quelli dell'originale. --}}
+                &nbsp;|&nbsp; Copia — l'originale è stato emesso il <strong>{{ $voce['emessa_il'] }}</strong>
             @else
                 &nbsp;|&nbsp; Emessa il <strong>{{ $voce['emessa_il'] }}</strong>
             @endif
-            @if(!empty($voce['copia_del']))
+            @if(!empty($voce['copia_del']) && empty($voce['copia_per_il_portale']))
                 &nbsp;|&nbsp; L'originale è del <strong>{{ $voce['copia_del'] }}</strong>
             @endif
         </div>

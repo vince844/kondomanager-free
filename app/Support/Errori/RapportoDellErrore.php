@@ -74,6 +74,8 @@ final class RapportoDellErrore
 
     /**
      * La traccia come si legge: una riga per passo, e le righe del framework di fila raccolte in una («… altre 6 righe del framework»), salvo la prima.
+     * Il file e la funzione ripassano dalla {@see Ripulitura}: una traccia salvata prima che il nome di una funzione anonima perdesse il percorso
+     * dell'installazione (Coda 1139) si stampa senza; e un file del framework scritto con «\» (Windows) si raccoglie come gli altri.
      *
      * @param  array<int, array{file?: ?string, riga?: ?int, funzione?: string}>  $traccia
      * @return list<string>
@@ -91,15 +93,15 @@ final class RapportoDellErrore
             $raccolte = 0;
         };
         foreach (array_values($traccia) as $i => $passo) {
-            $file = $passo['file'] ?? null;
-            $delFramework = $file === null || str_starts_with((string) $file, 'vendor/');
-            if ($i > 0 && $delFramework) {
+            $file = isset($passo['file']) ? Ripulitura::percorso((string) $passo['file']) : null;
+            if ($i > 0 && Ripulitura::delFramework($file)) {
                 $raccolte++;
 
                 continue;
             }
             $chiudi();
-            $righe[] = '#'.$i.'  '.($file !== null ? $file.(isset($passo['riga']) ? ':'.$passo['riga'] : '') : '[interno]').'  '.($passo['funzione'] ?? '');
+            $righe[] = '#'.$i.'  '.($file !== null ? $file.(isset($passo['riga']) ? ':'.$passo['riga'] : '') : '[interno]').'  '
+                .Ripulitura::percorsiRelativi((string) ($passo['funzione'] ?? ''));
         }
         $chiudi();
 

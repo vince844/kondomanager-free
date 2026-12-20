@@ -45,6 +45,8 @@ use PragmaRX\Google2FA\Google2FA;
 
 uses(RefreshDatabase::class);
 
+// La pagina che apre la sessione del condòmino è «Password e accesso» del suo profilo: dalla 1.13.0-beta.5 quella dello studio lo rimanda lì
+// (`portale.rimanda`). Sta sotto `auth.session` come l'altra.
 beforeEach(function () {
     $this->seed(RolesAndPermissionsSeeder::class);
     Notification::fake();
@@ -98,7 +100,7 @@ function sessioneApertaPrimaDelReinvio($test): array
 {
     $test->post('/login', ['email' => $test->condomino->email, 'password' => 'password'])
         ->assertSessionHasNoErrors();
-    $test->get('/settings/password')->assertOk();
+    $test->get(route('user.profilo.accesso'))->assertOk();
     $sessione = session()->all();
 
     $test->flushSession();
@@ -140,7 +142,7 @@ it('Coda 202 — dopo «reinvia» il cookie «ricordami» di un altro dispositiv
     expect($this->condomino->fresh()->password)->toBeNull()
         ->and($this->condomino->fresh()->remember_token)->not->toBe($tokenPrima);
 
-    $this->withCookie($nome, $ricordami)->get('/settings/password')->assertRedirect(route('login'));
+    $this->withCookie($nome, $ricordami)->get(route('user.profilo.accesso'))->assertRedirect(route('login'));
     $this->assertGuest();
 });
 
@@ -191,7 +193,7 @@ it('Coda 202 — chi è stato reinvitato prima dell\'aggiornamento e ha il cooki
     $this->withCookie($nome, $ricordami)->get('/login')->assertOk();
     $this->assertGuest();
 
-    $this->withCookie($nome, $ricordami)->get('/settings/password')->assertRedirect(route('login'));
+    $this->withCookie($nome, $ricordami)->get(route('user.profilo.accesso'))->assertRedirect(route('login'));
     $this->assertGuest();
 });
 
@@ -219,20 +221,20 @@ it('Coda 202 — chi è stato reinvitato prima dell\'aggiornamento apre e salva 
 it('Coda 202 — dopo «reinvia» la sessione già aperta del reinvitato porta al login', function () {
     $sessione = sessioneApertaPrimaDelReinvio($this);
 
-    $this->withSession($sessione)->get('/settings/password')->assertRedirect(route('login'));
+    $this->withSession($sessione)->get(route('user.profilo.accesso'))->assertRedirect(route('login'));
     $this->assertGuest();
 
     // La sessione è chiusa davvero: la richiesta dopo, con la sessione com'è rimasta, non riconosce più
     // nessuno.
     Auth::forgetGuards();
-    $this->get('/settings/password')->assertRedirect(route('login'));
+    $this->get(route('user.profilo.accesso'))->assertRedirect(route('login'));
     $this->assertGuest();
 });
 
 it('Coda 202 — dopo «reinvia» una richiesta JSON della sessione già aperta riceve 401', function () {
     $sessione = sessioneApertaPrimaDelReinvio($this);
 
-    $this->withSession($sessione)->getJson('/settings/password')->assertUnauthorized();
+    $this->withSession($sessione)->getJson(route('user.profilo.accesso'))->assertUnauthorized();
     $this->assertGuest();
 });
 
@@ -254,7 +256,7 @@ it('Coda 202 — dopo «reinvia» il link nuovo si apre e salva nel browser dell
 
     $this->post('/login', ['email' => $this->condomino->email, 'password' => 'una-password-nuova'])
         ->assertSessionHasNoErrors();
-    $this->get('/settings/password')->assertOk();
+    $this->get(route('user.profilo.accesso'))->assertOk();
     $this->assertAuthenticatedAs($this->condomino->fresh());
 });
 
@@ -272,7 +274,7 @@ it('Coda 202 — una sessione del reinvitato nata prima di questa versione, senz
 
     $this->flushSession();
     Auth::forgetGuards();
-    $this->withSession($sessione)->get('/settings/password')->assertRedirect(route('login'));
+    $this->withSession($sessione)->get(route('user.profilo.accesso'))->assertRedirect(route('login'));
     $this->assertGuest();
 });
 
@@ -306,13 +308,13 @@ it('Coda 202 — la sessione aperta da una sfida 2FA cominciata prima di «reinv
     expect($ricordami)->not->toBeNull();
 
     Auth::forgetGuards();
-    $this->get('/settings/password')->assertRedirect(route('login'));
+    $this->get(route('user.profilo.accesso'))->assertRedirect(route('login'));
     $this->assertGuest();
 
     // Il cookie «ricordami» nato da quella sfida non riapre niente.
     $this->flushSession();
     Auth::forgetGuards();
-    $this->withCookie($nome, $ricordami)->get('/settings/password')->assertRedirect(route('login'));
+    $this->withCookie($nome, $ricordami)->get(route('user.profilo.accesso'))->assertRedirect(route('login'));
     $this->assertGuest();
 });
 
@@ -323,7 +325,7 @@ it('Coda 202 — «reinvia» chiude solo le sessioni del reinvitato: chi reinvit
 
     $accesso = $this->post('/login', ['email' => $vicino->email, 'password' => 'password', 'remember' => 'on']);
     $ricordamiDelVicino = $accesso->getCookie($nome)->getValue();
-    $this->get('/settings/password')->assertOk();
+    $this->get(route('user.profilo.accesso'))->assertOk();
     $sessioneDelVicino = session()->all();
 
     $this->flushSession();
@@ -342,11 +344,11 @@ it('Coda 202 — «reinvia» chiude solo le sessioni del reinvitato: chi reinvit
     // Un altro utente, con la sua sessione e con il suo cookie, resta dentro.
     $this->flushSession();
     Auth::forgetGuards();
-    $this->withSession($sessioneDelVicino)->get('/settings/password')->assertOk();
+    $this->withSession($sessioneDelVicino)->get(route('user.profilo.accesso'))->assertOk();
     $this->assertAuthenticatedAs($vicino);
 
     $this->flushSession();
     Auth::forgetGuards();
-    $this->withCookie($nome, $ricordamiDelVicino)->get('/settings/password')->assertOk();
+    $this->withCookie($nome, $ricordamiDelVicino)->get(route('user.profilo.accesso'))->assertOk();
     $this->assertAuthenticatedAs($vicino);
 });

@@ -6,7 +6,8 @@
  * Coda 412 (h) — nel tema scuro il colore primario è quasi bianco: un testo `text-white` sopra `bg-primary` è bianco su bianco. Il colore del testo giusto è
  * `text-primary-foreground`, quello del componente `Button`. E nelle due barre del fornitore, al telefono, i pulsanti vanno a capo e non escono.
  *
- * Che cosa non copre: l'aspetto a video (il tema scuro e 390 punti), e le classi composte su più righe.
+ * Che cosa non copre: l'aspetto a video (il tema scuro e 390 punti), e le classi composte su più righe. Nei rami della grafica nuova le due barre del
+ * fornitore non ci sono più (la scheda del fornitore è nella grafica nuova, decisione 947): la loro prova si toglie.
  */
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -30,13 +31,5 @@ describe('Coda 412 (h) — il testo sopra il colore primario', () => {
         }));
 
         expect(trovate).toEqual([]);
-    });
-
-    test.each(['anagrafiche', 'documenti'])('la barra «%s» del fornitore va a capo al telefono, senza pulsanti larghi tutta la riga', (barra) => {
-        const sorgente = readFileSync(`resources/js/components/fornitori/${barra}/DataTableToolbar.vue`, 'utf8');
-        const template = sorgente.slice(sorgente.indexOf('<template>'));
-
-        expect(template).toContain('flex-wrap');
-        expect(template).not.toMatch(/(^|[\s"'])w-full lg:w-auto/);
     });
 });

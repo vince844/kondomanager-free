@@ -132,6 +132,8 @@ class StatoDellaConvocazione
                 'costo' => 'Riconvocare vuol dire rifare ' . (count($voci) === 1 ? 'l\'avviso' : 'i ' . count($voci) . ' avvisi') . ' con le date nuove: '
                     . 'gli invii di questa restano, segnati come superati, e i termini ripartono dalla nuova prima convocazione.',
             ],
+            // Il portale dei condòmini (decisione 684): «Mostra l'assemblea ai convocati» e «Deleghe dal portale».
+            'portale' => \App\Services\Assemblee\PortaleDelleAssemblee::perLaConvocazione($assemblea, $gestisce),
             'gestisce' => $gestisce,
             'rotte' => self::rotte($assemblea),
         ];

@@ -58,6 +58,8 @@ it('la scheda della persona salvata dalla pagina scrive l\'email cambiata e il c
         ->and($righe[0]->campi)->toHaveCount(1)
         ->and($righe[0]->campi[0])->toMatchArray(['etichetta' => 'Indirizzo email primario', 'prima' => 'ida.romano@libero.it', 'dopo' => 'ida.romano@gmail.com'])
         ->and($righe[1]->campi[0])->toMatchArray(['etichetta' => 'Condomini', 'prima' => 'Via Roma 12', 'dopo' => 'Via Roma 12, Corso Italia 3'])
+        // Scritta «Condomini», si legge «Condomini collegati» (decisione 1009): la riga firmata non cambia, cambia la lettura.
+        ->and(\App\Services\RegistroModifiche\LetturaDelRegistro::perLaPagina($righe[1])['campi'][0]['etichetta'])->toBe('Condomini collegati')
         ->and(array_keys($righe[1]->condomini()))->toBe([$this->roma->id, $this->italia->id])
         ->and(ContestoDelRegistro::scrittureFuoriGesto())->toBe([]);
 });

@@ -7,6 +7,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 import { computed, ref } from 'vue';
 import { router } from '@inertiajs/core';
 import { trans } from 'laravel-vue-i18n';
+import { ChevronDown } from 'lucide-vue-next';
 import vSelect from 'vue-select';
 import { rigaAssegnazione } from '@/lib/segnalazioni/assegnazione';
 
@@ -34,6 +35,7 @@ const props = defineProps<{
   segnalazioneId: number;
   assegnataA: AssegnataAProps | null;
   assegnazione: AssegnazioneProps;
+  etichetta?: string;
 }>();
 
 const errore = ref<string | null>(null);
@@ -108,45 +110,52 @@ function assegnaAMe(): void {
 <template>
   <div data-campo="assegnata-a" class="min-w-0">
     <!-- L'etichetta come le altre della card dei parametri (decisione 464 (2), Coda 671): 12 px. -->
-    <p class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
-      {{ trans('segnalazioni.assignment.label') }}
-    </p>
+    <div class="mb-1.5 flex items-center justify-between gap-2">
+      <p class="text-xs font-medium text-muted-foreground">
+        {{ props.etichetta || trans('segnalazioni.assignment.label') }}
+      </p>
+
+      <button
+        v-if="assegnazione.puo_assegnare && props.assegnataA?.id !== props.assegnazione.io"
+        type="button"
+        data-azione="assegna-a-me"
+        class="shrink-0 cursor-pointer text-xs font-medium text-foreground underline underline-offset-2 transition-opacity hover:opacity-75 disabled:cursor-not-allowed disabled:opacity-50"
+        @click="assegnaAMe"
+      >
+        {{ trans('segnalazioni.assignment.assign_to_me') }}
+      </button>
+    </div>
 
     <template v-if="assegnazione.puo_assegnare">
-      <div class="space-y-2">
+      <div class="menu-campo assegnazione-select w-full">
         <v-select
           id="assegnatario"
-          class="w-full premium-select bg-white dark:bg-slate-950"
+          input-id="assegnatario-input"
+          class="w-full"
           :options="opzioni"
           label="name"
           :reduce="(item: any) => item.id"
           :placeholder="trans('segnalazioni.assignment.placeholder')"
           :model-value="props.assegnataA?.id ?? null"
           @update:model-value="assegna"
-        />
-
-        <button
-          v-if="props.assegnataA?.id !== props.assegnazione.io"
-          type="button"
-          data-azione="assegna-a-me"
-          class="min-h-[40px] px-3 py-2 text-xs font-semibold rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors w-full flex items-center justify-center cursor-pointer"
-          @click="assegnaAMe"
         >
-          {{ trans('segnalazioni.assignment.assign_to_me') }}
-        </button>
+          <template #open-indicator="{ attributes }">
+            <ChevronDown v-bind="attributes" class="size-3.5 text-muted-foreground" aria-hidden="true" />
+          </template>
+        </v-select>
       </div>
     </template>
 
     <template v-else>
-      <span class="text-sm font-semibold text-slate-900 dark:text-slate-100">
+      <div class="flex min-h-9 items-center rounded-lg border border-border/70 bg-muted/30 px-3 text-[13px] font-medium text-foreground">
         {{ props.assegnataA?.name ?? trans('segnalazioni.assignment.none') }}
-      </span>
+      </div>
     </template>
 
     <p
       v-if="errore"
       data-errore="assegnazione"
-      class="text-xs text-red-600 dark:text-red-400 mt-1.5 font-medium"
+      class="mt-1.5 text-xs font-medium text-red-600 dark:text-red-400"
     >
       {{ errore }}
     </p>
@@ -154,7 +163,7 @@ function assegnaAMe(): void {
     <p
       v-if="props.assegnataA && props.assegnataA.attivo === false"
       data-avviso="assegnatario-non-attivo"
-      class="text-xs text-amber-700 dark:text-amber-400 mt-1.5 font-medium"
+      class="mt-1.5 text-xs font-medium text-amber-700 dark:text-amber-400"
     >
       {{ trans('segnalazioni.assignment.inactive', { name: props.assegnataA.name }) }}
     </p>
@@ -162,7 +171,7 @@ function assegnaAMe(): void {
     <p
       v-if="riga"
       data-campo="assegnata-da"
-      class="text-xs text-slate-500 mt-1.5"
+      class="mt-1.5 text-xs text-muted-foreground tabular-nums"
     >
       {{ trans(riga.chiave, riga.argomenti) }}
     </p>
@@ -170,3 +179,33 @@ function assegnaAMe(): void {
 </template>
 
 <style src="vue-select/dist/vue-select.css"></style>
+<style scoped>
+.assegnazione-select :deep(.v-select) {
+  --vs-border-radius: 0.5rem;
+  --vs-border-color: var(--border);
+  --vs-font-size: 13px;
+}
+.assegnazione-select :deep(.vs__dropdown-toggle) {
+  min-height: 2.25rem;
+  background: var(--card);
+  padding: 0 8px 0 6px;
+  box-shadow: none;
+}
+.assegnazione-select :deep(.vs__selected-options) {
+  padding-left: 6px;
+}
+.assegnazione-select :deep(.vs__selected) {
+  color: var(--foreground);
+  font-size: 13px;
+  font-weight: 500;
+}
+.assegnazione-select :deep(.vs__search),
+.assegnazione-select :deep(.vs__search::placeholder) {
+  font-size: 13px !important;
+  color: var(--muted-foreground) !important;
+  font-weight: 400;
+}
+.assegnazione-select :deep(.vs__actions) {
+  padding: 0 4px 0 3px;
+}
+</style>

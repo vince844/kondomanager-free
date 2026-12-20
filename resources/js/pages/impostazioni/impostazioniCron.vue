@@ -3,99 +3,115 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 Copyright (C) Vincenzo Vecchio — KondoManager, https://github.com/vince844/kondomanager-free
 Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 -->
-<script setup>
-import AppLayout from '@/layouts/AppLayout.vue';
-import { Head, useForm, Link, router } from '@inertiajs/vue3';
-import { ref, computed, onMounted, onUnmounted } from 'vue';
-import { Copy, RefreshCw, AlertTriangle, CheckCircle, Clock, Mail } from 'lucide-vue-next';
-import { Button } from '@/components/ui/button';
-import { Switch } from '@/components/ui/switch';
-import { Card, CardContent } from '@/components/ui/card';
-import ConfirmDialog from '@/components/ConfirmDialog.vue';
+<script setup lang="ts">
+/**
+ * «Automazione cloud»: se i lavori automatici partono, e cron-job.org per gli hosting che non permettono di impostare un cron.
+ *
+ * Nella grafica nuova, come le impostazioni generali e la posta: in alto «‹ Impostazioni» e «Guida» nera, per ultima; le tre card dello stato (il
+ * pianificatore, i lavori in attesa, le email ferme), rilette ogni 15 secondi con la misura unica del server (`StatoDelPianificatore::perLaPagina()`);
+ * sotto, il riquadro di cron-job.org: l'interruttore con la riga «Adesso: …», l'indirizzo segreto con «Copia» e «Nuova chiave», la nota sugli indirizzi
+ * che il programma accetta. L'interruttore si salva da solo, al clic: la pagina non ha una barra con «Salva».
+ */
+import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
-import PageHeaderGuide from '@/components/PageHeaderGuide.vue';
+import { BookOpen, Check, ChevronLeft, ChevronRight, Clock, Copy, Mail, RefreshCw, ShieldCheck, X } from 'lucide-vue-next';
+import AppLayout from '@/layouts/AppLayout.vue';
+import { Switch } from '@/components/ui/switch';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import SuggerimentoDellaI from '@/components/assemblee/convocazione/SuggerimentoDellaI.vue';
 import CronSetupGuide from '@/components/guides/CronSetupGuide.vue';
+import { ADESSO, AVVISO, PULSANTE_CHIARO, PULSANTE_NERO, RIGA, RIQUADRO, SOPRA_INTERRUTTORE, SPIEGAZIONE_RIGA, TESTA_RIQUADRO, TITOLO_RIGA }
+    from '@/components/impostazioni/caselle/classi';
 import { conCheCosaGira, daQuando, quantoFa } from '@/lib/pianificatore/avvisoDelPianificatore';
+import { FILA_PULSANTI } from '@/lib/finestre/pulsanti';
 
-const props = defineProps({
-    enabled: Boolean,
-    webhookUrl: String,
-    allowedIps: Array,
-    lastHeartbeat: Number,
-    lastHeartbeatSource: String,
-    // Lo stato dal lettore unico (`StatoDelPianificatore::perLaPagina()`): la stessa misura della dashboard.
-    stato: { type: Object, default: () => ({}) },
-});
+/** Lo stato dal lettore unico (`StatoDelPianificatore::perLaPagina()`): la stessa misura della dashboard. */
+type Stato = {
+    vivo?: boolean;
+    battito?: string | null;
+    ultimo_battito?: string | null;
+    sorgente?: string | null;
+    arretrato?: boolean;
+    lavori_in_attesa?: number;
+    lavoro_piu_vecchio?: string | null;
+    email_ferme?: number;
+    email_ferme_dal?: string | null;
+    pianificatore_interno?: boolean;
+};
 
-const form = useForm({
-    enabled: props.enabled,
-});
+const props = withDefaults(defineProps<{
+    enabled: boolean;
+    webhookUrl?: string | null;
+    allowedIps?: string[];
+    lastHeartbeat?: number | null;
+    lastHeartbeatSource?: string | null;
+    stato?: Stato;
+}>(), { webhookUrl: null, allowedIps: () => [], lastHeartbeat: null, lastHeartbeatSource: null, stato: () => ({}) });
 
-const breadcrumbs = computed(() => [
-  {
-    title: trans('impostazioni.label.settings'),
-    href: '/impostazioni',
-  },
-  {
-    title: trans('impostazioni.header.cron_settings_title'),
-    href: '/impostazioni/cron',
-  },
-]);
+/** Le parole della pagina: la riga di cron-job.org (il nome dell'interruttore viene dal file di lingua), l'indirizzo segreto, la nota, il pianificatore interno. */
+const TESTI = {
+    cronEsterno: {
+        esempio: 'Per esempio: lo studio è su Altervista, che non ha il cron. Acceso, con l\'indirizzo segreto incollato in cron-job.org, la comunicazione programmata per le 9:00 si pubblica alle 9:00, anche se nessuno apre il programma.',
+        spiegazione: 'Acceso: cron-job.org chiama ogni minuto l\'indirizzo segreto e fa partire i lavori, anche quelli in attesa. Spento: l\'indirizzo non risponde; i lavori li fa partire il cron del server o il pianificatore interno.',
+        acceso: 'Adesso: acceso. Il programma risponde all\'indirizzo segreto qui sotto, se a chiamarlo è cron-job.org.',
+        spento: 'Adesso: spento. L\'indirizzo segreto non risponde.',
+    },
+    indirizzo: {
+        titolo: 'L\'indirizzo da dare a cron-job.org',
+        spiegazione: 'In cron-job.org: «Create cronjob», incolla l\'indirizzo nel campo URL, esecuzione ogni minuto. Chi lo conosce può far partire i lavori: non darlo ad altri.',
+    },
+    nota: 'Il programma risponde solo agli indirizzi di cron-job.org: un altro sito che chiama l\'indirizzo segreto viene rifiutato.',
+    interno: {
+        spiegazione: 'Acceso: scadenze, promemoria e controllo degli aggiornamenti partono mentre usi il programma; quelli saltati a computer spento partono alla prima pagina del pannello che apri. Con cron-job.org acceso non serve.',
+        acceso: 'Adesso: acceso. I lavori partono mentre usi il programma, senza un cron.',
+        spento: 'Adesso: spento. I lavori li fa partire il cron del server o cron-job.org.',
+    },
+};
 
-/** Niente card che descrivono: in testa una fila sola, quella dello stato. Le spiegazioni sono nella guida che si apre di lato. */
-const pageGuides = [];
+const form = useForm({ enabled: props.enabled });
 
-const copied = ref(false);
-const isRegenerateDialogOpen = ref(false);
+/** L'interruttore si salva al clic. */
+const cambiaCronEsterno = () => {
+    form.post(route('impostazioni.cron.update'), { preserveScroll: true });
+};
+
 const mostraGuida = ref(false);
+const finestraChiave = ref(false);
+const copiato = ref(false);
 
-const toggleEnabled = () => {
-    form.post(route('impostazioni.cron.update'), {
-        preserveScroll: true,
-    });
+/** «Nuova chiave»: l'indirizzo di adesso smette di funzionare, e la pagina torna con quello nuovo. */
+const creaChiaveNuova = () => {
+    useForm({}).post(route('impostazioni.cron.regenerate'), { preserveScroll: true });
+    finestraChiave.value = false;
 };
 
-const openRegenerateDialog = () => {
-    isRegenerateDialogOpen.value = true;
-};
-
-const regenerateToken = () => {
-    useForm({}).post(route('impostazioni.cron.regenerate'));
-    isRegenerateDialogOpen.value = false;
-};
-
-const copyToClipboard = () => {
+const copiaIndirizzo = () => {
+    if (!props.webhookUrl) return;
     navigator.clipboard.writeText(props.webhookUrl);
-    copied.value = true;
-    setTimeout(() => copied.value = false, 2000);
+    copiato.value = true;
+    setTimeout(() => (copiato.value = false), 2000);
 };
 
-const currentTime = ref(Math.floor(Date.now() / 1000));
-let timeInterval = null;
-let pollInterval = null;
+const secondi = ref(Math.floor(Date.now() / 1000));
+let orologio: ReturnType<typeof setInterval> | null = null;
+let rilettura: ReturnType<typeof setInterval> | null = null;
 
 onMounted(() => {
-    timeInterval = setInterval(() => {
-        currentTime.value = Math.floor(Date.now() / 1000);
-    }, 1000);
-
-    pollInterval = setInterval(() => {
-        router.reload({
-            only: ['lastHeartbeat', 'lastHeartbeatSource', 'stato'],
-            preserveScroll: true,
-            preserveState: true,
-        });
+    orologio = setInterval(() => { secondi.value = Math.floor(Date.now() / 1000); }, 1000);
+    rilettura = setInterval(() => {
+        router.reload({ only: ['lastHeartbeat', 'lastHeartbeatSource', 'stato'], preserveScroll: true, preserveState: true });
     }, 15000);
 });
 
 onUnmounted(() => {
-    if (timeInterval) clearInterval(timeInterval);
-    if (pollInterval) clearInterval(pollInterval);
+    if (orologio) clearInterval(orologio);
+    if (rilettura) clearInterval(rilettura);
 });
 
 // Le tre card dello stato, con la misura unica del server: vivo sotto i 10 minuti, arretrato oltre i 15.
-const adesso = computed(() => new Date(currentTime.value * 1000));
-const daData = (iso) => (iso ? new Date(iso) : null);
+const adesso = computed(() => new Date(secondi.value * 1000));
+const daData = (iso?: string | null) => (iso ? new Date(iso) : null);
 
 const cardDelPianificatore = computed(() => {
     if (props.stato.vivo) {
@@ -132,134 +148,145 @@ const cardDelleEmailFerme = computed(() => {
     if (quanti === 0) return { quanti, nota: 'nessuna email ferma' };
     const dal = daData(props.stato.email_ferme_dal);
 
-    return { quanti, nota: `da decidere nell'Action inbox${dal ? `, ${daQuando(dal, adesso.value)}` : ''}` };
+    return { quanti, nota: `da decidere in «Da fare»${dal ? `, ${daQuando(dal, adesso.value)}` : ''}` };
 });
 
-/** Lo zero in grigio: non c'è niente da fare. */
-const coloreDelNumero = (quanti) => (quanti === 0 ? 'text-slate-400 dark:text-slate-500' : 'text-slate-900 dark:text-white');
+/** Lo zero in grigio: non c'è niente da fare. «Fermo» in ambra, come prima: c'è da fare. */
+const coloreDelNumero = (quanti: number) => (quanti === 0 ? 'text-muted-foreground' : 'text-foreground');
+const coloreDelPianificatore = computed(() => (cardDelPianificatore.value.valore === 'Fermo' ? 'text-amber-700 dark:text-amber-400' : 'text-foreground'));
 </script>
 
 <template>
-    <AppLayout :breadcrumbs="[]">
+    <AppLayout :breadcrumbs="[]" sfondo="grigio">
         <Head :title="trans('impostazioni.header.cron_settings_title')" />
 
-        <div class="px-4 py-6 space-y-6">
-            <PageHeaderGuide
-                :page-title="trans('impostazioni.header.cron_settings_title')"
-                :page-subtitle="trans('impostazioni.header.cron_settings_description')"
-                :guides="pageGuides"
-                :breadcrumbs="breadcrumbs"
-                back-url="/impostazioni"
-                :back-text="trans('impostazioni.label.settings')"
-                has-text-guide
-                text-guide-title="Guida"
-                @open-text-guide="mostraGuida = true"
-            />
+        <div class="mx-auto w-full max-w-7xl space-y-5 px-4 pt-4 pb-8 sm:px-6 md:pt-6">
+            <h1 class="sr-only">{{ trans('impostazioni.header.cron_settings_title') }}</h1>
+
+            <!-- In alto: «‹ Impostazioni» a sinistra, «Guida» nera a destra. -->
+            <div class="sm:min-h-[38px] flex flex-wrap items-center justify-between gap-2">
+                <Link href="/impostazioni" data-azione="impostazioni" :class="PULSANTE_CHIARO">
+                    <ChevronLeft class="size-3.5 shrink-0" aria-hidden="true" />
+                    <span>{{ trans('impostazioni.label.settings') }}</span>
+                </Link>
+                <button type="button" data-azione="guida" :class="PULSANTE_NERO" @click="mostraGuida = true">
+                    <BookOpen class="size-3.5 shrink-0" aria-hidden="true" />
+                    <span>Guida</span>
+                </button>
+            </div>
 
             <!-- Le card in alto: lo stato di adesso, riletto ogni 15 secondi. -->
             <div class="grid gap-3 sm:grid-cols-3" data-testid="stato-del-pianificatore">
-                <div class="rounded-xl border border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-950" data-card="pianificatore">
-                    <p class="flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400"><RefreshCw class="h-3.5 w-3.5" aria-hidden="true" /> Pianificatore</p>
-                    <p class="mt-1 text-lg font-bold" :class="cardDelPianificatore.valore === 'Fermo' ? 'text-amber-700 dark:text-amber-400' : 'text-slate-900 dark:text-white'" data-valore>{{ cardDelPianificatore.valore }}</p>
-                    <p class="text-xs text-slate-600 dark:text-slate-400">{{ cardDelPianificatore.nota }}</p>
+                <div :class="[RIQUADRO, 'min-w-0 px-4 py-3.5']" data-card="pianificatore">
+                    <p class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><RefreshCw class="size-3.5 shrink-0" aria-hidden="true" /> Pianificatore</p>
+                    <p class="mt-1 text-lg font-semibold" :class="coloreDelPianificatore" data-valore>{{ cardDelPianificatore.valore }}</p>
+                    <p class="text-[13px] leading-snug text-muted-foreground">{{ cardDelPianificatore.nota }}</p>
                 </div>
-                <div class="rounded-xl border border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-950" data-card="lavori">
-                    <p class="flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400"><Clock class="h-3.5 w-3.5" aria-hidden="true" /> Lavori in attesa</p>
-                    <p class="mt-1 text-lg font-bold tabular-nums" :class="coloreDelNumero(cardDeiLavori.quanti)" data-valore>{{ cardDeiLavori.quanti }}</p>
-                    <p class="text-xs text-slate-600 dark:text-slate-400">{{ cardDeiLavori.nota }}</p>
+                <div :class="[RIQUADRO, 'min-w-0 px-4 py-3.5']" data-card="lavori">
+                    <p class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><Clock class="size-3.5 shrink-0" aria-hidden="true" /> Lavori in attesa</p>
+                    <p class="mt-1 text-lg font-semibold tabular-nums" :class="coloreDelNumero(cardDeiLavori.quanti)" data-valore>{{ cardDeiLavori.quanti }}</p>
+                    <p class="text-[13px] leading-snug text-muted-foreground">{{ cardDeiLavori.nota }}</p>
                 </div>
-                <div class="rounded-xl border border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-950" data-card="email">
-                    <p class="flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400"><Mail class="h-3.5 w-3.5" aria-hidden="true" /> Email ferme</p>
-                    <p class="mt-1 text-lg font-bold tabular-nums" :class="coloreDelNumero(cardDelleEmailFerme.quanti)" data-valore>{{ cardDelleEmailFerme.quanti }}</p>
-                    <p class="text-xs text-slate-600 dark:text-slate-400">{{ cardDelleEmailFerme.nota }}</p>
+                <div :class="[RIQUADRO, 'min-w-0 px-4 py-3.5']" data-card="email">
+                    <p class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><Mail class="size-3.5 shrink-0" aria-hidden="true" /> Email ferme</p>
+                    <p class="mt-1 text-lg font-semibold tabular-nums" :class="coloreDelNumero(cardDelleEmailFerme.quanti)" data-valore>{{ cardDelleEmailFerme.quanti }}</p>
+                    <p class="text-[13px] leading-snug text-muted-foreground">{{ cardDelleEmailFerme.nota }}</p>
                 </div>
             </div>
 
-            <Card class="border shadow-none p-4">
-                <CardContent class="space-y-4 p-0">
-                    
-                    <!-- TOGGLE SCHEDULER -->
-                    <div class="flex flex-row items-center justify-between gap-4 border rounded-lg p-4">
-                        <div class="flex-1">
-                            <label class="block text-sm font-medium leading-none mb-1">
-                                {{ trans('impostazioni.dialogs.enable_external_scheduler_title') }}
-                            </label>
-                            <p class="text-sm text-muted-foreground">
-                                {{ trans('impostazioni.dialogs.enable_external_scheduler_description') }}
-                            </p>
-                        </div>
-                        
-                        <Switch 
-                            v-model="form.enabled" 
-                            @update:model-value="toggleEnabled"
-                        />
-                    </div>
+            <!-- cron-job.org: l'interruttore, l'indirizzo segreto quando è acceso, la nota sugli indirizzi accettati. -->
+            <section :class="RIQUADRO" data-testid="riquadro-cron-job">
+                <div :class="TESTA_RIQUADRO">
+                    <h2 class="text-sm font-semibold text-foreground">cron-job.org</h2>
+                    <p class="text-xs text-muted-foreground">Per gli hosting che non permettono di impostare un cron. Si salva da solo, al clic.</p>
+                </div>
 
-                    <!-- WEBHOOK URL -->
-                    <div v-if="props.enabled" class="flex flex-col gap-4 border rounded-lg p-4">
-                        <div class="flex-1">
-                            <div class="flex items-center justify-between mb-2">
-                                <label class="block text-sm font-medium leading-none">
-                                    {{ trans('impostazioni.dialogs.webhook_url_title') }}
-                                </label>
-                                <span class="text-xs text-orange-700 bg-orange-50 border border-orange-200 dark:border-orange-900 dark:text-orange-300 dark:bg-orange-900/30 px-2 py-px rounded-md">
-                                    {{ trans('impostazioni.dialogs.webhook_url_badge') }}
-                                </span>
+                <div :class="[RIGA, 'border-t border-border']" data-riga="cron-esterno">
+                    <div :class="SOPRA_INTERRUTTORE">
+                        <div class="min-w-0 flex-1">
+                            <div class="mb-1 flex items-center gap-1.5">
+                                <!-- Il nome dal file di lingua, letto qui e non in TESTI (lì si leggerebbe prima che le traduzioni arrivino): lo cita uguale il passo
+                                     «cron-job.org» dell'installazione (`installer.php`, `webhook_step1`). -->
+                                <label for="interruttore-cron-esterno" :class="TITOLO_RIGA">{{ trans('impostazioni.dialogs.enable_external_scheduler_title') }}</label>
+                                <SuggerimentoDellaI :testo="TESTI.cronEsterno.esempio" testid="info-cron-esterno" />
                             </div>
-                            <p class="text-sm text-muted-foreground mb-3">
-                                {{ trans('impostazioni.dialogs.webhook_url_description') }}
-                            </p>
+                            <p :class="SPIEGAZIONE_RIGA">{{ TESTI.cronEsterno.spiegazione }}</p>
                         </div>
-                        
+                        <Switch id="interruttore-cron-esterno" v-model="form.enabled" size="sm" class="mt-0.5 shrink-0" data-testid="interruttore-cron-esterno"
+                            :disabled="form.processing" @update:model-value="cambiaCronEsterno" />
+                    </div>
+                    <p :class="ADESSO" data-testid="adesso-cron-esterno">{{ form.enabled ? TESTI.cronEsterno.acceso : TESTI.cronEsterno.spento }}</p>
+                </div>
+
+                <div v-if="props.enabled && props.webhookUrl" :class="[RIGA, 'border-t border-border']" data-riga="indirizzo-segreto">
+                    <div class="mb-1 flex flex-wrap items-center gap-2">
+                        <label for="indirizzo-segreto" :class="TITOLO_RIGA">{{ TESTI.indirizzo.titolo }}</label>
+                        <span class="rounded-md border border-amber-200 bg-amber-50 px-1.5 py-px text-xs font-medium text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300"
+                            data-testid="badge-segreto">Segreto</span>
+                    </div>
+                    <p :class="SPIEGAZIONE_RIGA">{{ TESTI.indirizzo.spiegazione }}</p>
+                    <div class="mt-2.5 flex flex-col gap-2 sm:flex-row sm:items-center">
+                        <input id="indirizzo-segreto" readonly :value="props.webhookUrl" data-testid="indirizzo-segreto"
+                            class="h-[30px] min-w-0 flex-1 rounded-lg border border-border bg-muted/40 px-2.5 text-[13px] text-foreground focus:border-foreground focus:outline-none"
+                            @focus="($event.target as HTMLInputElement).select()" />
                         <div class="flex gap-2">
-                            <input 
-                                readonly 
-                                :value="props.webhookUrl" 
-                                class="flex-1 text-sm bg-background border border-input rounded-md px-3 py-2 text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                            />
-                            <Button 
-                                variant="outline" 
-                                @click="copyToClipboard"
-                                :title="trans('impostazioni.actions.copy_url')"
-                            >
-                                <CheckCircle v-if="copied" class="h-4 w-4 text-green-500" />
-                                <Copy v-else class="h-4 w-4" />
-                            </Button>
-                            <Button 
-                                variant="destructive" 
-                                size="icon" 
-                                @click="openRegenerateDialog" 
-                                :title="trans('impostazioni.actions.regenerate_token')"
-                            >
-                                <RefreshCw class="h-4 w-4" />
-                            </Button>
+                            <button type="button" :class="PULSANTE_CHIARO" data-azione="copia-indirizzo" @click="copiaIndirizzo">
+                                <Check v-if="copiato" class="size-3.5 shrink-0" aria-hidden="true" />
+                                <Copy v-else class="size-3.5 shrink-0" aria-hidden="true" />
+                                <span>{{ copiato ? 'Copiato' : 'Copia' }}</span>
+                            </button>
+                            <button type="button" :class="PULSANTE_CHIARO" data-azione="nuova-chiave" @click="finestraChiave = true">
+                                <RefreshCw class="size-3.5 shrink-0" aria-hidden="true" />
+                                <span>Nuova chiave</span>
+                            </button>
                         </div>
                     </div>
+                </div>
 
-                    <!-- SECURITY WARNING -->
-                    <div class="flex items-start gap-3 p-4 bg-blue-50 dark:bg-blue-900/20 rounded-lg text-blue-800 dark:text-blue-200 text-sm border border-blue-200 dark:border-blue-800">
-                        <AlertTriangle class="h-5 w-5 shrink-0 mt-0.5" />
-                        <div>
-                            <p class="font-semibold mb-1">
-                                {{ trans('impostazioni.dialogs.security_warning_title') }}
-                            </p>
-                            <p class="text-blue-700 dark:text-blue-300">
-                                {{ trans('impostazioni.dialogs.security_warning_description') }}
-                            </p>
-                        </div>
-                    </div>
+                <div :class="[RIGA, 'border-t border-border']">
+                    <p :class="AVVISO" data-testid="nota-indirizzi">
+                        <ShieldCheck class="mt-px size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                        <span>{{ TESTI.nota }}</span>
+                    </p>
+                </div>
+            </section>
 
-                </CardContent>
-            </Card>
+            <!-- Il pianificatore interno: qui si legge com'è, si cambia nelle impostazioni generali (decisione 1042: l'interruttore verrà qui, con una rotta
+                 sua del server). Il dato è quello delle card, riletto ogni 15 secondi. -->
+            <section :class="RIQUADRO" data-testid="riquadro-pianificatore-interno">
+                <div :class="TESTA_RIQUADRO">
+                    <h2 class="text-sm font-semibold text-foreground">Pianificatore interno</h2>
+                    <p class="text-xs text-muted-foreground">Per chi lavora su questo computer, senza un cron. Si cambia nelle impostazioni generali.</p>
+                </div>
+                <div :class="[RIGA, 'border-t border-border']" data-riga="pianificatore-interno">
+                    <p :class="SPIEGAZIONE_RIGA">{{ TESTI.interno.spiegazione }}</p>
+                    <p :class="ADESSO" data-testid="adesso-pianificatore-interno">{{ props.stato.pianificatore_interno ? TESTI.interno.acceso : TESTI.interno.spento }}</p>
+                    <Link href="/impostazioni/generali#pianificatore-interno" :class="[PULSANTE_CHIARO, 'mt-2.5']" data-azione="cambia-pianificatore-interno">
+                        <span>Cambialo nelle impostazioni generali</span>
+                        <ChevronRight class="size-3.5 shrink-0" aria-hidden="true" />
+                    </Link>
+                </div>
+            </section>
         </div>
 
-        <ConfirmDialog
-            v-model:modelValue="isRegenerateDialogOpen"
-            :title="trans('impostazioni.actions.regenerate_token')"
-            :description="trans('impostazioni.confirmations.regenerate_token')"
-            @confirm="regenerateToken"
-        />
-    </AppLayout>
+        <!-- «Nuova chiave»: la conferma in una finestra; l'indirizzo di adesso smette di funzionare. -->
+        <Dialog :open="finestraChiave" @update:open="(v: boolean) => (finestraChiave = v)">
+            <DialogContent class="sm:max-w-md" data-testid="finestra-nuova-chiave">
+                <DialogHeader class="text-left">
+                    <DialogTitle>Crea una chiave nuova</DialogTitle>
+                    <DialogDescription>
+                        L'indirizzo segreto di adesso smette di funzionare. Dopo, in cron-job.org, metti quello nuovo al posto del vecchio.
+                    </DialogDescription>
+                </DialogHeader>
+                <div :class="FILA_PULSANTI">
+                    <button type="button" :class="[PULSANTE_NERO, 'px-3']" data-testid="conferma-nuova-chiave" @click="creaChiaveNuova">
+                        <RefreshCw class="size-3.5 shrink-0" aria-hidden="true" /> Crea la chiave nuova
+                    </button>
+                    <button type="button" :class="[PULSANTE_CHIARO, 'px-3']" @click="finestraChiave = false"><X class="size-3.5 shrink-0" aria-hidden="true" /> Annulla</button>
+                </div>
+            </DialogContent>
+        </Dialog>
 
-    <CronSetupGuide v-model:open="mostraGuida" />
+        <CronSetupGuide v-model:open="mostraGuida" />
+    </AppLayout>
 </template>

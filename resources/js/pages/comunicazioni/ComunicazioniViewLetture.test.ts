@@ -77,16 +77,17 @@ function monta(porta: 'admin' | 'user', inPiu: Record<string, unknown> = {}) {
 const precede = (a: Element, b: Element) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 
 describe('ComunicazioniView — il riquadro delle letture, nel pannello', () => {
-    test('con le letture c\'è una terza riga, dopo i commenti e gli allegati, con il riquadro', () => {
+    test('con le letture c\'è la scheda Letture nei Tabs A2 con il componente LettureComunicazione', () => {
         const pagina = monta('admin', { letture: LETTURE });
+        const tab = pagina.find('[data-scheda="letture"]');
         const riga = pagina.find('[data-riga="letture"]');
         const riquadro = riga.findComponent({ name: 'LettureComunicazione' });
 
+        expect(tab.exists()).toBe(true);
         expect(riga.exists()).toBe(true);
         expect(riquadro.exists()).toBe(true);
         expect(riquadro.props('letture')).toEqual(LETTURE);
-        expect(precede(pagina.find('[data-riga="commenti-allegati"]').element, riga.element)).toBe(true);
-        expect(pagina.find('[data-riga="scheda"]').findComponent({ name: 'LettureComunicazione' }).exists()).toBe(false);
+        expect(pagina.find('[data-card-testo]').findComponent({ name: 'LettureComunicazione' }).exists()).toBe(false);
     });
 
     test('il riquadro c\'è anche quando le letture non sono attive: come si attivano lo dice lui', () => {

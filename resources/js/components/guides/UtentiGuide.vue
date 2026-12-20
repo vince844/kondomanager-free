@@ -14,7 +14,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
  */
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet';
 import {
-  UsersRound, ChevronRight, ShieldCheck, MonitorX, KeyRound, Send, Filter, TriangleAlert,
+  UsersRound, ChevronRight, ShieldCheck, MonitorX, KeyRound, Send, Filter, TriangleAlert, ListChecks,
 } from 'lucide-vue-next';
 
 defineProps<{
@@ -28,14 +28,14 @@ defineEmits(['update:open']);
   <Sheet :open="open" @update:open="$emit('update:open', $event)">
     <SheetContent class="sm:max-w-2xl overflow-y-auto w-full sm:w-[600px] p-0">
       <div class="px-6 py-8">
-        <SheetHeader class="mb-8">
+        <SheetHeader class="mb-7">
           <div class="flex items-center gap-3 mb-2">
-            <div class="p-2 bg-indigo-100 text-indigo-700 rounded-lg dark:bg-indigo-900 dark:text-indigo-300">
-              <UsersRound class="w-6 h-6" />
+            <div class="rounded-lg bg-neutral-950 p-2 text-white dark:bg-white dark:text-neutral-950">
+              <UsersRound class="size-5" aria-hidden="true" />
             </div>
-            <SheetTitle class="text-2xl font-extrabold tracking-tight">Guida: utenti e accessi</SheetTitle>
+            <SheetTitle class="text-xl font-bold tracking-tight">Guida: utenti e accessi</SheetTitle>
           </div>
-          <SheetDescription class="text-base text-slate-600 dark:text-slate-400">
+          <SheetDescription class="text-sm text-muted-foreground">
             Chi entra nel programma, con quali poteri, e cosa succede davvero quando sospendi qualcuno.
           </SheetDescription>
         </SheetHeader>
@@ -81,7 +81,7 @@ defineEmits(['update:open']);
                   <ShieldCheck class="w-4 h-4" />
                   <h4 class="font-bold">Collaboratore</h4>
                 </div>
-                <p class="text-[13px] text-slate-600 dark:text-slate-400">Lavora nello studio: crea e corregge le utenze di condòmini e fornitori, anagrafiche, condomìni, comunicazioni.</p>
+                <p class="text-[13px] text-slate-600 dark:text-slate-400">Lavora nello studio: crea e corregge le utenze di condòmini e fornitori, anagrafiche, condomini, comunicazioni.</p>
               </div>
               <div class="p-4 bg-white dark:bg-slate-900 rounded-lg border shadow-sm">
                 <div class="flex items-center gap-2 mb-1 text-slate-600 dark:text-slate-400">
@@ -203,18 +203,18 @@ defineEmits(['update:open']);
             <div class="flex gap-3 p-4 bg-slate-50 dark:bg-slate-800/50 rounded-xl border">
               <Filter class="w-5 h-5 text-indigo-600 shrink-0" />
               <div>
-                Oltre alla ricerca per nome ci sono due filtri, <strong>ruolo</strong> e <strong>stato</strong>, che si combinano fra loro. Lavorano sull'archivio intero e non sulle righe della pagina che stai guardando: «tutti i sospesi» è tutti, anche quelli che stanno a pagina otto.
+                Oltre alla ricerca per nome puoi filtrare per <strong>ruolo</strong> e, dentro «Filtri», per <strong>stato</strong>, <strong>email</strong> e <strong>data di registrazione</strong>, il giorno in cui l'account è nato. I filtri si combinano fra loro. Lavorano sull'archivio intero e non sulle righe della pagina che stai guardando: «tutti i sospesi» è tutti, anche quelli che stanno a pagina otto.
               </div>
             </div>
           </section>
 
-          <!-- 8 — Chi resta fuori da un invito (Coda 945, decisione 991) -->
+          <!-- 8 — Chi resta fuori da un invito (Coda 945, decisioni 991, 992 e 994) -->
           <section data-sezione-guida="inviti-esito">
             <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3">Chi resta fuori da un invito</h3>
             <div class="flex gap-3 p-4 bg-slate-50 dark:bg-slate-800/50 rounded-xl border">
               <Send class="w-5 h-5 text-indigo-600 shrink-0" />
               <div>
-                Ogni indirizzo ha il suo esito: chi può ricevere l'invito lo riceve, anche se un altro della lista resta fuori. Se qualcuno resta fuori, dopo l'invio un riquadro in cima all'elenco dice quanti inviti sono partiti e, indirizzo per indirizzo, perché gli altri no.
+                Ogni indirizzo ha il suo esito: chi può ricevere l'invito lo riceve, anche se un altro della lista resta fuori. Dopo l'invio, se qualcuno è rimasto fuori, si apre un cassetto che dice com'è andata, indirizzo per indirizzo. Chiuso il cassetto, «Vedi com'è andata» nella riga sopra l'elenco lo riapre.
               </div>
             </div>
             <div class="mt-3 bg-slate-50 dark:bg-slate-800/50 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
@@ -229,12 +229,38 @@ defineEmits(['update:open']);
                 </li>
                 <li class="flex gap-2">
                   <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
-                  <span><strong>Invito scaduto</strong>: se inviti di nuovo l'indirizzo, al posto del vecchio parte un invito nuovo, che vale tre giorni.</span>
+                  <span><strong>Invito scaduto</strong>: si rinnova da solo, e il nuovo vale di nuovo tre giorni.</span>
                 </li>
               </ul>
             </div>
           </section>
 
+          <!-- 9 — Più inviti insieme (decisione 994) -->
+          <section data-sezione-guida="inviti-in-blocco">
+            <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3">Più inviti insieme</h3>
+            <div class="flex gap-3 p-4 bg-slate-50 dark:bg-slate-800/50 rounded-xl border">
+              <ListChecks class="w-5 h-5 text-indigo-600 shrink-0" />
+              <div>
+                Scegli gli inviti con la casella di ogni card, o tutta la pagina con quella davanti alla ricerca. La barra in alto ha le azioni, e ognuna chiede conferma.
+              </div>
+            </div>
+            <div class="mt-3 bg-slate-50 dark:bg-slate-800/50 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
+              <ul class="space-y-2">
+                <li class="flex gap-2">
+                  <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
+                  <span><strong>Rinnova</strong>: c'è se fra gli scelti c'è un invito scaduto. A quell'indirizzo parte un invito nuovo di tre giorni, con gli stessi condomini. C'è anche nel menu della card di un invito scaduto.</span>
+                </li>
+                <li class="flex gap-2">
+                  <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
+                  <span><strong>Elimina</strong>: il link nella mail non vale più. Chi si è già registrato tiene il suo accesso.</span>
+                </li>
+                <li class="flex gap-2">
+                  <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
+                  <span><strong>Chi resta com'è</strong>: un invito che aspetta, uno accettato, o un indirizzo che intanto ha un account non si rinnova. Il messaggio dice quanti.</span>
+                </li>
+              </ul>
+            </div>
+          </section>
         </div>
       </div>
     </SheetContent>

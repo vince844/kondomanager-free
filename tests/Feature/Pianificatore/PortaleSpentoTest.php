@@ -13,16 +13,23 @@
  * - **gli inviti** non partono, e la risposta dice perché; **il reinvito** di un condòmino nemmeno (chi ha il pannello sì);
  * - **la registrazione** dei condòmini è chiusa, anche con «Abilita registrazione utenti» acceso.
  *
+ * Le pagine del portale restano leggibili a chi ha già un account, come prima: dalla 1.13.0-beta.5 (tappa 12) la Casa con i suoi riquadri, i documenti,
+ * le cartelle, l'agenda e il suo `.ics`; aprirle non manda niente.
+ *
  * Accendere il portale non pubblica le bozze e non manda niente: si pubblicano una per una, con il percorso normale.
  * Le pagine leggono lo stato da `portale` (acceso, la riga che spiega, il collegamento all'interruttore).
  *
  * La catena: modulo del pannello, salvataggio, avviso ai destinatari, bacheca del portale.
  */
 
+use App\Enums\VisibilityStatus;
 use App\Events\Comunicazioni\NotifyUserOfApprovedComunicazione;
 use App\Events\Comunicazioni\NotifyUserOfCreatedComunicazione;
 use App\Events\Notifiche\DestinatariDaAvvisare;
+use App\Models\CategoriaDocumento;
 use App\Models\Comunicazione;
+use App\Models\Documento;
+use App\Models\Evento;
 use App\Models\Invito;
 use App\Models\User;
 use App\Notifications\InviteUserNotification;
@@ -257,4 +264,44 @@ it('a portale acceso la registrazione segue «Abilita registrazione utenti», co
 
     $this->get('/register')->assertOk();
     expect(cprProps($this->get(route('login')))['can_register'])->toBeTrue();
+});
+
+// ── Le pagine del portale (1.13.0-beta.5, tappa 12) ────────────────────────────────────────────────────────────────
+
+it('a portale spento le pagine nuove del portale si leggono come prima: la Casa, i documenti, la cartella, l\'agenda e il .ics, senza nessun avviso', function () {
+    pspPortale(false);
+    pspFingiGliAvvisi();
+    $this->withoutVite();
+    $verbali = CategoriaDocumento::where('name', 'Verbali')->firstOrFail();
+    $documento = Documento::create(['name' => 'Verbale di novembre', 'description' => null, 'path' => 'documenti/verbale-novembre.pdf',
+        'mime_type' => 'application/pdf', 'file_size' => 10, 'created_by' => $this->admin->id, 'is_published' => true, 'is_approved' => true]);
+    $documento->categorie()->attach($verbali->id);
+    $documento->condomini()->attach($this->aurora->id);
+    $evento = Evento::create(['title' => 'Pulizia delle scale', 'start_time' => '2026-11-14 09:00:00', 'end_time' => '2026-11-14 12:00:00',
+        'created_by' => $this->admin->id, 'visibility' => VisibilityStatus::PUBLIC->value, 'is_approved' => true]);
+    $evento->condomini()->attach($this->aurora->id);
+    // Una comunicazione pubblicata prima di spegnere il portale, con la conferma di lettura.
+    $comunicazione = Comunicazione::create(['subject' => 'Convocazione assemblea', 'description' => 'Il 3 dicembre alle 18.', 'priority' => 'media',
+        'created_by' => $this->admin->id, 'is_private' => false, 'is_published' => true, 'is_approved' => true, 'is_featured' => false,
+        'can_comment' => false, 'chiedi_presa_visione' => true]);
+    $comunicazione->condomini()->attach($this->aurora->id);
+    $comunicazione->forceFill(['pubblicata_il' => now()->subDay()])->saveQuietly();
+
+    $casa = $this->actingAs($this->mario)->get(route('user.dashboard'))->assertOk()->viewData('page')['props'];
+    expect(collect($casa['da_fare'])->pluck('id')->all())->toBe(['conferma-' . $comunicazione->id])
+        ->and(collect($casa['bacheca'])->pluck('id')->all())->toBe([$comunicazione->id])
+        ->and(collect($casa['agenda'])->pluck('titolo')->all())->toBe(['Pulizia delle scale'])
+        ->and(collect($casa['documenti'])->pluck('id')->all())->toBe([$documento->id])
+        ->and($casa['conteggi']['documenti'])->toBe(1);
+
+    $documenti = $this->actingAs($this->mario)->get(route('user.categorie-documenti.index'))->assertOk()->viewData('page')['props'];
+    expect(collect($documenti['nuovi'])->pluck('id')->all())->toBe([$documento->id]);
+    $cartella = $this->actingAs($this->mario)->get(route('user.categorie-documenti.show', $verbali))->assertOk()->viewData('page')['props'];
+    expect(collect($cartella['documenti'])->pluck('id')->all())->toBe([$documento->id]);
+    $agenda = $this->actingAs($this->mario)->get(route('user.eventi.index'))->assertOk()->viewData('page')['props'];
+    expect(collect($agenda['voci'])->pluck('titolo')->all())->toBe(['Pulizia delle scale'])
+        ->and($agenda['calendario_url'])->not->toBeNull();
+    expect($this->actingAs($this->mario)->get($agenda['calendario_url'])->assertOk()->getContent())->toContain('SUMMARY:Pulizia delle scale');
+
+    pspNessunAvviso();
 });

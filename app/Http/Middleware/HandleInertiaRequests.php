@@ -6,12 +6,14 @@
 namespace App\Http\Middleware;
 
 use App\Http\Resources\User\UserResource;
+use App\Services\Commenti\CommentiPaginaService;
 use App\Support\Allegati\RegoleAllegati;
 use App\Support\FunzioniInstallazione;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 use App\Services\Gestionale\InboxService;
+use App\Settings\PrintSettings;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
 use App\Services\UpdateService;
@@ -30,6 +32,11 @@ class HandleInertiaRequests extends Middleware
         return [
             ...parent::share($request),
             'name' => config('app.name'),
+            // Il nome dello studio in cima alla barra del menu, solo a chi ha fatto l'accesso; null se non è scritto: allora la barra mostra il nome del programma.
+            'studio_nome' => fn () => $request->user() ? self::nomeStudio() : null,
+            // Il logo e l'icona online (decisione 1341): anche per chi non è entrato, perché il logo sta sopra le pagine di accesso. Ognuno null se non
+            // c'è: allora le pagine mostrano il «Km».
+            'logo_online' => fn () => \App\Http\Controllers\Impostazioni\ImpostazioniLogoOnlineController::perLePagine(),
 
             // La versione, lo stato degli aggiornamenti (più giù) e la mappa delle funzioni vanno solo
             // a chi ha fatto l'accesso: le pagine per ospiti (pagina iniziale, login, registrazione,
@@ -129,6 +136,11 @@ class HandleInertiaRequests extends Middleware
                 ? RegoleAllegati::conteggioInAttesa($request->user())
                 : 0,
 
+            // Come gli allegati, per la voce «Commenti»: quelli che aspettano e che chi guarda può approvare.
+            'commenti_in_attesa' => fn () => $request->user() && RegoleAllegati::haPannello($request->user()) && Schema::hasTable('commenti')
+                ? app(CommentiPaginaService::class)->numeroInAttesa($request->user())
+                : 0,
+
             // Stato degli aggiornamenti: solo con l'accesso, come la versione (Coda 342).
             'system_update' => function () use ($request) {
                 if (! $request->user()) {
@@ -148,6 +160,17 @@ class HandleInertiaRequests extends Middleware
             },
 
         ];
+    }
+
+    private static function nomeStudio(): ?string
+    {
+        try {
+            $studio = trim((string) app(PrintSettings::class)->studio_nome);
+        } catch (\Throwable) {
+            return null;
+        }
+
+        return $studio !== '' ? $studio : null;
     }
 
 }

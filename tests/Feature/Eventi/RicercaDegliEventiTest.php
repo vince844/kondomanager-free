@@ -5,7 +5,8 @@
 
 /**
  * L'elenco degli eventi del pannello rimanda alla pagina la ricerca che ha applicato (Coda 880): la casella nasce con
- * quella, e la paginazione non la perde. Il periodo scelto e le categorie viaggiano allo stesso modo.
+ * quella, e la paginazione non la perde. Il periodo scelto e le categorie viaggiano allo stesso modo. Nella grafica nuova torna
+ * anche la card dell'agenda (decisione 935), «tutti» quando non se ne sceglie una.
  */
 
 use App\Enums\Role;
@@ -24,11 +25,11 @@ test('la ricerca, le categorie e il periodo applicati tornano alla pagina', func
 
     $props = $this->actingAs($this->chi)->get(route('admin.eventi.index', [...$filtri, 'page' => 1]))->assertOk()->viewData('page')['props'];
 
-    expect($props['filters'] ?? null)->toBe($filtri);
+    expect($props['filters'] ?? null)->toBe([...$filtri, 'card' => 'tutti']);
 });
 
-test('senza filtri la pagina non ne riceve', function () {
+test('senza filtri la pagina riceve solo la card di serie', function () {
     $props = $this->actingAs($this->chi)->get(route('admin.eventi.index'))->assertOk()->viewData('page')['props'];
 
-    expect($props['filters'] ?? null)->toBe([]);
+    expect($props['filters'] ?? null)->toBe(['card' => 'tutti']);
 });

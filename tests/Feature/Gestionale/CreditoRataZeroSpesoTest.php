@@ -34,7 +34,7 @@ use Tests\TestCase;
  * Conseguenza a schermo, verificata sul codice: il condòmino vede un credito che non ha più,
  * `creditoCapiente` lo dichiara sufficiente e il pulsante «Sì, salda la rata con il credito»
  * invia `credito_richiesto` calcolato su quel numero
- * (resources/js/components/eventi/EventDetailsDialog.vue:117-131). A fermarlo c'è solo il
+ * (resources/js/components/eventi/EventDetailsDialog.vue:130-144). A fermarlo c'è solo il
  * backend, quando l'amministratore apre il task.
  */
 class CreditoRataZeroSpesoTest extends TestCase

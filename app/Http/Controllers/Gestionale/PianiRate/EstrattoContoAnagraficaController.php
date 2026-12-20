@@ -141,7 +141,7 @@ class EstrattoContoAnagraficaController extends Controller
 
     /**
      * Le chiusure degli esercizi del condominio che la pagina non mostra, dal più recente, per la finestra di stampa: ognuna è quella del blocco di
-     * quell'esercizio ({@see EstrattoContoDellaPersona::perEsercizi()}), cioè l'esercizio letto da solo.
+     * quell'esercizio ({@see EstrattoContoDellaPersona::perEsercizi()}), cioè l'esercizio letto da solo. Senza le frasi delle differenze: qui non si mostrano.
      *
      * @param \Illuminate\Support\Collection<int, Esercizio> $aVideo
      * @return list<array{id: int, di_oggi: bool, fine: ?string, chiusura_raw: int, chiusura: string}>
@@ -154,7 +154,7 @@ class EstrattoContoAnagraficaController extends Controller
         }
 
         return array_map(fn (array $b) => ['id' => $b['esercizio']['id'], 'di_oggi' => $b['di_oggi'], 'fine' => $b['esercizio']['fine'],
-            'chiusura_raw' => $b['chiusura_raw'], 'chiusura' => $b['chiusura']], app(EstrattoContoDellaPersona::class)->perEsercizi($condominio, $altri, $diOggi, $anagrafica)['blocchi']);
+            'chiusura_raw' => $b['chiusura_raw'], 'chiusura' => $b['chiusura']], app(EstrattoContoDellaPersona::class)->perEsercizi($condominio, $altri, $diOggi, $anagrafica, conLeFrasi: false)['blocchi']);
     }
 
     /**

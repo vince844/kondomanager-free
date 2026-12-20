@@ -13,10 +13,10 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 import { ref, watch } from 'vue';
 import axios from 'axios';
 import { usePermission } from '@/composables/permissions';
-import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Info } from 'lucide-vue-next';
+import { Check, Info, X } from 'lucide-vue-next';
 import { messaggioDellErrore, valore, type AnteprimaDelRipristino } from '@/lib/registroModifiche/registro';
+import { FILA_PULSANTI, ICONA, PULSANTE_CHIARO, PULSANTE_SCURO } from '@/lib/finestre/pulsanti';
 
 const props = defineProps<{ open: boolean; rigaId: number | null; campo: string | null }>();
 const emit = defineEmits<{ (e: 'update:open', v: boolean): void; (e: 'fatto', messaggio: string): void }>();
@@ -68,8 +68,8 @@ async function rimetti() {
 <template>
     <Dialog :open="open" @update:open="$emit('update:open', $event)">
         <DialogContent class="max-w-[520px]" data-testid="finestra-ripristina">
-            <DialogHeader>
-                <DialogTitle class="text-lg font-semibold">{{ anteprima?.titolo ?? 'Rimettere il dato di prima?' }}</DialogTitle>
+            <DialogHeader class="text-left">
+                <DialogTitle>{{ anteprima?.titolo ?? 'Rimettere il dato di prima?' }}</DialogTitle>
                 <DialogDescription class="text-sm text-slate-500 dark:text-slate-400">{{ anteprima?.descrizione ?? 'Un momento…' }}</DialogDescription>
             </DialogHeader>
 
@@ -91,11 +91,15 @@ async function rimetti() {
             </div>
             <p v-if="errore" class="text-xs text-rose-700 dark:text-rose-400" data-testid="errore-ripristino">{{ errore }}</p>
 
-            <div class="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
-                <Button variant="outline" size="sm" @click="$emit('update:open', false)">Annulla</Button>
-                <Button size="sm" :disabled="!anteprima || anteprima.gia_cosi || inCorso" data-testid="rimetti" @click="rimetti">
-                    {{ inCorso ? 'Un momento…' : (anteprima?.pulsante ?? 'Rimetti il dato di prima') }}
-                </Button>
+            <div :class="[FILA_PULSANTI, 'border-t border-slate-100 pt-3 dark:border-slate-800']">
+                <button type="button" :class="PULSANTE_SCURO" :disabled="!anteprima || anteprima.gia_cosi || inCorso" data-testid="rimetti" @click="rimetti">
+                    <Check :class="ICONA" aria-hidden="true" />
+                    <span>{{ inCorso ? 'Un momento…' : (anteprima?.pulsante ?? 'Rimetti il dato di prima') }}</span>
+                </button>
+                <button type="button" :class="PULSANTE_CHIARO" @click="$emit('update:open', false)">
+                    <X :class="ICONA" aria-hidden="true" />
+                    <span>Annulla</span>
+                </button>
             </div>
         </DialogContent>
     </Dialog>

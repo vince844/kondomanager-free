@@ -21,7 +21,7 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { flushPromises, shallowMount, type VueWrapper } from '@vue/test-utils';
 import { router } from '@inertiajs/core';
-import vSelect from 'vue-select';
+import MenuFiltroSelect from '@/components/MenuFiltroSelect.vue';
 import AssegnazioneSegnalazione from '@/components/segnalazioni/AssegnazioneSegnalazione.vue';
 
 vi.mock('@inertiajs/vue3', async (importOriginal) => ({
@@ -65,7 +65,7 @@ function monta(campi: Record<string, unknown> = {}, altreProps: Record<string, u
 
 type Stato = { form: Record<string, unknown> & { isDirty: boolean }; submit: () => void };
 const stato = (w: VueWrapper) => (w.vm as unknown as { $: { setupState: Stato } }).$.setupState;
-const tendina = (w: VueWrapper, id: string) => w.findAllComponents(vSelect).find((c) => c.attributes('id') === id);
+const tendina = (w: VueWrapper, id: string) => w.findAllComponents(MenuFiltroSelect).find((c) => c.props('id') === id);
 const campoAssegnata = (w: VueWrapper) => w.find('form [data-campo="assegnata-a"]');
 const campoApprovazione = (w: VueWrapper) => w.find('form [data-campo="approvazione"]');
 const avviso = (w: VueWrapper) => w.find('[data-avviso="da-approvare"]');
@@ -102,10 +102,11 @@ describe('SegnalazioniEdit — «Assegnata a» è un campo del modulo', () => {
         const w = monta();
         await flushPromises();
 
-        expect(tendina(w, 'assigned_to')!.props('options')).toEqual(assegnazione.assegnabili);
-        expect(tendina(w, 'assigned_to')!.props('label')).toBe('name');
-        expect(tendina(w, 'assigned_to')!.props('modelValue')).toBe(9);
-        expect((tendina(w, 'assigned_to')!.props('reduce') as (p: unknown) => unknown)({ id: 1, name: 'Studio Bianchi' })).toBe(1);
+        expect(tendina(w, 'assigned_to')!.props('options')).toEqual([
+            { value: '9', label: 'Elena Studio' },
+            { value: '1', label: 'Studio Bianchi' },
+        ]);
+        expect(tendina(w, 'assigned_to')!.props('modelValue')).toBe('9');
         expect(stato(w).form.assigned_to).toBe(9);
     });
 
@@ -122,8 +123,12 @@ describe('SegnalazioniEdit — «Assegnata a» è un campo del modulo', () => {
         const w = monta({ assegnata_a: { ...elena, id: 12, name: 'Ida Sospesa', attivo: false } });
         await flushPromises();
 
-        expect(tendina(w, 'assigned_to')!.props('options')).toEqual([...assegnazione.assegnabili, { id: 12, name: 'Ida Sospesa' }]);
-        expect(tendina(w, 'assigned_to')!.props('modelValue')).toBe(12);
+        expect(tendina(w, 'assigned_to')!.props('options')).toEqual([
+            { value: '9', label: 'Elena Studio' },
+            { value: '1', label: 'Studio Bianchi' },
+            { value: '12', label: 'Ida Sospesa' },
+        ]);
+        expect(tendina(w, 'assigned_to')!.props('modelValue')).toBe('12');
         expect(campoAssegnata(w).find('[data-avviso="assegnatario-non-attivo"]').exists()).toBe(true);
     });
 
@@ -139,7 +144,7 @@ describe('SegnalazioniEdit — «Assegnata a» è un campo del modulo', () => {
         const w = monta();
         await flushPromises();
 
-        tendina(w, 'assigned_to')!.vm.$emit('update:modelValue', 1);
+        tendina(w, 'assigned_to')!.vm.$emit('update:modelValue', '1');
         await flushPromises();
 
         expect(stato(w).form.assigned_to).toBe(1);
@@ -197,14 +202,13 @@ describe('SegnalazioniEdit — «Approvazione» è una tendina del modulo', () =
 
         expect(campoApprovazione(w).exists()).toBe(true);
         expect(campoApprovazione(w).text()).toContain('segnalazioni.label.approval');
-        expect(campoApprovazione(w).find('#is_approved').exists()).toBe(true);
+        expect(tendina(w, 'is_approved')).toBeDefined();
         expect(tendina(w, 'is_approved')!.props('options')).toEqual([
-            { value: true, label: 'segnalazioni.approval.approved' },
-            { value: false, label: 'segnalazioni.approval.pending' },
+            { value: 'true', label: 'segnalazioni.approval.approved', dot: 'bg-emerald-500' },
+            { value: 'false', label: 'segnalazioni.approval.pending', dot: 'bg-amber-500' },
         ]);
         expect(tendina(w, 'is_approved')!.props('clearable')).toBe(false);
-        expect(tendina(w, 'is_approved')!.props('modelValue')).toBe(false);
-        expect((tendina(w, 'is_approved')!.props('reduce') as (o: unknown) => unknown)({ value: true, label: 'x' })).toBe(true);
+        expect(tendina(w, 'is_approved')!.props('modelValue')).toBe('false');
         expect(w.find('button[data-azione="approva"]').exists()).toBe(false);
         expect(avviso(w).exists()).toBe(false);
         expect(w.text()).not.toContain('segnalazioni.publication.needs_approval');
@@ -214,7 +218,7 @@ describe('SegnalazioniEdit — «Approvazione» è una tendina del modulo', () =
         const w = monta();
         await flushPromises();
 
-        tendina(w, 'is_approved')!.vm.$emit('update:modelValue', true);
+        tendina(w, 'is_approved')!.vm.$emit('update:modelValue', 'true');
         await flushPromises();
 
         expect(stato(w).form.is_approved).toBe(true);
@@ -231,7 +235,7 @@ describe('SegnalazioniEdit — «Approvazione» è una tendina del modulo', () =
         await flushPromises();
 
         expect(salva(inAttesa).campi.is_approved).toBe(false);
-        expect(tendina(approvata, 'is_approved')!.props('modelValue')).toBe(true);
+        expect(tendina(approvata, 'is_approved')!.props('modelValue')).toBe('true');
         expect(salva(approvata).campi.is_approved).toBe(true);
     });
 
@@ -263,7 +267,7 @@ describe('SegnalazioniEdit — «Approvazione» è una tendina del modulo', () =
         await flushPromises();
 
         expect(stato(w).form.is_approved).toBe(true);
-        expect(tendina(w, 'is_approved')!.props('modelValue')).toBe(true);
+        expect(tendina(w, 'is_approved')!.props('modelValue')).toBe('true');
         expect(stato(w).form.isDirty).toBe(false);
     });
 });

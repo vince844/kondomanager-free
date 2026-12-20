@@ -288,7 +288,8 @@ test('ogni discussione dice nelle props se è quella unica dei palazzi o con una
     $persone = ccmComunicazione([$this->aurora, $this->borea], $this->admin, ['subject' => 'Il suo sollecito'], [$this->mario, $this->lucia]);
 
     expect(collect(ccmScheda($this, $this->paolo, $this->c)['discussioni'])->pluck('tipo')->all())->toBe(['tutti'])
-        ->and(collect(ccmScheda($this, $this->mario, $persone)['discussioni'])->pluck('tipo')->all())->toBe(['persona'])
+        // Dalla 1.13.0-beta.5 il portale chiama la discussione della persona `con_lo_studio` (contratto `DiscussioneDellaComunicazione`).
+        ->and(collect(ccmScheda($this, $this->mario, $persone)['discussioni'])->pluck('tipo')->all())->toBe(['con_lo_studio'])
         ->and(collect(ccmScheda($this, $this->admin, $persone, 'admin')['discussioni'])->pluck('tipo')->all())->toBe(['persona', 'persona']);
 });
 

@@ -5,6 +5,8 @@
 
 namespace App\Listeners\Comunicazioni;
 
+use App\Support\Comunicazioni\AvvisoDellaComunicazioneNuova;
+use App\Support\Notifiche\DestinatariDelPortale;
 use App\Enums\NotificationType;
 use App\Enums\Permission;
 use App\Events\Comunicazioni\NotifyAdminOfCreatedComunicazione;
@@ -50,11 +52,23 @@ class SendNewComunicazioneNotificationToAdmin implements ShouldQueue
 
                     $anagrafiche = $this->getAnagrafiche($comunicazione, $validated);
 
-                    $recipients = $admins->keyBy('email')
-                        ->union($anagrafiche)
-                        ->values();
+                    // Le persone del palazzo all'email del loro account, non a quella dell'anagrafica (decisione 1477, `DestinatariDelPortale`);
+                    // chi è fra gli amministratori e ha anche un'anagrafica nel palazzo riceve una volta sola.
+                    $palazzo = DestinatariDelPortale::degliAccount($anagrafiche);
 
-                    Notification::send($recipients, new NewComunicazioneNotification($comunicazione));
+                    if (AvvisoDellaComunicazioneNuova::chiedeLaConferma($comunicazione)) {
+                        // Lo studio riceve «Nuova comunicazione», le persone del palazzo «Comunicazione da confermare»: chi è in tutte e due una sola.
+                        $chiave = fn ($chi) => $chi::class . ':' . $chi->getKey();
+                        $soloStudio = $admins->reject(fn ($chi) => $palazzo->contains(fn ($p) => $chiave($p) === $chiave($chi)))->values();
+                        Notification::send($soloStudio, new NewComunicazioneNotification($comunicazione));
+                        Notification::send($palazzo, AvvisoDellaComunicazioneNuova::per($comunicazione));
+                    } else {
+                        $recipients = $admins->concat($palazzo)
+                            ->unique(fn ($chi) => $chi::class . ':' . $chi->getKey())
+                            ->values();
+
+                        Notification::send($recipients, new NewComunicazioneNotification($comunicazione));
+                    }
 
                 }
 
@@ -77,11 +91,10 @@ class SendNewComunicazioneNotificationToAdmin implements ShouldQueue
     {
         $query = Anagrafica::whereIn('id', app(DestinatariNotifica::class)->perModello($comunicazione));
 
-        $filtered = $this->filterByNotificationPreference($query, NotificationType::NEW_COMMUNICATION->value)->get();
+        $filtered = $this->filterByNotificationPreference($query, AvvisoDellaComunicazioneNuova::tipo($comunicazione))->get();
         
         return $filtered
             ->reject(fn ($a) => $a->user_id === $validated['created_by'])
-            ->unique('email')
             ->values();
     }
 }

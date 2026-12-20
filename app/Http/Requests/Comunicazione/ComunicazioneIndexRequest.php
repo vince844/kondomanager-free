@@ -8,6 +8,7 @@ namespace App\Http\Requests\Comunicazione;
 use App\Traits\OrdinaElenco;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 class ComunicazioneIndexRequest extends FormRequest
 {
@@ -17,9 +18,11 @@ class ComunicazioneIndexRequest extends FormRequest
     public static function colonneOrdinabili(): array
     {
         return [
+            'created_at'   => 'created_at',
             'subject'      => 'subject',
-            'priority'     => 'priority',
+            'priority'     => fn () => DB::raw("CASE priority WHEN 'urgente' THEN 4 WHEN 'alta' THEN 3 WHEN 'media' THEN 2 WHEN 'bassa' THEN 1 ELSE 0 END"),
             'is_published' => 'is_published',
+            'letture'      => 'letture_aperte_count',
         ];
     }
 
@@ -48,6 +51,7 @@ class ComunicazioneIndexRequest extends FormRequest
             'condominio_id.*'   => ['integer'],
             'visibility'        => ['nullable', 'array'],
             'visibility.*'      => ['string', 'in:published,draft,pending,private,scheduled'],
+            'solo_private'      => ['sometimes', 'boolean'],
             'search'            => ['nullable', 'string'],
         ], self::regoleOrdinamento(array_keys(self::colonneOrdinabili())));
     }

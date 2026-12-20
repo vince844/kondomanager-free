@@ -4,29 +4,29 @@
 // @vitest-environment jsdom
 
 /**
- * I saldi che non sono entrati perché la posizione aveva già una cifra diversa non «erano già a posto» (1.13.0-beta.3, Coda 1040).
+ * I saldi che non sono entrati perché la posizione aveva già una cifra diversa non sono «già in archivio» (1.13.0-beta.3, Coda 1040).
  *
  * Il secondo straordinario importato da Danea finiva nella gestione del primo: i suoi saldi trovavano ogni posto occupato, e la riga «Saldi di
- * apertura» dell'esito diceva «era già a posto» (zero creati, cinque saltati). Ora il livello porta l'avviso con le due cifre, e la riga dice
- * «cifre diverse, da controllare». Le props sono come le manda `ImportController::esito()`; i nomi sono inventati.
+ * apertura» dell'esito diceva che era tutto a posto (zero creati, cinque saltati). Ora il livello porta l'avviso con le due cifre, e la riga dice
+ * «cifre diverse, da controllare», come il rapporto in PDF. Nella grafica nuova la riga senza l'avviso dice «già in archivio» (prima «era già a
+ * posto»). Le props sono come le manda `ImportController::esito()`, con i conti di `SaltatiDelLotto`; i nomi sono inventati.
  */
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { mount, type VueWrapper } from '@vue/test-utils';
+import { controllo, esito, rigaEsito, rotta, STUBS } from './datiDiProva';
 
 vi.mock('@inertiajs/vue3', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@inertiajs/vue3')>()),
     Head: { template: '<span />' },
     Link: { props: ['href'], template: '<a :href="href"><slot /></a>' },
-    usePage: () => ({ props: { flash: null } }),
-    router: { post: vi.fn(), put: vi.fn(), delete: vi.fn() },
+    usePage: () => ({ url: '/importa-dati/u-1/esito', props: { flash: {} } }),
+    useForm: () => ({ processing: false, delete: vi.fn() }),
+    router: { post: vi.fn(), put: vi.fn(), delete: vi.fn(), replace: vi.fn() },
 }));
-(globalThis as Record<string, unknown>).route = (nome: string) => `/${nome}`;
+(globalThis as Record<string, unknown>).route = rotta;
 (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
 
 const Esito = (await import('./ImportEsito.vue')).default;
-
-const STUBS = { AppLayout: { template: '<div><slot /></div>' }, PageHeaderGuide: { template: '<div />' }, ImportGuide: { template: '<div />' } };
-const MOCKS = { route: (nome: string) => `/${nome}` };
 
 let pagina: VueWrapper | null = null;
 afterEach(() => {
@@ -34,55 +34,51 @@ afterEach(() => {
     pagina = null;
 });
 
-const avviso = (codice: string) => ({
-    codice,
-    messaggio: '5 posizioni hanno già un saldo con una cifra diversa nella gestione «Facciata» dell\'esercizio 2025, e il saldo del file non è entrato.',
-    rimedio: null,
-    riga: null,
-});
+const MESSAGGIO = '5 posizioni hanno già un saldo con una cifra diversa nella gestione «Facciata» dell\'esercizio 2025, e il saldo del file non è entrato.';
+const avviso = (codice: string) => ({ codice, messaggio: MESSAGGIO, rimedio: null, riga: null });
 
-function monta(saldi: Record<string, unknown>) {
-    const livello = { livello: 'saldi', etichetta: 'Saldi di apertura', creati: 0, uniti: 0, saltati: 5, riuscito: true, gia_a_posto: true, saltato: false,
-        prerequisiti_mancanti: [], rilievi: [], avvisi: [], ...saldi };
+/** La riga dei saldi, letta come si legge: il conto e il badge. */
+function saldi(livello: Record<string, unknown>, saltati: Record<string, number>, codice: string | null) {
     pagina = mount(Esito, {
-        props: {
-            lotto: { uuid: 'u-1', stato: 'completato', condominio: 'Condominio Esempio', condominio_id: 1, url_condominio: '/c/1', url_controlli: null, url_rapporto: null,
-                url_piano_conti: null, riferimento: 'X', completato_at: '2026-12-12' },
-            rapporto: { livelli: [livello], saldi: null },
-            creati: 0,
-            annullamento: { possibile: false, motivo: null, aiuto: null, impedimenti: {}, conteggi: {}, condominio: null },
-        } as never,
-        global: { stubs: STUBS, mocks: MOCKS },
+        props: esito(
+            [rigaEsito('condominio', 'Condominio', { creati: 0, uniti: 1 }), rigaEsito('saldi', 'Saldi di apertura', { creati: 0, saltati: 5, gia_a_posto: true, ...livello })],
+            { saltati: { saldi: { gia: 0, ripetuti: 0, fuori: 0, ...saltati } }, controlli: codice ? [controllo(codice, [MESSAGGIO], { livello: 'saldi' })] : [] },
+        ) as never,
+        global: { stubs: STUBS, mocks: { route: rotta } },
     });
 
-    return pagina;
+    return pagina.find('[data-riga="saldi"]').text().replace(/\s+/g, ' ').trim();
 }
 
 describe('la riga dei saldi con le cifre diverse', () => {
-    test('nell\'anno importato non dice «era già a posto»', () => {
-        const p = monta({ avvisi: [avviso('saldi.posto_gia_occupato')] });
+    test('nell\'anno importato non dice «già in archivio»', () => {
+        const riga = saldi({ avvisi: [avviso('saldi.posto_gia_occupato')] }, { fuori: 5 }, 'saldi.posto_gia_occupato');
 
-        expect(p.text()).toContain('cifre diverse, da controllare');
-        expect(p.text()).not.toContain('era già a posto');
+        expect(riga).toContain('cifre diverse, da controllare');
+        expect(riga).not.toContain('già in archivio');
+        expect(riga).not.toContain('c\'erano già');
     });
 
     test('nemmeno nell\'esercizio in corso', () => {
-        const p = monta({ avvisi: [avviso('saldi.posto_occupato_nell_in_corso')] });
+        const riga = saldi({ avvisi: [avviso('saldi.posto_occupato_nell_in_corso')] }, { fuori: 5 }, 'saldi.posto_occupato_nell_in_corso');
 
-        expect(p.text()).toContain('cifre diverse, da controllare');
+        expect(riga).toContain('cifre diverse, da controllare');
+        expect(riga).not.toContain('già in archivio');
     });
 
-    test('con le stesse cifre era già a posto davvero', () => {
-        const p = monta({});
+    test('con le stesse cifre è «già in archivio» davvero, e non «cifre diverse»', () => {
+        const riga = saldi({}, { gia: 5 }, null);
 
-        expect(p.text()).toContain('era già a posto');
-        expect(p.text()).not.toContain('cifre diverse');
+        expect(riga).toContain('5 c\'erano già');
+        expect(riga).toContain('già in archivio');
+        expect(riga).not.toContain('cifre diverse');
     });
 
     test('con alcuni saldi entrati e altri no non dice «completo»', () => {
-        const p = monta({ creati: 3, saltati: 2, gia_a_posto: false, avvisi: [avviso('saldi.posto_gia_occupato')] });
+        const riga = saldi({ creati: 3, saltati: 2, gia_a_posto: false, avvisi: [avviso('saldi.posto_gia_occupato')] }, { fuori: 2 }, 'saldi.posto_gia_occupato');
 
-        expect(p.text()).toContain('cifre diverse, da controllare');
-        expect(p.text()).not.toContain('completo');
+        expect(riga).toContain('cifre diverse, da controllare');
+        expect(riga).toContain('3 entrati, 2 non entrati');
+        expect(riga).not.toContain('completo');
     });
 });

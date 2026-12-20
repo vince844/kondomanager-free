@@ -41,7 +41,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
             'failed_body' => "Il ripristino del backup si è interrotto prima di completarsi. Il database potrebbe trovarsi in uno stato incompleto: puoi provare a completarlo oppure sbloccare l'applicazione.",
             'failed_body_untouched' => "Il ripristino del backup si è fermato durante il backup di sicurezza, prima di toccare il database: puoi provare a riprenderlo oppure sbloccare l'applicazione.",
             'details' => 'Dettagli tecnici',
-            'copy' => 'Copia log',
+            'copy' => 'Copia il log',
             'copied' => 'Copiato negli appunti',
             'log_intro' => "Se il problema si ripete, copia questo log e inviacelo per l'assistenza.",
             'password_label' => 'Password del tuo account',
@@ -157,106 +157,134 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
   @endunless
   <title>{{ $stuck ? $t['failed_title'] : $t['running_title'] }} — KondoManager</title>
   <style>
-    :root { color-scheme: light dark; }
+    /* La veste della pagina dell'esito del ripristino (decisioni 1050 e 1053 (4)): il fondo grigio chiaro, il quadratino «Km»,
+       la card bianca, l'icona del colore dello stato con il titolo accanto, i pulsanti piccoli. Niente carattere da macchina da
+       scrivere e niente scritte sotto i 12 pixel. Il tema scuro segue quello del computer: la pagina non legge le impostazioni. */
+    :root {
+      color-scheme: light dark;
+      --fondo: #f8fafc; --card: #fff; --bordo: #e5e5e5; --testo: #0a0a0a; --grigio: #737373; --tenue: #fafafa;
+      --nero: #0a0a0a; --su-nero: #fff; --chiaro-bordo: #d4d4d4;
+      --rosso-fondo: #fff1f2; --rosso-bordo: #fecdd3; --rosso: #be123c;
+      --neutro-fondo: #f5f5f5; --neutro-bordo: #e5e5e5; --neutro: #404040; --verde: #047857;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --fondo: #09090b; --card: #111113; --bordo: #27272a; --testo: #fafafa; --grigio: #a1a1aa; --tenue: #18181b;
+        --nero: #fafafa; --su-nero: #0a0a0a; --chiaro-bordo: #3f3f46;
+        --rosso-fondo: rgba(76, 5, 25, .45); --rosso-bordo: #881337; --rosso: #fda4af;
+        --neutro-fondo: #18181b; --neutro-bordo: #3f3f46; --neutro: #d4d4d8; --verde: #6ee7b7;
+      }
+    }
     * { box-sizing: border-box; }
     body {
       margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
-      font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-      background: #030712; color: #374151; padding: 1rem;
+      font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 14px;
+      background: var(--fondo); color: var(--testo); padding: 2.5rem 1rem;
+    }
+    .colonna { width: 100%; max-width: 32rem; display: flex; flex-direction: column; gap: 1.25rem; }
+    .logo {
+      align-self: center; width: 2.25rem; height: 2.25rem; border-radius: .5rem; background: var(--nero); color: var(--su-nero);
+      display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: .95rem; font-family: Arial, sans-serif;
     }
     .card {
-      background: #fff; width: 100%; max-width: 480px; padding: 2.5rem; border-radius: 16px;
-      box-shadow: 0 20px 25px -5px rgba(0,0,0,.3); border: 1px solid #e5e7eb; text-align: center;
+      background: var(--card); border: 1px solid var(--bordo); border-radius: .75rem; padding: 1.5rem 1.75rem;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, .05);
     }
-    .logo {
-      width: 3rem; height: 3rem; margin: 0 auto 1.25rem; border-radius: 12px; background: #030712;
-      color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 1.1rem;
+    @media (max-width: 480px) { .card { padding: 1.5rem 1.25rem; } }
+    .testa { display: flex; align-items: center; gap: .75rem; }
+    .icona {
+      width: 2.75rem; height: 2.75rem; flex-shrink: 0; border-radius: .75rem; border: 1px solid;
+      display: flex; align-items: center; justify-content: center;
     }
-    h1 { font-size: 1.35rem; font-weight: 700; color: #030712; margin: 0 0 .5rem; }
-    h1.failed { color: #b91c1c; }
-    p { color: #6b7280; font-size: .95rem; line-height: 1.6; margin: .25rem 0; }
+    .icona.rossa { background: var(--rosso-fondo); border-color: var(--rosso-bordo); color: var(--rosso); }
+    .icona.grigia { background: var(--neutro-fondo); border-color: var(--neutro-bordo); color: var(--neutro); }
+    h1 { margin: 0; min-width: 0; font-size: 1.25rem; font-weight: 600; letter-spacing: -.01em; color: var(--testo); }
+    .frase { margin: .75rem 0 0; font-size: 14px; line-height: 1.6; color: var(--grigio); }
     .spinner {
-      width: 2rem; height: 2rem; margin: 1.5rem auto .5rem; border: 3px solid #e5e7eb;
-      border-top-color: #030712; border-radius: 50%; animation: spin 1s linear infinite;
+      width: 1.25rem; height: 1.25rem; border: 2px solid var(--neutro-bordo); border-top-color: var(--neutro);
+      border-radius: 50%; animation: gira 1s linear infinite;
     }
-    @keyframes spin { to { transform: rotate(360deg); } }
-    .icon-fail {
-      width: 3rem; height: 3rem; margin: .25rem auto 1rem; border-radius: 50%;
-      background: #fee2e2; color: #b91c1c; display: flex; align-items: center; justify-content: center; font-size: 1.5rem;
+    @keyframes gira { to { transform: rotate(360deg); } }
+    .hint { margin: 1.25rem 0 0; padding-top: 1rem; border-top: 1px solid var(--bordo); font-size: 13px; line-height: 1.5; color: var(--grigio); }
+    .riquadro { margin-top: 1.25rem; border: 1px solid var(--bordo); border-radius: .5rem; background: var(--tenue); padding: .75rem .875rem; }
+    .riquadro h2 { margin: 0; font-size: 13px; font-weight: 600; color: var(--testo); }
+    .riquadro pre {
+      margin: .5rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-family: inherit;
+      font-size: 13px; line-height: 1.5; color: var(--testo); max-height: 9rem; overflow: auto;
     }
-    .hint { margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid #f3f4f6; font-size: .82rem; color: #9ca3af; }
-    details { margin-top: 1.25rem; text-align: left; }
-    summary { cursor: pointer; font-size: .82rem; color: #6b7280; user-select: none; }
-    .logbox {
-      margin-top: .6rem; position: relative; background: #f9fafb; border: 1px solid #e5e7eb;
-      border-radius: 10px; padding: .75rem .85rem;
-    }
-    .logbox pre {
-      margin: 0; white-space: pre-wrap; word-break: break-word; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: .72rem; color: #374151; line-height: 1.5; max-height: 9rem; overflow: auto;
-    }
-    .log-intro { font-size: .78rem; color: #9ca3af; margin: .35rem 0 0; text-align: left; }
-    .copy-btn {
-      margin-top: .55rem; font-size: .75rem; font-weight: 600; color: #374151; background: #fff;
-      border: 1px solid #d1d5db; border-radius: 8px; padding: .35rem .7rem; cursor: pointer;
-    }
-    .copy-btn:hover { background: #f3f4f6; }
-    .field { margin-top: 1.35rem; text-align: left; }
-    .field label { display: block; font-size: .8rem; font-weight: 600; color: #374151; margin-bottom: .3rem; }
+    .riga { margin-top: .75rem; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
+    .log-intro { margin: 0; font-size: 12px; line-height: 1.4; color: var(--grigio); }
+    .field { margin-top: 1.25rem; }
+    .field label { display: block; font-size: 13px; font-weight: 500; color: var(--testo); margin-bottom: .375rem; }
     .field input {
-      width: 100%; padding: .6rem .7rem; border: 1px solid #d1d5db; border-radius: 9px; font-size: .9rem;
+      width: 100%; height: 2.25rem; padding: 0 .75rem; border: 1px solid var(--bordo); border-radius: .5rem;
+      background: var(--card); color: var(--testo); font-size: 14px; font-family: inherit;
     }
-    .field input:focus { outline: 2px solid #6366f1; outline-offset: 0; border-color: transparent; }
-    .actions { margin-top: 1rem; display: flex; flex-direction: column; gap: .6rem; }
-    .btn { border: 0; border-radius: 10px; padding: .7rem 1rem; font-size: .9rem; font-weight: 600; cursor: pointer; }
-    .btn:disabled { opacity: .55; cursor: default; }
-    .btn-primary { background: #0f172a; color: #fff; }
-    .btn-primary:hover:not(:disabled) { background: #1e293b; }
-    .btn-ghost { background: #fff; color: #b91c1c; border: 1px solid #fecaca; }
-    .btn-ghost:hover:not(:disabled) { background: #fef2f2; }
-    .abort-note { font-size: .72rem; color: #9ca3af; margin: .1rem 0 0; text-align: left; }
-    .msg { margin-top: .8rem; font-size: .82rem; min-height: 1rem; }
-    .msg.err { color: #b91c1c; }
-    .msg.ok { color: #047857; }
+    .field input::placeholder { color: var(--grigio); }
+    .field input:focus { outline: none; border-color: var(--testo); }
+    .abort-note { margin: .75rem 0 0; font-size: 12px; line-height: 1.5; color: var(--grigio); }
+    .msg { margin-top: .75rem; font-size: 13px; line-height: 1.5; }
+    .msg:empty { display: none; }
+    .msg.err { color: var(--rosso); }
+    .msg.ok { color: var(--verde); }
+    .piede { margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--bordo); display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
+    /* Pulsanti alti 30 pixel, come nelle finestre (decisione 1050 (6)). */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: .375rem; height: 30px; padding: 0 .625rem;
+      border-radius: .5rem; font-size: 12px; font-weight: 600; font-family: inherit; white-space: nowrap; cursor: pointer;
+      border: 1px solid transparent;
+    }
+    .btn:disabled { opacity: .5; cursor: not-allowed; }
+    .btn.nero { background: var(--nero); color: var(--su-nero); }
+    .btn.chiaro { background: var(--card); color: var(--testo); border-color: var(--chiaro-bordo); }
+    .btn.chiaro:hover:not(:disabled) { background: var(--tenue); }
+    .btn.rosso { color: var(--rosso); }
   </style>
 </head>
 <body>
-  <div class="card">
+  <main class="colonna">
+    <span class="logo" aria-label="KondoManager">Km</span>
+    <div class="card">
     @if($stuck)
-      <div class="icon-fail" aria-hidden="true">
-        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="8" x2="12" y2="13"/><circle cx="12" cy="17" r="0.6" fill="currentColor" stroke="none"/><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg>
+      <div class="testa">
+        <span class="icona rossa" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>
+        </span>
+        <h1>{{ $t['failed_title'] }}</h1>
       </div>
-      <h1 class="failed">{{ $t['failed_title'] }}</h1>
-      <p id="failedBody">{{ $fermoPrimaDelDatabase ? $t['failed_body_untouched'] : $t['failed_body'] }}</p>
+      <p class="frase" id="failedBody">{{ $fermoPrimaDelDatabase ? $t['failed_body_untouched'] : $t['failed_body'] }}</p>
 
-      <details>
-        <summary>{{ $t['details'] }}</summary>
-        <div class="logbox">
-          <pre id="restoreLog">{{ $log }}</pre>
+      <section class="riquadro">
+        <h2>{{ $t['details'] }}</h2>
+        <pre id="restoreLog">{{ $log }}</pre>
+        <div class="riga">
+          <button type="button" class="btn chiaro" id="copyBtn">{{ $t['copy'] }}</button>
+          <p class="log-intro">{{ $t['log_intro'] }}</p>
         </div>
-        <p class="log-intro">{{ $t['log_intro'] }}</p>
-        <button type="button" class="copy-btn" id="copyBtn">{{ $t['copy'] }}</button>
-      </details>
+      </section>
 
       <div class="field">
         <label for="accpwd">{{ $t['password_label'] }}</label>
         <input type="password" id="accpwd" autocomplete="current-password" placeholder="{{ $t['password_ph'] }}">
       </div>
-
-      <div class="actions">
-        <button type="button" class="btn btn-primary" id="resumeBtn">{{ $t['resume'] }}</button>
-        <button type="button" class="btn btn-ghost" id="abortBtn">{{ $t['abort'] }}</button>
-        <p class="abort-note" id="abortNote">{{ $fermoPrimaDelDatabase ? $t['abort_note_untouched'] : $t['abort_note'] }}</p>
-      </div>
+      <p class="abort-note" id="abortNote">{{ $fermoPrimaDelDatabase ? $t['abort_note_untouched'] : $t['abort_note'] }}</p>
 
       <div class="msg" id="msg" role="status"></div>
+
+      <div class="piede">
+        <button type="button" class="btn chiaro rosso" id="abortBtn">{{ $t['abort'] }}</button>
+        <button type="button" class="btn nero" id="resumeBtn">{{ $t['resume'] }}</button>
+      </div>
     @else
-      <div class="spinner"></div>
-      <h1>{{ $t['running_title'] }}</h1>
-      <p>{{ $t['running_body'] }}</p>
+      <div class="testa">
+        <span class="icona grigia" aria-hidden="true"><span class="spinner"></span></span>
+        <h1>{{ $t['running_title'] }}</h1>
+      </div>
+      <p class="frase">{{ $t['running_body'] }}</p>
       <p class="hint">{{ $t['running_hint'] }}</p>
     @endif
-  </div>
+    </div>
+  </main>
 
   @if($stuck)
   <script>
@@ -290,8 +318,6 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
           + 'failed_phase: ' + (r.failed_phase || r.phase || '—') + '\n'
           + 'failed_at: ' + at + '\n'
           + 'error: ' + (r.error || '—');
-        var dettagli = logEl.closest('details');
-        if (dettagli) dettagli.open = true;
       }
 
       // La frase sotto il titolo e la nota sotto «Sblocca» seguono lo stato che il server ha appena dato: «il database

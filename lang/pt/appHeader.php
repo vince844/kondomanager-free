@@ -11,6 +11,11 @@ return [
     'rubrica'       => "Contactos",
     'anagrafiche'   => "Registos",
     'fornitori'     => "Fornecedores",
+    // The phrases under the items of the «Condomini» and «Rubrica» menus in the top bar.
+    'elencoCondominiFrase' => "Todos os condomínios do escritório",
+    'importaDatiFrase' => "De outro programa",
+    'anagraficheFrase' => "Condóminos e colaboradores",
+    'fornitoriFrase' => "Empresas e profissionais",
     'bacheca'       => "Avisos",
     'segnalazioni'  => "Sinalizações",
     'documenti'     => "Documentos",

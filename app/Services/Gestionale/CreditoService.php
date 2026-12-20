@@ -97,7 +97,8 @@ class CreditoService
      * @return array<string,mixed> le chiavi di `perAnagrafica()`, più `lordo_cents`, `netto_cents` (il credito netto, mai negativo),
      *                             `da_versare_cents` (il debito netto, mai negativo), in centesimi, e `netto_per_gestione` (una riga per gestione
      *                             con `credito_cents`, `da_versare_cents` e la `frase`), e `conguaglio_cents`, la parte che viene dal conguaglio
-     *                             dei passaggi non ancora assorbito (con il segno dei saldi)
+     *                             dei passaggi non ancora assorbito (con il segno dei saldi); `parti_per_gestione` (il credito, il debito e la
+     *                             parte del debito su rate non emesse, prima del netto) e `conguaglio_righe` (le righe di quel conguaglio)
      */
     public function nettoDellaPersona(int $condominioId, int $anagraficaId): array
     {
@@ -117,10 +118,15 @@ class CreditoService
         }
         $debiti = $this->debitiAperti($condominioId, [$anagraficaId])->get($anagraficaId, collect())
             ->filter(fn (array $d) => $d['emessa'] || (int) $d['numero_rata'] === 0);
+        // Il debito su rate non ancora emesse (la rata 0 in bozza qui, il riporto delle altre rate in bozza sotto): il portale lo mostra a parte.
+        $nonEmesso = [];
         foreach ($debiti as $d) {
             $id = (int) ($d['gestione_id'] ?? 0);
             $gestioni[$id] ??= ['nome' => $d['gestione_id'] === null ? null : $d['gestione_nome'], 'credito' => 0, 'debito' => 0];
             $gestioni[$id]['debito'] += (int) $d['residuo_cents'];
+            if (! $d['emessa']) {
+                $nonEmesso[$id] = ($nonEmesso[$id] ?? 0) + (int) $d['residuo_cents'];
+            }
         }
         // Delle altre rate in bozza conta la sola parte già nei conti (Coda 848): a credito è quello che «Rimborsa» offre
         // (`RataQuote::creditoRimborsabile`: il riporto a credito non ancora usato, o il versato oltre la quota), a debito quello che resta del
@@ -161,6 +167,7 @@ class CreditoService
         // Il credito scontato oltre il debito non si aggiunge al «Credito disponibile»: non si può né rimborsare né compensare.
         foreach ($riportoInBozza as $id => $r) {
             $gestioni[$id]['debito'] += max(0, $r['debito'] - $r['scontato']);
+            $nonEmesso[$id] = ($nonEmesso[$id] ?? 0) + max(0, $r['debito'] - $r['scontato']);
         }
         // Il conguaglio di un passaggio di proprietà che nessun piano ha ancora assorbito: sta nei saldi della gestione, e il saldo dell'estratto
         // lo conta già. Senza, la scheda diceva «€ 60,00 da versare» a chi, con il conguaglio, è a credito. Le righe della coppia del passaggio
@@ -195,6 +202,10 @@ class CreditoService
         }
         // Prima le gestioni con qualcosa da versare, poi quelle a credito; dentro, per nome.
         usort($perGestione, fn (array $a, array $b) => [$a['da_versare_cents'] === 0, $a['gestione_nome']] <=> [$b['da_versare_cents'] === 0, $b['gestione_nome']]);
+        $parti = [];
+        foreach ($gestioni as $id => $g) {
+            $parti[(int) $id] = ['credito' => (int) $g['credito'], 'debito' => (int) $g['debito'], 'non_emesso' => (int) ($nonEmesso[$id] ?? 0)];
+        }
 
         return $credito + [
             'lordo_cents'        => (int) $credito['totale_cents'],
@@ -206,6 +217,17 @@ class CreditoService
             // Quanto del netto viene dal conguaglio dei passaggi, con il segno dei saldi (negativo: a credito della persona).
             'conguaglio_cents'   => $conguaglio,
             'conguaglio_origine' => $conguaglio === 0 ? null : $this->origineDelConguaglio($saldiDelPassaggio),
+            // Le parti del netto, gestione per gestione e prima di nettarle (anche quelle che si pareggiano): il credito, il debito e, del debito, la
+            // parte su rate non ancora emesse. «La mia posizione» del portale le mette accanto alle sue righe (1.13.0-beta.5): da pagare meno credito
+            // fa il netto di qui. La chiave 0 è la quota di un piano senza gestione.
+            'parti_per_gestione' => $parti,
+            // Le righe del conguaglio non ancora assorbito, una per riga dei saldi, con il segno dei saldi: la gestione, l'unità e il passaggio.
+            'conguaglio_righe'   => $saldiDelPassaggio->map(fn (\App\Models\Saldo $s) => [
+                'gestione_id' => $s->gestione_id === null ? null : (int) $s->gestione_id,
+                'immobile_id' => $s->immobile_id === null ? null : (int) $s->immobile_id,
+                'passaggio_id' => (int) ($s->subentro_id ?? $s->passaggio_id),
+                'importo' => (int) $s->saldo_iniziale,
+            ])->values()->all(),
         ];
     }
 
@@ -243,7 +265,7 @@ class CreditoService
         return \App\Models\Saldo::where('condominio_id', $condominioId)->where('anagrafica_id', $anagraficaId)->where('is_applicato', false)
             ->where(fn ($q) => $q->whereNotNull('subentro_id')->orWhereNotNull('passaggio_id'))
             ->with('gestione:id,nome')
-            ->get(['id', 'gestione_id', 'saldo_iniziale', 'subentro_id', 'passaggio_id', 'esercizio_id']);
+            ->get(['id', 'gestione_id', 'immobile_id', 'saldo_iniziale', 'subentro_id', 'passaggio_id', 'esercizio_id']);
     }
 
     /**

@@ -111,6 +111,25 @@ describe('il passo «In sala» prima del giorno', () => {
         expect(document.body.querySelector('[data-testid="apri-la-sala"]')).toBeNull();
     });
 
+    test('«Dal portale dei condòmini» (decisione 1541): chi a chi, quando, come è firmata, «Apri»; le revocate barrate; nell\'elenco «dal portale»', async () => {
+        const s = primaDelGiorno();
+        s.deleghe = [...s.deleghe,
+            delega(21, 6, 2, 'Bianchi Giorgio', { arrivata_come: 'portale', arrivata_parola: 'Dal portale', firma: 'accesso', mandata_il: '2026-12-09 21:15', scansione: '/deleghe/21/scansione' }),
+            delega(22, 7, null, 'Marta Rossi', { arrivata_come: 'portale', arrivata_parola: 'Dal portale', firma: 'mano', mandata_il: '2026-12-10 08:02', stato: 'revocata', scansione: '/deleghe/22/scansione' })];
+        await monta(s);
+        expect(testo('[data-testid="dal-portale-quante"]')).toBe('1 valida');
+        const righe = [...document.body.querySelectorAll('[data-testid="dal-portale-elenco"] li')].map((li) => li.getAttribute('data-delega'));
+        expect(righe).toEqual(['22', '21']);
+        expect(testo('[data-testid="dal-portale-elenco"] [data-delega="21"]')).toContain('09/12 alle 21:15 · con l\'accesso · Apri');
+        expect(testo('[data-testid="dal-portale-elenco"] [data-delega="22"]')).toContain('firmata a mano · revocata');
+        expect(document.body.querySelector('[data-testid="dal-portale-elenco"] [data-delega="22"] p')!.className).toContain('line-through');
+        expect(document.body.querySelector('[data-testid="dal-portale-elenco"] [data-delega="21"] [data-testid="dal-portale-apri"]')!.getAttribute('href')).toBe('/deleghe/21/scansione');
+        expect(testo('[data-testid="dal-portale"]')).not.toContain('Nessuna per ora');
+        // Nell'elenco delle ricevute la riga dice da dove è arrivata, e il file della firma con l'accesso è «la delega», non la scansione.
+        expect(testo('[data-delega="21"] [data-testid="dal-portale-riga"]')).toBe('dal portale, con l\'accesso');
+        expect(document.body.querySelector('[data-delega="21"] [data-testid="scansione"] a')!.getAttribute('aria-label')).toBe('Apri la delega di Russo Anna');
+    });
+
     test('il foglio stampato dice quando; se una delega è cambiata dopo la stampa, «ristampa il foglio»', async () => {
         await monta(primaDelGiorno({ foglio: { stampato_il: '2026-12-13T16:00:00Z', da_ristampare: false } }));
         expect(testo('[data-testid="foglio-stampato"]')).toBe('Stampato il 13/12/2026 alle 17:00');

@@ -6,8 +6,10 @@
 /**
  * Il cassetto della «Storia» (scena 1 della bozza, §8 del progetto della 1.12.0-beta.13) e la finestra di «Ripristina».
  *
- * - Aperto legge la rotta JSON della scheda e mostra il titolo, la riga sotto, le righe con la data, chi con il ruolo, il badge dell'azione (`rounded-md`),
- *   i dati «com'era → com'è»; «Ripristina» solo sui dati che il server dice ripristinabili; la frase di un'area senza ripristino.
+ * - Aperto legge la rotta JSON della scheda e mostra il titolo, la riga sotto, le righe per giorno con l'ora, chi con il ruolo in grigio, il badge
+ *   dell'azione (`rounded-md`), i dati con «Prima» e «Dopo» senza barrato (decisione 1008); «Ripristina» solo sui dati che il server dice ripristinabili;
+ *   la frase di un'area senza ripristino. Il «dove» della riga solo quando è un'altra scheda; un dato segreto dice solo «cambiata».
+ *   I testi lunghi restano interi: qui si leggono, il taglio a due righe è solo del registro (decisione 1452).
  * - «Mostra altre» chiede la pagina dopo e aggiunge le righe.
  * - «Oscura i suoi dati nel registro» c'è solo quando il server lo dà (l'amministratore, una persona) ed emette `oscura` con la persona.
  * - «Ripristina» apre la finestra: «Rimettere l'email di prima?», «Adesso» e «Torna a», la frase sul registro degli invii; «Rimetti l'email di prima» manda
@@ -17,6 +19,7 @@
  */
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
+import { simulaLeMisure } from '@/components/testoTagliatoDiProva';
 
 const axiosGet = vi.fn();
 const axiosPost = vi.fn();
@@ -46,7 +49,7 @@ const storia = (righe: unknown[], extra: Record<string, unknown> = {}) => ({
 });
 
 let w: VueWrapper | null = null;
-afterEach(() => { w?.unmount(); w = null; axiosGet.mockReset(); axiosPost.mockReset(); document.body.innerHTML = ''; });
+afterEach(() => { w?.unmount(); w = null; axiosGet.mockReset(); axiosPost.mockReset(); document.body.innerHTML = ''; vi.useRealTimers(); });
 const pulito = (t: string | null | undefined) => (t ?? '').replace(/\s+/g, ' ').trim();
 const tutti = (sel: string) => [...document.body.querySelectorAll(sel)];
 const monta = async () => {
@@ -55,38 +58,95 @@ const monta = async () => {
 };
 
 describe('il cassetto della «Storia»', () => {
-    test('legge la scheda e mostra il titolo, la riga sotto, chi, il badge e i dati com\'era → com\'è; «Ripristina» solo dove si può', async () => {
+    test('legge la scheda e mostra il titolo, la riga sotto, chi, il badge e i dati con «Prima» e «Dopo»; «Ripristina» solo dove si può', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(new Date('2026-12-16T10:00:00+01:00'));
         axiosGet.mockResolvedValueOnce({ data: storia([riga(2), riga(1, { azione: 'creata', campi: [], riepilogo: 'Con 2 dati.', ripristina: {} })]) });
         await monta();
 
         expect(axiosGet.mock.calls[0][0]).toBe('/registro-modifiche.storia?tipo=anagrafica&id=7');
         expect(pulito(document.body.querySelector('[data-testid="titolo-storia"]')?.textContent)).toBe('Storia di Ida Romano');
         expect(pulito(document.body.querySelector('[data-testid="sottotitolo-storia"]')?.textContent)).toBe('Anagrafica · Condominio Via Roma 12 · 2 modifiche dal 01/11/2026');
+        // Le righe dello stesso giorno sotto una fascia sola; nella riga l'ora, con la data intera al passaggio del mouse (decisione 1008).
+        expect(tutti('[data-testid="fascia-giorno"]').map((e) => pulito(e.textContent))).toEqual(['Oggi, 16 dicembre 2026']);
         const prima = tutti('[data-testid="riga-storia"]')[0];
-        expect([...prima.firstElementChild!.children].map((e) => pulito(e.textContent))).toEqual(['16/12/2026 09:12', '·', 'Marco Galli', 'collaboratore', 'Modificata']);
+        expect(pulito(prima.querySelector('[data-testid="ora-riga"]')?.textContent)).toBe('09:12');
+        expect(prima.querySelector('[data-testid="ora-riga"]')!.getAttribute('title')).toBe('16/12/2026 09:12');
+        expect(pulito(prima.querySelector('[data-testid="autore"]')?.textContent)).toBe('Marco Galli');
         expect(prima.querySelector('[data-testid="azione"]')!.className).toContain('rounded-md');
-        // Il ruolo in un badge grigio, accanto al nome (prova a video, 19/11).
+        expect(pulito(prima.querySelector('[data-testid="azione"]')?.textContent)).toBe('Modificata');
+        // Il ruolo in grigio, senza badge: il badge è solo dell'azione (decisione 1008).
         const ruolo = prima.querySelector('[data-testid="ruolo"]')!;
         expect(pulito(ruolo.textContent)).toBe('collaboratore');
-        expect(ruolo.className).toContain('rounded-md');
-        expect(ruolo.className).toContain('bg-slate-50');
-        // Dove: la scheda della riga, sotto chi l'ha fatta (prova a video, 19/11: «vedo chi ha fatto la modifica ma non dove»).
-        expect(pulito(prima.querySelector('[data-testid="oggetto-riga"]')?.textContent)).toBe('Anagrafica di Ida Romano');
-        // Il dato come nella tabella: il nome sopra, piccolo; sotto il valore di prima e «→ valore nuovo»; «Ripristina» a destra.
+        expect(ruolo.className).toContain('text-slate-400');
+        expect(ruolo.className).not.toContain('rounded-md');
+        expect(ruolo.className).not.toContain('border');
+        // La riga è della scheda stessa della «Storia»: il «dove» non si ripete.
+        expect(prima.querySelector('[data-testid="oggetto-riga"]')).toBeNull();
+        // Il dato: il nome sopra, piccolo; sotto «Prima» e «Dopo», niente barrato; «Ripristina» a destra.
         expect(tutti('[data-testid="campo"]').map((c) => [
             pulito(c.querySelector('[data-testid="etichetta-dato"]')?.textContent),
-            ...[...c.querySelector('[data-testid="valore-dato"]')!.children].map((e) => pulito(e.textContent)),
+            pulito(c.querySelector('[data-testid="valore-prima"]')?.textContent),
+            pulito(c.querySelector('[data-testid="valore-dopo"]')?.textContent),
             pulito(c.querySelector('[data-testid="ripristina"]')?.textContent),
         ])).toEqual([
-            ['Indirizzo email primario', 'ida.romano@libero.it', '→ ida.romano@gmail.com', 'Ripristina'],
-            ['Indirizzo email PEC', 'vuoto', '→ ida.romano@pec.it', ''],
+            ['Indirizzo email primario', 'ida.romano@libero.it', 'ida.romano@gmail.com', 'Ripristina'],
+            ['Indirizzo email PEC', 'vuoto', 'ida.romano@pec.it', ''],
         ]);
-        expect(tutti('[data-testid="valore-dato"]')[0].className).toContain('flex-wrap');
-        expect(tutti('[data-testid="etichetta-dato"]')[0].className).toContain('text-xs');
+        expect([...tutti('[data-testid="valore-dato"]')[0].children].map((e) => pulito(e.textContent))).toEqual(['Prima', 'ida.romano@libero.it', 'Dopo', 'ida.romano@gmail.com']);
+        expect(document.body.querySelector('.line-through')).toBeNull();
+        expect(tutti('[data-testid="valore-prima"]')[1].className).toContain('italic');
+        // Sopra «Prima» e «Dopo», «Dato cambiato:» e il nome del dato, piccoli (decisione 1009).
+        expect(pulito(tutti('[data-testid="dato-cambiato"]')[0].textContent)).toBe('Dato cambiato: Indirizzo email primario');
+        expect(tutti('[data-testid="dato-cambiato"]')[0].className).toContain('text-xs');
         expect(tutti('[data-testid="ripristina"]')).toHaveLength(1);
         expect(pulito(tutti('[data-testid="riga-storia"]')[1].querySelector('[data-testid="azione"]')?.textContent)).toBe('Creata');
         expect(pulito(tutti('[data-testid="riga-storia"]')[1].textContent)).toContain('Con 2 dati.');
         expect(document.body.querySelector('[data-testid="oscura"]')).toBeNull();
+    });
+
+    test('righe di giorni diversi: una fascia per giorno, «Oggi», «Ieri» e poi la data (decisione 1008)', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(new Date('2026-12-04T23:30:00+01:00'));
+        axiosGet.mockResolvedValueOnce({ data: storia([
+            riga(4, { avvenuta_il: '04/12/2026 22:32' }), riga(3, { avvenuta_il: '04/12/2026 22:29' }),
+            riga(2, { avvenuta_il: '03/12/2026 18:26' }), riga(1, { avvenuta_il: '28/11/2026 09:00' }),
+        ]) });
+        await monta();
+
+        const giorni = tutti('[data-testid="giorno-storia"]');
+        expect(giorni.map((g) => pulito(g.querySelector('[data-testid="fascia-giorno"]')?.textContent))).toEqual([
+            'Oggi, 4 dicembre 2026', 'Ieri, 3 dicembre 2026', '28 novembre 2026',
+        ]);
+        expect(giorni.map((g) => [...g.querySelectorAll('[data-testid="ora-riga"]')].map((e) => pulito(e.textContent)))).toEqual([['22:32', '22:29'], ['18:26'], ['09:00']]);
+    });
+
+    test('il «dove» c\'è quando la riga è di un\'altra scheda; un dato segreto dice solo «cambiata»', async () => {
+        axiosGet.mockResolvedValueOnce({ data: storia([
+            riga(2, { oggetto: { tipo: 'documento', id: 12, nome: 'Documento «Regolamento 2026»' } }),
+            riga(1, { campi: [{ chiave: 'password', etichetta: 'Password della posta', prima: 'cambiata', dopo: 'cambiata', segreto: true }], ripristina: {} }),
+        ]) });
+        await monta();
+
+        const righe = tutti('[data-testid="riga-storia"]');
+        expect(pulito(righe[0].querySelector('[data-testid="oggetto-riga"]')?.textContent)).toBe('Documento «Regolamento 2026»');
+        expect(righe[1].querySelector('[data-testid="oggetto-riga"]')).toBeNull();
+        expect(pulito(righe[1].querySelector('[data-testid="valore-dato"]')?.textContent)).toBe('cambiata');
+        expect(righe[1].querySelector('[data-testid="valore-prima"]')).toBeNull();
+    });
+
+    test('i testi lunghi restano interi, senza taglio né pulsante: il taglio a due righe è solo del registro (decisione 1452)', async () => {
+        const rimetti = simulaLeMisure();
+        const lunga = 'Duis euismod, lorem in tristique pulvinar, ipsum nibh feugiat sem, a viverra lacus metus nec risus. Seconda riga.';
+        axiosGet.mockResolvedValueOnce({ data: storia([riga(2, { campi: [{ chiave: 'note', etichetta: 'Note', prima: lunga, dopo: `${lunga} E una terza.`, segreto: false }], ripristina: {} })]) });
+        await monta();
+        rimetti();
+
+        const valore = tutti('[data-testid="valore-dato"]')[0];
+        expect(valore.querySelector('.line-clamp-2')).toBeNull();
+        expect(valore.querySelector('button')).toBeNull();
+        expect(pulito(valore.querySelector('[data-testid="valore-prima"]')?.textContent)).toBe(lunga);
+        expect(valore.querySelector('[data-testid="valore-prima"]')!.className).toContain('break-words');
     });
 
     test('in contabilità niente «Ripristina», e la riga dice come si cambia', async () => {

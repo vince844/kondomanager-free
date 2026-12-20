@@ -194,7 +194,7 @@ Para abrir o KondoManager de fora de casa, por exemplo `https://gestao.meudomini
 
 Dentro do contêiner a atualização pelo painel está desativada: atualizar significa usar a imagem de uma versão nova.
 
-1. Pelo programa (a interface dele é em italiano): **Impostazioni → Gestione backups**, «Crea backup», e baixe-o.
+1. Pelo programa (a interface dele é em italiano): **Impostazioni → Backup e ripristino**, «Crea backup», e baixe-o.
 2. No arquivo `.env` escreva a versão nova em `KONDOMANAGER_VERSIONE`.
 3. Baixe a imagem nova e recrie o contêiner do KondoManager. Com SSH:
    ```bash
@@ -224,7 +224,7 @@ Se a inicialização da versão nova falhar, o contêiner continua ligado e diz 
 
 ## O backup e os volumes
 
-- O backup do programa (**Impostazioni → Gestione backups**) contém o banco de dados e os documentos e fica em `storage/app/backups`, isto é, no volume `storage`: baixa-se pela interface. Como funciona está no guia [Backup e restauração](https://kondomanager.com/docs/backup.html) do site (em italiano). A restauração dentro do contêiner ainda não testamos.
+- O backup do programa (**Impostazioni → Backup e ripristino**) contém o banco de dados e os documentos e fica em `storage/app/backups`, isto é, no volume `storage`: baixa-se pela interface. Como funciona está no guia [Backup e restauração](https://kondomanager.com/docs/backup.html) do site (em italiano). A restauração dentro do contêiner ainda não testamos.
 - O arquivo `.env` não está no arquivo compactado: no contêiner a configuração fica fora, ao lado do compose. Guarde uma cópia do `.env`, com a sua `APP_KEY`, junto com os arquivos de backup.
 - Um backup que fica no NAS não protege você se perder o NAS: baixe-o e guarde-o em outro lugar.
 - Os volumes `storage` e `database` não estão em uma pasta compartilhada. Não verificamos se os programas de cópia do NAS (por exemplo o Hyper Backup) os incluem: não conte com isso, e baixe os arquivos de backup do programa.

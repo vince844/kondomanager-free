@@ -42,8 +42,13 @@ it('senza file che dichiarino il condominio e senza scelta, si ferma e lo dice',
 
     expect($letto['canonici'])->not->toHaveKey('condominio');
 
-    $codici = collect($letto['esiti'])->flatMap(fn ($e) => $e->rilievi)->pluck('codice');
-    expect($codici)->toContain('condominio.nessun_file_lo_dichiara');
+    $rilievi = collect($letto['esiti'])->flatMap(fn ($e) => $e->rilievi);
+    expect($rilievi->pluck('codice'))->toContain('condominio.nessun_file_lo_dichiara');
+
+    // La scelta del condominio sta in cima alla verifica: il rimedio non dice «qui sotto», dice che si fa in questa pagina.
+    expect($rilievi->firstWhere('codice', 'condominio.nessun_file_lo_dichiara')->rimedio)
+        ->toContain('Puoi indicare in questa pagina in quale condominio importarli')
+        ->not->toContain('qui sotto');
 });
 
 it('scegliendo la destinazione, il condominio arriva dal record scelto e l\'errore sparisce', function () {

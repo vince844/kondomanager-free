@@ -40,6 +40,8 @@ final class ComunicazioneNelRegistro extends SchedaNelRegistro
     ];
 
     public const FORMATI = [
+        // Scritta con l'editor: la «Storia» la dice come testo, il ripristino rimette l'HTML del valore grezzo.
+        'description' => 'testo_formattato',
         'priority' => ['scelta', self::PRIORITA],
         'is_featured' => 'si_no',
         'is_private' => 'si_no',

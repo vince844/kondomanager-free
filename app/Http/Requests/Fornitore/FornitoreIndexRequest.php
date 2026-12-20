@@ -5,6 +5,7 @@
 
 namespace App\Http\Requests\Fornitore;
 
+use App\Services\Fornitori\CardElencoFornitori;
 use App\Traits\OrdinaElenco;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Http\Exceptions\HttpResponseException;
@@ -54,6 +55,14 @@ class FornitoreIndexRequest extends FormRequest
             // un elenco vuoto senza spiegazione.
             'categoria_id'     => ['sometimes', 'nullable', 'array'],
             'categoria_id.*'   => ['integer', 'exists:categorie_fornitore,id'],
+
+            // Le card e il menu «Filtri» (decisione 926), e i condomini dove il fornitore ha fatture.
+            // `condominio_id` senza `exists`: un condominio tolto dà un elenco vuoto con l'etichetta, non un rifiuto.
+            'card'             => ['sometimes', 'nullable', 'string', 'in:'.implode(',', CardElencoFornitori::CARD)],
+            'filtri'           => ['sometimes', 'nullable', 'array'],
+            'filtri.*'         => ['string', 'in:'.implode(',', CardElencoFornitori::filtri())],
+            'condominio_id'    => ['sometimes', 'nullable', 'array'],
+            'condominio_id.*'  => ['integer', 'min:1'],
         ], self::regoleOrdinamento(array_keys(self::colonneOrdinabili())));
     }
 

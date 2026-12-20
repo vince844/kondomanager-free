@@ -65,8 +65,10 @@ class CreateEventoRequest extends FormRequest
 
         $this->merge([
             'created_by'  => $user->id,
-            'visibility'  => $user->hasPermissionTo(Permission::PUBLISH_EVENTS->value)
-                ? VisibilityStatus::PUBLIC->value
+            // «Chi lo vede» conta (decisione 935 (3)): chi può pubblicare sceglie, e senza una scelta valida resta «Pubblica»
+            // come prima; chi non può, resta allo studio. Fino alla 935 la scelta del modulo veniva sovrascritta sempre.
+            'visibility' => $user->hasPermissionTo(Permission::PUBLISH_EVENTS->value)
+                ? (VisibilityStatus::tryFrom((string) $this->input('visibility'))?->value ?? VisibilityStatus::PUBLIC->value)
                 : VisibilityStatus::HIDDEN->value,
             'is_approved' => $user->hasPermissionTo(Permission::APPROVE_EVENTS->value)
         ]);

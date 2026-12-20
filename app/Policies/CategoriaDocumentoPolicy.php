@@ -33,7 +33,9 @@ class CategoriaDocumentoPolicy
     }
 
     /**
-     * Determine whether the user can create models.
+     * Creare, rinominare ed eliminare una categoria seguono i permessi dei documenti dell'archivio (decisione 933): la
+     * categoria è una cartella dell'archivio, e chi non può caricarci un documento non ne apre una nuova. Fino al
+     * 03/12/2026 le tre rotte non controllavano niente oltre all'accesso al pannello, e la pagina mostrava i pulsanti a tutti.
      */
     public function create(User $user): Response
     {

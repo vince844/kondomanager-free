@@ -114,10 +114,7 @@ final class PromemoriaDelleRitenute
     /** @return bool se ha scritto qualcosa */
     private function allineaNellaTransazione(Condominio $condominio): bool
     {
-        $categoria = CategoriaEvento::firstOrCreate(
-            ['name' => CategoriaEventoEnum::SCADENZE_AMMINISTRATIVE->value],
-            ['description' => 'Auto']
-        );
+        $categoria = CategoriaEvento::diSerie(CategoriaEventoEnum::SCADENZE_AMMINISTRATIVE);
         $scritti = 0;
 
         $esistenti = $this->promemoriaDelCondominio((int) $condominio->id);

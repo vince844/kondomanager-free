@@ -15,7 +15,7 @@
  * la verifica non chiude fuori nessuno, e resta come la chiede la scheda.
  *
  * Cosa NON copre: la portata e il permesso della rotta (`ChiPuoToccareChiTest.php`, `PorteLateraliTest.php`); lo scudo
- * della pagina (`resources/js/components/users/columns.test.ts`).
+ * della pagina, ora una voce del menu della card (`resources/js/components/utenti/CardUtente.test.ts`, decisione 950).
  */
 
 use App\Enums\Role;

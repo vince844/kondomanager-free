@@ -196,6 +196,19 @@ describe('impostazioniBackups — «Riprendi» e «Sblocca» che non riescono lo
 
     const errore = (pagina: Awaited<ReturnType<typeof fermo>>['pagina']) => pagina.find('[data-testid="errore-del-recupero"]');
 
+    test('i pulsanti del ripristino fermo sono piccoli, alti 30 pixel: «Riprendi» nero, «Sblocca» chiaro con la scritta rossa (decisione 1050 (6))', async () => {
+        const { pagina } = await fermo();
+        const pulsante = (chiave: string) => pagina.findAll('button').find((b) => b.text().includes(chiave))!;
+        const riprendi = pulsante('impostazioni.restore_recovery.resume');
+        const sblocca = pulsante('impostazioni.restore_recovery.unlock');
+        for (const b of [riprendi, sblocca, pulsante('impostazioni.restore_recovery.copy_log')]) {
+            expect(b.classes()).toContain('h-[30px]');
+            expect(b.attributes('class')).not.toMatch(/(^|\s)h-(9|10)(\s|$)/);
+        }
+        expect(riprendi.classes()).toEqual(expect.arrayContaining(['bg-neutral-950', 'text-white']));
+        expect(sblocca.classes()).toEqual(expect.arrayContaining(['bg-card', 'text-red-700']));
+    });
+
     test('«Sblocca» senza risposta', async () => {
         const { pagina, stato } = await fermo();
         post.mockReset();

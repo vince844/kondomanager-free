@@ -44,7 +44,7 @@ export const NESSUNA = 'Nessuna email ferma.';
 export const NON_C_E_PIU = 'Non c\'è più: non parte';
 export const RICONTROLLA = 'Si ricontrollano cifre e termine';
 /** Il collegamento delle schermate del registro. */
-export const DECIDI = 'decidi nell\'Action inbox';
+export const DECIDI = 'decidi in «Da fare»';
 /**
  * Ciò che si dice di un'email in coda da più di un'ora e non ancora ferma. Con `subito` (la coda `sync`) le email partono mentre la pagina aspetta:
  * una rimasta in coda vuol dire che la pagina si è interrotta, nessun lavoro la manderà e non si fermerà da sola. Altrimenti chi gestisce il
@@ -55,7 +55,7 @@ export function inCodaDaUnOra(subito: boolean): string {
         ? 'Questa installazione manda le email mentre la pagina aspetta: un invio rimasto in coda vuol dire che la pagina si è interrotta a metà. '
             + 'Non parte da solo: se serve, mandalo di nuovo.'
         : 'Di solito vuol dire che il pianificatore non gira: la dashboard lo dice, con che cosa fare. Dopo 3 giorni non partono più da sole: '
-            + 'si fermano e decidi tu nell\'Action inbox.';
+            + 'si fermano e decidi tu in «Da fare».';
 }
 
 const FUSO = 'Europe/Rome';

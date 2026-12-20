@@ -18,6 +18,7 @@ use App\Notifications\Gestionale\RicevutaIncassoNotification;
 use App\Notifications\Impostazioni\ProvaDellaPostaNotification;
 use App\Notifications\InviteUserNotification;
 use App\Notifications\NewUserEmailNotification;
+use App\Notifications\Portale\DecisioneSullaRichiestaNotification;
 use App\Notifications\Users\AvvisoDiSicurezzaNotification;
 use Illuminate\Notifications\Events\NotificationSending;
 
@@ -46,6 +47,7 @@ final class FermaGliAvvisiAChiESospeso
         StampaDelRiportoNotification::class => 'la stampa del riporto va alla persona',
         PromemoriaDellAssembleaNotification::class => 'il promemoria della riunione che prosegue va ai convocati',
         ProvaDellaPostaNotification::class => 'la prova dell\'invio va all\'indirizzo che scrive l\'amministratore',
+        DecisioneSullaRichiestaNotification::class => 'la decisione sulla richiesta di eliminare l\'account va all\'indirizzo della richiesta',
     ];
 
     /** `false` ferma l'invio; `null` lascia decidere agli altri. */

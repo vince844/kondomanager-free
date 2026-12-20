@@ -1,0 +1,1982 @@
+{
+  "_nota": "Dati di prova per la Casa del portale. Persone, palazzi, comunicazioni, segnalazioni, date e documenti sono inventati; gli indirizzi (href) portano a pagine che il core scriverà, con id da 990000 in su che non esistono in nessun database. I palazzi sono quelli di posizione.casi.json, con gli stessi id: qui ci sono le righe della Casa per il palazzo scelto. I casi hanno gli stessi nomi e gli stessi palazzi di posizione.casi.json; «Da fare per te» raccoglie le cose di tutti i palazzi del caso, e il promemoria di una rata è quello della stessa rata in posizione.casi.json. Importi in centesimi interi. Compito 9 (la Casa rivista, decisione 724): «oggi» è il giorno dei dati di prova; ogni cosa da fare ha lo stato del suo badge e il suo giorno, e arriva nell'ordine in cui si mostra (le rate dalla scadenza più vecchia, poi le deleghe, le conferme e i verbali); ogni rata della linea del tempo dice se la scadenza è passata e, se pagata, il giorno del pagamento. Dalla tappa 14 (Casa G) ogni palazzo ha anche `linguette`, i numeri delle quattro linguette come li conta il server: la bacheca le da leggere e da confermare, le segnalazioni «Le tue» aperte o in lavorazione (le sole righe della Casa, scelta D3: le risolte restano nell'elenco), l'agenda tutte le date da oggi (nel palazzo 6 sono sei, le righe quattro), i documenti quelli nuovi; `null` dove il riquadro è `null`. Dalla decisione 1528 le date dell'agenda hanno anche `data` (AAAA-MM-GG) e `tipo`, i documenti `tipo`, `peso` in byte, `cartella` e `caricato_il`: le righe delle linguette sono come le «Attività recenti» dello studio.",
+  "oggi": "2026-11-22",
+  "palazzi": {
+    "1": {
+      "sottotitolo": "Condominio dei Tigli · Scala A, interno 8 e Box 12 · Proprietario",
+      "anno": "2026/2027",
+      "ultimo_versamento": {
+        "giorno": "2026-10-13",
+        "importo": 24500
+      },
+      "rate_grafico": [
+        {
+          "etichetta": "15/08",
+          "importo": 24500,
+          "stato": "pagata",
+          "pagata_il": "2026-08-12",
+          "passata": true
+        },
+        {
+          "etichetta": "15/09",
+          "importo": 24500,
+          "stato": "pagata",
+          "pagata_il": "2026-09-14",
+          "passata": true
+        },
+        {
+          "etichetta": "15/10",
+          "importo": 24500,
+          "stato": "pagata",
+          "pagata_il": "2026-10-13",
+          "passata": true
+        },
+        {
+          "etichetta": "30/11",
+          "importo": 24500,
+          "stato": "da_pagare",
+          "pagata_il": null,
+          "passata": false
+        },
+        {
+          "etichetta": "30/12",
+          "importo": 24500,
+          "stato": "non_emessa",
+          "pagata_il": null,
+          "passata": false
+        }
+      ],
+      "prossima_assemblea": null,
+      "bacheca": [],
+      "segnalazioni": [],
+      "agenda": [],
+      "documenti": [],
+      "linguette": {
+        "bacheca": 0,
+        "segnalazioni": 0,
+        "agenda": 0,
+        "documenti": 0
+      }
+    },
+    "2": {
+      "sottotitolo": "Condominio delle Magnolie · Scala B, interno 3 · Inquilino",
+      "anno": "2026/2027",
+      "ultimo_versamento": {
+        "giorno": "2026-09-20",
+        "importo": 5000
+      },
+      "rate_grafico": [
+        {
+          "etichetta": "15/08",
+          "importo": 30000,
+          "stato": "pagata",
+          "pagata_il": "2026-08-14",
+          "passata": true
+        },
+        {
+          "etichetta": "15/09",
+          "importo": 30000,
+          "stato": "scaduta",
+          "pagata_il": null,
+          "passata": true
+        },
+        {
+          "etichetta": "15/10",
+          "importo": 30000,
+          "stato": "scaduta",
+          "pagata_il": null,
+          "passata": true
+        },
+        {
+          "etichetta": "30/11",
+          "importo": 30000,
+          "stato": "da_pagare",
+          "pagata_il": null,
+          "passata": false
+        },
+        {
+          "etichetta": "30/12",
+          "importo": 30000,
+          "stato": "non_emessa",
+          "pagata_il": null,
+          "passata": false
+        }
+      ],
+      "prossima_assemblea": {
+        "tipo": "Assemblea straordinaria",
+        "giorno": "09",
+        "mese": "GEN",
+        "settimana": "sab",
+        "dettaglio": "Seconda convocazione alle 10:00 · sala condominiale",
+        "convocazione": "Convocazione non ancora arrivata",
+        "punti": "2 punti",
+        "punti_anteprima": [
+          { "numero": 1, "titolo": "Lavori alla facciata", "riservato": false },
+          { "numero": 2, "titolo": "Il fondo per i lavori", "riservato": false }
+        ],
+        "quando": "sabato 09/01",
+        "delega": "non_accettata",
+        "href": "/user/assemblee/990802",
+        "delega_href": "/user/assemblee/990802?delega=1"
+      },
+      "bacheca": [
+        {
+          "id": 991012,
+          "titolo": "Pulizia delle scale: il nuovo orario",
+          "dettaglio": "Ieri · 1 allegato",
+          "allegati": 1,
+          "stato": "da_confermare",
+          "href": "/user/comunicazioni/991012"
+        },
+        {
+          "id": 991013,
+          "titolo": "Lettura dei contatori",
+          "dettaglio": "17/11 · dalle 8 alle 12",
+          "stato": "da_leggere",
+          "href": "/user/comunicazioni/991013"
+        },
+        {
+          "id": 991014,
+          "titolo": "Il verbale dell'assemblea del 20/10",
+          "dettaglio": "15/11 · 3 allegati",
+          "allegati": 3,
+          "stato": "letta",
+          "href": "/user/comunicazioni/991014"
+        },
+        {
+          "id": 991015,
+          "titolo": "Potatura degli alberi del cortile",
+          "dettaglio": "10/11",
+          "stato": "letta",
+          "href": "/user/comunicazioni/991015"
+        },
+        {
+          "id": 991016,
+          "titolo": "Nuovo numero per i guasti",
+          "dettaglio": "02/11",
+          "stato": "letta",
+          "href": "/user/comunicazioni/991016"
+        },
+        {
+          "id": 991017,
+          "titolo": "Chiusura dello studio per ferie",
+          "dettaglio": "28/10",
+          "stato": "letta",
+          "href": "/user/comunicazioni/991017"
+        }
+      ],
+      "segnalazioni": [
+        {
+          "id": 990931,
+          "titolo": "Il citofono non suona",
+          "dettaglio": "Dal 10/11 · presa in carico dallo studio",
+          "stato": "aperta",
+          "href": "/user/segnalazioni/990931"
+        }
+      ],
+      "agenda": [
+        {
+          "id": "ev-990941",
+          "data": "2026-11-27",
+          "tipo": "condominio",
+          "giorno": "27",
+          "mese": "NOV",
+          "settimana": "ven",
+          "titolo": "Lettura dei contatori",
+          "dettaglio": "dalle 8 alle 12",
+          "href": "/user/eventi/990941"
+        },
+        {
+          "id": "ev-990942",
+          "data": "2026-11-30",
+          "tipo": "rata",
+          "giorno": "30",
+          "mese": "NOV",
+          "settimana": "lun",
+          "titolo": "Rata 4",
+          "dettaglio": "€ 300,00 · da pagare",
+          "href": "/user/eventi/990942"
+        },
+        {
+          "id": "ev-990943",
+          "data": "2027-01-09",
+          "tipo": "condominio",
+          "giorno": "09",
+          "mese": "GEN",
+          "settimana": "sab",
+          "titolo": "Assemblea straordinaria",
+          "dettaglio": "alle 10:00",
+          "href": "/user/eventi/990943"
+        },
+        {
+          "id": "ev-990944",
+          "data": "2027-01-15",
+          "tipo": "condominio",
+          "giorno": "15",
+          "mese": "GEN",
+          "settimana": "ven",
+          "titolo": "Potatura degli alberi",
+          "dettaglio": "tutta la mattina",
+          "href": null
+        },
+        {
+          "id": "ev-990945",
+          "data": "2027-01-30",
+          "tipo": "condominio",
+          "giorno": "30",
+          "mese": "GEN",
+          "settimana": "sab",
+          "titolo": "Disinfestazione delle cantine",
+          "dettaglio": "dalle 9",
+          "href": "/user/eventi/990945"
+        }
+      ],
+      "documenti": [
+        {
+          "id": 990951,
+          "nome": "Regolamento di condominio",
+          "dettaglio": "Regolamenti · 20/11",
+          "tipo": "pdf",
+          "peso": 245760,
+          "cartella": "Regolamenti",
+          "caricato_il": "2026-11-20",
+          "href": "/user/documenti/990951/download"
+        },
+        {
+          "id": 990952,
+          "nome": "Verbale del 20/10",
+          "dettaglio": "Assemblee · 15/11",
+          "tipo": "pdf",
+          "peso": 1153434,
+          "cartella": "Assemblee",
+          "caricato_il": "2026-11-15",
+          "href": "/user/documenti/990952/download"
+        },
+        {
+          "id": 990953,
+          "nome": "Polizza del fabbricato 2027",
+          "dettaglio": "Assicurazioni · 12/11",
+          "tipo": "pdf",
+          "peso": 512000,
+          "cartella": "Assicurazioni",
+          "caricato_il": "2026-11-12",
+          "href": "/user/documenti/990953/download"
+        },
+        {
+          "id": 990954,
+          "nome": "Riparto del consuntivo 2025/2026",
+          "dettaglio": "Contabilità · 05/11",
+          "tipo": "foglio",
+          "peso": 48128,
+          "cartella": "Contabilità",
+          "caricato_il": "2026-11-05",
+          "href": "/user/documenti/990954/download"
+        },
+        {
+          "id": 990955,
+          "nome": "Certificato di prevenzione incendi",
+          "dettaglio": "Impianti · 30/10",
+          "tipo": "immagine",
+          "peso": 2306867,
+          "cartella": "Impianti",
+          "caricato_il": "2026-10-30",
+          "href": "/user/documenti/990955/download"
+        }
+      ],
+      "linguette": {
+        "bacheca": 2,
+        "segnalazioni": 1,
+        "agenda": 5,
+        "documenti": 5
+      }
+    },
+    "3": {
+      "sottotitolo": "Condominio degli Oleandri · Interno 5 · Proprietario",
+      "anno": null,
+      "ultimo_versamento": null,
+      "rate_grafico": [],
+      "prossima_assemblea": null,
+      "bacheca": [
+        {
+          "id": 991018,
+          "titolo": "L'assemblea del 30/11 è rinviata",
+          "dettaglio": "19/11",
+          "stato": "da_confermare",
+          "href": "/user/comunicazioni/991018"
+        },
+        {
+          "id": 991019,
+          "titolo": "Sostituzione delle lampade delle scale",
+          "dettaglio": "06/11",
+          "stato": "letta",
+          "href": "/user/comunicazioni/991019"
+        }
+      ],
+      "segnalazioni": null,
+      "agenda": null,
+      "documenti": [],
+      "linguette": {
+        "bacheca": 1,
+        "segnalazioni": null,
+        "agenda": null,
+        "documenti": 0
+      }
+    },
+    "4": {
+      "sottotitolo": "Condominio dei Pini · interno 1",
+      "anno": null,
+      "ultimo_versamento": null,
+      "rate_grafico": [],
+      "prossima_assemblea": null,
+      "bacheca": null,
+      "segnalazioni": [],
+      "agenda": [
+        {
+          "id": "ev-990946",
+          "data": "2026-12-05",
+          "tipo": "condominio",
+          "giorno": "05",
+          "mese": "DIC",
+          "settimana": "sab",
+          "titolo": "Pulizia straordinaria del cortile",
+          "dettaglio": "dalle 8",
+          "href": "/user/eventi/990946"
+        },
+        {
+          "id": "ev-990947",
+          "data": "2026-12-10",
+          "tipo": "condominio",
+          "giorno": "10",
+          "mese": "DIC",
+          "settimana": "gio",
+          "titolo": "Verifica della caldaia",
+          "dettaglio": "dalle 14 alle 18",
+          "href": "/user/eventi/990947"
+        }
+      ],
+      "documenti": null,
+      "linguette": {
+        "bacheca": null,
+        "segnalazioni": 0,
+        "agenda": 2,
+        "documenti": null
+      }
+    },
+    "5": {
+      "sottotitolo": "Condominio dei Cedri · Interno 2 · Usufruttuario",
+      "anno": "2026/2027",
+      "ultimo_versamento": {
+        "giorno": "2026-11-05",
+        "importo": 8000
+      },
+      "rate_grafico": [
+        {
+          "etichetta": "15/12",
+          "importo": 18000,
+          "stato": "parziale",
+          "pagata_il": null,
+          "passata": false
+        },
+        {
+          "etichetta": "15/01",
+          "importo": 18000,
+          "stato": "non_emessa",
+          "pagata_il": null,
+          "passata": false
+        }
+      ],
+      "prossima_assemblea": {
+        "tipo": "Assemblea ordinaria",
+        "giorno": "12",
+        "mese": "GEN",
+        "settimana": "mar",
+        "dettaglio": "Seconda convocazione alle 21:00 · in collegamento",
+        "convocazione": null,
+        "punti": "5 punti",
+        "punti_anteprima": [
+          { "numero": 1, "titolo": "Il rendiconto", "riservato": false },
+          { "numero": 2, "titolo": "Il preventivo", "riservato": false },
+          { "numero": 3, "titolo": "La nomina dell'amministratore", "riservato": false },
+          { "numero": 4, "titolo": "Il regolamento", "riservato": false },
+          { "numero": 5, "titolo": "Varie ed eventuali", "riservato": false }
+        ],
+        "quando": "martedì 12/01",
+        "delega": null,
+        "href": null,
+        "delega_href": null
+      },
+      "bacheca": [
+        {
+          "id": 991021,
+          "titolo": "Il nuovo conto del condominio",
+          "dettaglio": "20/11",
+          "stato": "da_leggere",
+          "href": "/user/comunicazioni/991021"
+        },
+        {
+          "id": 991024,
+          "titolo": "Preventivo 2026/2027 in archivio",
+          "dettaglio": "10/11",
+          "stato": "letta",
+          "href": "/user/comunicazioni/991024"
+        }
+      ],
+      "segnalazioni": [],
+      "agenda": [
+        {
+          "id": "ev-990948",
+          "data": "2026-12-15",
+          "tipo": "rata",
+          "giorno": "15",
+          "mese": "DIC",
+          "settimana": "mar",
+          "titolo": "Rata 1",
+          "dettaglio": "€ 100,00 · da pagare",
+          "href": "/user/eventi/990948"
+        }
+      ],
+      "documenti": [
+        {
+          "id": 990956,
+          "nome": "Preventivo 2026/2027",
+          "dettaglio": "Contabilità · 10/11",
+          "tipo": "foglio",
+          "peso": 48128,
+          "cartella": "Contabilità",
+          "caricato_il": "2026-11-10",
+          "href": "/user/documenti/990956/download"
+        }
+      ],
+      "linguette": {
+        "bacheca": 1,
+        "segnalazioni": 0,
+        "agenda": 1,
+        "documenti": 1
+      }
+    },
+    "6": {
+      "sottotitolo": "Condominio Via Roma 12 · Scala B, interno 4 · Proprietario",
+      "anno": "2026",
+      "ultimo_versamento": {
+        "giorno": "2026-09-30",
+        "importo": 31200
+      },
+      "rate_grafico": [
+        {
+          "etichetta": "31/03",
+          "importo": 31200,
+          "stato": "pagata",
+          "pagata_il": "2026-03-28",
+          "passata": true
+        },
+        {
+          "etichetta": "30/06",
+          "importo": 31200,
+          "stato": "pagata",
+          "pagata_il": "2026-06-27",
+          "passata": true
+        },
+        {
+          "etichetta": "30/09",
+          "importo": 31200,
+          "stato": "pagata",
+          "pagata_il": "2026-09-30",
+          "passata": true
+        },
+        {
+          "etichetta": "31/12",
+          "importo": 31200,
+          "stato": "da_pagare",
+          "pagata_il": null,
+          "passata": false
+        }
+      ],
+      "prossima_assemblea": {
+        "tipo": "Assemblea ordinaria",
+        "giorno": "15",
+        "mese": "DIC",
+        "settimana": "mar",
+        "dettaglio": "Seconda convocazione alle 18:30 · sala condominiale, Via Roma 12",
+        "convocazione": "Convocazione per PEC del 20/11",
+        "punti": "8 punti, 3 con documenti",
+        "punti_anteprima": [
+          { "numero": 1, "titolo": "Il rendiconto", "riservato": false },
+          { "numero": 2, "titolo": "Il preventivo", "riservato": false },
+          { "numero": 3, "titolo": "Lavori al tetto", "riservato": false },
+          { "numero": 4, "titolo": "Una questione legale del condominio", "riservato": true },
+          { "numero": 5, "titolo": "Varie ed eventuali", "riservato": false }
+        ],
+        "quando": "martedì 15/12",
+        "delega": "non_data",
+        "href": "/user/assemblee/990801",
+        "delega_href": "/user/assemblee/990801?delega=1"
+      },
+      "bacheca": [
+        {
+          "id": 991001,
+          "titolo": "Lavori al tetto: il ponteggio dal 1° dicembre",
+          "dettaglio": "20/11 · 2 allegati",
+          "allegati": 2,
+          "stato": "da_confermare",
+          "href": "/user/comunicazioni/991001"
+        },
+        {
+          "id": 991002,
+          "titolo": "Chiusura dell'acqua giovedì 27/11, dalle 9 alle 13",
+          "dettaglio": "18/11",
+          "stato": "da_leggere",
+          "href": "/user/comunicazioni/991002"
+        },
+        {
+          "id": 991003,
+          "titolo": "L'assemblea ordinaria del 15/12 è nel portale",
+          "dettaglio": "12/11",
+          "stato": "da_leggere",
+          "href": "/user/comunicazioni/991003"
+        }
+      ],
+      "segnalazioni": [
+        {
+          "id": 990937,
+          "titolo": "Lampadina rotta in cantina",
+          "dettaglio": "Dal 22/11 · inviata allo studio",
+          "stato": "aperta",
+          "href": "/user/segnalazioni/990937"
+        },
+        {
+          "id": 990935,
+          "titolo": "Infiltrazione nel box 2",
+          "dettaglio": "Dal 18/11 · presa in carico dallo studio",
+          "stato": "in_lavorazione",
+          "href": "/user/segnalazioni/990935"
+        },
+        {
+          "id": 990933,
+          "titolo": "Il portone non chiude",
+          "dettaglio": "Dal 03/11 · portata in assemblea, punto 4",
+          "stato": "in_lavorazione",
+          "href": "/user/segnalazioni/990933"
+        }
+      ],
+      "agenda": [
+        {
+          "id": "ev-990961",
+          "data": "2026-12-04",
+          "tipo": "condominio",
+          "giorno": "04",
+          "mese": "DIC",
+          "settimana": "ven",
+          "titolo": "Chiusura dell'acqua",
+          "dettaglio": "dalle 9 alle 13",
+          "href": "/user/eventi/990961"
+        },
+        {
+          "id": "ev-990962",
+          "data": "2026-12-15",
+          "tipo": "condominio",
+          "giorno": "15",
+          "mese": "DIC",
+          "settimana": "mar",
+          "titolo": "Assemblea ordinaria",
+          "dettaglio": "alle 18:30",
+          "href": "/user/eventi/990962"
+        },
+        {
+          "id": "ev-990963",
+          "data": "2026-12-31",
+          "tipo": "rata",
+          "giorno": "31",
+          "mese": "DIC",
+          "settimana": "gio",
+          "titolo": "Rata di dicembre",
+          "dettaglio": "€ 312,00 · da pagare",
+          "href": "/user/eventi/990963"
+        },
+        {
+          "id": "ev-990964",
+          "data": "2027-01-12",
+          "tipo": "condominio",
+          "giorno": "12",
+          "mese": "GEN",
+          "settimana": "mar",
+          "titolo": "Lavori al tetto",
+          "dettaglio": "inizio del cantiere",
+          "href": "/user/eventi/990964"
+        }
+      ],
+      "documenti": [
+        {
+          "id": 990957,
+          "nome": "Regolamento di condominio",
+          "dettaglio": "Regolamenti · 20/11",
+          "tipo": "pdf",
+          "peso": 245760,
+          "cartella": "Regolamenti",
+          "caricato_il": "2026-11-20",
+          "href": "/user/documenti/990957/download"
+        },
+        {
+          "id": 990958,
+          "nome": "Polizza del fabbricato 2027",
+          "dettaglio": "Assicurazioni · 18/11",
+          "tipo": "pdf",
+          "peso": 512000,
+          "cartella": "Assicurazioni",
+          "caricato_il": "2026-11-18",
+          "href": "/user/documenti/990958/download"
+        },
+        {
+          "id": 990959,
+          "nome": "Preventivo del tetto",
+          "dettaglio": "Assemblee · 20/11",
+          "tipo": "pdf",
+          "peso": 1153434,
+          "cartella": "Assemblee",
+          "caricato_il": "2026-11-20",
+          "href": "/user/documenti/990959/download"
+        },
+        {
+          "id": 990960,
+          "nome": "Verifica dell'ascensore",
+          "dettaglio": "Impianti · 02/11",
+          "tipo": "immagine",
+          "peso": 2306867,
+          "cartella": "Impianti",
+          "caricato_il": "2026-11-02",
+          "href": "/user/documenti/990960/download"
+        }
+      ],
+      "linguette": {
+        "bacheca": 3,
+        "segnalazioni": 3,
+        "agenda": 6,
+        "documenti": 4
+      }
+    },
+    "7": {
+      "sottotitolo": "Condominio dei Larici · Interno 1 · Proprietario",
+      "anno": "2026/2027",
+      "ultimo_versamento": {
+        "giorno": "2026-11-10",
+        "importo": 20000
+      },
+      "rate_grafico": [
+        {
+          "etichetta": "30/09",
+          "importo": 20000,
+          "stato": "pagata",
+          "pagata_il": "2026-09-29",
+          "passata": true
+        },
+        {
+          "etichetta": "15/11",
+          "importo": 20000,
+          "stato": "pagata",
+          "pagata_il": "2026-11-10",
+          "passata": true
+        },
+        {
+          "etichetta": "28/02",
+          "importo": 20000,
+          "stato": "non_emessa",
+          "pagata_il": null,
+          "passata": false
+        }
+      ],
+      "prossima_assemblea": null,
+      "bacheca": [
+        {
+          "id": 991020,
+          "titolo": "Gli auguri dello studio",
+          "dettaglio": "20/11",
+          "stato": "letta",
+          "href": "/user/comunicazioni/991020"
+        },
+        {
+          "id": 991001,
+          "titolo": "Lavori al tetto: il ponteggio dal 1° dicembre",
+          "dettaglio": "20/11 · 2 allegati",
+          "allegati": 2,
+          "stato": "letta",
+          "href": "/user/comunicazioni/991001"
+        }
+      ],
+      "segnalazioni": [],
+      "agenda": [
+        {
+          "id": "ev-990949",
+          "data": "2027-02-28",
+          "tipo": "rata",
+          "giorno": "28",
+          "mese": "FEB",
+          "settimana": "dom",
+          "titolo": "Rata 3",
+          "dettaglio": "non ancora richiesta",
+          "href": null
+        }
+      ],
+      "documenti": [
+        {
+          "id": 990961,
+          "nome": "Preventivo 2026/2027",
+          "dettaglio": "Contabilità · 12/11",
+          "tipo": "foglio",
+          "peso": 48128,
+          "cartella": "Contabilità",
+          "caricato_il": "2026-11-12",
+          "href": "/user/documenti/990961/download"
+        }
+      ],
+      "linguette": {
+        "bacheca": 0,
+        "segnalazioni": 0,
+        "agenda": 1,
+        "documenti": 1
+      }
+    }
+  },
+  "casi": {
+    "in_regola": {
+      "saluto": "Buongiorno, Anna",
+      "da_fare": [
+        {
+          "id": "rata-990104",
+          "tipo": "rata",
+          "palazzo": null,
+          "titolo": "Rata 4 di novembre",
+          "testo": "Paghi con un bonifico, poi lo segnali qui.",
+          "importo": 24500,
+          "stato": "da_pagare",
+          "giorno": "2026-11-30",
+          "azioni": [
+            {
+              "etichetta": "portale.casa.azioni.come_pagare",
+              "principale": false,
+              "href": "/user/posizione?condominio=1",
+              "promemoria": null
+            },
+            {
+              "etichetta": "portale.rate.segnala",
+              "principale": true,
+              "href": null,
+              "promemoria": {
+                "id": 990104,
+                "title": "Scadenza rata 4 - Preventivo 2026/2027",
+                "description": "Gentile Anna Bianchi, ti ricordiamo la scadenza della rata condominiale n. 4.\n\nVerifica il dettaglio quote e il netto da versare nello scontrino qui sotto. Dopo aver effettuato il versamento, potrai segnalarlo all'amministratore cliccando sul pulsante corrispondente.",
+                "start_time": "2026-11-30T00:00:00.000000Z",
+                "meta": {
+                  "type": "scadenza_rata_condomino",
+                  "is_emitted": true,
+                  "requires_action": false,
+                  "status": "pending",
+                  "importo_originale": 24500,
+                  "importo_pagato": 0,
+                  "importo_versato": 0,
+                  "importo_restante": 24500,
+                  "da_compensare": 0,
+                  "dettaglio_quote": [
+                    {
+                      "descrizione": "Int. 8 (Appartamento 8)",
+                      "importo": 22000,
+                      "componente_spesa": 22000,
+                      "componente_saldo": 0
+                    },
+                    {
+                      "descrizione": "Int. 12 (Box 12)",
+                      "importo": 2500,
+                      "componente_spesa": 2500,
+                      "componente_saldo": 0
+                    }
+                  ],
+                  "gestione": "Gestione ordinaria 2026/2027",
+                  "condominio_nome": "Condominio dei Tigli",
+                  "numero_rata": 4,
+                  "piano_nome": "Preventivo 2026/2027",
+                  "credito_rata_zero": 6000,
+                  "context": {
+                    "piano_rate_id": 9901,
+                    "rata_id": 890104
+                  },
+                  "is_published": true,
+                  "storico_arretrati": 0,
+                  "storico_crediti": 6000,
+                  "storico_rate_rif": ""
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "conteggi": {
+        "assemblee": 0,
+        "documenti": 0
+      }
+    },
+    "scaduto": {
+      "saluto": "Buongiorno, Anna",
+      "da_fare": [
+        {
+          "id": "rata-990200",
+          "tipo": "rata",
+          "palazzo": null,
+          "titolo": "Situazione a inizio gestione",
+          "testo": "È il debito della gestione di prima.",
+          "importo": 12000,
+          "stato": "scaduta",
+          "giorno": "2026-08-15",
+          "azioni": [
+            {
+              "etichetta": "portale.casa.azioni.come_pagare",
+              "principale": false,
+              "href": "/user/posizione?condominio=2",
+              "promemoria": null
+            },
+            {
+              "etichetta": "portale.rate.segnala",
+              "principale": true,
+              "href": null,
+              "promemoria": {
+                "id": 990200,
+                "title": "Saldo Iniziale - Preventivo 2026/2027",
+                "description": "Gentile Anna Bianchi, ti ricordiamo la scadenza della rata condominiale n. 0.\n\nVerifica il dettaglio quote e il netto da versare nello scontrino qui sotto. Dopo aver effettuato il versamento, potrai segnalarlo all'amministratore cliccando sul pulsante corrispondente.",
+                "start_time": "2026-08-15T00:00:00.000000Z",
+                "meta": {
+                  "type": "scadenza_rata_condomino",
+                  "is_emitted": true,
+                  "requires_action": false,
+                  "status": "pending",
+                  "importo_originale": 12000,
+                  "importo_pagato": 0,
+                  "importo_versato": 0,
+                  "importo_restante": 12000,
+                  "da_compensare": 0,
+                  "dettaglio_quote": [
+                    {
+                      "descrizione": "Int. 3 (Appartamento 3)",
+                      "importo": 12000,
+                      "componente_spesa": 0,
+                      "componente_saldo": 12000
+                    }
+                  ],
+                  "gestione": "Gestione ordinaria 2026/2027",
+                  "condominio_nome": "Condominio delle Magnolie",
+                  "numero_rata": 0,
+                  "piano_nome": "Preventivo 2026/2027",
+                  "credito_rata_zero": 0,
+                  "context": {
+                    "piano_rate_id": 9902,
+                    "rata_id": 890200
+                  },
+                  "is_published": true,
+                  "storico_arretrati": 0,
+                  "storico_crediti": 0,
+                  "storico_rate_rif": ""
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "rata-990203",
+          "tipo": "rata",
+          "palazzo": null,
+          "titolo": "Rata 3 di ottobre",
+          "testo": "Lo studio non ha trovato il bonifico che hai segnalato: controlla e segnalalo di nuovo.",
+          "importo": 30000,
+          "stato": "da_rivedere",
+          "giorno": "2026-10-15",
+          "azioni": [
+            {
+              "etichetta": "portale.rate.segnala_di_nuovo",
+              "principale": true,
+              "href": null,
+              "promemoria": {
+                "id": 990203,
+                "title": "Scadenza rata 3 - Preventivo 2026/2027",
+                "description": "Gentile Anna Bianchi, ti ricordiamo la scadenza della rata condominiale n. 3.\n\nVerifica il dettaglio quote e il netto da versare nello scontrino qui sotto. Dopo aver effettuato il versamento, potrai segnalarlo all'amministratore cliccando sul pulsante corrispondente.",
+                "start_time": "2026-10-15T00:00:00.000000Z",
+                "meta": {
+                  "type": "scadenza_rata_condomino",
+                  "is_emitted": true,
+                  "requires_action": false,
+                  "status": "rejected",
+                  "importo_originale": 30000,
+                  "importo_pagato": 0,
+                  "importo_versato": 0,
+                  "importo_restante": 30000,
+                  "da_compensare": 0,
+                  "dettaglio_quote": [
+                    {
+                      "descrizione": "Int. 3 (Appartamento 3)",
+                      "importo": 30000,
+                      "componente_spesa": 30000,
+                      "componente_saldo": 0
+                    }
+                  ],
+                  "gestione": "Gestione ordinaria 2026/2027",
+                  "condominio_nome": "Condominio delle Magnolie",
+                  "numero_rata": 3,
+                  "piano_nome": "Preventivo 2026/2027",
+                  "credito_rata_zero": 0,
+                  "context": {
+                    "piano_rate_id": 9902,
+                    "rata_id": 890203
+                  },
+                  "is_published": true,
+                  "reported_at": "2026-11-03T18:40:00+00:00",
+                  "rejected_at": "2026-11-05T08:30:00+00:00",
+                  "rejection_reason": "Il bonifico non risulta sul conto del condominio: controlla l'IBAN e la data.",
+                  "storico_arretrati": 37000,
+                  "storico_crediti": 0,
+                  "storico_rate_rif": "#0, #2"
+                }
+              }
+            },
+            {
+              "etichetta": "portale.casa.azioni.come_pagare",
+              "principale": false,
+              "href": "/user/posizione?condominio=2",
+              "promemoria": null
+            }
+          ]
+        },
+        {
+          "id": "rata-990204",
+          "tipo": "rata",
+          "palazzo": null,
+          "titolo": "Rata 4 di novembre",
+          "testo": "Paghi con un bonifico, poi lo segnali qui.",
+          "importo": 30000,
+          "stato": "da_pagare",
+          "giorno": "2026-11-30",
+          "azioni": [
+            {
+              "etichetta": "portale.casa.azioni.come_pagare",
+              "principale": false,
+              "href": "/user/posizione?condominio=2",
+              "promemoria": null
+            },
+            {
+              "etichetta": "portale.rate.segnala",
+              "principale": true,
+              "href": null,
+              "promemoria": {
+                "id": 990204,
+                "title": "Scadenza rata 4 - Preventivo 2026/2027",
+                "description": "Gentile Anna Bianchi, ti ricordiamo la scadenza della rata condominiale n. 4.\n\nVerifica il dettaglio quote e il netto da versare nello scontrino qui sotto. Dopo aver effettuato il versamento, potrai segnalarlo all'amministratore cliccando sul pulsante corrispondente.",
+                "start_time": "2026-11-30T00:00:00.000000Z",
+                "meta": {
+                  "type": "scadenza_rata_condomino",
+                  "is_emitted": true,
+                  "requires_action": false,
+                  "status": "pending",
+                  "importo_originale": 30000,
+                  "importo_pagato": 0,
+                  "importo_versato": 0,
+                  "importo_restante": 30000,
+                  "da_compensare": 0,
+                  "dettaglio_quote": [
+                    {
+                      "descrizione": "Int. 3 (Appartamento 3)",
+                      "importo": 30000,
+                      "componente_spesa": 30000,
+                      "componente_saldo": 0
+                    }
+                  ],
+                  "gestione": "Gestione ordinaria 2026/2027",
+                  "condominio_nome": "Condominio delle Magnolie",
+                  "numero_rata": 4,
+                  "piano_nome": "Preventivo 2026/2027",
+                  "credito_rata_zero": 0,
+                  "context": {
+                    "piano_rate_id": 9902,
+                    "rata_id": 890204
+                  },
+                  "is_published": true,
+                  "storico_arretrati": 67000,
+                  "storico_crediti": 0,
+                  "storico_rate_rif": "#0, #2, #3"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "conferma-991012",
+          "tipo": "conferma",
+          "palazzo": null,
+          "titolo": "Pulizia delle scale: il nuovo orario",
+          "testo": "Lo studio chiede di confermare che l'hai letta.",
+          "importo": null,
+          "stato": "da_confermare",
+          "giorno": null,
+          "azioni": [
+            {
+              "etichetta": "portale.casa.azioni.leggi_e_conferma",
+              "principale": true,
+              "href": "/user/comunicazioni/991012",
+              "promemoria": null
+            }
+          ]
+        },
+        {
+          "id": "verbale-990803",
+          "tipo": "verbale",
+          "palazzo": null,
+          "titolo": "Il verbale dell'assemblea del 20/10",
+          "testo": "Il verbale è pronto: leggilo per sapere che cosa è stato deciso.",
+          "importo": null,
+          "stato": null,
+          "giorno": null,
+          "azioni": [
+            {
+              "etichetta": "portale.casa.azioni.leggi_il_verbale",
+              "principale": true,
+              "href": "/user/assemblee/990803",
+              "promemoria": null
+            }
+          ]
+        }
+      ],
+      "conteggi": {
+        "assemblee": 1,
+        "documenti": 5
+      }
+    },
+    "due_palazzi": {
+      "saluto": "Buongiorno, Anna",
+      "da_fare": [
+        {
+          "id": "rata-990200",
+          "tipo": "rata",
+          "palazzo": "Condominio delle Magnolie",
+          "titolo": "Situazione a inizio gestione",
+          "testo": "È il debito della gestione di prima.",
+          "importo": 12000,
+          "stato": "scaduta",
+          "giorno": "2026-08-15",
+          "azioni": [
+            {
+              "etichetta": "portale.casa.azioni.come_pagare",
+              "principale": false,
+              "href": "/user/posizione?condominio=2",
+              "promemoria": null
+            },
+            {
+              "etichetta": "portale.rate.segnala",
+              "principale": true,
+              "href": null,
+              "promemoria": {
+                "id": 990200,
+                "title": "Saldo Iniziale - Preventivo 2026/2027",
+                "description": "Gentile Anna Bianchi, ti ricordiamo la scadenza della rata condominiale n. 0.\n\nVerifica il dettaglio quote e il netto da versare nello scontrino qui sotto. Dopo aver effettuato il versamento, potrai segnalarlo all'amministratore cliccando sul pulsante corrispondente.",
+                "start_time": "2026-08-15T00:00:00.000000Z",
+                "meta": {
+                  "type": "scadenza_rata_condomino",
+                  "is_emitted": true,
+                  "requires_action": false,
+                  "status": "pending",
+                  "importo_originale": 12000,
+                  "importo_pagato": 0,
+                  "importo_versato": 0,
+                  "importo_restante": 12000,
+                  "da_compensare": 0,
+                  "dettaglio_quote": [
+                    {
+                      "descrizione": "Int. 3 (Appartamento 3)",
+                      "importo": 12000,
+                      "componente_spesa": 0,
+                      "componente_saldo": 12000
+                    }
+                  ],
+                  "gestione": "Gestione ordinaria 2026/2027",
+                  "condominio_nome": "Condominio delle Magnolie",
+                  "numero_rata": 0,
+                  "piano_nome": "Preventivo 2026/2027",
+                  "credito_rata_zero": 0,
+                  "context": {
+                    "piano_rate_id": 9902,
+                    "rata_id": 890200
+                  },
+                  "is_published": true,
+                  "storico_arretrati": 0,
+                  "storico_crediti": 0,
+                  "storico_rate_rif": ""
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "rata-990203",
+          "tipo": "rata",
+          "palazzo": "Condominio delle Magnolie",
+          "titolo": "Rata 3 di ottobre",
+          "testo": "Lo studio non ha trovato il bonifico che hai segnalato: controlla e segnalalo di nuovo.",
+          "importo": 30000,
+          "stato": "da_rivedere",
+          "giorno": "2026-10-15",
+          "azioni": [
+            {
+              "etichetta": "portale.rate.segnala_di_nuovo",
+              "principale": true,
+              "href": null,
+              "promemoria": {
+                "id": 990203,
+                "title": "Scadenza rata 3 - Preventivo 2026/2027",
+                "description": "Gentile Anna Bianchi, ti ricordiamo la scadenza della rata condominiale n. 3.\n\nVerifica il dettaglio quote e il netto da versare nello scontrino qui sotto. Dopo aver effettuato il versamento, potrai segnalarlo all'amministratore cliccando sul pulsante corrispondente.",
+                "start_time": "2026-10-15T00:00:00.000000Z",
+                "meta": {
+                  "type": "scadenza_rata_condomino",
+                  "is_emitted": true,
+                  "requires_action": false,
+                  "status": "rejected",
+                  "importo_originale": 30000,
+                  "importo_pagato": 0,
+                  "importo_versato": 0,
+                  "importo_restante": 30000,
+                  "da_compensare": 0,
+                  "dettaglio_quote": [
+                    {
+                      "descrizione": "Int. 3 (Appartamento 3)",
+                      "importo": 30000,
+                      "componente_spesa": 30000,
+                      "componente_saldo": 0
+                    }
+                  ],
+                  "gestione": "Gestione ordinaria 2026/2027",
+                  "condominio_nome": "Condominio delle Magnolie",
+                  "numero_rata": 3,
+                  "piano_nome": "Preventivo 2026/2027",
+                  "credito_rata_zero": 0,
+                  "context": {
+                    "piano_rate_id": 9902,
+                    "rata_id": 890203
+                  },
+                  "is_published": true,
+                  "reported_at": "2026-11-03T18:40:00+00:00",
+                  "rejected_at": "2026-11-05T08:30:00+00:00",
+                  "rejection_reason": "Il bonifico non risulta sul conto del condominio: controlla l'IBAN e la data.",
+                  "storico_arretrati": 37000,
+                  "storico_crediti": 0,
+                  "storico_rate_rif": "#0, #2"
+                }
+              }
+            },
+            {
+              "etichetta": "portale.casa.azioni.come_pagare",
+              "principale": false,
+              "href": "/user/posizione?condominio=2",
+              "promemoria": null
+            }
+          ]
+        },
+        {
+          "id": "rata-990104",
+          "tipo": "rata",
+          "palazzo": "Condominio dei Tigli",
+          "titolo": "Rata 4 di novembre",
+          "testo": "Paghi con un bonifico, poi lo segnali qui.",
+          "importo": 24500,
+          "stato": "da_pagare",
+          "giorno": "2026-11-30",
+          "azioni": [
+            {
+              "etichetta": "portale.casa.azioni.come_pagare",
+              "principale": false,
+              "href": "/user/posizione?condominio=1",
+              "promemoria": null
+            },
+            {
+              "etichetta": "portale.rate.segnala",
+              "principale": true,
+              "href": null,
+              "promemoria": {
+                "id": 990104,
+                "title": "Scadenza rata 4 - Preventivo 2026/2027",
+                "description": "Gentile Anna Bianchi, ti ricordiamo la scadenza della rata condominiale n. 4.\n\nVerifica il dettaglio quote e il netto da versare nello scontrino qui sotto. Dopo aver effettuato il versamento, potrai segnalarlo all'amministratore cliccando sul pulsante corrispondente.",
+                "start_time": "2026-11-30T00:00:00.000000Z",
+                "meta": {
+                  "type": "scadenza_rata_condomino",
+                  "is_emitted": true,
+                  "requires_action": false,
+                  "status": "pending",
+                  "importo_originale": 24500,
+                  "importo_pagato": 0,
+                  "importo_versato": 0,
+                  "importo_restante": 24500,
+                  "da_compensare": 0,
+                  "dettaglio_quote": [
+                    {
+                      "descrizione": "Int. 8 (Appartamento 8)",
+                      "importo": 22000,
+                      "componente_spesa": 22000,
+                      "componente_saldo": 0
+                    },
+                    {
+                      "descrizione": "Int. 12 (Box 12)",
+                      "importo": 2500,
+                      "componente_spesa": 2500,
+                      "componente_saldo": 0
+                    }
+                  ],
+                  "gestione": "Gestione ordinaria 2026/2027",
+                  "condominio_nome": "Condominio dei Tigli",
+                  "numero_rata": 4,
+                  "piano_nome": "Preventivo 2026/2027",
+                  "credito_rata_zero": 6000,
+                  "context": {
+                    "piano_rate_id": 9901,
+                    "rata_id": 890104
+                  },
+                  "is_published": true,
+                  "storico_arretrati": 0,
+                  "storico_crediti": 6000,
+                  "storico_rate_rif": ""
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "rata-990204",
+          "tipo": "rata",
+          "palazzo": "Condominio delle Magnolie",
+          "titolo": "Rata 4 di novembre",
+          "testo": "Paghi con un bonifico, poi lo segnali qui.",
+          "importo": 30000,
+          "stato": "da_pagare",
+          "giorno": "2026-11-30",
+          "azioni": [
+            {
+              "etichetta": "portale.casa.azioni.come_pagare",
+              "principale": false,
+              "href": "/user/posizione?condominio=2",
+              "promemoria": null
+            },
+            {
+              "etichetta": "portale.rate.segnala",
+              "principale": true,
+              "href": null,
+              "promemoria": {
+                "id": 990204,
+                "title": "Scadenza rata 4 - Preventivo 2026/2027",
+                "description": "Gentile Anna Bianchi, ti ricordiamo la scadenza della rata condominiale n. 4.\n\nVerifica il dettaglio quote e il netto da versare nello scontrino qui sotto. Dopo aver effettuato il versamento, potrai segnalarlo all'amministratore cliccando sul pulsante corrispondente.",
+                "start_time": "2026-11-30T00:00:00.000000Z",
+                "meta": {
+                  "type": "scadenza_rata_condomino",
+                  "is_emitted": true,
+                  "requires_action": false,
+                  "status": "pending",
+                  "importo_originale": 30000,
+                  "importo_pagato": 0,
+                  "importo_versato": 0,
+                  "importo_restante": 30000,
+                  "da_compensare": 0,
+                  "dettaglio_quote": [
+                    {
+                      "descrizione": "Int. 3 (Appartamento 3)",
+                      "importo": 30000,
+                      "componente_spesa": 30000,
+                      "componente_saldo": 0
+                    }
+                  ],
+                  "gestione": "Gestione ordinaria 2026/2027",
+                  "condominio_nome": "Condominio delle Magnolie",
+                  "numero_rata": 4,
+                  "piano_nome": "Preventivo 2026/2027",
+                  "credito_rata_zero": 0,
+                  "context": {
+                    "piano_rate_id": 9902,
+                    "rata_id": 890204
+                  },
+                  "is_published": true,
+                  "storico_arretrati": 67000,
+                  "storico_crediti": 0,
+                  "storico_rate_rif": "#0, #2, #3"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "conferma-991012",
+          "tipo": "conferma",
+          "palazzo": "Condominio delle Magnolie",
+          "titolo": "Pulizia delle scale: il nuovo orario",
+          "testo": "Lo studio chiede di confermare che l'hai letta.",
+          "importo": null,
+          "stato": "da_confermare",
+          "giorno": null,
+          "azioni": [
+            {
+              "etichetta": "portale.casa.azioni.leggi_e_conferma",
+              "principale": true,
+              "href": "/user/comunicazioni/991012",
+              "promemoria": null
+            }
+          ]
+        },
+        {
+          "id": "verbale-990803",
+          "tipo": "verbale",
+          "palazzo": "Condominio delle Magnolie",
+          "titolo": "Il verbale dell'assemblea del 20/10",
+          "testo": "Il verbale è pronto: leggilo per sapere che cosa è stato deciso.",
+          "importo": null,
+          "stato": null,
+          "giorno": null,
+          "azioni": [
+            {
+              "etichetta": "portale.casa.azioni.leggi_il_verbale",
+              "principale": true,
+              "href": "/user/assemblee/990803",
+              "promemoria": null
+            }
+          ]
+        }
+      ],
+      "conteggi": {
+        "assemblee": 1,
+        "documenti": 5
+      }
+    },
+    "spenta": {
+      "saluto": "Buongiorno, Anna",
+      "da_fare": [
+        {
+          "id": "conferma-991018",
+          "tipo": "conferma",
+          "palazzo": null,
+          "titolo": "L'assemblea del 30/11 è rinviata",
+          "testo": "Lo studio chiede di confermare che l'hai letta.",
+          "importo": null,
+          "stato": "da_confermare",
+          "giorno": null,
+          "azioni": [
+            {
+              "etichetta": "portale.casa.azioni.leggi_e_conferma",
+              "principale": true,
+              "href": "/user/comunicazioni/991018",
+              "promemoria": null
+            }
+          ]
+        }
+      ],
+      "conteggi": {
+        "assemblee": 0,
+        "documenti": 0
+      }
+    },
+    "senza_piano": {
+      "saluto": "Buongiorno, Anna",
+      "da_fare": [
+        {
+          "id": "verbale-990804",
+          "tipo": "verbale",
+          "palazzo": null,
+          "titolo": "Il verbale dell'assemblea del 05/11",
+          "testo": "Il verbale è pronto: leggilo per sapere che cosa è stato deciso.",
+          "importo": null,
+          "stato": null,
+          "giorno": null,
+          "azioni": [
+            {
+              "etichetta": "portale.casa.azioni.leggi_il_verbale",
+              "principale": true,
+              "href": "/user/assemblee/990804",
+              "promemoria": null
+            }
+          ]
+        }
+      ],
+      "conteggi": {
+        "assemblee": 0,
+        "documenti": 0
+      }
+    },
+    "senza_conto": {
+      "saluto": "Buongiorno, Anna",
+      "da_fare": [
+        {
+          "id": "rata-990501",
+          "tipo": "rata",
+          "palazzo": null,
+          "titolo": "Rata 1 di dicembre",
+          "testo": "Ne resta una parte da pagare.",
+          "importo": 10000,
+          "stato": "da_pagare",
+          "giorno": "2026-12-15",
+          "azioni": [
+            {
+              "etichetta": "portale.casa.azioni.come_pagare",
+              "principale": false,
+              "href": "/user/posizione?condominio=5",
+              "promemoria": null
+            },
+            {
+              "etichetta": "portale.rate.segnala",
+              "principale": true,
+              "href": null,
+              "promemoria": {
+                "id": 990501,
+                "title": "Scadenza rata 1 - Preventivo 2026/2027",
+                "description": "Gentile Anna Bianchi, ti ricordiamo la scadenza della rata condominiale n. 1.\n\nVerifica il dettaglio quote e il netto da versare nello scontrino qui sotto. Dopo aver effettuato il versamento, potrai segnalarlo all'amministratore cliccando sul pulsante corrispondente.",
+                "start_time": "2026-12-15T00:00:00.000000Z",
+                "meta": {
+                  "type": "scadenza_rata_condomino",
+                  "is_emitted": true,
+                  "requires_action": false,
+                  "status": "partial",
+                  "importo_originale": 18000,
+                  "importo_pagato": 8000,
+                  "importo_versato": 8000,
+                  "importo_restante": 10000,
+                  "da_compensare": 0,
+                  "dettaglio_quote": [
+                    {
+                      "descrizione": "Int. 2 (Appartamento 2)",
+                      "importo": 18000,
+                      "componente_spesa": 18000,
+                      "componente_saldo": 0
+                    }
+                  ],
+                  "gestione": "Gestione ordinaria 2026/2027",
+                  "condominio_nome": "Condominio dei Cedri",
+                  "numero_rata": 1,
+                  "piano_nome": "Preventivo 2026/2027",
+                  "credito_rata_zero": 0,
+                  "context": {
+                    "piano_rate_id": 9905,
+                    "rata_id": 890501
+                  },
+                  "is_published": true,
+                  "storico_arretrati": 0,
+                  "storico_crediti": 0,
+                  "storico_rate_rif": ""
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "conteggi": {
+        "assemblee": 1,
+        "documenti": 1
+      }
+    },
+    "tutti": {
+      "saluto": "Buongiorno, Anna",
+      "da_fare": [
+        {
+          "id": "rata-990200",
+          "tipo": "rata",
+          "palazzo": "Condominio delle Magnolie",
+          "titolo": "Situazione a inizio gestione",
+          "testo": "È il debito della gestione di prima.",
+          "importo": 12000,
+          "stato": "scaduta",
+          "giorno": "2026-08-15",
+          "azioni": [
+            {
+              "etichetta": "portale.casa.azioni.come_pagare",
+              "principale": false,
+              "href": "/user/posizione?condominio=2",
+              "promemoria": null
+            },
+            {
+              "etichetta": "portale.rate.segnala",
+              "principale": true,
+              "href": null,
+              "promemoria": {
+                "id": 990200,
+                "title": "Saldo Iniziale - Preventivo 2026/2027",
+                "description": "Gentile Anna Bianchi, ti ricordiamo la scadenza della rata condominiale n. 0.\n\nVerifica il dettaglio quote e il netto da versare nello scontrino qui sotto. Dopo aver effettuato il versamento, potrai segnalarlo all'amministratore cliccando sul pulsante corrispondente.",
+                "start_time": "2026-08-15T00:00:00.000000Z",
+                "meta": {
+                  "type": "scadenza_rata_condomino",
+                  "is_emitted": true,
+                  "requires_action": false,
+                  "status": "pending",
+                  "importo_originale": 12000,
+                  "importo_pagato": 0,
+                  "importo_versato": 0,
+                  "importo_restante": 12000,
+                  "da_compensare": 0,
+                  "dettaglio_quote": [
+                    {
+                      "descrizione": "Int. 3 (Appartamento 3)",
+                      "importo": 12000,
+                      "componente_spesa": 0,
+                      "componente_saldo": 12000
+                    }
+                  ],
+                  "gestione": "Gestione ordinaria 2026/2027",
+                  "condominio_nome": "Condominio delle Magnolie",
+                  "numero_rata": 0,
+                  "piano_nome": "Preventivo 2026/2027",
+                  "credito_rata_zero": 0,
+                  "context": {
+                    "piano_rate_id": 9902,
+                    "rata_id": 890200
+                  },
+                  "is_published": true,
+                  "storico_arretrati": 0,
+                  "storico_crediti": 0,
+                  "storico_rate_rif": ""
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "rata-990203",
+          "tipo": "rata",
+          "palazzo": "Condominio delle Magnolie",
+          "titolo": "Rata 3 di ottobre",
+          "testo": "Lo studio non ha trovato il bonifico che hai segnalato: controlla e segnalalo di nuovo.",
+          "importo": 30000,
+          "stato": "da_rivedere",
+          "giorno": "2026-10-15",
+          "azioni": [
+            {
+              "etichetta": "portale.rate.segnala_di_nuovo",
+              "principale": true,
+              "href": null,
+              "promemoria": {
+                "id": 990203,
+                "title": "Scadenza rata 3 - Preventivo 2026/2027",
+                "description": "Gentile Anna Bianchi, ti ricordiamo la scadenza della rata condominiale n. 3.\n\nVerifica il dettaglio quote e il netto da versare nello scontrino qui sotto. Dopo aver effettuato il versamento, potrai segnalarlo all'amministratore cliccando sul pulsante corrispondente.",
+                "start_time": "2026-10-15T00:00:00.000000Z",
+                "meta": {
+                  "type": "scadenza_rata_condomino",
+                  "is_emitted": true,
+                  "requires_action": false,
+                  "status": "rejected",
+                  "importo_originale": 30000,
+                  "importo_pagato": 0,
+                  "importo_versato": 0,
+                  "importo_restante": 30000,
+                  "da_compensare": 0,
+                  "dettaglio_quote": [
+                    {
+                      "descrizione": "Int. 3 (Appartamento 3)",
+                      "importo": 30000,
+                      "componente_spesa": 30000,
+                      "componente_saldo": 0
+                    }
+                  ],
+                  "gestione": "Gestione ordinaria 2026/2027",
+                  "condominio_nome": "Condominio delle Magnolie",
+                  "numero_rata": 3,
+                  "piano_nome": "Preventivo 2026/2027",
+                  "credito_rata_zero": 0,
+                  "context": {
+                    "piano_rate_id": 9902,
+                    "rata_id": 890203
+                  },
+                  "is_published": true,
+                  "reported_at": "2026-11-03T18:40:00+00:00",
+                  "rejected_at": "2026-11-05T08:30:00+00:00",
+                  "rejection_reason": "Il bonifico non risulta sul conto del condominio: controlla l'IBAN e la data.",
+                  "storico_arretrati": 37000,
+                  "storico_crediti": 0,
+                  "storico_rate_rif": "#0, #2"
+                }
+              }
+            },
+            {
+              "etichetta": "portale.casa.azioni.come_pagare",
+              "principale": false,
+              "href": "/user/posizione?condominio=2",
+              "promemoria": null
+            }
+          ]
+        },
+        {
+          "id": "rata-990104",
+          "tipo": "rata",
+          "palazzo": "Condominio dei Tigli",
+          "titolo": "Rata 4 di novembre",
+          "testo": "Paghi con un bonifico, poi lo segnali qui.",
+          "importo": 24500,
+          "stato": "da_pagare",
+          "giorno": "2026-11-30",
+          "azioni": [
+            {
+              "etichetta": "portale.casa.azioni.come_pagare",
+              "principale": false,
+              "href": "/user/posizione?condominio=1",
+              "promemoria": null
+            },
+            {
+              "etichetta": "portale.rate.segnala",
+              "principale": true,
+              "href": null,
+              "promemoria": {
+                "id": 990104,
+                "title": "Scadenza rata 4 - Preventivo 2026/2027",
+                "description": "Gentile Anna Bianchi, ti ricordiamo la scadenza della rata condominiale n. 4.\n\nVerifica il dettaglio quote e il netto da versare nello scontrino qui sotto. Dopo aver effettuato il versamento, potrai segnalarlo all'amministratore cliccando sul pulsante corrispondente.",
+                "start_time": "2026-11-30T00:00:00.000000Z",
+                "meta": {
+                  "type": "scadenza_rata_condomino",
+                  "is_emitted": true,
+                  "requires_action": false,
+                  "status": "pending",
+                  "importo_originale": 24500,
+                  "importo_pagato": 0,
+                  "importo_versato": 0,
+                  "importo_restante": 24500,
+                  "da_compensare": 0,
+                  "dettaglio_quote": [
+                    {
+                      "descrizione": "Int. 8 (Appartamento 8)",
+                      "importo": 22000,
+                      "componente_spesa": 22000,
+                      "componente_saldo": 0
+                    },
+                    {
+                      "descrizione": "Int. 12 (Box 12)",
+                      "importo": 2500,
+                      "componente_spesa": 2500,
+                      "componente_saldo": 0
+                    }
+                  ],
+                  "gestione": "Gestione ordinaria 2026/2027",
+                  "condominio_nome": "Condominio dei Tigli",
+                  "numero_rata": 4,
+                  "piano_nome": "Preventivo 2026/2027",
+                  "credito_rata_zero": 6000,
+                  "context": {
+                    "piano_rate_id": 9901,
+                    "rata_id": 890104
+                  },
+                  "is_published": true,
+                  "storico_arretrati": 0,
+                  "storico_crediti": 6000,
+                  "storico_rate_rif": ""
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "rata-990204",
+          "tipo": "rata",
+          "palazzo": "Condominio delle Magnolie",
+          "titolo": "Rata 4 di novembre",
+          "testo": "Paghi con un bonifico, poi lo segnali qui.",
+          "importo": 30000,
+          "stato": "da_pagare",
+          "giorno": "2026-11-30",
+          "azioni": [
+            {
+              "etichetta": "portale.casa.azioni.come_pagare",
+              "principale": false,
+              "href": "/user/posizione?condominio=2",
+              "promemoria": null
+            },
+            {
+              "etichetta": "portale.rate.segnala",
+              "principale": true,
+              "href": null,
+              "promemoria": {
+                "id": 990204,
+                "title": "Scadenza rata 4 - Preventivo 2026/2027",
+                "description": "Gentile Anna Bianchi, ti ricordiamo la scadenza della rata condominiale n. 4.\n\nVerifica il dettaglio quote e il netto da versare nello scontrino qui sotto. Dopo aver effettuato il versamento, potrai segnalarlo all'amministratore cliccando sul pulsante corrispondente.",
+                "start_time": "2026-11-30T00:00:00.000000Z",
+                "meta": {
+                  "type": "scadenza_rata_condomino",
+                  "is_emitted": true,
+                  "requires_action": false,
+                  "status": "pending",
+                  "importo_originale": 30000,
+                  "importo_pagato": 0,
+                  "importo_versato": 0,
+                  "importo_restante": 30000,
+                  "da_compensare": 0,
+                  "dettaglio_quote": [
+                    {
+                      "descrizione": "Int. 3 (Appartamento 3)",
+                      "importo": 30000,
+                      "componente_spesa": 30000,
+                      "componente_saldo": 0
+                    }
+                  ],
+                  "gestione": "Gestione ordinaria 2026/2027",
+                  "condominio_nome": "Condominio delle Magnolie",
+                  "numero_rata": 4,
+                  "piano_nome": "Preventivo 2026/2027",
+                  "credito_rata_zero": 0,
+                  "context": {
+                    "piano_rate_id": 9902,
+                    "rata_id": 890204
+                  },
+                  "is_published": true,
+                  "storico_arretrati": 67000,
+                  "storico_crediti": 0,
+                  "storico_rate_rif": "#0, #2, #3"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "rata-990501",
+          "tipo": "rata",
+          "palazzo": "Condominio dei Cedri",
+          "titolo": "Rata 1 di dicembre",
+          "testo": "Ne resta una parte da pagare.",
+          "importo": 10000,
+          "stato": "da_pagare",
+          "giorno": "2026-12-15",
+          "azioni": [
+            {
+              "etichetta": "portale.casa.azioni.come_pagare",
+              "principale": false,
+              "href": "/user/posizione?condominio=5",
+              "promemoria": null
+            },
+            {
+              "etichetta": "portale.rate.segnala",
+              "principale": true,
+              "href": null,
+              "promemoria": {
+                "id": 990501,
+                "title": "Scadenza rata 1 - Preventivo 2026/2027",
+                "description": "Gentile Anna Bianchi, ti ricordiamo la scadenza della rata condominiale n. 1.\n\nVerifica il dettaglio quote e il netto da versare nello scontrino qui sotto. Dopo aver effettuato il versamento, potrai segnalarlo all'amministratore cliccando sul pulsante corrispondente.",
+                "start_time": "2026-12-15T00:00:00.000000Z",
+                "meta": {
+                  "type": "scadenza_rata_condomino",
+                  "is_emitted": true,
+                  "requires_action": false,
+                  "status": "partial",
+                  "importo_originale": 18000,
+                  "importo_pagato": 8000,
+                  "importo_versato": 8000,
+                  "importo_restante": 10000,
+                  "da_compensare": 0,
+                  "dettaglio_quote": [
+                    {
+                      "descrizione": "Int. 2 (Appartamento 2)",
+                      "importo": 18000,
+                      "componente_spesa": 18000,
+                      "componente_saldo": 0
+                    }
+                  ],
+                  "gestione": "Gestione ordinaria 2026/2027",
+                  "condominio_nome": "Condominio dei Cedri",
+                  "numero_rata": 1,
+                  "piano_nome": "Preventivo 2026/2027",
+                  "credito_rata_zero": 0,
+                  "context": {
+                    "piano_rate_id": 9905,
+                    "rata_id": 890501
+                  },
+                  "is_published": true,
+                  "storico_arretrati": 0,
+                  "storico_crediti": 0,
+                  "storico_rate_rif": ""
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "conferma-991012",
+          "tipo": "conferma",
+          "palazzo": "Condominio delle Magnolie",
+          "titolo": "Pulizia delle scale: il nuovo orario",
+          "testo": "Lo studio chiede di confermare che l'hai letta.",
+          "importo": null,
+          "stato": "da_confermare",
+          "giorno": null,
+          "azioni": [
+            {
+              "etichetta": "portale.casa.azioni.leggi_e_conferma",
+              "principale": true,
+              "href": "/user/comunicazioni/991012",
+              "promemoria": null
+            }
+          ]
+        },
+        {
+          "id": "conferma-991018",
+          "tipo": "conferma",
+          "palazzo": "Condominio degli Oleandri",
+          "titolo": "L'assemblea del 30/11 è rinviata",
+          "testo": "Lo studio chiede di confermare che l'hai letta.",
+          "importo": null,
+          "stato": "da_confermare",
+          "giorno": null,
+          "azioni": [
+            {
+              "etichetta": "portale.casa.azioni.leggi_e_conferma",
+              "principale": true,
+              "href": "/user/comunicazioni/991018",
+              "promemoria": null
+            }
+          ]
+        },
+        {
+          "id": "verbale-990803",
+          "tipo": "verbale",
+          "palazzo": "Condominio delle Magnolie",
+          "titolo": "Il verbale dell'assemblea del 20/10",
+          "testo": "Il verbale è pronto: leggilo per sapere che cosa è stato deciso.",
+          "importo": null,
+          "stato": null,
+          "giorno": null,
+          "azioni": [
+            {
+              "etichetta": "portale.casa.azioni.leggi_il_verbale",
+              "principale": true,
+              "href": "/user/assemblee/990803",
+              "promemoria": null
+            }
+          ]
+        },
+        {
+          "id": "verbale-990804",
+          "tipo": "verbale",
+          "palazzo": "Condominio dei Pini",
+          "titolo": "Il verbale dell'assemblea del 05/11",
+          "testo": "Il verbale è pronto: leggilo per sapere che cosa è stato deciso.",
+          "importo": null,
+          "stato": null,
+          "giorno": null,
+          "azioni": [
+            {
+              "etichetta": "portale.casa.azioni.leggi_il_verbale",
+              "principale": true,
+              "href": "/user/assemblee/990804",
+              "promemoria": null
+            }
+          ]
+        }
+      ],
+      "conteggi": {
+        "assemblee": 2,
+        "documenti": 5
+      }
+    },
+    "niente_da_fare": {
+      "saluto": "Buongiorno, Luca",
+      "da_fare": [],
+      "conteggi": {
+        "assemblee": 0,
+        "documenti": 1
+      }
+    },
+    "con_assemblea": {
+      "saluto": "Buongiorno, Mario",
+      "da_fare": [
+        {
+          "id": "rata-990604",
+          "tipo": "rata",
+          "palazzo": null,
+          "titolo": "Rata di dicembre",
+          "testo": "Paghi con un bonifico, poi lo segnali qui.",
+          "importo": 31200,
+          "stato": "da_pagare",
+          "giorno": "2026-12-31",
+          "azioni": [
+            {
+              "etichetta": "portale.casa.azioni.come_pagare",
+              "principale": false,
+              "href": "/user/posizione?condominio=6",
+              "promemoria": null
+            },
+            {
+              "etichetta": "portale.rate.segnala",
+              "principale": true,
+              "href": null,
+              "promemoria": {
+                "id": 990604,
+                "title": "Scadenza rata 4 - Preventivo 2026",
+                "description": "Gentile Mario Rossi, ti ricordiamo la scadenza della rata condominiale n. 4.\n\nVerifica il dettaglio quote e il netto da versare nello scontrino qui sotto. Dopo aver effettuato il versamento, potrai segnalarlo all'amministratore cliccando sul pulsante corrispondente.",
+                "start_time": "2026-12-31T00:00:00.000000Z",
+                "meta": {
+                  "type": "scadenza_rata_condomino",
+                  "is_emitted": true,
+                  "requires_action": false,
+                  "status": "pending",
+                  "importo_originale": 31200,
+                  "importo_pagato": 0,
+                  "importo_restante": 31200,
+                  "dettaglio_quote": [
+                    {
+                      "descrizione": "Int. 4 (Appartamento, scala B)",
+                      "importo": 31200,
+                      "componente_spesa": 31200,
+                      "componente_saldo": 0
+                    }
+                  ],
+                  "gestione": "Gestione ordinaria 2026",
+                  "condominio_nome": "Condominio Via Roma 12",
+                  "numero_rata": 4,
+                  "piano_nome": "Preventivo 2026",
+                  "credito_rata_zero": 0,
+                  "context": {
+                    "piano_rate_id": 9906,
+                    "rata_id": 890604
+                  },
+                  "is_published": true,
+                  "storico_arretrati": 0,
+                  "storico_crediti": 0,
+                  "storico_rate_rif": ""
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "delega-990801",
+          "tipo": "delega",
+          "palazzo": null,
+          "titolo": "Assemblea del 15/12",
+          "testo": "Se non puoi venire, puoi farti rappresentare da un'altra persona.",
+          "importo": null,
+          "stato": "entro",
+          "giorno": "2026-12-15",
+          "azioni": [
+            {
+              "etichetta": "portale.casa.azioni.apri_assemblea",
+              "principale": false,
+              "href": "/user/assemblee/990801",
+              "promemoria": null
+            },
+            {
+              "etichetta": "portale.casa.azioni.dai_la_delega",
+              "principale": true,
+              "href": "/user/assemblee/990801?delega=1",
+              "promemoria": null
+            }
+          ]
+        },
+        {
+          "id": "conferma-991001",
+          "tipo": "conferma",
+          "palazzo": null,
+          "titolo": "Lavori al tetto: il ponteggio dal 1° dicembre",
+          "testo": "Lo studio chiede di confermare che l'hai letta.",
+          "importo": null,
+          "stato": "da_confermare",
+          "giorno": null,
+          "azioni": [
+            {
+              "etichetta": "portale.casa.azioni.leggi_e_conferma",
+              "principale": true,
+              "href": "/user/comunicazioni/991001",
+              "promemoria": null
+            }
+          ]
+        }
+      ],
+      "conteggi": {
+        "assemblee": 1,
+        "documenti": 4
+      }
+    }
+  }
+}

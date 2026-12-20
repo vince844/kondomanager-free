@@ -9,7 +9,7 @@ import { useForm, router } from '@inertiajs/vue3';
 import { usePermission } from '@/composables/permissions';
 import { Permission } from '@/enums/Permission';
 import {
-  MoreHorizontal, Pencil, Trash2, ShieldOff, CheckCircle2,
+  MoreHorizontal, Pencil, Trash2, ShieldOff, CheckCircle2, Check,
   Clock, EyeOff, Eye, User as UserIcon, BadgeCheck
 } from 'lucide-vue-next';
 import { trans } from 'laravel-vue-i18n';
@@ -57,9 +57,12 @@ const props = withDefaults(defineProps<{
   // Standard 16, la potenza di Inertia: le proprietà che il server rimanda dopo un'azione (una visita parziale, lo stato della pagina
   // resta com'è). Senza, la visita rimanda la pagina intera e la ricostruisce.
   ricarica?: string[];
+  /** `studio`: card pulita senza nuvolette né avatar, con pulsanti azione uniformi sotto il testo. */
+  stile?: 'classico' | 'studio';
 }>(), {
   canModerate: false,
   currentUserId: 0,
+  stile: 'classico',
 });
 
 const { hasPermission, generateRoute } = usePermission();
@@ -221,9 +224,167 @@ function formatDate(dateStr: string): string {
 </script>
 
 <template>
+  <!-- Stile studio (scheda segnalazione): card neutra senza nuvolette né avatar, con pulsanti azione uniformi -->
+  <article
+    v-if="stile === 'studio'"
+    :data-commento="commento.id"
+    :data-nascosto-leggibile="commento.stato === 'nascosto' && !commento.deleted_at && canShowAgain ? '' : undefined"
+    :aria-busy="inCorso"
+    class="rounded-xl p-3.5 transition-opacity"
+    :class="[
+      { 'opacity-60': inCorso },
+      commento.stato === 'in_attesa'
+        ? 'border border-amber-200 bg-amber-50/50 dark:border-amber-800/60 dark:bg-amber-950/20'
+        : commento.stato === 'nascosto' || commento.deleted_at
+          ? 'border border-dashed border-border bg-muted/40 opacity-85'
+          : 'border border-border bg-card',
+    ]"
+  >
+    <template v-if="(commento.stato === 'nascosto' || commento.deleted_at) && !canShowAgain">
+      <div class="flex items-center gap-2 text-xs text-muted-foreground italic">
+        <EyeOff class="size-3.5 shrink-0" aria-hidden="true" />
+        <span>{{ trans('commenti.rimosso_da_moderatore') }}</span>
+      </div>
+    </template>
+
+    <template v-else>
+      <div data-intestazione-commento class="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">
+          <span data-autore-commento class="inline-flex items-center gap-1">
+            <span class="font-semibold text-foreground">{{ authorName }}</span>
+            <CondominioDiChiScrive v-if="commento.condomini?.length" :condomini="commento.condomini" />
+          </span>
+          <span class="text-muted-foreground" aria-hidden="true">·</span>
+          <span data-data-commento class="text-muted-foreground tabular-nums">{{ formatDate(commento.created_at) }}</span>
+          <span
+            v-if="commento.modificato || commento.modificato_at"
+            data-modificato
+            class="text-muted-foreground italic"
+          >· {{ trans('commenti.modificato_breve') }}</span>
+        </div>
+
+        <span
+          v-if="commento.stato === 'in_attesa'"
+          data-stato-commento
+          class="inline-flex items-center gap-1 text-xs font-medium text-amber-700 dark:text-amber-400"
+        >
+          <Clock class="size-3.5 shrink-0" aria-hidden="true" />
+          <span>{{ trans('commenti.in_attesa') }}</span>
+        </span>
+        <span
+          v-else-if="commento.stato === 'nascosto'"
+          data-stato-commento
+          class="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground"
+        >
+          <EyeOff class="size-3.5 shrink-0" aria-hidden="true" />
+          <span>{{ trans('commenti.stato_nascosto') }}</span>
+        </span>
+      </div>
+
+      <p
+        v-if="!isEditing"
+        class="text-[13px] leading-relaxed whitespace-pre-wrap break-words"
+        :class="commento.stato === 'nascosto' ? 'text-muted-foreground italic' : 'text-foreground'"
+      >
+        {{ commento.corpo }}
+      </p>
+
+      <div v-else class="mt-1 overflow-hidden rounded-lg border border-border bg-card">
+        <textarea
+          v-model="editForm.corpo"
+          rows="3"
+          autofocus
+          class="w-full resize-none border-0 bg-transparent px-3 pt-2 pb-1 text-[13px] text-foreground outline-none"
+          @keydown.ctrl.enter="submitEdit"
+          @keydown.meta.enter="submitEdit"
+          @keydown.esc="isEditing = false"
+        />
+        <div class="flex items-center justify-end gap-2 border-t border-border/70 bg-muted/30 px-3 py-2">
+          <button
+            type="button"
+            class="inline-flex h-7 cursor-pointer items-center rounded-md border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted/60"
+            @click="isEditing = false; editForm.reset()"
+          >
+            {{ trans('commenti.cancel') }}
+          </button>
+          <button
+            type="button"
+            :disabled="editForm.processing || !editForm.corpo.trim()"
+            class="inline-flex h-7 cursor-pointer items-center rounded-md bg-neutral-950 px-3 text-xs font-medium text-white transition-colors hover:bg-neutral-800 disabled:opacity-50 dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200"
+            @click="submitEdit"
+          >
+            {{ trans('commenti.save') }}
+          </button>
+        </div>
+        <p v-if="editForm.errors.corpo" class="px-3 pb-2 text-xs text-red-600 dark:text-red-400">{{ editForm.errors.corpo }}</p>
+      </div>
+
+      <div
+        v-if="!isEditing && (mostraApprova || mostraNascondi || (commento.stato === 'nascosto' && canShowAgain) || canEdit || canDelete)"
+        data-azioni-commento
+        class="mt-2.5 flex flex-wrap items-center gap-2"
+      >
+        <button
+          v-if="mostraApprova"
+          type="button"
+          data-azione="approva"
+          class="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md bg-neutral-950 px-2.5 text-xs font-medium text-white transition-colors hover:bg-neutral-800 dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200"
+          @click="approveComment"
+        >
+          <Check class="size-3.5 shrink-0" aria-hidden="true" />
+          <span>{{ trans('commenti.approva') }}</span>
+        </button>
+
+        <button
+          v-if="commento.stato === 'nascosto' && canShowAgain"
+          type="button"
+          data-azione="mostra-di-nuovo"
+          class="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted/60"
+          @click="showAgainComment"
+        >
+          <Eye class="size-3.5 shrink-0" aria-hidden="true" />
+          <span>{{ trans('commenti.mostra_di_nuovo') }}</span>
+        </button>
+
+        <button
+          v-if="mostraNascondi"
+          type="button"
+          data-azione="nascondi"
+          class="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted/60"
+          @click="moderateComment"
+        >
+          <EyeOff class="size-3.5 shrink-0" aria-hidden="true" />
+          <span>{{ trans('commenti.nascondi') }}</span>
+        </button>
+
+        <button
+          v-if="canEdit && commento.stato !== 'nascosto'"
+          type="button"
+          data-azione="modifica"
+          class="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted/60"
+          @click="isEditing = true"
+        >
+          <Pencil class="size-3.5 shrink-0" aria-hidden="true" />
+          <span>{{ trans('commenti.modifica') }}</span>
+        </button>
+
+        <button
+          v-if="canDelete"
+          type="button"
+          data-azione="elimina"
+          class="inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted/60"
+          @click="deleteComment"
+        >
+          <Trash2 class="size-3.5 shrink-0" aria-hidden="true" />
+          <span>{{ trans('commenti.elimina') }}</span>
+        </button>
+      </div>
+    </template>
+  </article>
+
   <!-- Commento nascosto, per chi lo può rimettere visibile (decisione 457): nome, data e testo in grigio, con «Nascosto» e «Mostra di nuovo» -->
   <div
-    v-if="commento.stato === 'nascosto' && !commento.deleted_at && canShowAgain"
+    v-else-if="commento.stato === 'nascosto' && !commento.deleted_at && canShowAgain"
     :data-commento="commento.id"
     data-nascosto-leggibile
     :aria-busy="inCorso"
@@ -606,7 +767,7 @@ function formatDate(dateStr: string): string {
   <ConfirmDialog
     v-if="showDeleteConfirm"
     v-model="showDeleteConfirm"
-    title="Elimina commento"
+    title="Eliminare il commento?"
     :description="trans('commenti.conferma_elimina')"
     variant="destructive"
     confirm-text="Elimina"
@@ -619,7 +780,7 @@ function formatDate(dateStr: string): string {
   <ConfirmDialog
     v-if="showHideConfirm"
     v-model="showHideConfirm"
-    title="Nascondi commento"
+    title="Nascondere il commento?"
     :description="trans('commenti.conferma_nascondi')"
     variant="warning"
     confirm-text="Nascondi"

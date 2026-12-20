@@ -12,11 +12,14 @@ use App\Http\Resources\User\AutoreResource;
 use App\Support\Comunicazioni\PubblicazioneProgrammata;
 use Illuminate\Http\Request;
 use App\Http\Resources\Documenti\DocumentoResource;
+use App\Traits\DescrizioneInTesto;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Str;
 
 class ComunicazioneResource extends JsonResource
 {
+    use DescrizioneInTesto;
+
     /**
      * Transform the resource into an array.
      *
@@ -27,7 +30,7 @@ class ComunicazioneResource extends JsonResource
         return [
             'id'            => $this->id,
             'subject'       => Str::ucfirst($this->subject),
-            'description'   => $this->description,
+            'description'   => $this->descrizionePerLaPagina(),
             'priority'      => $this->priority,
             'is_featured'   => $this->is_featured,
             'is_published'  => $this->is_published,
@@ -44,6 +47,8 @@ class ComunicazioneResource extends JsonResource
                 ]
             ),
             'data_programmata' => PubblicazioneProgrammata::perModulo($this->programmata_per),
+            // Il giorno della bacheca dello studio, nel fuso dello studio come quello delle segnalazioni: alle 00:30 di Roma è già il giorno dopo.
+            'data_riferimento' => ($this->programmata_per ?? $this->pubblicata_il ?? $this->created_at)?->copy()->timezone(PubblicazioneProgrammata::fuso())->format('Y-m-d'),
             'pubblicata_il' => $this->pubblicata_il?->diffForHumans(),
             'created_at'    => $this->created_at->diffForHumans(),
             // `when` e non `whenLoaded`: con l'autore eliminato la relazione è caricata e vuota, e le pagine leggono `created_by.user`.

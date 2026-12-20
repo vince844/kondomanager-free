@@ -71,7 +71,7 @@ describe('la priorità si trova scrivendola', () => {
 
 const moduli = [
     'comunicazioni/ComunicazioniNew', 'comunicazioni/ComunicazioniEdit', 'segnalazioni/SegnalazioniNew', 'segnalazioni/SegnalazioniEdit',
-    'comunicazioni/user/ComunicazioniNew', 'comunicazioni/user/ComunicazioniEdit', 'segnalazioni/user/SegnalazioniNew', 'segnalazioni/user/SegnalazioniEdit',
+    'comunicazioni/user/ComunicazioniNew', 'comunicazioni/user/ComunicazioniEdit', 'segnalazioni/user/SegnalazioniEdit',
 ];
 
 describe('nei moduli una ricerca senza risultati parla italiano', () => {
@@ -79,6 +79,19 @@ describe('nei moduli una ricerca senza risultati parla italiano', () => {
         test(`${modulo}: ogni tendina ha la sua frase`, () => {
             const sorgente = readFileSync(resolve(process.cwd(), `resources/js/pages/${modulo}.vue`), 'utf8');
             const tendine = sorgente.split('<v-select').slice(1);
+
+            // I moduli dello studio nella grafica nuova non hanno più `v-select`: le tendine sono `MenuFiltroSelect` e `MenuFiltroMultiSelect`, e la
+            // frase della ricerca senza risultati è `testo-vuoto`, in italiano. Una tendina senza ricerca (`:searchable="false"`) non ne ha bisogno.
+            if (tendine.length === 0) {
+                const menu = sorgente.split(/<MenuFiltro(?:Multi)?Select\b/).slice(1).map((m) => m.slice(0, m.indexOf('/>')));
+
+                expect(menu.length, `${modulo} senza tendine`).toBeGreaterThan(0);
+                for (const m of menu.filter((m) => !m.includes(':searchable="false"'))) {
+                    expect(m, `una tendina di ${modulo} senza la frase`).toMatch(/testo-vuoto="[^"]+"/);
+                }
+
+                return;
+            }
 
             expect(tendine.length).toBeGreaterThan(0);
             for (const tendina of tendine) {

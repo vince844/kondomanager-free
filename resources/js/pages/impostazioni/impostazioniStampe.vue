@@ -4,36 +4,58 @@ Copyright (C) Vincenzo Vecchio — KondoManager, https://github.com/vince844/kon
 Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 -->
 <script setup lang="ts">
+/**
+ * Le impostazioni delle stampe nella grafica nuova (decisione 1037): in alto «‹ Impostazioni», «Storia» e «Guida»; tre card con lo stato
+ * salvato (lo studio, la carta predefinita, la firma); poi i riquadri. «Lo studio, in testa alle stampe» e «Il piede e la firma» sono il modulo delle
+ * impostazioni, con «Salva impostazioni» e «Annulla» nella barra in basso, che resta visibile finché si è nel modulo e si ferma prima delle carte; le
+ * carte e la scelta per gruppo si salvano da sole, ognuna con il suo pulsante; in fondo il rimando ai modelli delle lettere. Il logo e la firma in
+ * due caselle (decisione 1038).
+ */
 import { Head, Link, useForm, usePage } from '@inertiajs/vue3'
 import AppLayout from '@/layouts/AppLayout.vue'
 import { ref, computed, watch } from 'vue'
-import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardFooter } from '@/components/ui/card'
 import { Textarea } from '@/components/ui/textarea'
 import { Input } from '@/components/ui/input'
-import { Printer, Trash, Upload } from 'lucide-vue-next'
-import PageHeaderGuide from '@/components/PageHeaderGuide.vue'
+import { Switch } from '@/components/ui/switch'
+import { BookOpen, Building2, Check, ChevronLeft, ChevronRight, ImageOff, ImageUp, LayoutTemplate, LoaderCircle, PenLine, PenTool, Signature, Trash2, Upload, X } from 'lucide-vue-next'
 import { trans } from 'laravel-vue-i18n'
-import type { BreadcrumbItem } from '@/types'
 import Alert from '@/components/Alert.vue'
+import AvvisoNonSalvato from '@/components/AvvisoNonSalvato.vue'
+import StoriaDellaScheda from '@/components/registroModifiche/StoriaDellaScheda.vue'
 
-import { FileText, PenTool, LayoutTemplate, Info } from 'lucide-vue-next'
-import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
 import PrintSetupGuide from '@/components/guides/PrintSetupGuide.vue'
 import CarteDelloStudio from '@/components/stampe/CarteDelloStudio.vue'
+import FirmaDaDisegnare from '@/components/stampe/FirmaDaDisegnare.vue'
+import SuggerimentoDellaI from '@/components/assemblee/convocazione/SuggerimentoDellaI.vue'
+
+/** I pulsanti chiari di 30 px: «‹ Impostazioni», «Annulla», «Carica», «Togli». */
+const PULSANTE_CHIARO = 'inline-flex h-[30px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-neutral-300 bg-card px-2.5 text-xs font-semibold whitespace-nowrap text-foreground shadow-2xs transition-colors hover:bg-muted/70 disabled:cursor-not-allowed disabled:opacity-50 dark:border-neutral-700 dark:bg-neutral-800 dark:hover:bg-neutral-700'
+/** Il pulsante nero: «Guida» in alto, «Salva impostazioni» in basso. */
+const PULSANTE_NERO = 'inline-flex h-[30px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-neutral-950 px-2.5 text-xs font-semibold whitespace-nowrap text-white shadow-2xs transition-colors hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200'
+/** Il riquadro di una parte della pagina, e la sua intestazione. */
+const RIQUADRO = 'rounded-xl border border-border bg-card shadow-2xs'
+const TESTA_RIQUADRO = 'flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 px-4 py-3 md:px-5'
+/** Una riga con l'interruttore piccolo a destra, in alto, anche al telefono. */
+const RIGA_INTERRUTTORE = 'flex items-start justify-between gap-4 px-4 py-3.5 md:px-5'
+/** Una riga a tutta larghezza: il titolo, il campo sotto. */
+const RIGA = 'px-4 py-3.5 md:px-5'
+const TITOLO_RIGA = 'block text-sm font-semibold text-foreground'
+const SPIEGAZIONE_RIGA = 'text-[13px] leading-snug text-muted-foreground'
+/*
+ * Il logo e la firma (decisione 1038): una casella larga uguale per tutti e due. Vuota è un riquadro tratteggiato che si tocca per caricare il file; caricata è
+ * l'anteprima sul bianco della carta (le stampe escono su carta bianca, anche nel tema scuro), con sotto da dove viene e «Cambia» e «Togli».
+ */
+const CASELLA_IMMAGINE = 'w-full shrink-0 sm:w-[260px]'
+const DA_CARICARE = 'group flex h-[118px] w-full cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-neutral-300 bg-muted/30 px-3 text-center transition-colors hover:border-neutral-500 hover:bg-muted/60 dark:border-border dark:hover:border-neutral-500'
+const ICONA_DA_CARICARE = 'mb-0.5 flex size-8 items-center justify-center rounded-md bg-card text-muted-foreground shadow-2xs ring-1 ring-border transition-colors group-hover:text-foreground'
+const IMMAGINE_CARICATA = 'overflow-hidden rounded-lg border border-border bg-card shadow-2xs'
+const FOGLIO = 'flex h-[84px] items-center justify-center bg-white p-3'
+const PIEDE_IMMAGINE = 'flex items-center justify-between gap-2 border-t border-border py-1 pr-1 pl-2.5'
+const AZIONE_IMMAGINE = 'inline-flex h-[26px] cursor-pointer items-center gap-1 rounded-md px-2 text-xs font-semibold text-foreground transition-colors hover:bg-muted'
+const AZIONE_TOGLI = 'text-muted-foreground hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40 dark:hover:text-red-400'
+const NON_SI_APRE = 'flex flex-col items-center gap-0.5 px-2 text-center text-[11px] leading-snug text-neutral-500 [&>svg]:mb-0.5'
 
 const page = usePage()
-
-const breadcrumbs = computed<BreadcrumbItem[]>(() => [
-  {
-    title: trans('impostazioni.label.settings'),
-    href: '/impostazioni',
-  },
-  {
-    title: trans('impostazioni.dialogs.print_settings_title'),
-    href: '/impostazioni/stampe',
-  },
-])
 
 // I valori di partenza del modulo, letti una volta. Dopo un salvataggio riuscito i campi dello studio si rileggono dalle props nuove, cioè come il
 // server li ha salvati (senza spazi, il codice fiscale in maiuscolo); un rifiuto lascia quello che si era scritto.
@@ -67,28 +89,6 @@ const flashMessage = computed(() => props.value.flash?.message)
 /** Il messaggio in cima è quello del modulo delle impostazioni: le carte scrivono il loro nella loro sezione. */
 const messaggioDelleCarte = ref(false)
 
-// Le carte per prime: la pagina parla soprattutto dello studio in testa alle stampe; poi il piede e la firma.
-const pageGuides = computed(() => [
-  {
-    title: trans('impostazioni.guides.print_layout_title'),
-    description: trans('impostazioni.guides.print_layout_desc'),
-    icon: LayoutTemplate,
-    colorVariant: 'amber' as const
-  },
-  {
-    title: trans('impostazioni.guides.print_footer_title'),
-    description: trans('impostazioni.guides.print_footer_desc'),
-    icon: FileText,
-    colorVariant: 'blue' as const
-  },
-  {
-    title: trans('impostazioni.guides.print_signature_title'),
-    description: trans('impostazioni.guides.print_signature_desc'),
-    icon: PenTool,
-    colorVariant: 'emerald' as const
-  }
-])
-
 const form = useForm({
   nota_legale_stampe: (nota_legale_stampe as string) || '',
   firma_stampe: null as File | null,
@@ -104,6 +104,8 @@ const form = useForm({
   studio_partita_iva: studio?.partita_iva ?? '',
   studio_codice_fiscale: studio?.codice_fiscale ?? '',
   studio_sito: studio?.sito ?? '',
+  /** Decisione 966: indirizzo, telefono ed email dello studio nella pagina iniziale. */
+  studio_recapiti_pubblici: Boolean((page.props as any).studio_recapiti_pubblici),
 })
 
 /** I campi dello studio: in testa alle stampe, accanto al condominio. */
@@ -126,15 +128,25 @@ const signaturePreviewUrl = ref<string | null>(firmaSalvata.value)
 /** La richiesta di caricare di nuovo la firma: sparisce quando se ne sceglie una nuova. */
 const firmaDaRicaricare = ref<string | null>(firmaDaRicaricareSalvata.value)
 
+/** Una firma nuova, scelta come file o disegnata (decisione 1039): per il modulo è lo stesso file, da mandare con «Salva impostazioni». */
+const usaLaFirma = (file: File) => {
+  form.firma_stampe = file
+  form.delete_firma_stampe = false
+  signaturePreviewUrl.value = URL.createObjectURL(file)
+  firmaDaRicaricare.value = null
+}
+
 const handleSignatureUpload = (e: Event) => {
   const target = e.target as HTMLInputElement
-  if (target.files && target.files.length > 0) {
-    const file = target.files[0]
-    form.firma_stampe = file
-    form.delete_firma_stampe = false
-    signaturePreviewUrl.value = URL.createObjectURL(file)
-    firmaDaRicaricare.value = null
-  }
+  if (target.files && target.files.length > 0) usaLaFirma(target.files[0])
+}
+
+/** «Disegna la firma»: la finestra con il riquadro; la firma disegnata prende il posto del file scelto, se c'era. */
+const disegnaFirma = ref(false)
+const usaLaFirmaDisegnata = (file: File) => {
+  const input = document.getElementById('firma-stampe-upload') as HTMLInputElement | null
+  if (input) input.value = ''
+  usaLaFirma(file)
 }
 
 const removeSignature = () => {
@@ -164,6 +176,11 @@ watch(logoSalvato, (nuovo) => {
   const input = document.getElementById('logo-stampe-upload') as HTMLInputElement | null
   if (input) input.value = ''
 })
+/** L'anteprima che il browser non riesce ad aprire (per esempio il file salvato che non c'è più sul disco): al posto dell'icona rotta, una frase. */
+const logoNonSiApre = ref(false)
+const firmaNonSiApre = ref(false)
+watch(anteprimaLogo, () => { logoNonSiApre.value = false })
+watch(signaturePreviewUrl, () => { firmaNonSiApre.value = false })
 watch(firmaDaRicaricareSalvata, (nuova) => {
   firmaDaRicaricare.value = nuova
 })
@@ -186,215 +203,287 @@ const rimuoviLogo = () => {
   if (input) input.value = ''
 }
 
+/*
+ * L'esito si legge nella barra in basso, accanto a «Salva impostazioni», come nelle impostazioni generali: la pagina resta dov'è
+ * (`preserveScroll`), e il messaggio in cima, salvando dal fondo, non si vedeva. Resta finché non si cambia di nuovo qualcosa; il messaggio in
+ * cima per lo stesso salvataggio non si ripete.
+ */
+type MessaggioDelServer = { message: string; type: string }
+type EsitoDelSalvataggio = { riuscito: boolean; testo: string; flash: MessaggioDelServer; dati: string }
+const esitoDelSalvataggio = ref<EsitoDelSalvataggio | null>(null)
+const datiDelModulo = () => JSON.stringify(form.data())
+const esitoNellaBarra = computed(() => {
+  const esito = esitoDelSalvataggio.value
+  return esito && !form.hasErrors && esito.dati === datiDelModulo() ? esito : null
+})
+const flashInCima = computed(() => {
+  const inCima = flashMessage.value
+  if (!inCima || messaggioDelleCarte.value) return null
+  const dellEsito = esitoDelSalvataggio.value?.flash
+  return dellEsito && inCima.message === dellEsito.message && inCima.type === dellEsito.type ? null : inCima
+})
+const oraDiAdesso = () => new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })
+
 const submit = () => {
   messaggioDelleCarte.value = false
+  esitoDelSalvataggio.value = null
   form.post(route('impostazioni.stampe.store'), {
     preserveScroll: true,
-    onSuccess: () => {
+    onSuccess: (pagina: any) => {
       for (const { campo } of campiStudio) (form as any)[campo] = studioSalvato.value[campo.slice('studio_'.length)] ?? ''
+      form.studio_recapiti_pubblici = Boolean(props.value.studio_recapiti_pubblici)
+      const flash = (pagina?.props as { flash?: { message?: MessaggioDelServer } } | undefined)?.flash?.message
+      if (!flash) return
+      esitoDelSalvataggio.value = {
+        riuscito: flash.type === 'success',
+        testo: flash.type === 'success' ? `Impostazioni salvate alle ${oraDiAdesso()}` : flash.message,
+        flash: { message: flash.message, type: flash.type },
+        dati: datiDelModulo(),
+      }
     },
   })
 }
+
+/*
+ * Le tre card in alto: lo stato salvato, letto dalle props (non dal modulo che si sta scrivendo).
+ */
+const cardDelloStudio = computed(() => {
+  const nome = (studioSalvato.value.nome ?? '').trim()
+  return nome
+    ? { valore: nome, nota: 'In testa alle stampe a campi, accanto al condominio' }
+    : { valore: 'Senza nome', nota: 'Senza il nome, la testata è quella del solo condominio' }
+})
+const cardDellaCarta = computed(() => {
+  const tutte = carte.value as { nome: string; predefinita: boolean; aspetto: string; mostra_logo: boolean }[]
+  const predefinita = tutte.find((c) => c.predefinita)
+  const quante = tutte.length === 1 ? 'una carta in tutto' : `${tutte.length} carte in tutto`
+  if (!predefinita) return { valore: 'Nessuna', nota: quante }
+  const aspetto = predefinita.aspetto === 'carta' ? 'Carta intestata' : (predefinita.mostra_logo ? 'A campi, con il logo' : 'A campi, senza il logo')
+  return { valore: predefinita.nome, nota: `${aspetto}; ${quante}` }
+})
+const cardDellaFirma = computed(() => {
+  if (!firmaSalvata.value) return { valore: 'Nessuna firma', nota: 'Riparti, prospetti, lettere e ricevute escono senza' }
+  if (firmaDaRicaricareSalvata.value) return { valore: 'Da caricare di nuovo', nota: 'La firma salvata pesa su ogni stampa' }
+  return { valore: 'Caricata', nota: 'Su riparti, prospetti, lettere, ricevute e avvisi' }
+})
 </script>
 
 <template>
-  <AppLayout :breadcrumbs="[]">
+  <AppLayout :breadcrumbs="[]" sfondo="grigio">
     <Head :title="trans('impostazioni.dialogs.print_settings_title')" />
 
-    <div class="px-4 py-6 space-y-6">
-      <PageHeaderGuide
-        :storia="{ tipo: 'impostazioni_stampe' }"
-        :page-title="trans('impostazioni.dialogs.print_settings_title')"
-        :page-description="trans('impostazioni.dialogs.print_settings_description')"
-        :icon="Printer"
-        :guides="pageGuides"
-        :breadcrumbs="breadcrumbs"
-        back-url="/impostazioni"
-        :back-text="trans('impostazioni.label.settings')"
-        :video-url="null"
-      >
-        <template #actions>
-          <Button variant="outline" size="sm" @click="showGuide = true" class="bg-white gap-2 text-indigo-700 hover:bg-indigo-50 hover:text-indigo-800 border-indigo-200">
-            <FileText class="w-4 h-4" />
-            Guida delle stampe
-          </Button>
-        </template>
-      </PageHeaderGuide>
+    <div class="mx-auto w-full max-w-7xl space-y-5 px-4 pt-4 pb-8 sm:px-6 md:pt-6">
+      <h1 class="sr-only">{{ trans('impostazioni.dialogs.print_settings_title') }}</h1>
 
-      <div v-if="flashMessage && !messaggioDelleCarte" class="py-2">
-        <Alert :message="flashMessage.message" :type="flashMessage.type" />
+      <!-- In alto: «‹ Impostazioni» a sinistra; «Storia» e «Guida» nera, per ultima, a destra. -->
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <Link href="/impostazioni" data-azione="impostazioni" :class="PULSANTE_CHIARO">
+          <ChevronLeft class="size-3.5 shrink-0" aria-hidden="true" />
+          <span>{{ trans('impostazioni.label.settings') }}</span>
+        </Link>
+        <div
+          class="sm:min-h-[38px] flex flex-wrap items-center justify-end gap-2 [&_button[data-testid='pulsante-storia']]:h-[30px] [&_button[data-testid='pulsante-storia']]:rounded-lg [&_button[data-testid='pulsante-storia']]:border-neutral-300 [&_button[data-testid='pulsante-storia']]:dark:border-neutral-700 [&_button[data-testid='pulsante-storia']]:dark:bg-neutral-800 [&_button[data-testid='pulsante-storia']]:dark:hover:bg-neutral-700 [&_button[data-testid='pulsante-storia']]:bg-card [&_button[data-testid='pulsante-storia']]:px-2.5 [&_button[data-testid='pulsante-storia']]:text-xs [&_button[data-testid='pulsante-storia']]:font-semibold [&_button[data-testid='pulsante-storia']]:text-foreground [&_button[data-testid='pulsante-storia']]:shadow-2xs [&_button[data-testid='pulsante-storia']]:hover:bg-muted/70"
+        >
+          <StoriaDellaScheda tipo="impostazioni_stampe" />
+          <button type="button" data-azione="guida" :class="PULSANTE_NERO" @click="showGuide = true">
+            <BookOpen class="size-3.5 shrink-0" aria-hidden="true" />
+            <span>Guida</span>
+          </button>
+        </div>
       </div>
 
-      <form @submit.prevent="submit">
-        <Card>
-          <CardContent class="pt-6 space-y-6">
-            
-            <div class="space-y-4">
-              <div>
-                <div class="flex items-center gap-2 mb-1 min-h-[24px]">
-                  <label class="block text-sm font-medium text-gray-700">{{ trans('impostazioni.label.print_legal_note') }}</label>
-                  <HoverCard>
-                    <HoverCardTrigger as-child>
-                      <button type="button" class="text-slate-400 hover:text-primary outline-none">
-                        <Info class="w-4 h-4" />
-                      </button>
-                    </HoverCardTrigger>
-                    <HoverCardContent class="w-80 p-4 bg-white dark:bg-slate-900 border-slate-200 shadow-xl">
-                      <h4 class="text-sm font-bold mb-2">{{ trans('impostazioni.label.print_legal_note') }}</h4>
-                      <p class="text-xs text-slate-500 leading-relaxed" v-html="trans('impostazioni.label.print_legal_note_tooltip')"></p>
-                    </HoverCardContent>
-                  </HoverCard>
-                </div>
-                <Textarea 
-                  v-model="form.nota_legale_stampe" 
-                  rows="3" 
-                  :placeholder="trans('impostazioni.placeholder.print_legal_note')" 
-                />
-                <p class="text-sm text-muted-foreground mt-1">
-                  {{ trans('impostazioni.label.print_legal_note_help') }}
-                </p>
-                <p v-if="form.errors.nota_legale_stampe" class="text-sm text-red-500 mt-1">
-                  {{ form.errors.nota_legale_stampe }}
-                </p>
-              </div>
+      <div v-if="flashInCima">
+        <Alert :message="flashInCima.message" :type="flashInCima.type" />
+      </div>
 
-              <div class="pt-4">
-                <div class="flex items-center gap-2 mb-1 min-h-[24px]">
-                  <label class="block text-sm font-medium text-gray-700">{{ trans('impostazioni.label.print_admin_signature') }}</label>
-                  <HoverCard>
-                    <HoverCardTrigger as-child>
-                      <button type="button" class="text-slate-400 hover:text-primary outline-none">
-                        <Info class="w-4 h-4" />
-                      </button>
-                    </HoverCardTrigger>
-                    <HoverCardContent class="w-80 p-4 bg-white dark:bg-slate-900 border-slate-200 shadow-xl">
-                      <h4 class="text-sm font-bold mb-2">{{ trans('impostazioni.label.print_admin_signature') }}</h4>
-                      <p class="text-xs text-slate-500 leading-relaxed" v-html="trans('impostazioni.label.print_admin_signature_tooltip')"></p>
-                    </HoverCardContent>
-                  </HoverCard>
-                </div>
-                <div class="flex items-center gap-4">
-                  <div 
-                    class="relative h-24 w-48 border-2 border-dashed rounded-lg flex items-center justify-center bg-gray-50 overflow-hidden"
-                    :class="{'border-gray-300': !signaturePreviewUrl, 'border-emerald-500': signaturePreviewUrl}"
-                  >
-                    <img v-if="signaturePreviewUrl" :src="signaturePreviewUrl" class="max-h-full max-w-full object-contain" />
-                    <div v-else class="text-center p-4">
-                      <Upload class="w-6 h-6 mx-auto text-gray-400 mb-1" />
-                      <span class="text-xs text-gray-500">{{ trans('impostazioni.label.print_no_signature') }}</span>
-                    </div>
-                  </div>
-                  
-                  <div class="flex flex-col gap-2">
-                    <div>
-                      <!-- ⚠️ `image/*` comprende GIF, BMP, WEBP **e SVG**: il selettore lasciava scegliere
-                           proprio l'SVG che la regola respinge, cioè lo stesso difetto appena tolto
-                           dalle quattro schermate dei documenti, spostato di una schermata. -->
-                      <input type="file" id="firma-stampe-upload" accept="image/jpeg,image/png" class="hidden" @change="handleSignatureUpload" />
-                      <label for="firma-stampe-upload" class="cursor-pointer inline-flex items-center justify-center rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring border border-input bg-transparent shadow-sm hover:bg-accent hover:text-accent-foreground h-9 px-4 py-2">
-                        {{ trans('impostazioni.label.print_upload_image') }}
-                      </label>
-                    </div>
-                    <Button v-if="signaturePreviewUrl" type="button" variant="destructive" size="sm" @click="removeSignature" class="w-full">
-                      <Trash class="w-4 h-4 mr-2" />
-                      {{ trans('impostazioni.label.print_remove_signature') }}
-                    </Button>
-                  </div>
-                </div>
-                <p class="text-sm text-muted-foreground mt-2">
-                  <!-- ⚠️ Qui c'era `print_signature_help`, che esiste **solo in spagnolo**: in italiano
-                       `trans()` restituiva la chiave, e siccome una stringa non vuota è truthy il
-                       ripiego scritto accanto non scattava mai — a video compariva
-                       «impostazioni.label.print_signature_help». La chiave buona è questa, ed esiste
-                       in tutte e quattro le lingue. -->
-                  {{ trans('impostazioni.label.print_admin_signature_help', { limite: String(limiteFirma ?? '') }) }}
-                </p>
-                <p v-if="firmaDaRicaricare" class="text-sm text-amber-700 dark:text-amber-400 mt-1" data-testid="firma-da-ricaricare">{{ firmaDaRicaricare }}</p>
-                <p v-if="form.errors.firma_stampe" class="text-sm text-red-500 mt-1">
-                  {{ form.errors.firma_stampe }}
-                </p>
-              </div>
-            </div>
+      <!-- Le card in alto: lo stato salvato delle stampe. -->
+      <div class="grid gap-3 sm:grid-cols-3" data-testid="card-stampe">
+        <div :class="[RIQUADRO, 'min-w-0 px-4 py-3.5']" data-card="studio">
+          <p class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><Building2 class="size-3.5 shrink-0" aria-hidden="true" /> Lo studio</p>
+          <p class="mt-1 truncate text-lg font-semibold text-foreground" :class="{ 'text-muted-foreground': cardDelloStudio.valore === 'Senza nome' }">{{ cardDelloStudio.valore }}</p>
+          <p class="text-[13px] leading-snug text-muted-foreground">{{ cardDelloStudio.nota }}</p>
+        </div>
+        <div :class="[RIQUADRO, 'min-w-0 px-4 py-3.5']" data-card="carta">
+          <p class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><LayoutTemplate class="size-3.5 shrink-0" aria-hidden="true" /> Carta predefinita</p>
+          <p class="mt-1 truncate text-lg font-semibold text-foreground">{{ cardDellaCarta.valore }}</p>
+          <p class="text-[13px] leading-snug text-muted-foreground">{{ cardDellaCarta.nota }}</p>
+        </div>
+        <div :class="[RIQUADRO, 'min-w-0 px-4 py-3.5']" data-card="firma">
+          <p class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><PenTool class="size-3.5 shrink-0" aria-hidden="true" /> La firma</p>
+          <p class="mt-1 truncate text-lg font-semibold" :class="cardDellaFirma.valore === 'Caricata' ? 'text-foreground' : 'text-muted-foreground'">{{ cardDellaFirma.valore }}</p>
+          <p class="text-[13px] leading-snug text-muted-foreground">{{ cardDellaFirma.nota }}</p>
+        </div>
+      </div>
 
-            <div class="pt-4 space-y-3" data-testid="studio-delle-stampe">
-              <div>
-                <h3 class="text-sm font-medium text-gray-700 dark:text-gray-200">Lo studio, in testa alle stampe</h3>
-                <p class="text-sm text-muted-foreground">
-                  In testa a tutte le stampe, tranne il modello F24, con una carta a campi: a sinistra il logo e lo studio con i suoi dati, a destra il condominio.
+      <form class="space-y-5" @submit.prevent="submit">
+        <!-- LO STUDIO: i dati in testa alle stampe, il logo, i recapiti nella pagina iniziale -->
+        <section :class="RIQUADRO" data-testid="studio-delle-stampe">
+          <div :class="TESTA_RIQUADRO">
+            <h2 class="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+              Lo studio, in testa alle stampe
+              <SuggerimentoDellaI titolo="Lo studio, in testa alle stampe" testo="Nelle lettere, nelle ricevute e negli avvisi lo studio sta in alto a sinistra e sotto il condominio, perché a destra c'è il destinatario. Con la carta intestata, lo studio è quello stampato sulla carta.">
+                <p>
                   Nelle lettere, nelle ricevute e negli avvisi lo studio sta in alto a sinistra e sotto il condominio, perché a destra c'è il destinatario (nelle ricevute, quando vanno per posta); con la
                   carta intestata, lo studio è quello stampato sulla carta. Senza il nome dello studio la testata delle stampe a campi è quella del solo condominio.
                 </p>
-              </div>
-              <div class="grid gap-3 sm:grid-cols-2">
-                <label v-for="c in campiStudio" :key="c.campo" class="space-y-1">
-                  <span class="block text-xs text-slate-500 dark:text-slate-400">{{ c.etichetta }}</span>
-                  <Input v-model="(form as any)[c.campo]" :type="c.tipo" class="h-9 text-sm" :data-testid="c.campo" />
-                  <span v-if="'nota' in c" class="block text-xs text-slate-500 dark:text-slate-400" :data-testid="`nota-${c.campo}`">{{ c.nota }}</span>
-                  <span v-if="(form.errors as any)[c.campo]" class="block text-sm text-red-500">{{ (form.errors as any)[c.campo] }}</span>
-                </label>
-              </div>
-              <div class="space-y-1">
-                <span class="block text-xs text-slate-500 dark:text-slate-400">Logo dello studio</span>
-                <div class="flex items-center gap-4">
-                  <div
-                    class="relative h-16 w-40 border-2 border-dashed rounded-lg flex items-center justify-center bg-gray-50 overflow-hidden"
-                    :class="{'border-gray-300': !anteprimaLogo, 'border-emerald-500': anteprimaLogo}"
-                  >
-                    <img v-if="anteprimaLogo" :src="anteprimaLogo" class="max-h-full max-w-full object-contain" data-testid="anteprima-logo" />
-                    <span v-else class="text-xs text-gray-500">Nessun logo</span>
-                  </div>
-                  <div class="flex flex-col gap-2">
-                    <input type="file" id="logo-stampe-upload" accept="image/jpeg,image/png" class="hidden" @change="caricaLogo" />
-                    <label for="logo-stampe-upload" class="cursor-pointer inline-flex items-center justify-center rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring border border-input bg-transparent shadow-sm hover:bg-accent hover:text-accent-foreground h-9 px-4 py-2">
-                      Carica il logo
-                    </label>
-                    <Button v-if="anteprimaLogo" type="button" variant="destructive" size="sm" @click="rimuoviLogo" class="w-full" data-testid="rimuovi-logo">
-                      <Trash class="w-4 h-4 mr-2" />
-                      Rimuovi il logo
-                    </Button>
-                  </div>
-                </div>
-                <p class="text-sm text-muted-foreground">
-                  PNG o JPG, fino a {{ limiteFirma }}. Si stampa accanto al nome dello studio, alto al massimo 14 mm e largo al massimo 40 mm; uno sfondo trasparente resta trasparente.
-                </p>
-                <p v-if="form.errors.logo_stampe" class="text-sm text-red-500">{{ form.errors.logo_stampe }}</p>
-              </div>
+              </SuggerimentoDellaI>
+            </h2>
+            <p class="text-xs text-muted-foreground">In testa a tutte le stampe, tranne il modello F24, con una carta a campi: a sinistra il logo e lo studio con i suoi dati, a destra il condominio.</p>
+          </div>
+
+          <div class="grid gap-x-4 gap-y-3 border-t border-border px-4 py-4 sm:grid-cols-2 md:px-5">
+            <label v-for="c in campiStudio" :key="c.campo" class="space-y-1">
+              <span class="block text-xs font-medium text-muted-foreground">{{ c.etichetta }}</span>
+              <Input v-model="(form as any)[c.campo]" :type="c.tipo" class="h-9 rounded-lg border-border bg-card shadow-none" :data-testid="c.campo" />
+              <span v-if="'nota' in c" class="block text-xs text-muted-foreground" :data-testid="`nota-${c.campo}`">{{ c.nota }}</span>
+              <span v-if="(form.errors as any)[c.campo]" class="block text-xs text-red-600 dark:text-red-400">{{ (form.errors as any)[c.campo] }}</span>
+            </label>
+          </div>
+
+          <div class="flex flex-col gap-3 border-t border-border sm:flex-row sm:items-center sm:justify-between sm:gap-6" :class="RIGA">
+            <div class="min-w-0 flex-1">
+              <span :class="[TITOLO_RIGA, 'mb-1']">Logo dello studio</span>
+              <p :class="SPIEGAZIONE_RIGA">
+                PNG o JPG, fino a {{ limiteFirma }}. Si stampa accanto al nome dello studio, alto al massimo 14 mm e largo al massimo 40 mm; uno sfondo trasparente resta trasparente.
+              </p>
+              <p v-if="form.errors.logo_stampe" class="mt-1 text-xs text-red-600 dark:text-red-400">{{ form.errors.logo_stampe }}</p>
             </div>
-
-            <!-- I modelli delle lettere hanno la loro pagina: un riquadro per arrivarci. -->
-            <div class="pt-4" data-testid="riquadro-modelli-lettere">
-              <div class="flex flex-wrap items-center gap-3 rounded-lg border p-4">
-                <div class="min-w-0 flex-1">
-                  <h3 class="text-sm font-medium text-gray-700 dark:text-gray-200">Modelli delle lettere</h3>
-                  <p class="text-sm text-muted-foreground">
-                    I modelli delle lettere (promemoria, solleciti, diffide e messe in mora), per tutti i condomini o per uno: nella finestra della lettera li scegli, e il testo resta modificabile per ogni invio.
-                  </p>
+            <!-- Il logo: vuoto, un riquadro tratteggiato che si tocca per caricare; caricato, l'anteprima sul bianco della carta con «Cambia» e «Togli» sotto. -->
+            <div :class="CASELLA_IMMAGINE" data-testid="casella-logo">
+              <input type="file" id="logo-stampe-upload" accept="image/jpeg,image/png" class="hidden" @change="caricaLogo" />
+              <div v-if="anteprimaLogo" :class="IMMAGINE_CARICATA">
+                <div :class="FOGLIO">
+                  <img v-if="!logoNonSiApre" :src="anteprimaLogo" class="max-h-full max-w-full object-contain" data-testid="anteprima-logo" @error="logoNonSiApre = true" />
+                  <span v-else :class="NON_SI_APRE"><ImageOff class="size-4" aria-hidden="true" /><span class="font-semibold text-neutral-700">L'anteprima non si apre</span><span>Carica di nuovo il file</span></span>
                 </div>
-                <Link :href="route('impostazioni.stampe.modelli-lettere')" class="inline-flex h-9 items-center rounded-md border px-4 text-sm font-medium hover:bg-accent">
-                  Apri i modelli delle lettere
-                </Link>
+                <div :class="PIEDE_IMMAGINE">
+                  <span class="min-w-0 truncate text-[11px]" :class="form.logo_stampe ? 'font-semibold text-foreground' : 'text-muted-foreground'" :title="form.logo_stampe?.name">{{ form.logo_stampe ? 'Da salvare' : 'Salvato' }}</span>
+                  <span class="flex shrink-0 items-center gap-0.5">
+                    <label for="logo-stampe-upload" :class="AZIONE_IMMAGINE"><Upload class="size-3 shrink-0" aria-hidden="true" /> Cambia</label>
+                    <button type="button" :class="[AZIONE_IMMAGINE, AZIONE_TOGLI]" data-testid="rimuovi-logo" @click="rimuoviLogo"><Trash2 class="size-3 shrink-0" aria-hidden="true" /> Togli</button>
+                  </span>
+                </div>
               </div>
+              <label v-else for="logo-stampe-upload" :class="DA_CARICARE">
+                <span :class="ICONA_DA_CARICARE"><ImageUp class="size-4" aria-hidden="true" /></span>
+                <span class="text-xs font-semibold text-foreground">Carica il logo</span>
+                <span class="text-[11px] text-muted-foreground">{{ form.delete_logo_stampe && logoSalvato ? 'Si toglie con «Salva impostazioni»' : `PNG o JPG, fino a ${limiteFirma}` }}</span>
+              </label>
             </div>
+          </div>
 
-          </CardContent>
+          <div class="border-t border-border" :class="RIGA_INTERRUTTORE" data-testid="recapiti-pubblici">
+            <div class="min-w-0 flex-1">
+              <label for="interruttore-recapiti-pubblici" :class="[TITOLO_RIGA, 'mb-1']">Mostra i recapiti nella pagina iniziale</label>
+              <p :class="SPIEGAZIONE_RIGA">
+                Indirizzo, telefono ed email dello studio nella pagina che vede chi apre l’indirizzo del programma, anche senza essere entrato.
+                Il nome, il comune, il logo e la partita IVA si vedono sempre. L’email non sta nel codice della pagina, così i programmi che
+                raccolgono indirizzi non la leggono.
+              </p>
+            </div>
+            <Switch id="interruttore-recapiti-pubblici" v-model="form.studio_recapiti_pubblici" size="sm" class="mt-0.5 shrink-0" />
+          </div>
+        </section>
 
-          <CardFooter class="flex items-center justify-end gap-4 border-t px-6 py-4 bg-slate-50/50 dark:bg-slate-900/20 rounded-b-xl mt-6">
-            <Button :disabled="form.processing">
-              <span v-if="form.processing" class="animate-spin inline-block h-4 w-4 border-2 border-current rounded-full border-t-transparent mr-2" />
-              {{ trans('impostazioni.actions.save_settings') }}
-            </Button>
-          </CardFooter>
-        </Card>
+        <!-- IL PIEDE E LA FIRMA: la nota legale in fondo alle pagine, la firma dell'amministratore -->
+        <section :class="RIQUADRO" data-testid="piede-e-firma">
+          <div :class="TESTA_RIQUADRO">
+            <h2 class="text-sm font-semibold text-foreground">Il piede e la firma</h2>
+            <p class="text-xs text-muted-foreground">In fondo alle pagine e sotto i documenti. Cambiano con «Salva impostazioni».</p>
+          </div>
+
+          <div class="border-t border-border" :class="RIGA">
+            <div class="mb-1.5 flex items-center gap-1.5">
+              <label for="nota-legale-stampe" :class="TITOLO_RIGA">{{ trans('impostazioni.label.print_legal_note') }}</label>
+              <SuggerimentoDellaI :titolo="trans('impostazioni.label.print_legal_note')" :testo="trans('impostazioni.label.print_legal_note_tooltip').replace(/<[^>]+>/g, '')">
+                <p v-html="trans('impostazioni.label.print_legal_note_tooltip')"></p>
+              </SuggerimentoDellaI>
+            </div>
+            <Textarea id="nota-legale-stampe" v-model="form.nota_legale_stampe" rows="3" class="rounded-lg border-border bg-card shadow-none" :placeholder="trans('impostazioni.placeholder.print_legal_note')" />
+            <p :class="[SPIEGAZIONE_RIGA, 'mt-1.5']">{{ trans('impostazioni.label.print_legal_note_help') }}</p>
+            <p v-if="form.errors.nota_legale_stampe" class="mt-1 text-xs text-red-600 dark:text-red-400">{{ form.errors.nota_legale_stampe }}</p>
+          </div>
+
+          <div class="flex flex-col gap-3 border-t border-border sm:flex-row sm:items-center sm:justify-between sm:gap-6" :class="RIGA">
+            <div class="min-w-0 flex-1">
+              <div class="mb-1 flex items-center gap-1.5">
+                <span :class="TITOLO_RIGA">{{ trans('impostazioni.label.print_admin_signature') }}</span>
+                <SuggerimentoDellaI :titolo="trans('impostazioni.label.print_admin_signature')" :testo="trans('impostazioni.label.print_admin_signature_tooltip').replace(/<[^>]+>/g, '')">
+                  <p v-html="trans('impostazioni.label.print_admin_signature_tooltip')"></p>
+                </SuggerimentoDellaI>
+              </div>
+              <p :class="SPIEGAZIONE_RIGA">{{ trans('impostazioni.label.print_admin_signature_help', { limite: String(limiteFirma ?? '') }) }}</p>
+              <p v-if="firmaDaRicaricare" class="mt-1 text-xs font-medium text-amber-700 dark:text-amber-400" data-testid="firma-da-ricaricare">{{ firmaDaRicaricare }}</p>
+              <p v-if="form.errors.firma_stampe" class="mt-1 text-xs text-red-600 dark:text-red-400">{{ form.errors.firma_stampe }}</p>
+            </div>
+            <!-- La firma, come il logo. -->
+            <div :class="CASELLA_IMMAGINE" data-testid="casella-firma">
+              <!-- ⚠️ `image/*` comprende GIF, BMP, WEBP **e SVG**: il selettore lasciava scegliere proprio l'SVG che la regola respinge. -->
+              <input type="file" id="firma-stampe-upload" accept="image/jpeg,image/png" class="hidden" @change="handleSignatureUpload" />
+              <div v-if="signaturePreviewUrl" :class="IMMAGINE_CARICATA">
+                <div :class="FOGLIO">
+                  <img v-if="!firmaNonSiApre" :src="signaturePreviewUrl" class="max-h-full max-w-full object-contain" data-testid="anteprima-firma" @error="firmaNonSiApre = true" />
+                  <span v-else :class="NON_SI_APRE"><ImageOff class="size-4" aria-hidden="true" /><span class="font-semibold text-neutral-700">L'anteprima non si apre</span><span>Carica di nuovo il file</span></span>
+                </div>
+                <div :class="PIEDE_IMMAGINE">
+                  <span class="min-w-0 truncate text-[11px]" :class="form.firma_stampe ? 'font-semibold text-foreground' : 'text-muted-foreground'" :title="form.firma_stampe?.name">{{ form.firma_stampe ? 'Da salvare' : 'Salvata' }}</span>
+                  <span class="flex shrink-0 items-center gap-0.5">
+                    <label for="firma-stampe-upload" :class="AZIONE_IMMAGINE"><Upload class="size-3 shrink-0" aria-hidden="true" /> Cambia</label>
+                    <button type="button" :class="[AZIONE_IMMAGINE, AZIONE_TOGLI]" data-testid="rimuovi-firma" @click="removeSignature"><Trash2 class="size-3 shrink-0" aria-hidden="true" /> Togli</button>
+                  </span>
+                </div>
+              </div>
+              <label v-else for="firma-stampe-upload" :class="DA_CARICARE">
+                <span :class="ICONA_DA_CARICARE"><Signature class="size-4" aria-hidden="true" /></span>
+                <span class="text-xs font-semibold text-foreground">Carica la firma</span>
+                <span class="text-[11px] text-muted-foreground">{{ form.delete_firma_stampe && firmaSalvata ? 'Si toglie con «Salva impostazioni»' : `PNG o JPG, fino a ${limiteFirma}` }}</span>
+              </label>
+              <!-- Al posto del file, la firma fatta con il dito (decisione 1039): c'è sempre, anche con una firma già caricata. -->
+              <button type="button" :class="[PULSANTE_CHIARO, 'mt-2 w-full']" data-testid="disegna-firma" @click="disegnaFirma = true">
+                <PenLine class="size-3.5 shrink-0" aria-hidden="true" /> Disegna la firma
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- In basso: «Salva impostazioni» poi «Annulla», in una barra che resta visibile finché si è nel modulo: si ferma prima delle carte, che si salvano da sole. -->
+        <div class="sticky bottom-0 z-20 flex flex-wrap items-center justify-end gap-2 border-t border-border bg-slate-50 py-3 dark:bg-zinc-950" data-testid="barra-salva">
+          <p v-if="esitoNellaBarra" :role="esitoNellaBarra.riuscito ? 'status' : 'alert'" data-esito-salvataggio
+            class="mr-1 inline-flex w-full items-center gap-1.5 text-xs font-medium sm:w-auto" :class="esitoNellaBarra.riuscito ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-600 dark:text-red-500'">
+            <Check v-if="esitoNellaBarra.riuscito" class="size-3.5 shrink-0" aria-hidden="true" />
+            <span>{{ esitoNellaBarra.testo }}</span>
+          </p>
+          <AvvisoNonSalvato :visibile="form.hasErrors" class="mr-1 w-full sm:w-auto" />
+          <button type="submit" :disabled="form.processing" data-azione="salva-basso" :class="[PULSANTE_NERO, 'flex-[1.6] px-3 sm:flex-none']">
+            <LoaderCircle v-if="form.processing" class="size-3.5 shrink-0 animate-spin" aria-hidden="true" />
+            <Check v-else class="size-3.5 shrink-0" aria-hidden="true" />
+            <span>{{ trans('impostazioni.actions.save_settings') }}</span>
+          </button>
+          <Link href="/impostazioni" data-azione="annulla-basso" :class="[PULSANTE_CHIARO, 'flex-1 px-3 sm:flex-none']">
+            <X class="size-3.5 shrink-0" aria-hidden="true" />
+            <span>Annulla</span>
+          </Link>
+        </div>
       </form>
 
       <!-- Le carte si salvano da sole, ognuna con il suo pulsante: fuori dal modulo delle impostazioni. -->
-      <Card>
-        <CardContent class="pt-6">
-          <CarteDelloStudio :carte="carte" :carta-per-gruppo="cartaPerGruppo" :gruppi="gruppiCarta" :limite-carta="limiteCarta" @richiesta="messaggioDelleCarte = true" />
-        </CardContent>
-      </Card>
+      <CarteDelloStudio :carte="carte" :carta-per-gruppo="cartaPerGruppo" :gruppi="gruppiCarta" :limite-carta="limiteCarta" @richiesta="messaggioDelleCarte = true" />
+
+      <!-- I modelli delle lettere hanno la loro pagina: un riquadro per arrivarci. -->
+      <section :class="[RIQUADRO, 'flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between md:px-5']" data-testid="riquadro-modelli-lettere">
+        <div class="min-w-0 flex-1">
+          <h2 class="mb-0.5 text-sm font-semibold text-foreground">Modelli delle lettere</h2>
+          <p :class="SPIEGAZIONE_RIGA">
+            I modelli delle lettere (promemoria, solleciti, diffide e messe in mora), per tutti i condomini o per uno: nella finestra della lettera li scegli, e il testo resta modificabile per ogni invio.
+          </p>
+        </div>
+        <Link :href="route('impostazioni.stampe.modelli-lettere')" :class="PULSANTE_CHIARO">
+          Apri i modelli delle lettere <ChevronRight class="size-3.5 shrink-0" aria-hidden="true" />
+        </Link>
+      </section>
     </div>
 
     <PrintSetupGuide v-model:open="showGuide" />
+    <FirmaDaDisegnare v-model:open="disegnaFirma" @firma="usaLaFirmaDisegnata" />
   </AppLayout>
 </template>

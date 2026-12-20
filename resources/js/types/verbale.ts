@@ -12,6 +12,7 @@
  */
 
 import type { NodoDelVerbale } from '@/lib/assemblee/verbale/struttura';
+import type { StatoDelPortale } from '@/types/assemblee';
 
 export type StatoDelVerbale = 'in_sala' | 'bozza' | 'registrato' | 'annullato';
 
@@ -101,7 +102,7 @@ export interface RiunioneDelVerbale {
   aperta_il: string | null;
   chiusa_il: string | null;
   esito: 'tenuta' | 'sospesa' | 'rinviata' | 'deserta' | null;
-  verbale: { id: number; stato: StatoDelVerbale; numero: number | null } | null;
+  verbale: { id: number; stato: StatoDelVerbale; numero: number | null; /** «Pubblica nel portale»: solo nel passo, sul verbale registrato. */ portale?: StatoDelPortale | null } | null;
 }
 
 export interface VoceDellaVersione {

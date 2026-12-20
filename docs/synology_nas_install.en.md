@@ -194,7 +194,7 @@ To open KondoManager from outside your home, for example `https://gestionale.myd
 
 Inside the container the update from the panel is turned off: updating means using the image of a new version.
 
-1. From the program (its interface is in Italian): **Impostazioni → Gestione backups**, «Crea backup», and download it.
+1. From the program (its interface is in Italian): **Impostazioni → Backup e ripristino**, «Crea backup», and download it.
 2. In the `.env` file write the new version in `KONDOMANAGER_VERSIONE`.
 3. Download the new image and recreate KondoManager's container. With SSH:
    ```bash
@@ -224,7 +224,7 @@ If the start of the new version fails, the container stays up and says where it 
 
 ## The backup and the volumes
 
-- The program's backup (**Impostazioni → Gestione backups**) contains the database and the documents and sits in `storage/app/backups`, that is, in the `storage` volume: you download it from the interface. How it works is in the site's [Backup and restore](https://kondomanager.com/docs/backup.html) guide (in Italian). Restoring inside the container we have not tried yet.
+- The program's backup (**Impostazioni → Backup e ripristino**) contains the database and the documents and sits in `storage/app/backups`, that is, in the `storage` volume: you download it from the interface. How it works is in the site's [Backup and restore](https://kondomanager.com/docs/backup.html) guide (in Italian). Restoring inside the container we have not tried yet.
 - The `.env` file is not in the archive: in the container the configuration lives outside, next to the compose file. Keep a copy of the `.env`, with its `APP_KEY`, together with the archives.
 - An archive that stays on the NAS does not protect you if you lose the NAS: download it and keep it elsewhere.
 - The `storage` and `database` volumes are not in a shared folder. We have not verified whether the NAS's copy programs (for example Hyper Backup) include them: do not count on it, and download the program's archives.

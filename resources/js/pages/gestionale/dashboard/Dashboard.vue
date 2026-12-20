@@ -245,7 +245,7 @@ const pageGuides = [
   { title: 'Copertura del bilancio', description: 'Il preventivo e gli sfori autorizzati confrontati con le rate emesse e i fondi deliberati: dice se il piano rate copre le spese.', icon: Zap, colorVariant: 'blue' as const },
   // La tesoreria a 30 giorni: la fila con il disponibile, i due cassetti e il grafico del saldo previsto.
   { title: 'Tesoreria a 30 giorni', description: 'Il disponibile di oggi, con «Da dove viene»; le fatture in scadenza e le rate scadute dei condòmini in due cassetti, ognuna con la sua prossima azione; accanto, il saldo previsto giorno per giorno, con il giorno in cui va sotto zero.', icon: ShieldAlert, colorVariant: 'amber' as const },
-  { title: 'Inbox operativa', description: 'I compiti aperti di questo condominio, ognuno con la sua prossima azione; dal menu «Fatto», «Non serve» e «Ricordamelo».', icon: Inbox, colorVariant: 'emerald' as const }
+  { title: 'Da fare', description: 'I compiti aperti di questo condominio, ognuno con la sua prossima azione; dal menu «Fatto», «Non serve» e «Ricordamelo».', icon: Inbox, colorVariant: 'emerald' as const }
 ];
 
 type StatoCopertura = 'loading' | 'misaligned' | 'deficit' | 'documented' | 'surplus' | 'integrated' | 'aligned';
@@ -452,7 +452,7 @@ onUnmounted(() => {
                                     <h3 class="text-xs font-bold uppercase tracking-widest text-slate-500">Copertura bilancio</h3>
                                     <TooltipProvider>
                                         <Tooltip>
-                                            <TooltipTrigger><Info class="w-3.5 h-3.5 text-slate-300 hover:text-primary cursor-help" /></TooltipTrigger>
+                                            <TooltipTrigger><Info class="h-3.5 w-3.5 cursor-help text-muted-foreground transition-colors hover:text-foreground" /></TooltipTrigger>
                                             <TooltipContent side="right"><p class="text-xs max-w-[200px]">Rapporto tra il fabbisogno condiviso del condominio e le coperture attive (rate e fondi).</p></TooltipContent>
                                         </Tooltip>
                                     </TooltipProvider>
@@ -492,7 +492,7 @@ onUnmounted(() => {
                                             <p class="text-[11px] text-slate-400 uppercase font-black tracking-widest">{{ nomeRiquadroFabbisogno }}</p>
                                             <TooltipProvider>
                                                 <Tooltip>
-                                                    <TooltipTrigger><Info class="w-3 h-3 text-slate-300" /></TooltipTrigger>
+                                                    <TooltipTrigger><Info class="h-3.5 w-3.5 cursor-help text-muted-foreground transition-colors hover:text-foreground" /></TooltipTrigger>
                                                     <TooltipContent><p class="text-xs max-w-[200px]">{{ suggerimentoFabbisogno }}</p></TooltipContent>
                                                 </Tooltip>
                                             </TooltipProvider>
@@ -508,7 +508,7 @@ onUnmounted(() => {
                                             <p class="text-[11px] text-slate-400 uppercase font-black tracking-widest">Coperture attive</p>
                                             <TooltipProvider>
                                                 <Tooltip>
-                                                    <TooltipTrigger><Info class="w-3 h-3 text-slate-300" /></TooltipTrigger>
+                                                    <TooltipTrigger><Info class="h-3.5 w-3.5 cursor-help text-muted-foreground transition-colors hover:text-foreground" /></TooltipTrigger>
                                                     <TooltipContent>
                                                         <p class="text-xs max-w-[200px]">Somma delle rate emesse e degli stanziamenti extra (fondi o conguaglio) deliberati per coprire il fabbisogno.</p>
                                                     </TooltipContent>
@@ -533,7 +533,7 @@ onUnmounted(() => {
                                                 <div data-testid="etichetta-fondi-extra" class="flex-1 text-[11px] leading-tight text-emerald-600/90 uppercase font-bold">Fondi/<wbr><span class="inline-flex items-center gap-1 whitespace-nowrap"><span data-testid="parola-extra">Extra</span><TooltipProvider>
                                                         <Tooltip>
                                                             <TooltipTrigger as-child>
-                                                                <Info class="w-3 h-3 text-emerald-500/60 cursor-help outline-none shrink-0" />
+                                                                <Info class="h-3.5 w-3.5 cursor-help outline-none shrink-0 text-muted-foreground transition-colors hover:text-foreground" />
                                                             </TooltipTrigger>
                                                             <TooltipContent>
                                                                 <p class="text-xs">Sfori senza una rata: coperti da un fondo di riserva, o lasciati al conguaglio per persona, calcolato nel rendiconto.</p>
@@ -582,7 +582,7 @@ onUnmounted(() => {
                                             <span class="text-[11px] font-bold text-amber-700 dark:text-amber-500 uppercase tracking-wide">Addebiti diretti (art. 63)</span>
                                             <TooltipProvider>
                                                 <Tooltip>
-                                                    <TooltipTrigger><Info class="w-3 h-3 text-amber-600/70" /></TooltipTrigger>
+                                                    <TooltipTrigger><Info class="h-3.5 w-3.5 cursor-help text-muted-foreground transition-colors hover:text-foreground" /></TooltipTrigger>
                                                     <TooltipContent><p class="text-xs">Spese fatturate al condominio ma addebitate esclusivamente ai singoli proprietari.</p></TooltipContent>
                                                 </Tooltip>
                                             </TooltipProvider>
@@ -595,7 +595,7 @@ onUnmounted(() => {
                                             <span class="text-xs font-black uppercase text-slate-800 dark:text-slate-200 tracking-wider">Totale da pagare (Fornitori)</span>
                                             <TooltipProvider>
                                                 <Tooltip>
-                                                    <TooltipTrigger><Info class="w-3 h-3 text-slate-300" /></TooltipTrigger>
+                                                    <TooltipTrigger><Info class="h-3.5 w-3.5 cursor-help text-muted-foreground transition-colors hover:text-foreground" /></TooltipTrigger>
                                                     <TooltipContent><p class="text-xs max-w-[200px]">Totale delle uscite lorde attese sul conto corrente. Questo importo corrisponde esattamente al totale indicato nel Piano dei Conti.</p></TooltipContent>
                                                 </Tooltip>
                                             </TooltipProvider>
@@ -716,11 +716,11 @@ onUnmounted(() => {
                             <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                                 <div class="flex min-h-8 items-center gap-2">
                                     <Inbox class="w-4 h-4 text-slate-400" />
-                                    <h3 class="text-xs font-bold uppercase tracking-widest text-slate-500">Inbox operativa</h3>
+                                    <h3 class="text-xs font-bold uppercase tracking-widest text-slate-500">Da fare</h3>
                                     <Loader2 v-if="schedaInArrivo" class="h-3.5 w-3.5 animate-spin text-slate-400" data-testid="inbox-in-caricamento" aria-label="Carico la scheda" />
                                 </div>
                                 <div v-if="totaleAttivita > 0" class="flex w-full flex-wrap rounded-lg bg-slate-100 p-1 text-xs dark:bg-slate-800 sm:inline-flex sm:w-auto sm:flex-nowrap" role="group"
-                                    aria-label="Le schede dell'Inbox operativa" :aria-busy="schedaInArrivo ? 'true' : 'false'" data-testid="schede-inbox">
+                                    aria-label="Le schede di «Da fare»" :aria-busy="schedaInArrivo ? 'true' : 'false'" data-testid="schede-inbox">
                                     <button v-for="s in SCHEDE_DELLA_INBOX" :key="s.chiave" type="button" :data-testid="`scheda-inbox-${s.chiave}`"
                                         :aria-pressed="schedaInbox === s.chiave ? 'true' : 'false'" class="flex-auto rounded-md px-2 py-1.5 whitespace-nowrap sm:flex-none sm:px-2.5"
                                         :class="schedaInbox === s.chiave ? 'bg-white font-bold text-slate-900 shadow-sm dark:bg-slate-900 dark:text-white' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'"
@@ -819,7 +819,7 @@ onUnmounted(() => {
                             </div>
                             <div v-else-if="!compitiSeiMesi.length" class="h-full flex flex-col items-center justify-center p-12 text-center">
                                 <CheckCircle2 class="w-12 h-12 text-emerald-500/20 mb-4" />
-                                <h3 class="text-sm font-black text-slate-400 uppercase tracking-widest">Inbox vuota</h3>
+                                <h3 class="text-sm font-black text-slate-400 uppercase tracking-widest">Niente da fare</h3>
                             </div>
                         </div>
                     </div>

@@ -48,14 +48,24 @@ export function daQuando(dal: Date, adesso: Date = new Date()): string {
     return `dal ${due(dal.getDate())}/${due(dal.getMonth() + 1)}, ${ora(dal)}`;
 }
 
+// «Mostra la riga da aggiungere», non «Aggiungi la seconda riga»: il pulsante apre la guida con la riga da copiare, il programma non la aggiunge da
+// solo (decisione 1207).
 const PULSANTI: Record<Rimedio, string | null> = {
     accendi_interno: 'Accendi il pianificatore interno',
     automazione_cloud: 'Apri Automazione cloud',
-    seconda_riga: 'Aggiungi la seconda riga',
+    seconda_riga: 'Mostra la riga da aggiungere',
     alle_richieste: null,
     chi_gestisce: null,
     contenitore: null,
 };
+
+export type TonoDellAvviso = 'rosso' | 'ambra' | 'neutro';
+
+/** Il colore del riquadro: rosso quando è fermo, grigio con il pianificatore interno (non c'è niente da fare), ambra negli altri casi. */
+export function tonoDellAvviso(avviso: AvvisoPianificatore): TonoDellAvviso {
+    if (avviso.tipo === 'fermo') return 'rosso';
+    return avviso.rimedio === 'alle_richieste' ? 'neutro' : 'ambra';
+}
 
 /** Le frasi dell'avviso: titolo, testo e il pulsante del rimedio (`null` quando il rimedio è una frase). */
 export function testiDellAvviso(avviso: AvvisoPianificatore, adesso: Date = new Date()): TestiDellAvviso {
@@ -66,23 +76,31 @@ export function testiDellAvviso(avviso: AvvisoPianificatore, adesso: Date = new 
         ? (dal ? `Il pianificatore non gira da ${daQuanto(dal, adesso)}` : 'Il pianificatore non gira')
         : `${avviso.lavori_in_attesa === 1 ? '1 lavoro' : `${avviso.lavori_in_attesa} lavori`} in attesa${dal ? ' ' + daQuando(dal, adesso) : ''}`;
 
+    // Con il pianificatore interno non c'è niente da fare, per nessuno: la stessa frase anche a chi non gestisce le impostazioni (decisione 1207).
+    if (avviso.rimedio === 'alle_richieste') {
+        return { titolo, testo: 'Non devi fare niente: con il pianificatore interno i lavori in coda partono alla prossima pagina che apri.', pulsante: null };
+    }
+
     if (!avviso.puo_cambiare) {
         return {
             titolo,
             testo: fermo
-                ? "Le scadenze non arrivano nell'Action inbox. Avvisa l'amministratore dello studio."
+                ? "Le scadenze non arrivano in «Da fare». Avvisa l'amministratore dello studio."
                 : "Lo scadenziario e l'F24 non si aggiornano. Avvisa l'amministratore dello studio.",
             pulsante: null,
         };
     }
 
+    // Le frasi dei tre casi della decisione 1207: con il cron del server e una riga sola dice che cosa manca; con il pianificatore spento, che sul
+    // proprio computer basta accendere il pianificatore interno. Gli altri rimedi restano con le frasi di prima.
     let testo = fermo
-        ? "Le scadenze delle fatture e i promemoria F24 non arrivano nell'Action inbox, e i lavori in programma non partono."
+        ? avviso.rimedio === 'accendi_interno'
+            ? "Le scadenze e i promemoria F24 non arrivano in «Da fare» e le email restano in coda. Se KondoManager è sul tuo computer, basta accendere il pianificatore interno: non serve nessun cron."
+            : "Le scadenze delle fatture e i promemoria F24 non arrivano in «Da fare», e i lavori in programma non partono."
         : avviso.rimedio === 'seconda_riga'
-          ? "Lo scadenziario e l'F24 non si aggiornano: sul server manca la riga che li fa partire."
+          ? 'Il cron del server fa partire i lavori a orario, ma non la coda: le email e gli aggiornamenti dello scadenziario restano fermi. Sul server manca la seconda riga.'
           : "Lo scadenziario e l'F24 non si aggiornano: i lavori in attesa non partono.";
 
-    if (avviso.rimedio === 'alle_richieste') testo = "Lo scadenziario e l'F24 si aggiornano con un po' di ritardo: i lavori in attesa partono alle prossime pagine che apri.";
     if (avviso.rimedio === 'chi_gestisce') testo += " Avvisa chi gestisce l'installazione.";
     if (avviso.rimedio === 'contenitore') testo += ' Qui lo fanno girare i processi del contenitore: riavvia il contenitore.';
 

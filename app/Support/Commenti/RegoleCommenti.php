@@ -13,6 +13,7 @@ use App\Models\Comunicazione;
 use App\Models\Condominio;
 use App\Models\Segnalazione;
 use App\Models\User;
+use App\Support\Segnalazioni\SegnalazioneBloccata;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
@@ -406,6 +407,11 @@ final class RegoleCommenti
             }
         }
 
+        // Bloccata dallo studio (Coda 1122): fuori dal pannello niente commenti nuovi.
+        if (SegnalazioneBloccata::ferma($user, $elemento)) {
+            return false;
+        }
+
         return $chiave === ('palazzo:' . $elemento->condominio_id);
     }
 
@@ -416,6 +422,11 @@ final class RegoleCommenti
         }
 
         if (! (bool) $segnalazione->can_comment) {
+            return false;
+        }
+
+        // Bloccata dallo studio (Coda 1122): fuori dal pannello niente commenti nuovi; lo studio scrive come prima.
+        if (SegnalazioneBloccata::ferma($user, $segnalazione)) {
             return false;
         }
 
@@ -533,6 +544,11 @@ final class RegoleCommenti
             return false;
         }
 
+        // Bloccata dallo studio (Coda 1122): fuori dal pannello i commenti già scritti non si modificano più.
+        if (SegnalazioneBloccata::ferma($user, $elemento)) {
+            return false;
+        }
+
         $eAutore = (int) $commento->user_id === (int) $user->id;
 
         if ($eAutore && self::haPermesso($user, self::permesso($elemento, 'modifica_propri'))) {
@@ -555,6 +571,12 @@ final class RegoleCommenti
     {
         $elemento = $commento->commentable;
         if (! ($elemento instanceof Segnalazione || $elemento instanceof Comunicazione)) {
+            return false;
+        }
+
+        // Bloccata dallo studio (Coda 1122, decisione 1489): fuori dal pannello non si eliminano nemmeno i propri commenti. «Blocca» ferma tutto
+        // dal portale; lo studio può tutto (D6 dello scettico della tappa 12).
+        if (SegnalazioneBloccata::ferma($user, $elemento)) {
             return false;
         }
 

@@ -150,7 +150,7 @@ return [
         ],
         'error_reported' => [
             'label' => 'Error avisado',
-            'description' => 'Recibe un correo con el primer aviso de un error de un residente o de un colaborador: el código, la hora, la página y quién avisó, sin el detalle técnico. Los avisos posteriores del mismo error se cuentan en la tarea de la Action inbox, sin otro correo.',
+            'description' => 'Recibe un correo con el primer aviso de un error de un residente o de un colaborador: el código, la hora, la página y quién avisó, sin el detalle técnico. Los avisos posteriores del mismo error se cuentan en la tarea de «Por hacer», sin otro correo.',
         ],
         'ticket_assigned' => [
             'label' => 'Aviso de avería asignado',

@@ -63,7 +63,7 @@ describe('IncassoRateGuide — l\'ordine delle date dei versamenti', () => {
         expect(testo).toContain('Per l\'ordine delle date, nella sezione qui sotto, sì.');
         expect(testo).toContain('gli incassi con «Indicata da chi ha versato» o «Scelta da te», quelli dell\'accordo di rientro');
         expect(testo).toContain('quelli con una parte in più che è un credito di chi ha versato o è già scalata da una rata');
-        expect(testo).toContain('quelli di un anno approvato o bloccato.');
+        expect(testo).toContain('quelli di un anno approvato o bloccato: se uno di loro ha già pagato la rata, il modulo lo dice nel messaggio');
         expect(testo).toContain('Il totale di ogni versamento, la data e la cassa non cambiano: cambia quale rata è pagata.');
         expect(testo).toContain('annulli l\'addebito e rifai la proposta in «Interessi di mora»');
     });

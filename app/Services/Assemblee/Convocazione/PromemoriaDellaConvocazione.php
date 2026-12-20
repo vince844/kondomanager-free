@@ -308,7 +308,7 @@ final class PromemoriaDellaConvocazione
                     . ConvocatiDellAssemblea::elenco($parti) . '.',
                 $quando,
             ],
-            'chiusura' => 'Il compito «Spedire la convocazione ' . ConsegneDellaConvocazione::entro($limite) . '» è nell\'Action inbox. Questo promemoria si spegne nelle '
+            'chiusura' => 'Il compito «Spedire la convocazione ' . ConsegneDellaConvocazione::entro($limite) . '» è in «Da fare». Questo promemoria si spegne nelle '
                 . 'impostazioni della posta.',
         ];
     }

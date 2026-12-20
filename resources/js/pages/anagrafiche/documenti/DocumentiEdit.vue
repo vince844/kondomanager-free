@@ -7,36 +7,42 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 /**
  * La modifica di un documento sulla scheda di un'anagrafica.
  *
- * Stessa pagina del caricamento, con una differenza sola e importante: **il file è facoltativo**.
- * Assente significa «tieni quello che c'è», presente significa «sostituiscilo». Renderlo
- * obbligatorio costringerebbe a ricaricare lo stesso PDF per correggere un nome scritto male.
- *
- * ⚠️ L'invio è un **POST con `_method: 'put'`**: un `PUT` con un file non esiste nei moduli HTML, e
- * mandandolo come `PUT` vero il file non arriverebbe — il documento si aggiornerebbe tenendo il
- * vecchio allegato, senza un errore che lo dica.
+ * Stessa pagina del caricamento (decisioni 916 e 922), con due aggiunte:
+ * - il file è facoltativo: assente tiene quello attuale, presente lo sostituisce salvando il precedente
+ *   in «Versioni di prima» (decisione 559), mostrata nella colonna di destra sotto «Impostazioni»;
+ * - l'invio è un POST con `_method: 'put'` perché un PUT vero con allegato non arriva nei moduli HTML.
  */
 import { computed, ref } from 'vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
-import AppLayout from '@/layouts/AppLayout.vue';
-import PageHeaderGuide from '@/components/PageHeaderGuide.vue';
-import InputError from '@/components/InputError.vue';
-import { usePermission } from '@/composables/permissions';
-import { Button } from '@/components/ui/button';
-import { Label } from '@/components/ui/label';
-import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
-import { Item } from '@/components/ui/item';
-import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Eye, FileText, FileUp, Info, LoaderCircle, Save, UploadCloud, X } from 'lucide-vue-next';
 import { trans } from 'laravel-vue-i18n';
-import vSelect from 'vue-select';
-import { publishedConstants } from '@/lib/documenti/constants';
-import type { PublishedType } from '@/types/documenti';
-import type { BreadcrumbItem } from '@/types';
+import { inizialiPersona } from '@/lib/inizialiPersona';
+import { scorriAlPrimoErrore } from '@/lib/scorrimentoAlPrimoErrore';
+import AvvisoNonSalvato from '@/components/AvvisoNonSalvato.vue';
+import {
+  BookOpen,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Eye,
+  FileText,
+  FileUp,
+  LoaderCircle,
+  X,
+} from 'lucide-vue-next';
 import VersioniDiPrima from '@/components/documenti/VersioniDiPrima.vue';
+import InputError from '@/components/InputError.vue';
+import FileScelto from '@/components/file/FileScelto.vue';
+import RiquadroDiCaricamento from '@/components/file/RiquadroDiCaricamento.vue';
+import MenuFiltroSelect, { type OpzioneFiltroSelect } from '@/components/MenuFiltroSelect.vue';
+import StoriaDellaScheda from '@/components/registroModifiche/StoriaDellaScheda.vue';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { Textarea } from '@/components/ui/textarea';
+import { usePermission } from '@/composables/permissions';
+import AppLayout from '@/layouts/AppLayout.vue';
 import type { VersioneDiPrima } from '@/lib/documenti/versioniDiPrima';
+import type { BreadcrumbItem } from '@/types';
 
 const props = defineProps<{
   /** Limite di caricamento già scritto per l'utente («20 MB»), calcolato dal server: non è un numero nostro. */
@@ -54,10 +60,16 @@ const props = defineProps<{
   versioni?: VersioneDiPrima[];
 }>();
 
-const { generatePath, generateRoute } = usePermission();
+const { generateRoute } = usePermission();
 
+const breadcrumbs: BreadcrumbItem[] = [];
+const guidaAperta = ref(false);
 const file = ref<File | null>(null);
-const fileInputRef = ref<HTMLInputElement | null>(null);
+const riquadroRef = ref<InstanceType<typeof RiquadroDiCaricamento> | null>(null);
+
+const ritorno = computed(() =>
+  route(generateRoute('anagrafiche.documenti.index'), { anagrafica: props.anagrafica.id }),
+);
 
 const form = useForm<{
   name: string;
@@ -75,58 +87,34 @@ const form = useForm<{
   _method: 'put',
 });
 
-const breadcrumbs = computed<BreadcrumbItem[]>(() => [
-  { title: 'Anagrafiche', href: route(generateRoute('anagrafiche.index')) },
-  { title: props.anagrafica.nome, href: generatePath('anagrafiche/:anagrafica', { anagrafica: props.anagrafica.id }) },
-  { title: 'Documenti', href: generatePath('anagrafiche/:anagrafica/documenti', { anagrafica: props.anagrafica.id }) },
-  { title: 'Modifica documento', href: '#' },
-]);
-
-const pageGuides = computed(() => [
+// Coda 306: la visibilità dice pubblicazione («Pubblicato» / «Bozza»), mai «Privato».
+const opzioniVisibilita = computed<OpzioneFiltroSelect[]>(() => [
   {
-    title: 'Sostituire il file',
-    description: `Lascia l'area vuota per tenere il file attuale. Se ne carichi uno nuovo — PDF, fino a ${props.limiteFile} — prende il posto di quello attuale; quello di prima resta in «Versioni di prima», da dove si può scaricare.`,
-    icon: FileUp,
-    colorVariant: 'blue' as const,
+    value: 'true',
+    label: trans('documenti.publication.published'),
+    dot: 'bg-emerald-500 dark:bg-emerald-400',
   },
   {
-    title: 'Dettagli',
-    description: 'Inserisci un nome chiaro e una descrizione facoltativa.',
-    icon: FileText,
-    colorVariant: 'emerald' as const,
-  },
-  {
-    title: 'Visibilità',
-    description: 'Scegli se la persona lo vede nella sua area riservata o se resta a uso interno.',
-    icon: Eye,
-    colorVariant: 'amber' as const,
+    value: 'false',
+    label: trans('documenti.publication.draft'),
+    dot: 'bg-neutral-400 dark:bg-zinc-500',
   },
 ]);
 
-function fileDalCampo(evento: Event): void {
-  const scelto = (evento.target as HTMLInputElement).files?.[0] ?? null;
+const visibilitaSelezionata = computed(() => (form.is_published ? 'true' : 'false'));
 
-  if (scelto) {
-    registraFile(scelto);
-  }
+function impostaVisibilita(valore: string | null): void {
+  form.is_published = valore !== 'false';
+  form.clearErrors('is_published');
 }
 
-function fileTrascinato(evento: DragEvent): void {
-  evento.preventDefault();
-
-  const trascinato = evento.dataTransfer?.files[0] ?? null;
-
-  if (! trascinato) return;
-
-  registraFile(trascinato);
-
-  // Il campo nascosto va allineato a mano: trascinare non lo riempie, e senza questo un invio
-  // successivo partirebbe senza file.
-  if (fileInputRef.value) {
-    const trasferimento = new DataTransfer();
-    trasferimento.items.add(trascinato);
-    fileInputRef.value.files = trasferimento.files;
-  }
+/** Il file scelto o trascinato nel riquadro (decisione 1462 (2)). Trascinare non riempie il campo nascosto: se la pagina accetta il file, lo si
+ * allinea a mano, come prima. */
+function sceltoNelRiquadro(scelti: File[], origine: 'campo' | 'trascinamento'): void {
+  const scelto = scelti[0];
+  if (!scelto) return;
+  registraFile(scelto);
+  if (origine === 'trascinamento' && form.file === scelto) riquadroRef.value?.allinea(scelto);
 }
 
 function registraFile(scelto: File): void {
@@ -142,9 +130,7 @@ function togliFile(): void {
   file.value = null;
   form.file = null;
 
-  if (fileInputRef.value) {
-    fileInputRef.value.value = '';
-  }
+  riquadroRef.value?.svuota();
 
   form.clearErrors('file');
 }
@@ -155,7 +141,12 @@ function salva(): void {
       anagrafica: props.anagrafica.id,
       documento: props.documento.id,
     }),
-    { preserveScroll: true },
+    {
+      preserveScroll: true,
+      onError: (errors) => {
+        scorriAlPrimoErrore(errors, { mappaCampi: { file: '#file-upload' } });
+      },
+    },
   );
 }
 </script>
@@ -163,184 +154,291 @@ function salva(): void {
 <template>
   <Head :title="`Modifica documento — ${anagrafica.nome}`" />
 
-  <AppLayout>
-    <div class="px-6 py-8 space-y-6">
-      <PageHeaderGuide
-        :page-title="`Modifica documento: ${documento.name}`"
-        :page-subtitle="`Documento archiviato sulla scheda di ${anagrafica.nome}`"
-        :guides="pageGuides"
-        :breadcrumbs="breadcrumbs"
-        :storia="{ tipo: 'documento', id: props.documento.id }"
-        :video-url="null"
-        :back-url="generatePath('anagrafiche/:anagrafica/documenti', { anagrafica: props.anagrafica.id })"
-        back-text="Torna ai documenti"
-      />
-
-      <form class="space-y-6" @submit.prevent="salva">
-        <Card class="border-dashed shadow-sm bg-slate-50/50 dark:bg-slate-900/20">
-          <CardHeader class="pb-3 border-b border-dashed mb-4">
-            <CardTitle class="text-base font-semibold">Contenuto documento</CardTitle>
-            <CardDescription>Inserisci i dettagli principali e allega il file.</CardDescription>
-          </CardHeader>
-          <CardContent class="space-y-6">
-            <div class="grid grid-cols-1 gap-x-4 gap-y-4 sm:grid-cols-6">
-              <div class="sm:col-span-6">
-                <Label for="name">Nome documento</Label>
-                <Input
-                  id="name"
-                  v-model="form.name"
-                  class="mt-1 block w-full bg-white dark:bg-slate-950"
-                  placeholder="Es. carta d'identità"
-                  @focus="form.clearErrors('name')"
-                />
-                <InputError :message="form.errors.name" />
-              </div>
-
-              <div class="sm:col-span-6">
-                <Label for="description">Descrizione</Label>
-                <Textarea
-                  id="description"
-                  v-model="form.description"
-                  class="mt-1 block w-full min-h-[160px] bg-white dark:bg-slate-950"
-                  placeholder="Descrizione facoltativa del documento"
-                  @focus="form.clearErrors('description')"
-                />
-                <InputError :message="form.errors.description" />
-              </div>
-            </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-6">
-              <div class="sm:col-span-6">
-                <label for="file-upload" class="block cursor-pointer" @dragover.prevent @drop="fileTrascinato">
-                  <Empty class="border border-dashed bg-white dark:bg-slate-950 hover:bg-accent/10 transition">
-                    <EmptyHeader>
-                      <EmptyMedia variant="icon">
-                        <UploadCloud class="w-8 h-8 text-muted-foreground" />
-                      </EmptyMedia>
-                      <EmptyTitle>Sostituisci il file</EmptyTitle>
-                      <EmptyDescription>
-                        Trascina qui il file nuovo oppure clicca per selezionarlo.
-                        <div class="text-xs text-muted-foreground mt-1">
-                          Lascia vuoto per tenere quello attuale · solo PDF (max {{ limiteFile }})
-                        </div>
-                      </EmptyDescription>
-                    </EmptyHeader>
-                  </Empty>
-
-                  <input
-                    id="file-upload"
-                    ref="fileInputRef"
-                    type="file"
-                    class="hidden"
-                    accept="application/pdf"
-                    @change="fileDalCampo"
-                  />
-                </label>
-
-                <div v-if="file" class="mt-4">
-                  <Item class="flex items-center justify-between border rounded-lg p-3 shadow-sm bg-white dark:bg-slate-950">
-                    <div class="flex items-center gap-3">
-                      <div class="w-10 h-10 flex items-center justify-center rounded-lg bg-accent/20">
-                        <FileText class="w-5 h-5 text-muted-foreground" />
-                      </div>
-                      <div class="flex flex-col">
-                        <span class="text-sm font-medium truncate max-w-[250px]">{{ file.name }}</span>
-                        <span class="text-xs text-muted-foreground">{{ (file.size / 1024).toFixed(1) }} KB</span>
-                      </div>
-                    </div>
-                    <Button type="button" variant="ghost" size="icon" title="Rimuovi documento" @click.prevent="togliFile">
-                      <X class="w-4 h-4 text-red-500 hover:text-red-600" />
-                    </Button>
-                  </Item>
-                </div>
-
-                <InputError :message="form.errors.file" class="mt-2" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card class="border-dashed shadow-sm bg-slate-50/50 dark:bg-slate-900/20">
-          <CardHeader class="pb-3 border-b border-dashed mb-4">
-            <CardTitle class="text-base font-semibold">Impostazioni</CardTitle>
-            <CardDescription>Configura la visibilità del documento.</CardDescription>
-          </CardHeader>
-          <CardContent class="space-y-6">
-            <div class="grid grid-cols-1 gap-x-4 gap-y-4 sm:grid-cols-6">
-              <div class="sm:col-span-3">
-                <div class="flex items-center gap-2 min-h-[24px] mb-1">
-                  <Label for="is_published">Visibilità</Label>
-                  <HoverCard>
-                    <HoverCardTrigger as-child>
-                      <button type="button" class="text-slate-400 hover:text-primary outline-none">
-                        <Info class="w-4 h-4" />
-                      </button>
-                    </HoverCardTrigger>
-                    <HoverCardContent class="w-80 p-4 bg-white dark:bg-slate-900 border-slate-200 shadow-xl">
-                      <h4 class="text-sm font-bold mb-2">Visibilità</h4>
-                      <p class="text-xs text-slate-500 leading-relaxed">
-                        Scegli se la persona vede il documento nella sua area riservata, oppure se resta
-                        a uso interno dell'amministratore.
-                      </p>
-                    </HoverCardContent>
-                  </HoverCard>
-                </div>
-                <v-select
-                  id="is_published"
-                  v-model="form.is_published"
-                  class="w-full premium-select bg-white dark:bg-slate-950 mt-1"
-                  :options="publishedConstants"
-                  label="label"
-                  placeholder="Seleziona visibilità"
-                  :reduce="(is_published: PublishedType) => is_published.value"
-                  @update:model-value="form.clearErrors('is_published')"
-                >
-                  <template #option="{ label, icon }">
-                    <div class="flex items-center gap-2">
-                      <component :is="icon" class="w-4 h-4 text-muted-foreground" />
-                      <span>{{ trans(label) }}</span>
-                    </div>
-                  </template>
-                  <template #selected-option="{ label, icon }">
-                    <div v-if="label" class="flex items-center gap-2">
-                      <component :is="icon" class="w-4 h-4 text-muted-foreground" />
-                      <span>{{ trans(label) }}</span>
-                    </div>
-                  </template>
-                </v-select>
-                <InputError :message="form.errors.is_published" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <div class="flex items-center justify-end gap-3">
+  <AppLayout :breadcrumbs="breadcrumbs" sfondo="grigio">
+    <div class="min-h-full">
+      <form
+        class="mx-auto w-full max-w-7xl space-y-5 px-4 pt-4 pb-24 sm:px-6 md:pt-6 md:pb-0"
+        @submit.prevent="salva"
+      >
+        <!-- Barra superiore (decisione 924: ‹ Documenti | Storia, Guida; Salva e Annulla solo in basso) -->
+        <div class="flex flex-wrap items-center justify-between gap-3">
           <Link
-            :href="generatePath('anagrafiche/:anagrafica/documenti', { anagrafica: props.anagrafica.id })"
-            class="inline-flex items-center justify-center h-9 px-6 rounded-md border border-input bg-background text-sm font-semibold hover:bg-accent hover:text-accent-foreground transition-all shadow-sm"
+            :href="ritorno"
+            data-azione="torna-documenti"
+            class="inline-flex h-[30px] shrink-0 items-center gap-1.5 rounded-lg border border-neutral-300 dark:border-neutral-700 dark:bg-neutral-800 dark:hover:bg-neutral-700 bg-card px-2.5 text-xs font-semibold text-foreground shadow-2xs transition-colors hover:bg-muted/70"
           >
-            Annulla
+            <ChevronLeft class="size-3.5 shrink-0" aria-hidden="true" />
+            <span>Documenti</span>
           </Link>
 
-          <Button type="submit" :disabled="form.processing" class="h-9 px-8 text-sm font-semibold shadow-md gap-2">
-            <LoaderCircle v-if="form.processing" class="h-4 w-4 animate-spin" />
-            <Save v-else class="h-4 w-4" />
-            Salva modifiche
-          </Button>
+          <div
+            class="flex flex-wrap items-center gap-2 [&_button[data-testid='pulsante-storia']]:h-[30px] [&_button[data-testid='pulsante-storia']]:rounded-lg [&_button[data-testid='pulsante-storia']]:border-neutral-300 [&_button[data-testid='pulsante-storia']]:dark:border-neutral-700 [&_button[data-testid='pulsante-storia']]:dark:bg-neutral-800 [&_button[data-testid='pulsante-storia']]:dark:hover:bg-neutral-700 [&_button[data-testid='pulsante-storia']]:bg-card [&_button[data-testid='pulsante-storia']]:px-2.5 [&_button[data-testid='pulsante-storia']]:text-xs [&_button[data-testid='pulsante-storia']]:font-medium [&_button[data-testid='pulsante-storia']]:text-foreground [&_button[data-testid='pulsante-storia']]:shadow-2xs [&_button[data-testid='pulsante-storia']]:hover:bg-muted/70"
+          >
+            <StoriaDellaScheda tipo="documento" :id="props.documento.id" />
+
+            <button
+              type="button"
+              data-azione="guida"
+              class="inline-flex h-[30px] cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-neutral-950 px-2.5 text-xs font-semibold whitespace-nowrap text-white shadow-2xs transition-colors hover:bg-neutral-800 dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200"
+              @click="guidaAperta = true"
+            >
+              <BookOpen class="size-3.5 shrink-0" aria-hidden="true" />
+              <span>Guida</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Intestazione persona -->
+        <section
+          data-intestazione-persona
+          aria-label="Persona del documento"
+          class="flex min-w-0 items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 shadow-2xs md:px-5"
+        >
+          <div
+            data-iniziali-persona
+            class="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-background text-xs font-bold tracking-tight text-foreground"
+            aria-hidden="true"
+          >
+            {{ inizialiPersona(anagrafica.nome) }}
+          </div>
+          <div class="min-w-0">
+            <p class="text-xs font-medium text-muted-foreground">Modifica documento di</p>
+            <h1 class="break-words text-base leading-snug font-semibold tracking-tight text-foreground">
+              <span class="sr-only">Modifica documento — </span>{{ anagrafica.nome }}
+            </h1>
+          </div>
+        </section>
+
+        <!-- Griglia a 2 colonne -->
+        <div class="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
+          <!-- Colonna sinistra: Contenuto documento -->
+          <div class="min-w-0 space-y-4">
+            <section class="rounded-xl border border-border bg-card shadow-2xs">
+              <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 px-4 py-3 md:px-5">
+                <h2 class="text-sm font-semibold text-foreground">Contenuto documento</h2>
+                <span class="text-xs text-muted-foreground">Campi obbligatori *</span>
+              </div>
+
+              <div class="space-y-4 p-4 md:p-5">
+                <div class="space-y-1.5">
+                  <Label for="name" class="text-xs font-semibold text-foreground">
+                    Nome documento
+                    <span class="text-red-600 dark:text-red-400" aria-hidden="true">*</span>
+                  </Label>
+                  <Input
+                    id="name"
+                    v-model="form.name"
+                    class="h-9 rounded-lg border-border bg-card shadow-none"
+                    :class="form.errors.name ? 'border-red-500 dark:border-red-400' : ''"
+                    placeholder="Es. carta d'identità"
+                    @input="form.clearErrors('name')"
+                  />
+                  <InputError :message="form.errors.name" />
+                </div>
+
+                <div class="space-y-1.5">
+                  <div class="flex items-center justify-between gap-2">
+                    <Label for="description" class="text-xs font-semibold text-foreground">Descrizione</Label>
+                    <span class="text-xs text-muted-foreground">Facoltativa</span>
+                  </div>
+                  <Textarea
+                    id="description"
+                    v-model="form.description"
+                    class="min-h-[120px] rounded-lg border-border bg-card shadow-none"
+                    :class="form.errors.description ? 'border-red-500 dark:border-red-400' : ''"
+                    placeholder="Descrizione facoltativa del documento"
+                    @input="form.clearErrors('description')"
+                  />
+                  <InputError :message="form.errors.description" />
+                </div>
+
+                <div class="space-y-2">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-xs font-semibold text-foreground">File PDF</span>
+                    <span class="text-xs text-muted-foreground">Facoltativo</span>
+                  </div>
+
+                  <RiquadroDiCaricamento
+                    ref="riquadroRef"
+                    id="file-upload"
+                    titolo="Sostituisci il file"
+                    frase="Trascina qui il file nuovo oppure clicca per selezionarlo."
+                    :riga="`Lascia vuoto per tenere quello attuale · solo PDF (max ${limiteFile})`"
+                    accept="application/pdf"
+                    :errore="Boolean(form.errors.file)"
+                    @scegli="sceltoNelRiquadro"
+                  />
+
+                  <FileScelto
+                    v-if="file"
+                    data-file-selezionato
+                    :file="file"
+                    azione="rimuovi-file"
+                    togli="Rimuovi"
+                    @togli="togliFile"
+                  />
+
+                  <InputError :message="form.errors.file" />
+                </div>
+              </div>
+            </section>
+          </div>
+
+          <!-- Colonna destra: Impostazioni e Versioni di prima (decisione 922) -->
+          <div data-colonna-destra class="min-w-0 space-y-4">
+            <section data-card-impostazioni class="rounded-xl border border-border bg-card shadow-2xs">
+              <div class="border-b border-border/70 px-4 py-3 md:px-5">
+                <h2 class="text-sm font-semibold text-foreground">Impostazioni</h2>
+              </div>
+
+              <div class="space-y-3 p-4 md:p-5">
+                <div class="space-y-1.5">
+                  <Label for="is_published" class="text-xs font-semibold text-foreground">Visibilità</Label>
+                  <MenuFiltroSelect
+                    id="is_published"
+                    :model-value="visibilitaSelezionata"
+                    :options="opzioniVisibilita"
+                    :searchable="false"
+                    :clearable="false"
+                    altezza-media
+                    :errore="Boolean(form.errors.is_published)"
+                    aria-label="Visibilità"
+                    @update:model-value="impostaVisibilita"
+                  />
+                  <p class="text-xs leading-relaxed text-muted-foreground">
+                    Scegli se la persona vede il documento nella sua area riservata, oppure se resta a uso interno dell'amministratore.
+                  </p>
+                  <InputError :message="form.errors.is_published" />
+                </div>
+              </div>
+            </section>
+
+            <!-- Le versioni di prima del file (decisioni 559 e 922): sola lettura, sotto Impostazioni. -->
+            <VersioniDiPrima
+              :versioni="props.versioni ?? []"
+              :documento-id="props.documento.id"
+              rotta="anagrafiche.documenti.versioni.download"
+              :parametri="{ anagrafica: props.anagrafica.id }"
+              aspetto="scheda"
+            />
+          </div>
+        </div>
+
+        <!-- Azioni in basso (desktop: sticky, Salva poi Annulla) -->
+        <div class="sticky bottom-0 z-20 hidden items-center justify-end gap-2 border-t border-border bg-slate-50 py-3 md:flex dark:bg-zinc-950">
+            <AvvisoNonSalvato :visibile="form.hasErrors" class="mr-1" />
+          <button
+            type="submit"
+            :disabled="form.processing"
+            data-azione="salva-basso"
+            class="inline-flex h-[30px] cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-neutral-950 px-3 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200"
+          >
+            <LoaderCircle v-if="form.processing" class="size-3.5 shrink-0 animate-spin" aria-hidden="true" />
+            <Check v-else class="size-3.5 shrink-0" aria-hidden="true" />
+            <span>Salva</span>
+          </button>
+
+          <Link
+            :href="ritorno"
+            data-azione="annulla-basso"
+            class="inline-flex h-[30px] items-center justify-center gap-1.5 rounded-lg border border-neutral-300 dark:border-neutral-700 dark:bg-neutral-800 dark:hover:bg-neutral-700 bg-card px-3 text-xs font-semibold text-foreground shadow-2xs transition-colors hover:bg-muted/70"
+          >
+            <X class="size-3.5 shrink-0" aria-hidden="true" />
+            <span>Annulla</span>
+          </Link>
+        </div>
+
+        <!-- Barra fissa al telefono (Salva poi Annulla) -->
+        <div class="fixed inset-x-0 bottom-0 z-40 flex flex-wrap items-center gap-2 border-t border-border bg-card/95 px-4 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] backdrop-blur md:hidden">
+            <AvvisoNonSalvato :visibile="form.hasErrors" class="w-full" />
+          <button
+            type="submit"
+            :disabled="form.processing"
+            data-azione="salva-mobile"
+            class="inline-flex h-[34px] flex-[1.6] cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-neutral-950 px-3 text-xs font-semibold text-white transition-colors hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200"
+          >
+            <LoaderCircle v-if="form.processing" class="size-3.5 shrink-0 animate-spin" aria-hidden="true" />
+            <Check v-else class="size-3.5 shrink-0" aria-hidden="true" />
+            <span>Salva</span>
+          </button>
+
+          <Link
+            :href="ritorno"
+            class="inline-flex h-[34px] flex-1 items-center justify-center gap-1.5 rounded-lg border border-border bg-card px-3 text-xs font-semibold text-foreground transition-colors hover:bg-muted/70"
+          >
+            <X class="size-3.5 shrink-0" aria-hidden="true" />
+            <span>Annulla</span>
+          </Link>
         </div>
       </form>
-
-      <!-- Le versioni di prima del file (decisione 559): sola lettura, con lo scaricamento dalla scheda della persona. -->
-      <VersioniDiPrima :versioni="props.versioni ?? []" :documento-id="props.documento.id" rotta="anagrafiche.documenti.versioni.download"
-        :parametri="{ anagrafica: props.anagrafica.id }" />
     </div>
+
+    <!-- Cassetto Guida -->
+    <Sheet :open="guidaAperta" @update:open="guidaAperta = $event">
+      <SheetContent class="w-full overflow-y-auto p-0 sm:w-[600px] sm:max-w-2xl" data-guida="modifica-documento-anagrafica">
+        <div class="px-6 py-8">
+          <SheetHeader class="mb-7">
+            <div class="mb-2 flex items-center gap-3">
+              <div class="rounded-lg bg-neutral-950 p-2 text-white dark:bg-white dark:text-neutral-950">
+                <FileText class="size-5" aria-hidden="true" />
+              </div>
+              <SheetTitle class="text-xl font-bold tracking-tight">Guida: modifica documento</SheetTitle>
+            </div>
+            <SheetDescription class="text-sm text-muted-foreground">
+              Documento archiviato sulla scheda di {{ anagrafica.nome }}.
+            </SheetDescription>
+          </SheetHeader>
+
+          <div class="space-y-6 text-sm text-foreground/85">
+            <section>
+              <h3 class="mb-2.5 flex items-center gap-2 text-base font-semibold text-foreground">
+                <FileUp class="size-4" aria-hidden="true" />
+                Sostituire il file
+              </h3>
+              <div class="rounded-xl border border-border bg-muted/40 p-4">
+                <ul class="space-y-2.5 text-[13px] leading-relaxed">
+                  <li class="flex gap-2">
+                    <ChevronRight class="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                    <span>
+                      Lascia l'area vuota per tenere il file attuale. Se ne carichi uno nuovo (PDF, fino a {{ limiteFile }}), prende il posto di quello attuale; quello di prima resta in «Versioni di prima», da dove si può scaricare.
+                    </span>
+                  </li>
+                </ul>
+              </div>
+            </section>
+
+            <section>
+              <h3 class="mb-2.5 flex items-center gap-2 text-base font-semibold text-foreground">
+                <FileText class="size-4" aria-hidden="true" />
+                Dettagli
+              </h3>
+              <div class="rounded-xl border border-border bg-muted/40 p-4">
+                <ul class="space-y-2.5 text-[13px] leading-relaxed">
+                  <li class="flex gap-2">
+                    <ChevronRight class="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                    <span>Inserisci un nome chiaro e una descrizione facoltativa.</span>
+                  </li>
+                </ul>
+              </div>
+            </section>
+
+            <section>
+              <h3 class="mb-2.5 flex items-center gap-2 text-base font-semibold text-foreground">
+                <Eye class="size-4" aria-hidden="true" />
+                Visibilità
+              </h3>
+              <div class="rounded-xl border border-border bg-muted/40 p-4">
+                <ul class="space-y-2.5 text-[13px] leading-relaxed">
+                  <li class="flex gap-2">
+                    <ChevronRight class="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                    <span>Scegli se la persona lo vede nella sua area riservata o se resta a uso interno.</span>
+                  </li>
+                </ul>
+              </div>
+            </section>
+          </div>
+        </div>
+      </SheetContent>
+    </Sheet>
   </AppLayout>
 </template>
-
-<!--
-  ⚠️ **Il foglio di stile di `vue-select` va importato dalla pagina che lo usa.**
-  Senza questa riga la tendina si disegna nuda: alta il doppio, con la crocetta e la freccia
-  impilate sotto al valore invece che in fondo alla riga. Non è un caso isolato — tutte le pagine
-  del fornitore che montano `v-select` hanno la stessa riga in coda, e mancava solo qui.
--->
-<style src="vue-select/dist/vue-select.css"></style>

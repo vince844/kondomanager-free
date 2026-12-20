@@ -36,18 +36,14 @@ describe('ContatoriElenco', () => {
         expect(wrapper.classes()).toContain('text-xs');
     });
 
-    test('uno zero è in grigio più chiaro di un numero, e leggibile nel tema scuro', () => {
+    // Coda 1070: il grigio di prima (`gray-400`) aveva un contrasto di 2,6 su bianco; ora è quello dei testi secondari, che si legge nei due temi.
+    test('uno zero è in grigio, un numero è nero: si leggono tutti e due', () => {
         const wrapper = mount(Contatori, { props: { contatori: { commenti: 0, allegati: 2, in_attesa: 0 } } });
         const zero = wrapper.find('[data-contatore="commenti"]').classes();
         const pieno = wrapper.find('[data-contatore="allegati"]').classes();
 
-        expect(zero).toContain('text-gray-400');
-        expect(zero.some((c) => c.startsWith('dark:text-'))).toBe(true);
-        expect(pieno).toContain('text-gray-700');
-        // Nel tema scuro il numero è più chiaro dello zero: lo zero resta il più spento anche lì.
-        expect(pieno).toContain('dark:text-slate-200');
-        expect(zero).toContain('dark:text-slate-500');
-        expect(pieno.some((c) => c.startsWith('dark:text-'))).toBe(true);
+        expect(zero).toContain('text-muted-foreground');
+        expect(pieno).toContain('text-foreground');
     });
 
     // Decisione 463: ciò che aspetta dice che cosa è, commenti e allegati separati, in un'etichetta piccola (la scritta resta a 12 px).

@@ -162,7 +162,9 @@ describe('la «i» è l\'icona del resto del programma', () => {
         expect(b.text()).toBe('');
         expect(b.attributes('aria-label')).toBe('Una spiegazione.');
         const icona = b.get('svg');
-        expect(icona.classes()).toEqual(expect.arrayContaining(['h-3.5', 'w-3.5', 'text-slate-400', 'dark:text-slate-500']));
+        expect(icona.classes()).toEqual(expect.arrayContaining(['h-3.5', 'w-3.5']));
+        // Il colore sta sul bottone (decisione del 05/12/2026): grigia, nera al passaggio, come tutte le «i» dello studio.
+        expect(b.classes()).toEqual(expect.arrayContaining(['text-muted-foreground', 'hover:text-foreground']));
         expect(b.classes()).not.toContain('rounded-full');
         const sorgente = readFileSync(resolve(__dirname, 'convocazione/EntroQuandoSpedire.vue'), 'utf8');
         expect(sorgente).toContain('<Info');

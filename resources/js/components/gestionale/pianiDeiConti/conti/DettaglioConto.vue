@@ -431,7 +431,7 @@ const statusColorClass = computed(() => {
                                 ></span>
                               </div>
                             </TooltipTrigger>
-                            <TooltipContent side="top" class="text-[10px] font-bold uppercase tracking-wider px-2 py-1">
+                            <TooltipContent side="top">
                               Piano {{ item.stato === 'approvato' ? 'Approvato' : 'in Bozza' }}
                             </TooltipContent>
                           </Tooltip>
@@ -648,10 +648,10 @@ const statusColorClass = computed(() => {
                     </Button>
                   </span>
                 </TooltipTrigger>
-                <TooltipContent v-if="ripartizioneBloccata" side="top" class="text-[11px] max-w-[200px] text-center">
+                <TooltipContent v-if="ripartizioneBloccata" side="top">
                   Piano rate approvato: ripartizione bloccata.
                 </TooltipContent>
-                <TooltipContent v-else-if="aggiungiDisabilitato" side="top" class="text-[11px] max-w-[200px] text-center">
+                <TooltipContent v-else-if="aggiungiDisabilitato" side="top">
                   Coefficienti al 100%. Modifica le tabelle esistenti prima di aggiungerne una nuova.
                 </TooltipContent>
               </Tooltip>
@@ -702,7 +702,7 @@ const statusColorClass = computed(() => {
                             {{ tabella.nome }}
                           </span>
                         </TooltipTrigger>
-                        <TooltipContent side="top" class="text-xs max-w-[240px]">
+                        <TooltipContent side="top">
                           {{ tabella.nome }}
                         </TooltipContent>
                       </Tooltip>
@@ -759,7 +759,7 @@ const statusColorClass = computed(() => {
                               </Button>
                             </span>
                           </TooltipTrigger>
-                          <TooltipContent side="top" class="text-[10px]">
+                          <TooltipContent side="top">
                             {{ ripartizioneBloccata ? 'Piano approvato — bloccato' : 'Modifica' }}
                           </TooltipContent>
                         </Tooltip>
@@ -784,7 +784,7 @@ const statusColorClass = computed(() => {
                               </Button>
                             </span>
                           </TooltipTrigger>
-                          <TooltipContent side="top" class="text-[10px]">
+                          <TooltipContent side="top">
                             {{ ripartizioneBloccata ? 'Piano approvato — bloccato' : 'Rimuovi' }}
                           </TooltipContent>
                         </Tooltip>

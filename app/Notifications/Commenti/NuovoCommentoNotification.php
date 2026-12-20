@@ -46,7 +46,7 @@ class NuovoCommentoNotification extends LocalizedNotification implements ShouldQ
         }
 
         $commentable = $commento->commentable;
-        if (! $commentable || ! $this->preferenzaAncoraAccesa($notifiable, 'nuovo', $commentable instanceof Comunicazione)) {
+        if (! $commentable || ! $this->preferenzaAncoraAccesa($notifiable, 'nuovo', $commentable instanceof Comunicazione, $commento->autore)) {
             return false;
         }
 
@@ -84,7 +84,8 @@ class NuovoCommentoNotification extends LocalizedNotification implements ShouldQ
 
         return (new MailMessage)
             ->subject(__($subjectKey, ['entity' => $titoloEntita]))
-            ->greeting(__($greetingKey))
+            // Il saluto con il nome di chi la riceve, come le altre mail delle comunicazioni (19/12/2026, prova a video della 1.13.0-beta.5).
+            ->greeting(__($greetingKey, ['name' => self::nomeComeTesto($notifiable->name ?? null)]))
             ->line(__($line1Key, ['user' => self::nomeComeTesto($autoreNome)]))
             ->line(Str::limit(self::testoComeTesto($this->commento->corpo), 200))
             ->action(__($actionKey), $url)
@@ -120,10 +121,10 @@ class NuovoCommentoNotification extends LocalizedNotification implements ShouldQ
             $commentable = $this->commento->commentable;
             $prefix = RouteHelper::getRoutePrefixForUser($notifiable);
             if ($commentable instanceof Comunicazione) {
-                return route("{$prefix}.comunicazioni.show", $commentable) . '#commenti';
+                return route("{$prefix}.comunicazioni.show", $commentable) . \App\Support\Commenti\AncoraDeiCommenti::per($prefix);
             }
             if ($commentable instanceof Segnalazione) {
-                return route("{$prefix}.segnalazioni.show", $commentable) . '#commenti';
+                return route("{$prefix}.segnalazioni.show", $commentable) . \App\Support\Commenti\AncoraDeiCommenti::per($prefix);
             }
         } catch (\Throwable) {
             // fallback silenzioso

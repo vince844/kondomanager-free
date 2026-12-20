@@ -4,86 +4,44 @@ Copyright (C) Vincenzo Vecchio — KondoManager, https://github.com/vince844/kon
 Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 -->
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue';
-import { watchDebounced } from '@vueuse/core';
-import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
-import AppLayout from '@/layouts/AppLayout.vue';
-import PageHeaderGuide from '@/components/PageHeaderGuide.vue';
-import ConfirmDialog from '@/components/ConfirmDialog.vue';
-import FormCommento from '@/components/commenti/FormCommento.vue';
-import { useConfermaEliminazione } from '@/composables/useConfermaEliminazione';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Input } from '@/components/ui/input';
-import { Checkbox } from '@/components/ui/checkbox';
-import {
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
-} from '@/components/ui/table';
-import vSelect from 'vue-select';
-import 'vue-select/dist/vue-select.css';
-import {
-    Popover,
-    PopoverContent,
-    PopoverTrigger,
-} from '@/components/ui/popover';
-import {
-    HoverCard,
-    HoverCardContent,
-    HoverCardTrigger,
-} from '@/components/ui/hover-card';
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuLabel,
-    DropdownMenuSeparator,
-    DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import { Calendar } from '@/components/ui/calendar';
-import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle,
-} from '@/components/ui/dialog';
-import {
-    Empty,
-    EmptyDescription,
-    EmptyHeader,
-    EmptyMedia,
-    EmptyTitle,
-} from '@/components/ui/empty';
+/**
+ * La pagina «Commenti» dello studio a card (decisione 940), sul modello della pagina «Allegati».
+ *
+ * - In alto le linguette dello stato, come nei documenti (decisione 971): «Tutti», «Pubblicati», «In attesa», «Nascosti»
+ *   (solo a chi modera) (parametro `stato`, una alla volta); a destra la Guida.
+ * - Le card: «Nelle segnalazioni» e «Nelle comunicazioni» (la voce del gruppo «Dove» del menu, scelta da sola) e «Questo
+ *   mese» (parametro `card`). Valgono insieme alla linguetta.
+ * - La barra: ricerca, «Tutti i condomini», il menu «Filtri» con le date, il conteggio; sotto, le etichette.
+ * - La selezione: un'azione in blocco c'è se vale per almeno uno dei scelti; il server la applica a ognuno con le regole
+ *   della scheda e dice quanti ne ha fatti.
+ * - Ogni commento è una `CardCommentoStudio`, con la risposta dentro la card.
+ *
+ * Le regole delle card e dei filtri sono nel server (`App\Services\Commenti\CardElencoCommenti`). Ogni cambio è una visita
+ * parziale (standard 16): i filtri chiedono l'elenco, le azioni anche i numeri.
+ */
+import { computed, onMounted, ref, watch } from 'vue';
+import { Head, router, useForm, usePage } from '@inertiajs/vue3';
+import { BookOpen, Check, CircleCheck, Eye, EyeOff, Megaphone, MessageSquare, Search, Trash2, Wrench, X } from 'lucide-vue-next';
 import Alert from '@/components/Alert.vue';
-import {
-    Calendar as CalendarIcon,
-    Check,
-    ChevronLeft,
-    ChevronRight,
-    ChevronsLeft,
-    ChevronsRight,
-    Eye,
-    EyeOff,
-    ExternalLink,
-    Info,
-    MessageSquare,
-    MessageSquareReply,
-    MoreHorizontal,
-    Pencil,
-    SearchX,
-    ShieldCheck,
-    Trash2,
-    X,
-} from 'lucide-vue-next';
-import { parseDate, type DateValue } from '@internationalized/date';
-import { trans, transChoice } from 'laravel-vue-i18n';
-import type { CommentiFiltri, CommentoRigaPagina } from '@/types/commentiPagina';
+import ElencoInCaricamento from '@/components/ElencoInCaricamento.vue';
+import BarraPaginazioneElenco from '@/components/BarraPaginazioneElenco.vue';
+import ConfirmDialog from '@/components/ConfirmDialog.vue';
+import LinguetteStatoElenco, { type Linguetta } from '@/components/LinguetteStatoElenco.vue';
+import type { GruppoFiltri } from '@/components/MenuFiltriAGruppi.vue';
+import CardCommentoStudio from '@/components/commenti/CardCommentoStudio.vue';
+import BarraFiltriModerazione from '@/components/moderazione/BarraFiltriModerazione.vue';
+import BarraSceltaElenco from '@/components/moderazione/BarraSceltaElenco.vue';
+import CasellaTuttiElenco from '@/components/moderazione/CasellaTuttiElenco.vue';
+import CardNumeriElenco, { type CardNumero } from '@/components/moderazione/CardNumeriElenco.vue';
+import GuidaModerazioneStudio from '@/components/moderazione/GuidaModerazioneStudio.vue';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { useConfermaEliminazione } from '@/composables/useConfermaEliminazione';
+import { useElencoModerazione } from '@/composables/useElencoModerazione';
+import AppLayout from '@/layouts/AppLayout.vue';
+import { doveDaSola, vociDopoLaCard, type VoceDove } from '@/lib/moderazione/cardDove';
+import { rigaSubito, spostaNelConteggio } from '@/lib/rigaSubito';
+import type { CommentiFiltri, CommentoRigaPagina, CommentoStatoPagina } from '@/types/commentiPagina';
+import type { Flash } from '@/types/flash';
 
 interface PaginatedCommenti {
     data: CommentoRigaPagina[];
@@ -91,358 +49,231 @@ interface PaginatedCommenti {
     last_page: number;
     per_page: number;
     total: number;
-    links: Array<{ url: string | null; label: string; active: boolean }>;
 }
 
-interface CondominioOption {
-    id: number;
-    nome: string;
+const props = withDefaults(
+    defineProps<{
+        commenti: PaginatedCommenti;
+        filtri: CommentiFiltri;
+        condomini: Array<{ id: number; nome: string }>;
+        conteggi_card?: { tutti: number; pubblicati?: number; in_attesa: number; nascosti: number; questo_mese: number } | null;
+        conteggi_filtri?: Record<string, number> | null;
+        puo_moderare?: boolean;
+        commenti_per_condominio?: Record<string, number> | null;
+    }>(),
+    {
+        conteggi_card: null,
+        conteggi_filtri: null,
+        puo_moderare: false,
+        commenti_per_condominio: null,
+    },
+);
+
+const page = usePage<{ flash?: { message?: Flash } }>();
+const flashMessage = computed(() => page.props.flash?.message);
+const guidaAperta = ref(false);
+
+// Standard 16: i filtri chiedono l'elenco; le azioni anche i numeri, che un'approvazione o una risposta cambiano.
+const PROPS_DOPO_AZIONE = ['commenti', 'flash', 'conteggi_card', 'conteggi_filtri', 'commenti_per_condominio', 'commenti_in_attesa', 'inbox_count'];
+
+const scelti = ref<number[]>([]);
+const rispostaAperta = ref<number | null>(null);
+
+const { inCorso, caricamentoVisibile, precarica, filtroMostrato, vai, vaiAPagina, cambiaRighe } = useElencoModerazione({
+    rotta: 'admin.commenti.index',
+    filtri: () => props.filtri,
+    perPage: () => props.commenti.per_page,
+    only: ['commenti', 'filtri', 'flash'],
+    primaDiAndare: () => {
+        scelti.value = [];
+        rispostaAperta.value = null;
+    },
+});
+
+const tutti = computed(() => props.conteggi_card?.tutti ?? props.commenti.total);
+
+// ── Le linguette dello stato (decisione 971) ─────────────────────────────────────────────────────────────────────────
+// I valori sono quelli del commento: `pubblicato`, `in_attesa`, `nascosto`. Si escludono, quindi niente riga. I nascosti
+// li vede solo chi modera: agli altri la linguetta direbbe sempre zero.
+// La linguetta e le card si accendono al clic, prima che il server risponda (`filtroMostrato`).
+const statoAttivo = computed(() => filtroMostrato('stato') || 'tutti');
+
+const linguette = computed<Linguetta[]>(() => {
+    const inAttesa = props.conteggi_card?.in_attesa ?? 0;
+    return [
+        { chiave: 'tutti', etichetta: 'Tutti', numero: tutti.value },
+        { chiave: 'pubblicato', etichetta: 'Pubblicati', numero: props.conteggi_card?.pubblicati ?? 0 },
+        { chiave: 'in_attesa', etichetta: 'In attesa', numero: inAttesa, evidenzia: inAttesa > 0 },
+        ...(props.puo_moderare ? [{ chiave: 'nascosto', etichetta: 'Nascosti', numero: props.conteggi_card?.nascosti ?? 0 }] : []),
+    ];
+});
+
+function scegliStato(chiave: string): void {
+    vai({ stato: chiave === 'tutti' ? null : chiave });
 }
 
-interface Props {
-    commenti: PaginatedCommenti;
-    filtri: CommentiFiltri;
-    condomini: CondominioOption[];
+/** Passando sopra una linguetta la risposta del server si prepara: al clic l'elenco cambia senza attesa. */
+function preparaStato(chiave: string): void {
+    precarica({ stato: chiave === 'tutti' ? null : chiave });
 }
 
-const props = defineProps<Props>();
-const page = usePage();
-const flashMessage = computed(() => (page.props.flash as { message?: { message: string; type: string } })?.message);
+// ── Le card: dove sono e «Questo mese» ───────────────────────────────────────────────────────────────────────────────
+const questoMese = computed(() => filtroMostrato('card') === 'questo_mese');
 
-// Standard 16 (la potenza di Inertia): i filtri, la paginazione e le azioni aggiornano l'elenco con una visita parziale,
-// senza ricaricare il resto della pagina.
-const PROPS_ELENCO = ['commenti', 'filtri'];
-const PROPS_DOPO_AZIONE = ['commenti', 'flash'];
-
-// Array vuoto per forzare l'header in modalità compatta, allineato agli altri elenchi
-const breadcrumbs: never[] = [];
-
-const pageGuides = computed(() => [
-    {
-        title: trans('commenti_pagina.guides.overview_title'),
-        description: trans('commenti_pagina.guides.overview_desc'),
-        icon: MessageSquare,
-        colorVariant: 'blue' as const,
-    },
-    {
-        title: trans('commenti_pagina.guides.moderation_title'),
-        description: trans('commenti_pagina.guides.moderation_desc'),
-        icon: ShieldCheck,
-        colorVariant: 'amber' as const,
-    },
-    {
-        title: trans('commenti_pagina.guides.replies_title'),
-        description: trans('commenti_pagina.guides.replies_desc'),
-        icon: MessageSquareReply,
-        colorVariant: 'emerald' as const,
-    },
-]);
-
-const scrollToTop = () => window.scrollTo({ top: 0, behavior: 'smooth' });
-
-onMounted(() => {
-    if (flashMessage.value) scrollToTop();
+const card = computed<CardNumero[]>(() => {
+    const dove = doveDaSola(filtroMostrato('filtri'));
+    return [
+        { chiave: 'segnalazioni', etichetta: 'Nelle segnalazioni', icona: Wrench, numero: props.conteggi_filtri?.segnalazioni ?? 0, attiva: dove === 'segnalazioni' },
+        { chiave: 'comunicazioni', etichetta: 'Nelle comunicazioni', icona: Megaphone, numero: props.conteggi_filtri?.comunicazioni ?? 0, attiva: dove === 'comunicazioni' },
+        { chiave: 'questo_mese', etichetta: 'Questo mese', pallino: 'bg-sky-500', numero: props.conteggi_card?.questo_mese ?? 0, attiva: questoMese.value },
+    ];
 });
 
-watch(flashMessage, (newValue) => {
-    if (newValue) scrollToTop();
+/** Il cambio di un clic su una card: «Questo mese» si accende e si spegne, le altre tolgono o mettono la loro voce. */
+function cambioDellaCard(chiave: string): { card: string | null } | { filtri: string[] } {
+    if (chiave === 'questo_mese') return { card: questoMese.value ? null : 'questo_mese' };
+    return { filtri: vociDopoLaCard(filtroMostrato('filtri'), chiave as VoceDove) };
+}
+
+function scegliCard(chiave: string): void {
+    vai(cambioDellaCard(chiave));
+}
+
+/** Passando sopra una card (o toccandola) si prepara la stessa richiesta che farà il clic. */
+function preparaCard(chiave: string): void {
+    precarica(cambioDellaCard(chiave));
+}
+
+// ── Il menu «Filtri» ─────────────────────────────────────────────────────────────────────────────────────────────────
+const gruppiFiltri = computed<GruppoFiltri[]>(() => {
+    const n = (voce: string) => props.conteggi_filtri?.[voce] ?? null;
+    return [
+        {
+            chiave: 'dove',
+            titolo: 'Dove',
+            voci: [
+                { valore: 'segnalazioni', etichetta: 'Nelle segnalazioni', numero: n('segnalazioni') },
+                { valore: 'comunicazioni', etichetta: 'Nelle comunicazioni', numero: n('comunicazioni') },
+            ],
+        },
+        { chiave: 'discussione', titolo: 'Discussione', voci: [{ valore: 'discussioni', etichetta: 'Con una persona', numero: n('discussioni') }] },
+        {
+            chiave: 'chi',
+            titolo: 'Scritti da',
+            voci: [
+                { valore: 'studio', etichetta: 'Lo studio', numero: n('studio') },
+                { valore: 'portale', etichetta: 'I condòmini, dal portale', numero: n('portale') },
+            ],
+        },
+        { chiave: 'testo', titolo: 'Testo', voci: [{ valore: 'modificati', etichetta: 'Modificati', numero: n('modificati') }] },
+    ];
 });
 
-const statoFiltro = reactive({
-    stato: props.filtri?.stato || 'tutti',
-    tipo: props.filtri?.tipo || 'tutti',
-    condominio_id: props.filtri?.condominio_id ? String(props.filtri.condominio_id) : 'tutti',
-    autore: props.filtri?.autore || '',
-    // Un elemento solo (la segnalazione o la comunicazione), da «Modera» dell'Action inbox: si vede come un'etichetta e si toglie da sé.
-    elemento: (props.filtri?.elemento ? Number(props.filtri.elemento) : null) as number | null,
-    dal: props.filtri?.dal || '',
-    al: props.filtri?.al || '',
+const elemento = computed(() => {
+    if (!props.filtri.elemento) return null;
+    const tipo = props.filtri.tipo === 'comunicazioni' ? 'Comunicazione' : 'Segnalazione';
+    return `${tipo}: ${props.filtri.elemento_nome || `n. ${props.filtri.elemento}`}`;
 });
 
-const selezionati = ref<number[]>([]);
-const mostraConfermaBlocco = ref<'elimina' | 'nascondi' | null>(null);
+const haFiltri = computed(
+    () =>
+        props.filtri.cerca !== '' ||
+        statoAttivo.value !== 'tutti' ||
+        questoMese.value ||
+        props.filtri.filtri.length > 0 ||
+        props.filtri.condominio_id !== null ||
+        !!props.filtri.elemento ||
+        props.filtri.dal !== '' ||
+        props.filtri.al !== '',
+);
+
+function azzera(): void {
+    vai({ cerca: null, stato: null, card: null, filtri: null, condominio_id: null, elemento: null, tipo: null, dal: null, al: null });
+}
+
+const conteggio = computed(() => (props.commenti.total === 1 ? '1 commento' : `${props.commenti.total} commenti`));
+
+// ── La selezione ─────────────────────────────────────────────────────────────────────────────────────────────────────
+const righeScelte = computed(() => props.commenti.data.filter((r) => scelti.value.includes(r.id)));
+// Come prima: un'azione in blocco c'è se vale per almeno uno dei scelti; il server dice quanti ne ha fatti e quanti no.
+const approvaScelti = computed(() => righeScelte.value.some((r) => r.puo_approvare));
+const nascondiScelti = computed(() => righeScelte.value.some((r) => r.puo_nascondere));
+const mostraScelti = computed(() => righeScelte.value.some((r) => r.puo_mostrare));
+const eliminaScelti = computed(() => righeScelte.value.some((r) => r.puo_eliminare));
+
+function alternaScelta(riga: CommentoRigaPagina): void {
+    scelti.value = scelti.value.includes(riga.id) ? scelti.value.filter((id) => id !== riga.id) : [...scelti.value, riga.id];
+}
+
+// ── Le azioni sulla riga: le rotte della scheda, così le notifiche sono le stesse ────────────────────────────────────
+// La riga cambia subito (`rigaSubito`), prima che il server risponda: esce dalla linguetta che non la mostrerebbe più, e
+// con lei cambiano i numeri delle linguette e quello accanto a «Commenti» nel menu in alto. La risposta porta quelli veri.
 const azioneInCorso = ref(false);
-const apertoDal = ref(false);
-const apertoAl = ref(false);
 
-// Le conferme della riga: il dato sopravvive alla chiusura della finestra (vedi `useConfermaEliminazione`).
-const eliminazione = useConfermaEliminazione<CommentoRigaPagina>();
-const occultamento = useConfermaEliminazione<CommentoRigaPagina>();
+const NUMERO_DELLO_STATO: Record<CommentoStatoPagina, string> = { pubblicato: 'pubblicati', in_attesa: 'in_attesa', nascosto: 'nascosti' };
 
-// Le finestre «Rispondi» e «Modifica».
-const rigaRisposta = ref<CommentoRigaPagina | null>(null);
-const apertaRisposta = ref(false);
-const rigaModifica = ref<CommentoRigaPagina | null>(null);
-const apertaModifica = ref(false);
-const formModifica = useForm({ corpo: '' });
-const MAX_CARATTERI = 5000;
-
-function parseIsoDate(iso: string): DateValue | undefined {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return undefined;
-    try {
-        return parseDate(iso);
-    } catch {
-        return undefined;
-    }
-}
-
-function formattaDataBreve(iso: string): string {
-    const parti = iso.split('-');
-    if (parti.length !== 3) return iso;
-    return `${parti[2]}/${parti[1]}/${parti[0]}`;
-}
-
-function selezionaDal(valore: DateValue | undefined) {
-    statoFiltro.dal = valore ? valore.toString() : '';
-    apertoDal.value = false;
-    applicaFiltri();
-}
-
-function selezionaAl(valore: DateValue | undefined) {
-    statoFiltro.al = valore ? valore.toString() : '';
-    apertoAl.value = false;
-    applicaFiltri();
-}
-
-function parametriFiltro(): Record<string, string | number> {
-    const params: Record<string, string | number> = {};
-    if (statoFiltro.stato && statoFiltro.stato !== 'tutti') {
-        params.stato = statoFiltro.stato;
-    }
-    if (statoFiltro.tipo && statoFiltro.tipo !== 'tutti') {
-        params.tipo = statoFiltro.tipo;
-    }
-    if (statoFiltro.condominio_id && statoFiltro.condominio_id !== 'tutti') {
-        params.condominio_id = Number(statoFiltro.condominio_id);
-    }
-    if (statoFiltro.autore.trim() !== '') {
-        params.autore = statoFiltro.autore.trim();
-    }
-    if (statoFiltro.elemento !== null) {
-        params.elemento = statoFiltro.elemento;
-    }
-    if (statoFiltro.dal !== '') {
-        params.dal = statoFiltro.dal;
-    }
-    if (statoFiltro.al !== '') {
-        params.al = statoFiltro.al;
-    }
-    return params;
-}
-
-// I menu dei filtri e delle righe per pagina sono `v-select` (decisione 392): le voci con il valore e la scritta.
-type Voce = { valore: string; etichetta: string };
-const valoreDellaVoce = (v: Voce) => v.valore;
-const vociStato = computed<Voce[]>(() => [
-    { valore: 'tutti', etichetta: trans('commenti_pagina.filters.status_all') },
-    { valore: 'in_attesa', etichetta: trans('commenti_pagina.filters.status_pending') },
-    { valore: 'pubblicato', etichetta: trans('commenti_pagina.filters.status_published') },
-    { valore: 'nascosto', etichetta: trans('commenti_pagina.filters.status_hidden') },
-]);
-const vociTipo = computed<Voce[]>(() => [
-    { valore: 'tutti', etichetta: trans('commenti_pagina.filters.type_all') },
-    { valore: 'segnalazioni', etichetta: trans('commenti_pagina.filters.type_segnalazioni') },
-    { valore: 'comunicazioni', etichetta: trans('commenti_pagina.filters.type_comunicazioni') },
-]);
-const vociCondominio = computed<Voce[]>(() => [
-    { valore: 'tutti', etichetta: trans('commenti_pagina.filters.condominio_all') },
-    ...props.condomini.map((c) => ({ valore: String(c.id), etichetta: c.nome })),
-]);
-
-function scegliFiltro(campo: 'stato' | 'tipo' | 'condominio_id', valore: string | null) {
-    statoFiltro[campo] = valore ?? 'tutti';
-    applicaFiltri();
-}
-
-// L'elemento scelto (da «Modera» dell'Action inbox) è una coppia con il suo tipo: il server lo vuole con il tipo, e con un altro
-// tipo sarebbe un altro elemento (una segnalazione e una comunicazione possono avere lo stesso numero). Cambiando «Tipo»
-// l'etichetta si toglie; subito, prima che la visita parta.
-watch(
-    () => statoFiltro.tipo,
-    (nuovo, vecchio) => {
-        if (nuovo !== vecchio) statoFiltro.elemento = null;
-    },
-    { flush: 'sync' }
-);
-
-const haFiltriAttivi = computed(
-    () =>
-        statoFiltro.stato !== 'tutti' ||
-        statoFiltro.tipo !== 'tutti' ||
-        statoFiltro.condominio_id !== 'tutti' ||
-        statoFiltro.autore.trim() !== '' ||
-        statoFiltro.elemento !== null ||
-        statoFiltro.dal !== '' ||
-        statoFiltro.al !== ''
-);
-
-watchDebounced(
-    () => statoFiltro.autore,
-    () => {
-        applicaFiltri();
-    },
-    { debounce: 300 }
-);
-
-const opzioniPerPage = computed<number[]>(() => {
-    const consentite = page.props.paginazione?.consentite ?? [10, 15, 25, 50, 100];
-    const inUso = props.commenti.per_page;
-    return consentite.includes(inUso) ? consentite : [...consentite, inUso].sort((a, b) => a - b);
-});
-const vociPerPage = computed<Voce[]>(() => opzioniPerPage.value.map((n) => ({ valore: String(n), etichetta: String(n) })));
-
-function vaiAllElenco(extra: Record<string, number>) {
-    selezionati.value = [];
-    router.get(
-        route('admin.commenti.index'),
-        {
-            ...parametriFiltro(),
-            ...extra,
-        },
-        {
-            preserveState: true,
-            preserveScroll: true,
-            only: PROPS_ELENCO,
-        }
-    );
-}
-
-function cambiaPerPage(nuovo: number | string) {
-    vaiAllElenco({ per_page: Number(nuovo), page: 1 });
-}
-
-function vaiAPagina(pagina: number) {
-    if (pagina < 1 || pagina > props.commenti.last_page || pagina === props.commenti.current_page) {
-        return;
-    }
-    vaiAllElenco({ per_page: props.commenti.per_page, page: pagina });
-}
-
-function applicaFiltri() {
-    vaiAllElenco({ per_page: props.commenti.per_page, page: 1 });
-}
-
-function azzeraFiltri() {
-    statoFiltro.stato = 'tutti';
-    statoFiltro.tipo = 'tutti';
-    statoFiltro.condominio_id = 'tutti';
-    statoFiltro.autore = '';
-    statoFiltro.elemento = null;
-    statoFiltro.dal = '';
-    statoFiltro.al = '';
-    applicaFiltri();
-}
-
-const righeSelezionate = computed(() =>
-    props.commenti.data.filter((r) => selezionati.value.includes(r.id))
-);
-
-const tuttiSelezionati = computed(
-    () =>
-        props.commenti.data.length > 0 &&
-        props.commenti.data.every((r) => selezionati.value.includes(r.id))
-);
-
-// Un pulsante in blocco si accende se la regola concede l'azione ad almeno uno dei commenti scelti: il server applica la
-// regola a ognuno e dice quanti ne ha fatti e quanti no.
-const puoApprovareSelezionati = computed(() => righeSelezionate.value.some((r) => r.puo_approvare));
-const puoNascondereSelezionati = computed(() => righeSelezionate.value.some((r) => r.puo_nascondere));
-const puoMostrareSelezionati = computed(() => righeSelezionate.value.some((r) => r.puo_mostrare));
-const puoEliminareSelezionati = computed(() => righeSelezionate.value.some((r) => r.puo_eliminare));
-
-function alternaTutti(valore: boolean | 'indeterminate') {
-    if (valore === true) {
-        selezionati.value = props.commenti.data.map((r) => r.id);
-    } else {
-        selezionati.value = [];
-    }
-}
-
-function alternaRiga(id: number, valore: boolean | 'indeterminate') {
-    if (valore === true) {
-        if (!selezionati.value.includes(id)) {
-            selezionati.value = [...selezionati.value, id];
-        }
-    } else {
-        selezionati.value = selezionati.value.filter((x) => x !== id);
-    }
-}
-
-// «Scritto il»: il server manda il giorno e l'ora di Roma (`aaaa-mm-gg hh:mm`), qui si scrivono all'italiana con i soli numeri,
-// senza passare da un istante: il browser di chi guarda da un altro fuso non li sposta.
-function formattaData(valore: string | null): string {
-    if (!valore) return '';
-    const parti = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/.exec(valore);
-    if (!parti) return valore;
-    const [, anno, mese, giorno, ore, minuti] = parti;
-    return ore ? `${giorno}/${mese}/${anno} ${ore}:${minuti}` : `${giorno}/${mese}/${anno}`;
-}
-
-// -- Le azioni sulla riga: le rotte sono quelle che usa la scheda, così le notifiche sono le stesse ---------------------
-
-function approvaSingolo(riga: CommentoRigaPagina) {
+function suRiga(nomeRotta: string, riga: CommentoRigaPagina, cambia: Partial<CommentoRigaPagina>, fine?: () => void): void {
     azioneInCorso.value = true;
-    router.post(
-        route('admin.commenti.approva', riga.id),
-        {},
-        {
-            preserveScroll: true,
-            only: PROPS_DOPO_AZIONE,
-            onFinish: () => {
-                azioneInCorso.value = false;
+    router.post(route(nomeRotta, riga.id), {}, {
+        ...rigaSubito<CommentoRigaPagina>({
+            prop: 'commenti',
+            id: riga.id,
+            cambia: () => cambia,
+            esce: (dopo, pagina) => {
+                const stato = (pagina.filtri as CommentiFiltri | undefined)?.stato;
+                return Boolean(stato) && stato !== dopo.stato;
             },
-        }
-    );
-}
-
-function confermaNascondiSingolo(riga: CommentoRigaPagina) {
-    router.post(
-        route('admin.commenti.modera', riga.id),
-        {},
-        {
-            preserveScroll: true,
-            only: PROPS_DOPO_AZIONE,
-            onFinish: () => occultamento.conclusa(),
-        }
-    );
-}
-
-function mostraDiNuovoSingolo(riga: CommentoRigaPagina) {
-    azioneInCorso.value = true;
-    router.post(
-        route('admin.commenti.mostra', riga.id),
-        {},
-        {
-            preserveScroll: true,
-            only: PROPS_DOPO_AZIONE,
-            onFinish: () => {
-                azioneInCorso.value = false;
-            },
-        }
-    );
-}
-
-function confermaEliminaSingolo(riga: CommentoRigaPagina) {
-    router.delete(route('admin.commenti.destroy', riga.id), {
-        preserveScroll: true,
+            altro: (prima, dopo, pagina) => ({
+                conteggi_card: spostaNelConteggio(pagina.conteggi_card, NUMERO_DELLO_STATO[prima.stato], NUMERO_DELLO_STATO[dopo.stato]),
+                ...(prima.stato === 'in_attesa' && dopo.stato !== 'in_attesa' && typeof pagina.commenti_in_attesa === 'number'
+                    ? { commenti_in_attesa: Math.max(0, pagina.commenti_in_attesa - 1) }
+                    : {}),
+            }),
+        }),
         only: PROPS_DOPO_AZIONE,
-        onSuccess: () => {
-            selezionati.value = selezionati.value.filter((x) => x !== riga.id);
+        onFinish: () => {
+            azioneInCorso.value = false;
+            fine?.();
         },
-        onFinish: () => eliminazione.conclusa(),
     });
 }
 
-function apriRisposta(riga: CommentoRigaPagina) {
-    rigaRisposta.value = riga;
-    apertaRisposta.value = true;
+const approva = (riga: CommentoRigaPagina) => suRiga('admin.commenti.approva', riga, { stato: 'pubblicato', puo_approvare: false });
+const mostra = (riga: CommentoRigaPagina) => suRiga('admin.commenti.mostra', riga, { stato: 'pubblicato', puo_mostrare: false });
+
+const occultamento = useConfermaEliminazione<CommentoRigaPagina>();
+const eliminazione = useConfermaEliminazione<CommentoRigaPagina>();
+
+function confermaNascondi(): void {
+    occultamento.conferma((riga) =>
+        suRiga('admin.commenti.modera', riga, { stato: 'nascosto', puo_nascondere: false }, () => occultamento.conclusa()),
+    );
 }
 
-function chiudiRisposta() {
-    apertaRisposta.value = false;
+function confermaElimina(): void {
+    eliminazione.conferma((riga) => {
+        router.delete(route('admin.commenti.destroy', riga.id), {
+            preserveScroll: true,
+            only: PROPS_DOPO_AZIONE,
+            onSuccess: () => {
+                scelti.value = scelti.value.filter((id) => id !== riga.id);
+            },
+            onFinish: () => eliminazione.conclusa(),
+        });
+    });
 }
 
-function apriModifica(riga: CommentoRigaPagina) {
+function apriRisposta(riga: CommentoRigaPagina): void {
+    rispostaAperta.value = riga.id;
+}
+
+// ── «Modifica»: il testo del commento ────────────────────────────────────────────────────────────────────────────────
+const MAX_CARATTERI = 5000;
+const rigaModifica = ref<CommentoRigaPagina | null>(null);
+const apertaModifica = ref(false);
+const formModifica = useForm({ corpo: '' });
+
+function apriModifica(riga: CommentoRigaPagina): void {
     rigaModifica.value = riga;
     formModifica.reset();
     formModifica.clearErrors();
@@ -450,810 +281,313 @@ function apriModifica(riga: CommentoRigaPagina) {
     apertaModifica.value = true;
 }
 
-function salvaModifica() {
+function salvaModifica(): void {
     const riga = rigaModifica.value;
     if (!riga || !formModifica.corpo.trim() || formModifica.corpo.length > MAX_CARATTERI) return;
     formModifica.patch(route('admin.commenti.update', riga.id), {
         preserveScroll: true,
         only: PROPS_DOPO_AZIONE,
         onSuccess: () => {
-            // La finestra è una sola per tutte le righe: la risposta chiude la finestra della sua riga, non quella riaperta su un'altra
-            // mentre la richiesta viaggiava.
-            if (rigaModifica.value?.id === riga.id) {
-                apertaModifica.value = false;
-            }
+            // La finestra è una sola per tutte le righe: la risposta chiude quella della sua riga, non una riaperta su un'altra.
+            if (rigaModifica.value?.id === riga.id) apertaModifica.value = false;
         },
     });
 }
 
-// L'errore del campo vale per il testo che l'ha avuto: scrivendo, si toglie.
 watch(
     () => formModifica.corpo,
     () => {
         if (formModifica.errors.corpo) formModifica.clearErrors('corpo');
-    }
+    },
 );
 
-// -- Le azioni in blocco: una rotta per azione, che applica la regola commento per commento -----------------------------
+// ── Le azioni in blocco: una rotta per azione, che applica la regola commento per commento ──────────────────────────
+// L'azione scelta e la finestra aperta sono due cose: il pulsante della finestra prima la chiude e poi conferma, e se la
+// chiusura cancellasse l'azione la conferma non saprebbe più che cosa fare (non partiva niente).
+const confermaBlocco = ref<'elimina' | 'nascondi' | null>(null);
+const bloccoAperto = ref(false);
 
-function azioneInBlocco(nomeRotta: string) {
+function chiediBlocco(azione: 'elimina' | 'nascondi'): void {
+    confermaBlocco.value = azione;
+    bloccoAperto.value = true;
+}
+
+function inBlocco(nomeRotta: string): void {
     azioneInCorso.value = true;
-    router.post(
-        route(nomeRotta),
-        { ids: selezionati.value },
-        {
-            preserveScroll: true,
-            only: PROPS_DOPO_AZIONE,
-            onSuccess: () => {
-                selezionati.value = [];
-            },
-            onFinish: () => {
-                azioneInCorso.value = false;
-                mostraConfermaBlocco.value = null;
-            },
-        }
-    );
+    router.post(route(nomeRotta), { ids: scelti.value }, {
+        preserveScroll: true,
+        only: PROPS_DOPO_AZIONE,
+        onSuccess: () => {
+            scelti.value = [];
+        },
+        onFinish: () => {
+            azioneInCorso.value = false;
+            bloccoAperto.value = false;
+        },
+    });
 }
 
-function approvaInBlocco() {
-    if (!puoApprovareSelezionati.value) return;
-    azioneInBlocco('admin.commenti.approva-in-blocco');
+function confermaInBlocco(): void {
+    if (confermaBlocco.value === 'elimina' && eliminaScelti.value) inBlocco('admin.commenti.elimina-in-blocco');
+    else if (confermaBlocco.value === 'nascondi' && nascondiScelti.value) inBlocco('admin.commenti.nascondi-in-blocco');
 }
 
-function confermaNascondiInBlocco() {
-    if (!puoNascondereSelezionati.value) return;
-    azioneInBlocco('admin.commenti.nascondi-in-blocco');
-}
+const scrollToTop = () => window.scrollTo({ top: 0, behavior: 'smooth' });
 
-function mostraDiNuovoInBlocco() {
-    if (!puoMostrareSelezionati.value) return;
-    azioneInBlocco('admin.commenti.mostra-in-blocco');
-}
+onMounted(() => {
+    if (flashMessage.value) scrollToTop();
+});
 
-function confermaEliminaInBlocco() {
-    if (!puoEliminareSelezionati.value) return;
-    azioneInBlocco('admin.commenti.elimina-in-blocco');
-}
+watch(flashMessage, (nuovo) => {
+    if (nuovo) scrollToTop();
+});
+
+defineExpose({ vai, scelti, rispostaAperta, approva, inBlocco });
+
+const pulsanteBlocco =
+    'inline-flex h-[30px] shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-neutral-300 dark:border-neutral-700 dark:bg-neutral-800 dark:hover:bg-neutral-700 bg-card px-2.5 text-xs font-semibold whitespace-nowrap text-foreground shadow-2xs transition-colors hover:bg-muted/70 disabled:opacity-60';
 </script>
 
 <template>
-    <Head :title="trans('commenti_pagina.header.list_head')" />
+    <Head title="Commenti" />
 
-    <AppLayout :breadcrumbs="breadcrumbs">
-        <div class="px-6 py-8 space-y-6">
-            <PageHeaderGuide
-                :page-title="trans('commenti_pagina.header.list_title')"
-                :page-subtitle="trans('commenti_pagina.header.list_description')"
-                :guides="pageGuides"
-                :breadcrumbs="breadcrumbs"
-                :video-url="null"
-            />
+    <AppLayout :breadcrumbs="[]" sfondo="grigio">
+        <div class="min-h-full">
+            <div class="mx-auto w-full max-w-7xl space-y-5 px-4 py-6 sm:px-6">
+                <h1 class="sr-only">Commenti</h1>
 
-            <div class="w-full">
-                <section class="w-full">
-                    <div v-if="flashMessage" class="py-3">
-                        <Alert :message="flashMessage.message" :type="flashMessage.type" />
-                    </div>
+                <!-- RIGA 1: le linguette dello stato; a destra la Guida. Al telefono la Guida sopra e le linguette sotto, come nei
+                     documenti -->
+                <div class="flex flex-col-reverse gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+                    <LinguetteStatoElenco :linguette="linguette" :attiva="statoAttivo" aria-label="Stato dei commenti" @scegli="scegliStato" @prepara="preparaStato" />
 
-                    <div class="border border-slate-200 dark:border-slate-800 rounded-2xl bg-white dark:bg-slate-950 overflow-hidden shadow-sm p-4 mt-2 space-y-4">
-                        <!-- Barra filtri e azione ZIP -->
-                        <div class="flex flex-col gap-3 w-full lg:flex-row lg:items-end lg:justify-between">
-                            <form
-                                class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 items-end flex-1"
-                                @submit.prevent="applicaFiltri"
-                            >
-                                <div class="space-y-1 menu-commenti" data-testid="filtro-stato">
-                                    <label class="text-xs font-medium text-muted-foreground">{{ trans('commenti_pagina.filters.status') }}</label>
-                                    <v-select
-                                        :model-value="statoFiltro.stato"
-                                        :options="vociStato"
-                                        label="etichetta"
-                                        :reduce="valoreDellaVoce"
-                                        :searchable="false"
-                                        :clearable="false"
-                                        :aria-label="trans('commenti_pagina.filters.status')"
-                                        @update:model-value="(v: string | null) => scegliFiltro('stato', v)"
-                                    />
-                                </div>
-
-                                <div class="space-y-1 menu-commenti" data-testid="filtro-tipo">
-                                    <label class="text-xs font-medium text-muted-foreground">{{ trans('commenti_pagina.filters.type') }}</label>
-                                    <v-select
-                                        :model-value="statoFiltro.tipo"
-                                        :options="vociTipo"
-                                        label="etichetta"
-                                        :reduce="valoreDellaVoce"
-                                        :searchable="false"
-                                        :clearable="false"
-                                        :aria-label="trans('commenti_pagina.filters.type')"
-                                        @update:model-value="(v: string | null) => scegliFiltro('tipo', v)"
-                                    />
-                                </div>
-
-                                <div class="space-y-1 menu-commenti" data-testid="filtro-condominio">
-                                    <label class="text-xs font-medium text-muted-foreground">{{ trans('commenti_pagina.filters.condominio') }}</label>
-                                    <v-select
-                                        :model-value="statoFiltro.condominio_id"
-                                        :options="vociCondominio"
-                                        label="etichetta"
-                                        :reduce="valoreDellaVoce"
-                                        :clearable="false"
-                                        :aria-label="trans('commenti_pagina.filters.condominio')"
-                                        @update:model-value="(v: string | null) => scegliFiltro('condominio_id', v)"
-                                    >
-                                        <template #no-options>{{ trans('commenti_pagina.filters.condominio_none') }}</template>
-                                    </v-select>
-                                </div>
-
-                                <div class="space-y-1">
-                                    <div class="flex items-center gap-1.5">
-                                        <label class="text-xs font-medium text-muted-foreground">{{ trans('commenti_pagina.filters.author') }}</label>
-                                        <HoverCard>
-                                            <HoverCardTrigger as-child>
-                                                <button type="button" class="text-slate-400 hover:text-primary outline-none cursor-pointer">
-                                                    <Info class="w-3.5 h-3.5" />
-                                                </button>
-                                            </HoverCardTrigger>
-                                            <HoverCardContent class="w-80 p-4 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 shadow-xl">
-                                                <h4 class="text-sm font-bold mb-1.5">{{ trans('commenti_pagina.filters.author') }}</h4>
-                                                <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">{{ trans('commenti_pagina.filters.author_tooltip') }}</p>
-                                            </HoverCardContent>
-                                        </HoverCard>
-                                    </div>
-                                    <Input
-                                        v-model="statoFiltro.autore"
-                                        type="text"
-                                        :placeholder="trans('commenti_pagina.filters.author_placeholder')"
-                                        class="h-8 text-xs"
-                                    />
-                                </div>
-
-                                <div class="space-y-1">
-                                    <label class="text-xs font-medium text-muted-foreground">{{ trans('commenti_pagina.filters.date_from') }}</label>
-                                    <Popover v-model:open="apertoDal">
-                                        <PopoverTrigger as-child>
-                                            <button
-                                                type="button"
-                                                class="flex h-8 w-full items-center justify-between rounded-md border border-input bg-background px-3 py-1 text-xs ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 text-start tabular-nums"
-                                                :class="!statoFiltro.dal && 'text-muted-foreground'"
-                                            >
-                                                <span class="truncate">{{ statoFiltro.dal ? formattaDataBreve(statoFiltro.dal) : 'gg/mm/aaaa' }}</span>
-                                                <CalendarIcon class="h-3.5 w-3.5 opacity-50 shrink-0 ml-1.5" />
-                                            </button>
-                                        </PopoverTrigger>
-                                        <PopoverContent class="w-auto p-0" align="start">
-                                            <Calendar
-                                                :model-value="parseIsoDate(statoFiltro.dal)"
-                                                locale="it-IT"
-                                                initial-focus
-                                                @update:model-value="selezionaDal"
-                                            />
-                                        </PopoverContent>
-                                    </Popover>
-                                </div>
-
-                                <div class="space-y-1">
-                                    <label class="text-xs font-medium text-muted-foreground">{{ trans('commenti_pagina.filters.date_to') }}</label>
-                                    <Popover v-model:open="apertoAl">
-                                        <PopoverTrigger as-child>
-                                            <button
-                                                type="button"
-                                                class="flex h-8 w-full items-center justify-between rounded-md border border-input bg-background px-3 py-1 text-xs ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 text-start tabular-nums"
-                                                :class="!statoFiltro.al && 'text-muted-foreground'"
-                                            >
-                                                <span class="truncate">{{ statoFiltro.al ? formattaDataBreve(statoFiltro.al) : 'gg/mm/aaaa' }}</span>
-                                                <CalendarIcon class="h-3.5 w-3.5 opacity-50 shrink-0 ml-1.5" />
-                                            </button>
-                                        </PopoverTrigger>
-                                        <PopoverContent class="w-auto p-0" align="start">
-                                            <Calendar
-                                                :model-value="parseIsoDate(statoFiltro.al)"
-                                                locale="it-IT"
-                                                initial-focus
-                                                @update:model-value="selezionaAl"
-                                            />
-                                        </PopoverContent>
-                                    </Popover>
-                                </div>
-                            </form>
-
-                            <div class="flex items-center gap-2 shrink-0 lg:ml-2">
-                                <Button
-                                    v-if="haFiltriAttivi"
-                                    type="button"
-                                    variant="ghost"
-                                    size="sm"
-                                    class="h-8 px-2.5 text-xs text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
-                                    @click="azzeraFiltri"
-                                >
-                                    <X class="h-3.5 w-3.5 mr-1" />
-                                    {{ trans('commenti_pagina.filters.reset') }}
-                                </Button>
-
-                            </div>
-                        </div>
-
-                        <!-- L'elemento scelto da «Modera» dell'Action inbox: un'etichetta che si toglie da sé. -->
-                        <div v-if="statoFiltro.elemento !== null" class="flex flex-wrap items-center gap-2" data-testid="filtro-elemento">
-                            <button
-                                type="button"
-                                class="inline-flex items-center gap-1 rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-900 dark:bg-indigo-950/40 dark:text-indigo-300"
-                                :aria-label="trans('commenti_pagina.filters.element_remove')"
-                                @click="statoFiltro.elemento = null; applicaFiltri()"
-                            >
-                                {{ trans('commenti_pagina.filters.element', { nome: props.filtri?.elemento_nome || '#' + statoFiltro.elemento }) }}
-                                <X class="h-3 w-3" />
-                            </button>
-                        </div>
-
-                        <!-- Barra azioni in blocco -->
-                        <div
-                            v-if="selezionati.length > 0"
-                            data-barra-blocco
-                            class="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/40 px-4 py-2.5"
+                    <div class="flex shrink-0 items-center justify-end gap-2">
+                        <button
+                            type="button"
+                            data-azione="guida"
+                            class="inline-flex h-[30px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-neutral-950 px-2.5 text-xs font-semibold whitespace-nowrap text-white shadow-2xs transition-colors hover:bg-neutral-800 dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200"
+                            @click="guidaAperta = true"
                         >
-                            <span class="text-sm font-medium tabular-nums">
-                                {{ transChoice('commenti_pagina.actions.selected', selezionati.length, { count: String(selezionati.length) }) }}
-                            </span>
-
-                            <div class="flex flex-wrap items-center gap-2">
-                                <Button
-                                    v-if="puoApprovareSelezionati"
-                                    data-azione-blocco="approva"
-                                    type="button"
-                                    size="sm"
-                                    :disabled="azioneInCorso"
-                                    @click="approvaInBlocco"
-                                >
-                                    <Check class="h-4 w-4 mr-1.5" />
-                                    {{ trans('commenti_pagina.actions.approve_selected') }}
-                                </Button>
-
-                                <Button
-                                    v-if="puoNascondereSelezionati"
-                                    data-azione-blocco="nascondi"
-                                    type="button"
-                                    variant="outline"
-                                    size="sm"
-                                    :disabled="azioneInCorso"
-                                    @click="mostraConfermaBlocco = 'nascondi'"
-                                >
-                                    <EyeOff class="h-4 w-4 mr-1.5" />
-                                    {{ trans('commenti_pagina.actions.hide_selected') }}
-                                </Button>
-
-                                <Button
-                                    v-if="puoMostrareSelezionati"
-                                    data-azione-blocco="mostra"
-                                    type="button"
-                                    variant="outline"
-                                    size="sm"
-                                    :disabled="azioneInCorso"
-                                    @click="mostraDiNuovoInBlocco"
-                                >
-                                    <Eye class="h-4 w-4 mr-1.5" />
-                                    {{ trans('commenti_pagina.actions.show_again_selected') }}
-                                </Button>
-
-                                <Button
-                                    v-if="puoEliminareSelezionati"
-                                    data-azione-blocco="elimina"
-                                    type="button"
-                                    variant="destructive"
-                                    size="sm"
-                                    :disabled="azioneInCorso"
-                                    @click="mostraConfermaBlocco = 'elimina'"
-                                >
-                                    <Trash2 class="h-4 w-4 mr-1.5" />
-                                    {{ trans('commenti_pagina.actions.delete_selected') }}
-                                </Button>
-                            </div>
-                        </div>
-
-                        <!-- Tabella commenti -->
-                        <div v-if="commenti.data.length > 0" class="border rounded-md">
-                            <Table>
-                                <TableHeader>
-                                    <TableRow>
-                                        <TableHead class="w-10">
-                                            <Checkbox
-                                                :model-value="tuttiSelezionati"
-                                                @update:model-value="alternaTutti"
-                                            />
-                                        </TableHead>
-                                        <TableHead>{{ trans('commenti_pagina.table.comment') }}</TableHead>
-                                        <TableHead>{{ trans('commenti_pagina.table.element') }}</TableHead>
-                                        <TableHead class="whitespace-nowrap">{{ trans('commenti_pagina.table.condominio') }}</TableHead>
-                                        <TableHead class="whitespace-nowrap">
-                                            <div class="inline-flex items-center gap-1.5">
-                                                <span>{{ trans('commenti_pagina.table.author') }}</span>
-                                                <HoverCard>
-                                                    <HoverCardTrigger as-child>
-                                                        <button type="button" class="text-slate-400 hover:text-primary outline-none cursor-pointer">
-                                                            <Info class="w-3.5 h-3.5" />
-                                                        </button>
-                                                    </HoverCardTrigger>
-                                                    <HoverCardContent class="w-80 p-4 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 shadow-xl font-normal">
-                                                        <h4 class="text-sm font-bold mb-1.5 text-slate-900 dark:text-slate-100">{{ trans('commenti_pagina.table.author') }}</h4>
-                                                        <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">{{ trans('commenti_pagina.filters.author_tooltip') }}</p>
-                                                    </HoverCardContent>
-                                                </HoverCard>
-                                            </div>
-                                        </TableHead>
-                                        <TableHead class="whitespace-nowrap">{{ trans('commenti_pagina.table.date') }}</TableHead>
-                                        <TableHead class="whitespace-nowrap">{{ trans('commenti_pagina.table.status') }}</TableHead>
-                                        <TableHead class="text-right w-12">{{ trans('commenti_pagina.table.actions') }}</TableHead>
-                                    </TableRow>
-                                </TableHeader>
-
-                                <TableBody>
-                                    <TableRow
-                                        v-for="riga in commenti.data"
-                                        :key="riga.id"
-                                        data-riga-commento
-                                        :data-state="selezionati.includes(riga.id) ? 'selected' : undefined"
-                                    >
-                                        <TableCell>
-                                            <Checkbox
-                                                :model-value="selezionati.includes(riga.id)"
-                                                @update:model-value="(val) => alternaRiga(riga.id, val)"
-                                            />
-                                        </TableCell>
-                                        <TableCell class="min-w-[16rem] max-w-md">
-                                            <div class="flex flex-col gap-0.5">
-                                                <span class="line-clamp-2 break-words" :title="riga.testo">{{ riga.testo }}</span>
-                                                <span v-if="riga.modificato" class="text-xs text-muted-foreground">
-                                                    {{ trans('commenti_pagina.edited') }}
-                                                </span>
-                                            </div>
-                                        </TableCell>
-                                        <TableCell>
-                                            <div class="flex flex-col gap-0.5">
-                                                <Link
-                                                    :href="riga.url_elemento"
-                                                    class="font-medium text-primary hover:underline"
-                                                >
-                                                    {{ riga.elemento }}
-                                                </Link>
-                                                <span class="text-xs text-muted-foreground">
-                                                    {{
-                                                        riga.tipo === 'segnalazioni'
-                                                            ? trans('commenti_pagina.filters.type_segnalazioni')
-                                                            : trans('commenti_pagina.filters.type_comunicazioni')
-                                                    }}
-                                                </span>
-                                                <!-- Decisione 479 (2): la persona della discussione di una comunicazione a persone. -->
-                                                <span v-if="riga.discussione_con" data-discussione-con class="text-xs text-muted-foreground">
-                                                    {{ trans('commenti_pagina.discussione_con', { nome: riga.discussione_con }) }}
-                                                </span>
-                                            </div>
-                                        </TableCell>
-                                        <TableCell class="text-xs text-muted-foreground whitespace-nowrap">
-                                            {{ riga.condominio }}
-                                        </TableCell>
-                                        <TableCell class="text-xs text-muted-foreground whitespace-nowrap">
-                                            {{ riga.autore }}
-                                        </TableCell>
-                                        <TableCell class="text-xs text-muted-foreground tabular-nums whitespace-nowrap">
-                                            {{ formattaData(riga.creato_il) }}
-                                        </TableCell>
-                                        <TableCell class="whitespace-nowrap">
-                                            <Badge
-                                                v-if="riga.stato === 'in_attesa'"
-                                                variant="secondary"
-                                                class="bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30 text-xs whitespace-nowrap"
-                                            >
-                                                {{ trans('commenti_pagina.pending_badge') }}
-                                            </Badge>
-                                            <Badge
-                                                v-else-if="riga.stato === 'nascosto'"
-                                                variant="secondary"
-                                                class="bg-slate-500/15 text-slate-700 dark:text-slate-300 border-slate-500/30 text-xs whitespace-nowrap"
-                                            >
-                                                {{ trans('commenti_pagina.hidden_badge') }}
-                                            </Badge>
-                                            <Badge v-else variant="outline" class="text-xs whitespace-nowrap">
-                                                {{ trans('commenti_pagina.published_badge') }}
-                                            </Badge>
-                                        </TableCell>
-                                        <TableCell class="text-right w-12">
-                                            <DropdownMenu>
-                                                <DropdownMenuTrigger as-child>
-                                                    <Button
-                                                        variant="ghost"
-                                                        class="w-8 h-8 p-0"
-                                                        :aria-label="trans('commenti_pagina.table.actions')"
-                                                    >
-                                                        <MoreHorizontal class="w-4 h-4" />
-                                                    </Button>
-                                                </DropdownMenuTrigger>
-                                                <DropdownMenuContent align="end">
-                                                    <DropdownMenuLabel>{{ trans('commenti_pagina.table.actions') }}</DropdownMenuLabel>
-
-                                                    <DropdownMenuItem as-child>
-                                                        <Link
-                                                            :href="riga.url_commenti"
-                                                            class="flex items-center gap-2 cursor-pointer"
-                                                        >
-                                                            <ExternalLink class="w-4 h-4 text-xs" />
-                                                            {{ trans('commenti_pagina.actions.open_in_card') }}
-                                                        </Link>
-                                                    </DropdownMenuItem>
-
-                                                    <DropdownMenuItem
-                                                        v-if="riga.puo_rispondere"
-                                                        :disabled="azioneInCorso"
-                                                        class="flex items-center gap-2 cursor-pointer"
-                                                        @click="apriRisposta(riga)"
-                                                    >
-                                                        <MessageSquareReply class="w-4 h-4 text-xs" />
-                                                        {{ trans('commenti_pagina.actions.reply') }}
-                                                    </DropdownMenuItem>
-
-                                                    <DropdownMenuItem
-                                                        v-if="riga.puo_modificare"
-                                                        :disabled="azioneInCorso"
-                                                        class="flex items-center gap-2 cursor-pointer"
-                                                        @click="apriModifica(riga)"
-                                                    >
-                                                        <Pencil class="w-4 h-4 text-xs" />
-                                                        {{ trans('commenti_pagina.actions.edit') }}
-                                                    </DropdownMenuItem>
-
-                                                    <DropdownMenuItem
-                                                        v-if="riga.puo_approvare"
-                                                        :disabled="azioneInCorso"
-                                                        class="flex items-center gap-2 cursor-pointer"
-                                                        @click="approvaSingolo(riga)"
-                                                    >
-                                                        <Check class="w-4 h-4 text-xs text-emerald-600 dark:text-emerald-400" />
-                                                        {{ trans('commenti_pagina.actions.approve') }}
-                                                    </DropdownMenuItem>
-
-                                                    <DropdownMenuItem
-                                                        v-if="riga.puo_nascondere"
-                                                        :disabled="azioneInCorso"
-                                                        class="flex items-center gap-2 cursor-pointer"
-                                                        @click="occultamento.chiedi(riga)"
-                                                    >
-                                                        <EyeOff class="w-4 h-4 text-xs" />
-                                                        {{ trans('commenti_pagina.actions.hide') }}
-                                                    </DropdownMenuItem>
-
-                                                    <DropdownMenuItem
-                                                        v-if="riga.puo_mostrare"
-                                                        :disabled="azioneInCorso"
-                                                        data-azione-riga="mostra"
-                                                        class="flex items-center gap-2 cursor-pointer"
-                                                        @click="mostraDiNuovoSingolo(riga)"
-                                                    >
-                                                        <Eye class="w-4 h-4 text-xs" />
-                                                        {{ trans('commenti_pagina.actions.show_again') }}
-                                                    </DropdownMenuItem>
-
-                                                    <DropdownMenuSeparator v-if="riga.puo_eliminare" />
-
-                                                    <DropdownMenuItem
-                                                        v-if="riga.puo_eliminare"
-                                                        :disabled="azioneInCorso"
-                                                        class="flex items-center gap-2 cursor-pointer text-destructive focus:text-destructive"
-                                                        @click="eliminazione.chiedi(riga)"
-                                                    >
-                                                        <Trash2 class="w-4 h-4 text-xs" />
-                                                        {{ trans('commenti_pagina.actions.delete') }}
-                                                    </DropdownMenuItem>
-                                                </DropdownMenuContent>
-                                            </DropdownMenu>
-                                        </TableCell>
-                                    </TableRow>
-                                </TableBody>
-                            </Table>
-                        </div>
-
-                        <Empty v-else class="border border-dashed py-12">
-                            <EmptyHeader class="max-w-4xl">
-                                <EmptyMedia
-                                    variant="icon"
-                                    :class="
-                                        haFiltriAttivi
-                                            ? 'bg-slate-100/70 dark:bg-slate-800/50 text-slate-500'
-                                            : 'bg-indigo-50/50 dark:bg-indigo-900/20 text-indigo-500'
-                                    "
-                                >
-                                    <component :is="haFiltriAttivi ? SearchX : MessageSquare" class="w-8 h-8" />
-                                </EmptyMedia>
-                                <EmptyTitle>
-                                    {{
-                                        haFiltriAttivi
-                                            ? trans('commenti_pagina.empty_filtered_title')
-                                            : trans('commenti_pagina.empty')
-                                    }}
-                                </EmptyTitle>
-                                <EmptyDescription>
-                                    {{
-                                        haFiltriAttivi
-                                            ? trans('commenti_pagina.empty_filtered_description')
-                                            : trans('commenti_pagina.empty_description')
-                                    }}
-                                </EmptyDescription>
-                            </EmptyHeader>
-                        </Empty>
-
-                        <!-- Riepilogo e paginazione stile altre tabelle -->
-                        <div v-if="commenti.data.length > 0" class="flex items-center justify-end py-4 space-x-2">
-                            <div class="flex items-center justify-between">
-                                <div class="flex items-center space-x-2 lg:space-x-2">
-                                    <div class="flex items-center space-x-2 menu-commenti w-[84px]" data-testid="righe-per-pagina">
-                                        <!-- Selettore righe per pagina -->
-                                        <v-select
-                                            :model-value="String(commenti.per_page)"
-                                            :options="vociPerPage"
-                                            label="etichetta"
-                                            :reduce="valoreDellaVoce"
-                                            :searchable="false"
-                                            :clearable="false"
-                                            class="w-full"
-                                            :aria-label="trans('commenti_pagina.per_page')"
-                                            @update:model-value="(v: string) => cambiaPerPage(v)"
-                                        />
-                                    </div>
-
-                                    <!-- Controlli paginazione -->
-                                    <div class="flex items-center space-x-2">
-                                        <Button
-                                            variant="outline"
-                                            class="hidden w-8 h-8 p-0 lg:flex"
-                                            :disabled="commenti.current_page === 1"
-                                            @click="vaiAPagina(1)"
-                                        >
-                                            <span class="sr-only">Vai alla prima pagina</span>
-                                            <ChevronsLeft class="w-4 h-4" />
-                                        </Button>
-
-                                        <Button
-                                            variant="outline"
-                                            class="w-8 h-8 p-0"
-                                            :disabled="commenti.current_page === 1"
-                                            @click="vaiAPagina(commenti.current_page - 1)"
-                                        >
-                                            <span class="sr-only">Vai alla pagina precedente</span>
-                                            <ChevronLeft class="w-4 h-4" />
-                                        </Button>
-
-                                        <Button
-                                            variant="outline"
-                                            class="w-8 h-8 p-0"
-                                            :disabled="commenti.current_page === commenti.last_page"
-                                            @click="vaiAPagina(commenti.current_page + 1)"
-                                        >
-                                            <span class="sr-only">Vai alla prossima pagina</span>
-                                            <ChevronRight class="w-4 h-4" />
-                                        </Button>
-
-                                        <Button
-                                            variant="outline"
-                                            class="hidden w-8 h-8 p-0 lg:flex"
-                                            :disabled="commenti.current_page === commenti.last_page"
-                                            @click="vaiAPagina(commenti.last_page)"
-                                        >
-                                            <span class="sr-only">Vai all'ultima pagina</span>
-                                            <ChevronsRight class="w-4 h-4" />
-                                        </Button>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
+                            <BookOpen class="size-3.5 shrink-0" aria-hidden="true" />
+                            <span>Guida</span>
+                        </button>
                     </div>
-                </section>
+                </div>
+
+                <!-- RIGA 2: le card, dove sono e «Questo mese» -->
+                <CardNumeriElenco v-if="tutti > 0" :card="card" nome="commenti" aria-label="Dove sono e commenti di questo mese" @scegli="scegliCard" @prepara="preparaCard" />
+
+                <!-- RIGA 3: ricerca, condomini, «Filtri», conteggio; sotto le etichette -->
+                <BarraFiltriModerazione
+                    :in-selezione="scelti.length > 0"
+                    :cerca="filtri.cerca"
+                    segnaposto-ricerca="Cerca nei commenti…"
+                    etichetta-ricerca="Cerca nei commenti"
+                    :condomini="condomini"
+                    :per-condominio="commenti_per_condominio"
+                    :condominio="filtri.condominio_id"
+                    :gruppi="gruppiFiltri"
+                    :voci="filtri.filtri"
+                    titolo-date="Scritti"
+                    :dal="filtri.dal"
+                    :al="filtri.al"
+                    :elemento="elemento"
+                    :conteggio="conteggio"
+                    :con-card="statoAttivo !== 'tutti' || questoMese"
+                    @cerca="vai({ cerca: $event || null })"
+                    @condominio="vai({ condominio_id: $event })"
+                    @voci="vai({ filtri: $event.length > 0 ? $event : null })"
+                    @date="vai({ dal: $event.dal || null, al: $event.al || null })"
+                    @togli-elemento="vai({ elemento: null, tipo: null })"
+                    @azzera="azzera"
+                >
+                    <!-- La selezione (decisione 944): la casella accanto alla ricerca; con qualcosa di scelto le azioni al posto dei filtri -->
+                    <template #casella>
+                        <CasellaTuttiElenco
+                            :scelti="scelti.length"
+                            :righe="commenti.data.length"
+                            @tutti="scelti = commenti.data.map((r) => r.id)"
+                            @nessuno="scelti = []"
+                        />
+                    </template>
+                    <template #selezione>
+                        <BarraSceltaElenco
+                            :scelti="scelti.length"
+                            :righe="commenti.data.length"
+                            @tutti="scelti = commenti.data.map((r) => r.id)"
+                            @nessuno="scelti = []"
+                        >
+                            <button v-if="approvaScelti" type="button" data-azione-blocco="approva" :disabled="azioneInCorso" :class="pulsanteBlocco" @click="inBlocco('admin.commenti.approva-in-blocco')">
+                                <CircleCheck class="size-3.5 shrink-0" aria-hidden="true" />
+                                <span>Approva</span>
+                            </button>
+                            <button v-if="nascondiScelti" type="button" data-azione-blocco="nascondi" :disabled="azioneInCorso" :class="pulsanteBlocco" @click="chiediBlocco('nascondi')">
+                                <EyeOff class="size-3.5 shrink-0" aria-hidden="true" />
+                                <span>Nascondi</span>
+                            </button>
+                            <button v-if="mostraScelti" type="button" data-azione-blocco="mostra" :disabled="azioneInCorso" :class="pulsanteBlocco" @click="inBlocco('admin.commenti.mostra-in-blocco')">
+                                <Eye class="size-3.5 shrink-0" aria-hidden="true" />
+                                <span>Mostra di nuovo</span>
+                            </button>
+                            <button
+                                v-if="eliminaScelti"
+                                type="button"
+                                data-azione-blocco="elimina"
+                                :disabled="azioneInCorso"
+                                class="inline-flex h-[30px] shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-destructive/30 bg-card px-2.5 text-xs font-semibold whitespace-nowrap text-destructive shadow-2xs transition-colors hover:bg-destructive/10 disabled:opacity-60"
+                                @click="chiediBlocco('elimina')"
+                            >
+                                <Trash2 class="size-3.5 shrink-0" aria-hidden="true" />
+                                <span>Elimina</span>
+                            </button>
+                        </BarraSceltaElenco>
+                    </template>
+                </BarraFiltriModerazione>
+
+                <!-- Il messaggio dell'ultima azione: sotto i filtri, subito sopra l'elenco, vicino a ciò che è cambiato -->
+                <div v-if="flashMessage">
+                    <Alert :message="flashMessage.message" :type="flashMessage.type" />
+                </div>
+
+                <!-- RIGA 5: le card dei commenti, oppure lo stato vuoto -->
+                <ElencoInCaricamento :in-corso="inCorso" :visibile="caricamentoVisibile">
+                    <div v-if="commenti.data.length > 0" class="space-y-3">
+                        <CardCommentoStudio
+                            v-for="riga in commenti.data"
+                            :key="riga.id"
+                            :commento="riga"
+                            :scelto="scelti.includes(riga.id)"
+                            :risposta-aperta="rispostaAperta === riga.id"
+                            :ricarica="PROPS_DOPO_AZIONE"
+                            @scegli="alternaScelta"
+                            @rispondi="apriRisposta"
+                            @chiudi-risposta="rispostaAperta = null"
+                            @approva="approva"
+                            @modifica="apriModifica"
+                            @nascondi="occultamento.chiedi"
+                            @mostra="mostra"
+                            @elimina="eliminazione.chiedi"
+                        />
+                    </div>
+
+                    <div v-else data-stato-vuoto class="rounded-xl border border-dashed border-border bg-card px-6 py-12 text-center shadow-2xs">
+                        <div class="mx-auto mb-3 flex size-11 items-center justify-center rounded-xl bg-muted text-muted-foreground">
+                            <Search v-if="haFiltri" class="size-5" aria-hidden="true" />
+                            <MessageSquare v-else class="size-5" aria-hidden="true" />
+                        </div>
+                        <h2 class="text-sm font-semibold text-foreground">
+                            {{ haFiltri ? 'Nessun commento con questi filtri' : 'Nessun commento ancora' }}
+                        </h2>
+                        <p class="mx-auto mt-1 max-w-xl text-[13px] text-muted-foreground">
+                            {{
+                                haFiltri
+                                    ? 'Prova a cambiare la ricerca oppure togli i filtri dalla barra qui sopra.'
+                                    : 'Qui arrivano i commenti scritti sotto le segnalazioni e le comunicazioni, dallo studio e dal portale.'
+                            }}
+                        </p>
+                    </div>
+                </ElencoInCaricamento>
+
+                <!-- RIGA 6: la paginazione -->
+                <BarraPaginazioneElenco
+                    :meta="commenti"
+                    aria-label="Paginazione dei commenti"
+                    @cambia-pagina="vaiAPagina"
+                    @cambia-righe="cambiaRighe"
+                />
             </div>
         </div>
 
-        <!-- Rispondi: il modulo dei commenti già aperto, nella discussione del commento -->
-        <Dialog v-model:open="apertaRisposta">
-            <DialogContent>
-                <DialogHeader>
-                    <DialogTitle>{{ trans('commenti_pagina.reply.title') }}</DialogTitle>
-                    <DialogDescription>
-                        {{ trans('commenti_pagina.reply.description', { elemento: rigaRisposta?.elemento ?? '' }) }}
-                    </DialogDescription>
-                </DialogHeader>
-                <FormCommento
-                    v-if="rigaRisposta && rigaRisposta.rispondi"
-                    :key="rigaRisposta.id"
-                    :can-comment="true"
-                    :can-create="true"
-                    :url="rigaRisposta.rispondi.url"
-                    :dati="rigaRisposta.rispondi.dati"
-                    :chiave="String(rigaRisposta.id)"
-                    :aperto-di-serie="true"
-                    :ricarica="PROPS_DOPO_AZIONE"
-                    @inviato="chiudiRisposta"
-                    @annullato="chiudiRisposta"
-                />
-            </DialogContent>
-        </Dialog>
-
-        <!-- Modifica: il testo del commento -->
+        <!-- «Modifica»: il testo del commento -->
         <Dialog v-model:open="apertaModifica">
-            <DialogContent>
-                <form @submit.prevent="salvaModifica" class="space-y-4">
-                    <DialogHeader>
-                        <DialogTitle>{{ trans('commenti_pagina.edit.title') }}</DialogTitle>
-                        <DialogDescription>
-                            {{ trans('commenti_pagina.edit.description', { elemento: rigaModifica?.elemento ?? '' }) }}
-                        </DialogDescription>
+            <DialogContent class="sm:max-w-lg">
+                <form data-modulo-modifica class="space-y-4" @submit.prevent="salvaModifica">
+                    <DialogHeader class="text-left">
+                        <DialogTitle>Modifica il commento</DialogTitle>
+                        <DialogDescription>Il testo del commento in «{{ rigaModifica?.elemento ?? '' }}».</DialogDescription>
                     </DialogHeader>
-                    <div class="space-y-1">
-                        <label for="testo-commento" class="text-xs font-medium text-muted-foreground">
-                            {{ trans('commenti_pagina.edit.label') }}
-                        </label>
+                    <div>
+                        <label for="testo-commento" class="mb-1.5 block text-xs font-semibold text-foreground">Testo del commento</label>
                         <textarea
                             id="testo-commento"
                             v-model="formModifica.corpo"
                             name="corpo"
                             rows="5"
-                            class="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring"
+                            class="w-full resize-y rounded-md border border-border bg-card px-3 py-2 text-sm text-foreground focus:border-foreground focus:outline-none"
                         />
-                        <div class="flex items-center justify-between">
+                        <div class="mt-1 flex items-center justify-between gap-2">
+                            <p v-if="formModifica.errors.corpo" class="text-xs text-red-600 dark:text-red-400">{{ formModifica.errors.corpo }}</p>
                             <span
-                                class="text-xs tabular-nums"
-                                :class="formModifica.corpo.length > MAX_CARATTERI ? 'text-red-500 font-semibold' : 'text-muted-foreground'"
+                                class="ml-auto text-xs tabular-nums"
+                                :class="formModifica.corpo.length > MAX_CARATTERI ? 'font-semibold text-red-600 dark:text-red-400' : 'text-muted-foreground'"
                             >
                                 {{ formModifica.corpo.length }}/{{ MAX_CARATTERI }}
                             </span>
-                            <p v-if="formModifica.errors.corpo" class="text-xs text-red-500">{{ formModifica.errors.corpo }}</p>
                         </div>
                     </div>
-                    <DialogFooter class="gap-2">
-                        <Button type="button" variant="outline" @click="apertaModifica = false">
-                            {{ trans('commenti_pagina.actions.cancel') }}
-                        </Button>
-                        <Button
+                    <div class="flex justify-end gap-2">
+                        <button
                             type="submit"
+                            data-salva-modifica
                             :disabled="formModifica.processing || !formModifica.corpo.trim() || formModifica.corpo.length > MAX_CARATTERI"
+                            class="inline-flex h-[30px] cursor-pointer items-center gap-1.5 rounded-lg bg-neutral-950 px-3 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200"
                         >
-                            {{ trans('commenti_pagina.actions.save') }}
-                        </Button>
-                    </DialogFooter>
+                            <Check class="size-3.5 shrink-0" aria-hidden="true" />
+                            <span>Salva</span>
+                        </button>
+                        <button
+                            type="button"
+                            class="inline-flex h-[30px] cursor-pointer items-center gap-1.5 rounded-lg border border-neutral-300 dark:border-neutral-700 dark:bg-neutral-800 dark:hover:bg-neutral-700 bg-card px-3 text-xs font-semibold text-foreground shadow-2xs transition-colors hover:bg-muted/70"
+                            @click="apertaModifica = false"
+                        >
+                            <X class="size-3.5 shrink-0" aria-hidden="true" />
+                            <span>Annulla</span>
+                        </button>
+                    </div>
                 </form>
             </DialogContent>
         </Dialog>
 
-        <!-- Conferma eliminazione singola: `model-value` è l'interruttore, non il dato (vedi `useConfermaEliminazione`) -->
+        <ConfirmDialog
+            :model-value="occultamento.confermaAperta.value"
+            title="Nascondere il commento?"
+            :description="`Il commento di ${occultamento.daEliminare.value?.autore ?? ''} non si vede più nel portale. Chi lo ha scritto riceve l’avviso previsto per i commenti nascosti. «Mostra di nuovo» lo rimette.`"
+            confirm-text="Nascondi"
+            cancel-text="Annulla"
+            :loading="occultamento.inCorso.value"
+            @update:model-value="occultamento.suCambioApertura"
+            @confirm="confermaNascondi"
+        />
+
         <ConfirmDialog
             :model-value="eliminazione.confermaAperta.value"
-            :title="trans('commenti_pagina.confirm_delete.title')"
-            :description="trans('commenti_pagina.confirm_delete.description', { autore: eliminazione.daEliminare.value?.autore ?? '' })"
-            :confirm-text="trans('commenti_pagina.actions.delete')"
-            :cancel-text="trans('commenti_pagina.actions.cancel')"
+            title="Eliminare il commento?"
+            :description="`Chi lo ha scritto (${eliminazione.daEliminare.value?.autore ?? ''}) riceve un’email che il suo commento è stato eliminato, salvo che abbia spento l’avviso «Commento eliminato». Non si può annullare.`"
+            confirm-text="Elimina"
+            cancel-text="Annulla"
             variant="destructive"
             :loading="eliminazione.inCorso.value"
             @update:model-value="eliminazione.suCambioApertura"
-            @confirm="eliminazione.conferma(confermaEliminaSingolo)"
+            @confirm="confermaElimina"
         />
 
-        <!-- Conferma «Nascondi» singolo -->
         <ConfirmDialog
-            :model-value="occultamento.confermaAperta.value"
-            :title="trans('commenti_pagina.confirm_hide.title')"
-            :description="trans('commenti_pagina.confirm_hide.description', { autore: occultamento.daEliminare.value?.autore ?? '' })"
-            :confirm-text="trans('commenti_pagina.actions.hide')"
-            :cancel-text="trans('commenti_pagina.actions.cancel')"
-            variant="warning"
-            :loading="occultamento.inCorso.value"
-            @update:model-value="occultamento.suCambioApertura"
-            @confirm="occultamento.conferma(confermaNascondiSingolo)"
+            :model-value="bloccoAperto"
+            :title="confermaBlocco === 'nascondi' ? 'Nascondere i commenti scelti?' : 'Eliminare i commenti scelti?'"
+            :description="
+                confermaBlocco === 'nascondi'
+                    ? 'Quelli che la scheda non ti consente di nascondere restano come sono.'
+                    : 'Quelli che la scheda non ti consente di eliminare restano dove sono. Chi li ha scritti riceve un’email per ogni commento eliminato, salvo chi ha spento l’avviso «Commento eliminato». Non si può annullare.'
+            "
+            :confirm-text="confermaBlocco === 'nascondi' ? 'Nascondi' : 'Elimina'"
+            cancel-text="Annulla"
+            :variant="confermaBlocco === 'nascondi' ? 'default' : 'destructive'"
+            :loading="azioneInCorso"
+            data-conferma-blocco
+            @update:model-value="(aperta: boolean) => (bloccoAperto = aperta)"
+            @confirm="confermaInBlocco"
         />
 
-        <!-- Conferma in blocco -->
-        <Dialog :open="mostraConfermaBlocco !== null" @update:open="(v: boolean) => { if (!v) mostraConfermaBlocco = null; }">
-            <DialogContent>
-                <DialogHeader>
-                    <DialogTitle>
-                        {{
-                            mostraConfermaBlocco === 'nascondi'
-                                ? trans('commenti_pagina.confirm_hide.bulk_title')
-                                : trans('commenti_pagina.confirm_delete.bulk_title')
-                        }}
-                    </DialogTitle>
-                    <DialogDescription>
-                        {{
-                            mostraConfermaBlocco === 'nascondi'
-                                ? trans('commenti_pagina.confirm_hide.bulk_description')
-                                : trans('commenti_pagina.confirm_delete.bulk_description')
-                        }}
-                    </DialogDescription>
-                </DialogHeader>
-                <DialogFooter class="gap-2">
-                    <Button type="button" variant="outline" @click="mostraConfermaBlocco = null">
-                        {{ trans('commenti_pagina.actions.cancel') }}
-                    </Button>
-                    <Button
-                        v-if="mostraConfermaBlocco === 'nascondi'"
-                        data-conferma-blocco="nascondi"
-                        type="button"
-                        :disabled="azioneInCorso"
-                        @click="confermaNascondiInBlocco"
-                    >
-                        {{ trans('commenti_pagina.actions.hide_selected') }}
-                    </Button>
-                    <Button
-                        v-else
-                        data-conferma-blocco="elimina"
-                        type="button"
-                        variant="destructive"
-                        :disabled="azioneInCorso"
-                        @click="confermaEliminaInBlocco"
-                    >
-                        {{ trans('commenti_pagina.actions.delete_selected') }}
-                    </Button>
-                </DialogFooter>
-            </DialogContent>
-        </Dialog>
+        <GuidaModerazioneStudio :open="guidaAperta" variante="commenti" :modera="puo_moderare" @update:open="guidaAperta = $event" />
     </AppLayout>
 </template>
-
-<style>
-/* I menu della pagina «Commenti» (decisione 392): alti come i campi accanto (`h-8`), con il testo piccolo della barra dei filtri,
-   e leggibili nel tema scuro, come i filtri di «Rate scadute». Solo qui: gli altri menu del programma restano come sono. */
-.menu-commenti .v-select {
-    --vs-font-size: 0.75rem;
-    --vs-line-height: 1.25;
-    --vs-border-radius: 0.375rem;
-    --vs-border-color: var(--input);
-    --vs-controls-color: rgb(100 116 139);
-    background: transparent;
-}
-.menu-commenti .vs__dropdown-toggle {
-    min-height: 2rem;
-    padding: 0;
-    align-items: center;
-    box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
-}
-.menu-commenti .vs__selected-options {
-    align-items: center;
-    padding-left: 6px;
-}
-/* Il testo al centro del campo: niente margine in alto né lo spazio che `custom.css` dà alla ricerca. */
-.menu-commenti .vs__selected,
-.menu-commenti .vs__search {
-    margin: 0 !important;
-    padding-top: 0 !important;
-    padding-bottom: 0 !important;
-}
-.menu-commenti .vs__search,
-.menu-commenti .vs__search::placeholder {
-    font-size: 0.75rem !important;
-}
-.menu-commenti .vs__actions {
-    padding: 0 8px 0 4px;
-}
-.menu-commenti .vs__open-indicator {
-    transform: scale(0.75);
-}
-.menu-commenti .vs--open .vs__open-indicator {
-    transform: rotate(180deg) scale(0.75);
-}
-.menu-commenti .vs__dropdown-menu {
-    font-size: 0.75rem;
-    max-height: 18rem;
-}
-.dark .menu-commenti .v-select {
-    --vs-dropdown-bg: rgb(15 23 42);
-    --vs-dropdown-color: rgb(226 232 240);
-    --vs-dropdown-option-color: rgb(226 232 240);
-    --vs-selected-color: rgb(226 232 240);
-    --vs-search-input-color: rgb(226 232 240);
-    --vs-controls-color: rgb(148 163 184);
-    --vs-border-color: var(--input);
-}
-/* Nel tema scuro lo sfondo dei campi di testo del programma (`dark:bg-input/30`), perché i menu non sembrino un'altra cosa. */
-.dark .menu-commenti .vs__dropdown-toggle {
-    background: color-mix(in oklab, var(--input) 30%, transparent);
-}
-/* `custom.css` evidenzia l'opzione con un grigio chiarissimo e il testo nero: nel tema scuro diventava una barra bianca. */
-.dark .menu-commenti .vs__dropdown-option--highlight {
-    background: rgb(30 41 59) !important;
-    color: rgb(241 245 249) !important;
-}
-</style>

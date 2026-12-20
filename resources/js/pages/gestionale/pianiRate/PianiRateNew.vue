@@ -24,7 +24,6 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Separator } from '@/components/ui/separator';
-import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
 import MoneyInput from '@/components/MoneyInput.vue'
 import { useCurrencyFormatter } from '@/composables/useCurrencyFormatter';
 import { Plus, LoaderCircle, List, AlertTriangle, CheckCircle, Wallet, Ban, Info, Trash2, Users, CalendarDays, TrendingDown, BookOpen, ArrowRightLeft, ReceiptText, CalendarRange, Search } from 'lucide-vue-next';
@@ -55,6 +54,7 @@ import {
   type RipianamentoDaInviare, type RipianamentoProposto,
 } from '@/lib/gestionale/pianiRate/ripianamento';
 import type { DeliberaDelMenu } from '@/types/assemblee';
+import SuggerimentoDellaI from '@/components/assemblee/convocazione/SuggerimentoDellaI.vue';
 
 interface Capitolo {
   id: number;
@@ -1324,21 +1324,12 @@ const submit = () => {
              il criterio non è la natura della spesa, è come è registrata la fattura. La «i» lo dice con i due casi. -->
         <div class="flex items-start gap-2 text-xs text-slate-600 dark:text-slate-400 leading-relaxed" data-testo="riga-sotto-le-schede">
           <span>Le spese registrate su una voce del piano dei conti, anche di una gestione straordinaria, si mettono a rate con «{{ SCHEDA_DALLE_VOCI }}».</span>
-          <HoverCard>
-            <HoverCardTrigger as-child>
-              <button type="button" class="cursor-pointer shrink-0" aria-label="Un esempio delle due schede">
-                <Info class="w-4 h-4 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors" />
-              </button>
-            </HoverCardTrigger>
-            <HoverCardContent class="w-80 z-50 p-4 shadow-xl">
-              <div class="space-y-2 text-xs text-slate-600 dark:text-slate-300">
-                <p><strong class="text-slate-800 dark:text-slate-100">«{{ SCHEDA_DALLE_VOCI }}»</strong>: la gestione «Facciata 2026» ha la voce «Rifacimento facciata» da
-                  € 24.000,00, e la fattura dell'impresa è registrata su quella voce. Scegli la gestione e la voce.</p>
-                <p><strong class="text-slate-800 dark:text-slate-100">«{{ SCHEDA_FUORI_PREVENTIVO }}»</strong>: la fattura dell'idraulico per una perdita improvvisa è registrata
-                  con la riga «Fuori preventivo», o addebitata al solo interno 3. Scegli la fattura nel carrello.</p>
-              </div>
-            </HoverCardContent>
-          </HoverCard>
+          <SuggerimentoDellaI :testo="`Un esempio delle due schede. «${SCHEDA_DALLE_VOCI}»: la gestione «Facciata 2026» ha la voce «Rifacimento facciata» da € 24.000,00, e la fattura dell'impresa è registrata su quella voce. «${SCHEDA_FUORI_PREVENTIVO}»: la fattura dell'idraulico per una perdita improvvisa è registrata con la riga «Fuori preventivo», o addebitata al solo interno 3.`">
+            <p><strong class="font-semibold">«{{ SCHEDA_DALLE_VOCI }}»</strong>: la gestione «Facciata 2026» ha la voce «Rifacimento facciata» da
+              € 24.000,00, e la fattura dell'impresa è registrata su quella voce. Scegli la gestione e la voce.</p>
+            <p><strong class="font-semibold">«{{ SCHEDA_FUORI_PREVENTIVO }}»</strong>: la fattura dell'idraulico per una perdita improvvisa è registrata
+              con la riga «Fuori preventivo», o addebitata al solo interno 3. Scegli la fattura nel carrello.</p>
+          </SuggerimentoDellaI>
         </div>
         </div>
 
@@ -1535,34 +1526,14 @@ const submit = () => {
                 <div>
                   <div class="flex items-center gap-2 mb-2">
                     <Label class="text-sm font-bold text-slate-700 dark:text-slate-300">Metodo di distribuzione</Label>
-                    <HoverCard>
-                      <HoverCardTrigger as-child>
-                        <button type="button" class="cursor-pointer">
-                          <Info class="w-4 h-4 text-slate-400 hover:text-slate-600 transition-colors" />
-                        </button>
-                      </HoverCardTrigger>
-                      <HoverCardContent class="w-96 z-50 p-4 shadow-xl border-blue-100">
-                        <div class="space-y-3 text-sm">
-                          <h4 class="font-bold text-slate-800 flex items-center gap-2 border-b pb-2">
-                            <Wallet class="w-4 h-4 text-blue-600" /> Gestione saldi pregressi
-                          </h4>
-                          <div class="space-y-2">
-                            <p class="text-xs text-slate-600">
-                              <strong class="text-emerald-700">Crea rata separata (Rata 0):</strong><br>
-                              <span class="opacity-90">Opzione consigliata. Crea una rata iniziale dedicata solo ai debiti/crediti dell'anno precedente. Fondamentale per la massima trasparenza e per gestire correttamente i subentri.</span>
-                            </p>
-                            <p class="text-xs text-slate-600">
-                              <strong class="text-slate-700">Somma alla prima rata:</strong><br>
-                              <span class="opacity-90">Somma i vecchi debiti alla Rata 1 del nuovo preventivo. Metodo tradizionale, ma rende difficile distinguere la competenza.</span>
-                            </p>
-                            <p class="text-xs text-slate-600">
-                              <strong class="text-slate-700">Spalma su tutte le rate:</strong><br>
-                              <span class="opacity-90">Divide il debito/credito in parti uguali su tutte le rate dell'anno. Sconsigliato perché maschera l'importo reale della gestione corrente.</span>
-                            </p>
-                          </div>
-                        </div>
-                      </HoverCardContent>
-                    </HoverCard>
+                    <SuggerimentoDellaI titolo="Gestione saldi pregressi" testo="Crea rata separata (Rata 0): opzione consigliata. Somma alla prima rata: metodo tradizionale. Spalma su tutte le rate: sconsigliato.">
+                      <p><strong class="font-semibold text-emerald-400">Crea rata separata (Rata 0):</strong><br>
+                        <span class="text-neutral-300">Opzione consigliata. Crea una rata iniziale dedicata solo ai debiti/crediti dell'anno precedente. Fondamentale per la massima trasparenza e per gestire correttamente i subentri.</span></p>
+                      <p><strong class="font-semibold">Somma alla prima rata:</strong><br>
+                        <span class="text-neutral-300">Somma i vecchi debiti alla Rata 1 del nuovo preventivo. Metodo tradizionale, ma rende difficile distinguere la competenza.</span></p>
+                      <p><strong class="font-semibold">Spalma su tutte le rate:</strong><br>
+                        <span class="text-neutral-300">Divide il debito/credito in parti uguali su tutte le rate dell'anno. Sconsigliato perché maschera l'importo reale della gestione corrente.</span></p>
+                    </SuggerimentoDellaI>
                   </div>
 
                   <v-select
@@ -2232,43 +2203,27 @@ const submit = () => {
               -->
               <div>
                 <!--
-                  La spiegazione sta in un HoverCard e non sotto il campo, come per «Metodo di
+                  La spiegazione sta nel suggerimento della «i» e non sotto il campo, come per «Metodo di
                   distribuzione» qui accanto: tre campi affiancati di cui uno solo con due
                   righe di testo sotto sbilanciano la riga, e l'icona informativa è
                   l'affordance che questa pagina insegna già.
                 -->
                 <div class="flex items-center gap-2">
                   <Label for="data_prima_scadenza">Prima scadenza</Label>
-                  <HoverCard>
-                    <HoverCardTrigger as-child>
-                      <button type="button" class="cursor-pointer">
-                        <Info class="w-4 h-4 text-slate-400 hover:text-slate-600 transition-colors" />
-                      </button>
-                    </HoverCardTrigger>
-                    <HoverCardContent class="w-80 z-50 p-4 shadow-xl border-blue-100">
-                      <div class="space-y-2 text-sm">
-                        <h4 class="font-bold text-slate-800 flex items-center gap-2 border-b pb-2">
-                          <CalendarDays class="w-4 h-4 text-blue-600" /> Quando cade la prima rata
-                        </h4>
-                        <p class="text-xs text-slate-600">
-                          <strong class="text-slate-700">Se la lasci vuota</strong><br>
-                          <span class="opacity-90">
-                            Si parte dall'inizio della gestione<template v-if="partenzaSuggerita">, il
-                            <strong>{{ partenzaSuggerita.split('-').reverse().join('/') }}</strong></template>.
-                            Il piano continua a seguire la gestione anche se un domani la sua data cambia.
-                          </span>
-                        </p>
-                        <p class="text-xs text-slate-600">
-                          <strong class="text-emerald-700">Se indichi una data</strong><br>
-                          <span class="opacity-90">
-                            La prima rata cade esattamente lì, con il suo giorno: il 30 settembre resta
-                            il 30. Dalla seconda in poi comanda il <strong>giorno del mese</strong> qui a
-                            fianco.
-                          </span>
-                        </p>
-                      </div>
-                    </HoverCardContent>
-                  </HoverCard>
+                  <SuggerimentoDellaI titolo="Quando cade la prima rata" testo="Se la lasci vuota si parte dall'inizio della gestione. Se indichi una data, la prima rata cade esattamente lì; dalla seconda in poi comanda il giorno del mese.">
+                    <p><strong class="font-semibold">Se la lasci vuota</strong><br>
+                      <span class="text-neutral-300">
+                        Si parte dall'inizio della gestione<template v-if="partenzaSuggerita">, il
+                        <strong class="font-semibold text-white">{{ partenzaSuggerita.split('-').reverse().join('/') }}</strong></template>.
+                        Il piano continua a seguire la gestione anche se un domani la sua data cambia.
+                      </span></p>
+                    <p><strong class="font-semibold text-emerald-400">Se indichi una data</strong><br>
+                      <span class="text-neutral-300">
+                        La prima rata cade esattamente lì, con il suo giorno: il 30 settembre resta
+                        il 30. Dalla seconda in poi comanda il <strong class="font-semibold text-white">giorno del mese</strong> qui a
+                        fianco.
+                      </span></p>
+                  </SuggerimentoDellaI>
                 </div>
                 <Input
                   id="data_prima_scadenza"

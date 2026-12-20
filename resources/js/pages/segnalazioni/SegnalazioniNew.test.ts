@@ -14,6 +14,8 @@
 
 import { describe, expect, test, vi } from 'vitest';
 import { shallowMount } from '@vue/test-utils';
+import { X } from 'lucide-vue-next';
+import AllegatiCampoModuli from '@/components/allegati/AllegatiCampoModuli.vue';
 
 vi.mock('@inertiajs/vue3', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@inertiajs/vue3')>()),
@@ -84,5 +86,22 @@ describe('SegnalazioniNew — «Commenti in moderazione» solo per chi può mode
 
     test('senza la prop non la vede: un booleano mancante vale falso', () => {
         expect(montaCon().find('#commenti_moderati').exists()).toBe(false);
+    });
+});
+
+describe('SegnalazioniNew — allineamento editor, pulsanti compatti e allegati', () => {
+    test('non mostra la scritta «Editor del verbale», usa pulsanti bassi compatti (30 px) e allegati a zona', () => {
+        const pagina = monta(false);
+        expect(pagina.text()).not.toContain('Editor del verbale');
+
+        const annullaBasso = pagina.get('[data-azione="annulla-basso"]');
+        const salvaBasso = pagina.get('[data-azione="salva-basso"]');
+        expect(annullaBasso.classes()).toContain('h-[30px]');
+        expect(salvaBasso.classes()).toContain('h-[30px]');
+        expect(annullaBasso.findComponent(X).exists()).toBe(true);
+
+        const allegati = pagina.findComponent(AllegatiCampoModuli);
+        expect(allegati.exists()).toBe(true);
+        expect(allegati.props('aspetto')).toBe('zona');
     });
 });

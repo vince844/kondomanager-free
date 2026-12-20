@@ -9,24 +9,26 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
  * duplica) e i modelli dello studio con «vale per», chi li ha cambiati e quando; la finestra di un modello con lo stesso editor e la stessa barra del verbale,
  * due testi («Prima dei punti» e «Dopo i punti») e in mezzo la parte «Dati della sala», che il programma riempie; i nove campi; l'anteprima con un'assemblea
  * di esempio. Le regole dei modelli delle lettere: il nome è unico per «vale per». Cambiare un modello non cambia i verbali già generati.
+ *
+ * Nella grafica nuova della pagina (decisione 1049) è la scheda «Il verbale dell'assemblea»: le righe come quelle delle lettere, «Nuovo modello» è quello della
+ * scheda (la pagina chiama `nuovo()`), salvare ed eliminare tengono la scheda aperta (`preserveState`), «Elimina» chiede la conferma con il pulsante rosso.
  */
 import { computed, ref } from 'vue';
 import { router } from '@inertiajs/vue3';
-import vSelect from 'vue-select';
-import 'vue-select/dist/vue-select.css';
-import { Loader2 } from 'lucide-vue-next';
-import { Button } from '@/components/ui/button';
+import { Check, Copy, Loader2, Pencil, Trash2, X } from 'lucide-vue-next';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import ConfirmDialog from '@/components/ConfirmDialog.vue';
 import InputError from '@/components/InputError.vue';
+import MenuFiltroSelect, { type OpzioneFiltroSelect } from '@/components/MenuFiltroSelect.vue';
 import EditorDelVerbale from './EditorDelVerbale.vue';
 import TestoDelVerbale from './TestoDelVerbale.vue';
-import { AIUTO, CONTENUTO_LARGO, CORPO, GRUPPO, PIEDE, PULSANTE, PULSANTI, RIEPILOGO, TESTA, TITOLO_GRUPPO } from './finestra';
+import { CONTENUTO_LARGO, CORPO, GRUPPO, PIEDE, PULSANTI, RIEPILOGO, TESTA, TITOLO_GRUPPO } from './finestra';
 import { ETICHETTA_DELLA_SALA, PARTE_DELLA_SALA } from './stili';
 import type { NodoDelVerbale } from '@/lib/assemblee/verbale/struttura';
-import { giorno } from '@/lib/assemblee/verbale/pagina';
+import { testoCambiato, testoValePer } from '@/lib/gestionale/lettere/modelli';
+import { PULSANTE_CHIARO, PULSANTE_NERO, SPIEGAZIONE_RIGA } from '@/components/impostazioni/caselle/classi';
+import { FILA_PULSANTI, PULSANTE_ROSSO } from '@/lib/finestre/pulsanti';
 
 export interface ModelloDelVerbaleDellaPagina {
     id: number;
@@ -56,7 +58,8 @@ function conIlEsempio(n: NodoDelVerbale): NodoDelVerbale {
     return n.content ? { ...n, content: n.content.map(conIlEsempio) } : n;
 }
 
-const scelteValePer = computed(() => [{ valore: 'tutti', nome: 'Tutti i condomini' }, ...props.condomini.map((c) => ({ valore: String(c.id), nome: c.nome }))]);
+/** «Vale per», con il menu dell'elenco delle segnalazioni: tutti i condomini, o uno solo. */
+const scelteValePer = computed<OpzioneFiltroSelect[]>(() => [{ value: 'tutti', label: 'Tutti i condomini' }, ...props.condomini.map((c) => ({ value: String(c.id), label: c.nome }))]);
 const modelli = computed(() => props.verbale.modelli.filter((m) => !props.filtroCondominio || (props.filtroCondominio === 'tutti' ? m.condominio === null
     : m.condominio === null || String(m.condominio.id) === props.filtroCondominio)));
 
@@ -78,50 +81,72 @@ function salva() {
     if (!m || !salvabile.value) return;
     inCorso.value = true;
     const corpo = { nome: m.nome.trim(), prima: m.prima, dopo: m.dopo, condominio_id: m.valePer === 'tutti' ? null : Number(m.valePer) };
-    const opzioni = { preserveScroll: true, onSuccess: () => { modulo.value = null; }, onError: (e: Record<string, string>) => { errori.value = e; }, onFinish: () => { inCorso.value = false; } };
+    const opzioni = { preserveScroll: true, preserveState: true, onSuccess: () => { modulo.value = null; }, onError: (e: Record<string, string>) => { errori.value = e; }, onFinish: () => { inCorso.value = false; } };
     if (m.id === null) router.post(route('impostazioni.stampe.modelli-verbale.store'), corpo as never, opzioni);
     else router.put(route('impostazioni.stampe.modelli-verbale.update', m.id), corpo as never, opzioni);
 }
 const daEliminare = ref<ModelloDelVerbaleDellaPagina | null>(null);
 const conferma = computed({ get: () => daEliminare.value !== null, set: (a: boolean) => { if (!a) daEliminare.value = null; } });
+/** Una richiesta sola: un doppio clic ne manderebbe una seconda, che troverebbe il modello già eliminato. */
+const eliminando = ref(false);
 function elimina() {
-    if (daEliminare.value) router.delete(route('impostazioni.stampe.modelli-verbale.destroy', daEliminare.value.id), { preserveScroll: true });
+    if (!daEliminare.value || eliminando.value) return;
+    eliminando.value = true;
+    router.delete(route('impostazioni.stampe.modelli-verbale.destroy', daEliminare.value.id), {
+        preserveScroll: true, preserveState: true, onFinish: () => { eliminando.value = false; daEliminare.value = null; },
+    });
 }
+
+defineExpose({ nuovo });
+
+const BADGE = 'inline-flex items-center rounded-md border border-border bg-muted/60 px-1.5 py-px text-xs font-medium whitespace-nowrap text-muted-foreground';
+const TESTO = 'rounded-lg bg-muted/40 px-3 py-2 text-[13px] leading-relaxed text-foreground';
 </script>
 
 <template>
-    <section class="space-y-2" data-testid="tipo-verbale">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-            <h2 class="text-lg font-semibold">Il verbale dell'assemblea</h2>
-            <Button v-if="puoModificare" size="sm" variant="outline" class="h-8 text-xs" data-testid="nuovo-modello-verbale" @click="nuovo">Nuovo modello</Button>
-        </div>
-        <div class="space-y-2 rounded-lg border border-dashed bg-slate-50/60 p-3 dark:bg-slate-900/30" data-testid="programma-verbale">
+    <div>
+    <ul class="divide-y divide-border border-t border-border" data-testid="tipo-verbale">
+        <!-- Il testo del programma: non si modifica, si duplica. -->
+        <li class="space-y-2 bg-muted/30 px-4 py-3.5 md:px-5" data-testid="programma-verbale">
             <div class="flex flex-wrap items-center gap-2">
-                <span class="font-medium">Testo del programma</span>
-                <span class="inline-flex items-center rounded-md border px-2 py-px text-xs font-medium text-slate-600 dark:text-slate-300">Non si modifica</span>
-                <Button v-if="puoModificare" size="sm" variant="outline" class="ml-auto h-7 text-xs" data-testid="duplica-programma-verbale" @click="duplicaIlProgramma">Duplica</Button>
+                <span class="text-sm font-semibold text-foreground">Testo del programma</span>
+                <span :class="BADGE">Non si modifica</span>
+                <button v-if="puoModificare" type="button" :class="[PULSANTE_CHIARO, 'ml-auto']" data-testid="duplica-programma-verbale" @click="duplicaIlProgramma">
+                    <Copy class="size-3.5 shrink-0" aria-hidden="true" /> Duplica
+                </button>
             </div>
-            <p :class="AIUTO">Il testo di partenza. Per cambiarlo, duplicalo: diventa un modello dello studio.</p>
-            <TestoDelVerbale :documento="verbale.testo_del_programma.prima" />
-            <p :class="[PARTE_DELLA_SALA, 'text-xs']"><span :class="ETICHETTA_DELLA_SALA">Dati della sala</span><span class="block">… qui i dati della sala e i punti …</span></p>
-            <TestoDelVerbale :documento="verbale.testo_del_programma.dopo" />
-        </div>
-        <div v-for="m in modelli" :key="m.id" class="space-y-1.5 rounded-lg border p-3" data-testid="modello-verbale">
-            <div class="flex flex-wrap items-center gap-2">
-                <span class="font-medium">{{ m.nome }}</span>
-                <span class="inline-flex items-center rounded-md border px-2 py-px text-xs font-medium text-slate-600 dark:text-slate-300">{{ m.condominio ? m.condominio.nome : 'Tutti i condomini' }}</span>
-                <span v-if="m.cambiato_da" class="text-xs text-slate-500 dark:text-slate-400">cambiato da {{ m.cambiato_da }} il {{ giorno(m.cambiato_il) }}</span>
-                <span v-if="puoModificare" class="ml-auto flex gap-1.5">
-                    <button type="button" :class="PULSANTE" @click="modifica(m)">Modifica</button>
-                    <button type="button" :class="PULSANTE" @click="duplica(m)">Duplica</button>
-                    <button type="button" :class="[PULSANTE, 'text-rose-700 dark:text-rose-400']" @click="daEliminare = m">Elimina</button>
-                </span>
+            <p :class="SPIEGAZIONE_RIGA">Il testo di partenza. Per cambiarlo, duplicalo: diventa un modello dello studio.</p>
+            <div :class="[TESTO, 'space-y-2']">
+                <TestoDelVerbale :documento="verbale.testo_del_programma.prima" />
+                <p :class="[PARTE_DELLA_SALA, 'text-xs']"><span :class="ETICHETTA_DELLA_SALA">Dati della sala</span><span class="block">… qui i dati della sala e i punti …</span></p>
+                <TestoDelVerbale :documento="verbale.testo_del_programma.dopo" />
             </div>
-            <TestoDelVerbale :documento="m.prima" class="line-clamp-3" />
-        </div>
+        </li>
+        <!-- I modelli dello studio. -->
+        <li v-for="m in modelli" :key="m.id" class="space-y-2 px-4 py-3.5 md:px-5" data-testid="modello-verbale">
+            <div class="flex flex-col gap-2 sm:flex-row sm:items-start">
+                <div class="min-w-0 flex-1 space-y-0.5">
+                    <p class="text-sm font-semibold text-foreground">{{ m.nome }}</p>
+                    <p class="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+                        <span>{{ testoValePer(m.condominio) }}</span>
+                        <template v-if="testoCambiato(m)"><span aria-hidden="true">·</span><span>{{ testoCambiato(m) }}</span></template>
+                    </p>
+                </div>
+                <div v-if="puoModificare" class="flex flex-wrap items-center gap-1.5">
+                    <button type="button" :class="PULSANTE_CHIARO" @click="modifica(m)"><Pencil class="size-3.5 shrink-0" aria-hidden="true" /> Modifica</button>
+                    <button type="button" :class="PULSANTE_CHIARO" @click="duplica(m)"><Copy class="size-3.5 shrink-0" aria-hidden="true" /> Duplica</button>
+                    <button type="button" :class="[PULSANTE_CHIARO, 'text-red-600 dark:text-red-400']" @click="daEliminare = m"><Trash2 class="size-3.5 shrink-0" aria-hidden="true" /> Elimina</button>
+                </div>
+            </div>
+            <TestoDelVerbale :documento="m.prima" :class="[TESTO, 'line-clamp-3']" />
+        </li>
+        <li v-if="modelli.length === 0" class="px-4 py-6 text-center text-[13px] text-muted-foreground md:px-5" data-testid="nessun-modello-verbale">
+            {{ filtroCondominio ? 'Nessun modello dello studio con questo filtro.' : 'Ancora nessun modello dello studio: «Duplica» il testo del programma, o «Nuovo modello».' }}
+        </li>
+    </ul>
 
         <Dialog v-model:open="aperto">
-            <DialogContent :class="CONTENUTO_LARGO" data-testid="finestra-modello-verbale">
+            <DialogContent :class="CONTENUTO_LARGO" data-testid="finestra-modello-verbale" @open-auto-focus.prevent>
                 <DialogHeader :class="TESTA">
                     <DialogTitle>{{ modulo?.id ? 'Modifica il modello' : 'Nuovo modello del verbale' }}</DialogTitle>
                     <DialogDescription>Il testo si riempie con i dati dell'assemblea; il verbale generato resta da correggere.</DialogDescription>
@@ -131,13 +156,14 @@ function elimina() {
                         <div class="grid gap-3 sm:grid-cols-2">
                             <div class="space-y-1.5">
                                 <Label for="nome-modello-verbale" class="text-xs">Nome del modello</Label>
-                                <Input id="nome-modello-verbale" v-model="modulo.nome" class="h-9 text-sm" data-testid="nome-modello-verbale" />
+                                <Input id="nome-modello-verbale" v-model="modulo.nome" class="h-9 rounded-lg border-border text-sm shadow-none" data-testid="nome-modello-verbale" />
                                 <InputError :message="errori.nome" />
                             </div>
                             <div class="space-y-1.5">
-                                <Label class="text-xs">Vale per</Label>
-                                <v-select v-model="modulo.valePer" :options="scelteValePer" label="nome" :reduce="(s: { valore: string }) => s.valore" :clearable="false"
-                                    :searchable="scelteValePer.length > 8" />
+                                <Label for="vale-per-modello-verbale" class="text-xs">Vale per</Label>
+                                <MenuFiltroSelect id="vale-per-modello-verbale" v-model="modulo.valePer" :options="scelteValePer" placeholder="Scegli per quali condomini"
+                                    placeholder-ricerca="Cerca un condominio…" testo-vuoto="Nessun condominio trovato" :searchable="scelteValePer.length > 8" :clearable="false"
+                                    altezza-media :errore="Boolean(errori.condominio_id)" aria-label="Vale per" data-testid="vale-per-modello-verbale" />
                                 <InputError :message="errori.condominio_id" />
                             </div>
                         </div>
@@ -170,13 +196,26 @@ function elimina() {
                     <p :class="RIEPILOGO" role="status"><Loader2 v-if="inCorso" class="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
                         <span>Cambiare un modello non cambia i verbali già generati.</span></p>
                     <div :class="PULSANTI">
-                        <Button variant="outline" @click="modulo = null">Chiudi</Button>
-                        <Button :disabled="!salvabile || inCorso" data-testid="salva-modello-verbale" @click="salva">Salva il modello</Button>
+                        <button type="button" :class="[PULSANTE_NERO, 'px-3']" :disabled="!salvabile || inCorso" data-testid="salva-modello-verbale" @click="salva"><Check class="size-3.5 shrink-0" aria-hidden="true" /> Salva il modello</button>
+                        <button type="button" :class="[PULSANTE_CHIARO, 'px-3']" @click="modulo = null"><X class="size-3.5 shrink-0" aria-hidden="true" /> Annulla</button>
                     </div>
                 </div>
             </DialogContent>
         </Dialog>
-        <ConfirmDialog v-model="conferma" :title="`Eliminare «${daEliminare?.nome ?? ''}»?`" confirm-text="Elimina il modello"
-            description="I verbali già generati non cambiano." @confirm="elimina" />
-    </section>
+        <!-- «Elimina»: la conferma in una finestra, come per le lettere. -->
+        <Dialog v-model:open="conferma">
+            <DialogContent class="sm:max-w-md" data-testid="conferma-elimina-verbale">
+                <DialogHeader>
+                    <DialogTitle>Eliminare «{{ daEliminare?.nome ?? '' }}»?</DialogTitle>
+                    <DialogDescription>I verbali già generati non cambiano.</DialogDescription>
+                </DialogHeader>
+                <div :class="FILA_PULSANTI">
+                    <button type="button" :class="PULSANTE_ROSSO" :disabled="eliminando" data-testid="elimina-conferma-verbale" @click="elimina">
+                        <Trash2 class="size-3.5 shrink-0" aria-hidden="true" /> Elimina il modello
+                    </button>
+                    <button type="button" :class="[PULSANTE_CHIARO, 'px-3']" @click="daEliminare = null"><X class="size-3.5 shrink-0" aria-hidden="true" /> Annulla</button>
+                </div>
+            </DialogContent>
+        </Dialog>
+    </div>
 </template>

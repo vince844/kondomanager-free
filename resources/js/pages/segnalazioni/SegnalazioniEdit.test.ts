@@ -50,9 +50,9 @@ function segnalazione(campi: Record<string, unknown> = {}) {
     };
 }
 
-function monta(campi: Record<string, unknown> = {}) {
+function monta(campi: Record<string, unknown> = {}, altre: Record<string, unknown> = {}) {
     return shallowMount(SegnalazioniEdit, {
-        props: { condomini: [], anagrafiche: [], segnalazione: segnalazione(campi) },
+        props: { condomini: [], anagrafiche: [], segnalazione: segnalazione(campi), ...altre },
         global: { renderStubDefaultSlot: true, mocks: { route: (n: string) => `/${n}` } },
     });
 }
@@ -233,6 +233,79 @@ describe('SegnalazioniEdit — quando il server rimanda la pagina (Coda 1065)', 
             await pagina.setProps({ segnalazione: segnalazione({ subject }) });
             await flushPromises();
             expect(form(pagina).subject).toBe(subject);
+        }
+    });
+});
+
+describe('SegnalazioniEdit — approvare col portale dei condòmini spento (decisione 1555 (1))', () => {
+    // A portale spento il server approva ma non pubblica, e non manda l'email: la pagina lo dice prima di «Salva», con la riga del server,
+    // appena la tendina dice «approvata» su una segnalazione che i condòmini non vedono.
+    const RIGA = "Il portale dei condòmini è spento: la segnalazione resta non pubblicata, nel portale la vede solo chi l'ha scritta e non parte nessuna email.";
+    const SPENTO = { portale: { acceso: false, riga: RIGA, url_interruttore: '/impostazioni/generali' } };
+    const ACCESO = { portale: { acceso: true, riga: null, url_interruttore: '/impostazioni/generali' } };
+    // La riga sotto la tendina, non quella che prende il posto di «Avvisa i destinatari».
+    const riga = (pagina: ReturnType<typeof monta>) => {
+        const contenitore = pagina.find('[data-riga="portale-spento-approvazione"]');
+        return contenitore.exists() ? contenitore.findComponent({ name: 'RigaDelPortaleSpento' }) : contenitore;
+    };
+    const scegliApprovata = async (pagina: ReturnType<typeof monta>) => {
+        (pagina.vm as unknown as { $: { setupState: { cambiaApprovazione: (v: string) => void } } }).$.setupState.cambiaApprovazione('true');
+        await flushPromises();
+    };
+
+    test('spento, da approvare: la riga non c\'è finché la tendina non dice «approvata», poi c\'è con la frase del server', async () => {
+        const pagina = monta({ is_approved: false, is_published: true }, SPENTO);
+        expect(riga(pagina).exists()).toBe(false);
+
+        await scegliApprovata(pagina);
+
+        expect(riga(pagina).exists()).toBe(true);
+        expect(riga(pagina).props('portale')).toEqual(SPENTO.portale);
+    });
+
+    test('spento, approvata in bozza: la riga c\'è subito, perché «Pubblicata» non pubblica', () => {
+        expect(riga(monta({ is_approved: true, is_published: false }, SPENTO)).exists()).toBe(true);
+    });
+
+    test('spento, già pubblicata: niente riga, resta com\'è', () => {
+        expect(riga(monta({ is_approved: true, is_published: true }, SPENTO)).exists()).toBe(false);
+    });
+
+    test('acceso: come oggi, niente riga anche approvando', async () => {
+        const pagina = monta({ is_approved: false, is_published: true }, ACCESO);
+        await scegliApprovata(pagina);
+
+        expect(riga(pagina).exists()).toBe(false);
+    });
+});
+
+describe('SegnalazioniEdit — «Avvisa i destinatari» col portale dei condòmini spento (decisione 1555 (1), come le comunicazioni)', () => {
+    // A portale spento il server non manda nessun avviso dopo la modifica: al posto della casella la riga che lo dice, su una già pubblicata
+    // (su una che i condòmini non vedono non c'è niente da avvisare), con le parole del modulo delle comunicazioni.
+    const SPENTO = { portale: { acceso: false, riga: 'riga del server', url_interruttore: '/impostazioni/generali' } };
+    const ACCESO = { portale: { acceso: true, riga: null, url_interruttore: '/impostazioni/generali' } };
+    const casella = (pagina: ReturnType<typeof monta>) => pagina.find('[data-riquadro="avvisa-destinatari"]');
+    const rigaAvviso = (pagina: ReturnType<typeof monta>) => pagina.find('[data-riga="portale-spento-avviso"]');
+
+    test('spento, già pubblicata: niente casella, la riga dice prima che non parte nessuna email', () => {
+        const pagina = monta({ is_approved: true, is_published: true }, SPENTO);
+
+        expect(casella(pagina).exists()).toBe(false);
+        expect(rigaAvviso(pagina).exists()).toBe(true);
+        expect(rigaAvviso(pagina).attributes('testo')).toBe('Il portale dei condòmini è spento: salvando non parte nessuna email ai destinatari.');
+    });
+
+    test('spento, non ancora nel portale: niente casella e niente riga, non c\'è chi avvisare', () => {
+        for (const pagina of [monta({ is_approved: false, is_published: true }, SPENTO), monta({ is_approved: true, is_published: false }, SPENTO)]) {
+            expect(casella(pagina).exists()).toBe(false);
+            expect(rigaAvviso(pagina).exists()).toBe(false);
+        }
+    });
+
+    test('acceso, o senza lo stato del portale: la casella come oggi, senza riga', () => {
+        for (const pagina of [monta({ is_approved: true, is_published: true }, ACCESO), monta({ is_approved: true, is_published: true })]) {
+            expect(casella(pagina).exists()).toBe(true);
+            expect(rigaAvviso(pagina).exists()).toBe(false);
         }
     });
 });

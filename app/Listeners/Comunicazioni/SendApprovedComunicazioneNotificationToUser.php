@@ -5,12 +5,13 @@
 
 namespace App\Listeners\Comunicazioni;
 
+use App\Support\Comunicazioni\AvvisoDellaComunicazioneNuova;
+use App\Support\Notifiche\DestinatariDelPortale;
 use App\Enums\NotificationType;
 use App\Events\Comunicazioni\NotifyUserOfApprovedComunicazione;
 use App\Models\Anagrafica;
 use App\Models\User;
 use App\Notifications\Comunicazioni\ApprovedComunicazioneNotification;
-use App\Notifications\Comunicazioni\NewComunicazioneNotification;
 use App\Services\Notifiche\DestinatariNotifica;
 use App\Traits\FilterByNotificationPreference;
 use Illuminate\Support\Facades\Log;
@@ -42,9 +43,9 @@ class SendApprovedComunicazioneNotificationToUser implements ShouldQueue
             if ($platea->isNotEmpty()) {
                 $query = Anagrafica::whereIn('id', $platea);
 
-                $anagrafiche = $this->filterByNotificationPreference($query, NotificationType::NEW_COMMUNICATION->value)
-                    ->get()
-                    ->unique('email');
+                // «Comunicazione da confermare» al posto di «Nuova comunicazione» quando lo studio chiede la conferma di lettura: uno dei due.
+                $anagrafiche = $this->filterByNotificationPreference($query, AvvisoDellaComunicazioneNuova::tipo($comunicazione))
+                    ->get();
 
                 if ($creator !== null) {
                     $anagrafiche = $anagrafiche->reject(fn ($a) => $a->user_id === $creator->id);
@@ -53,7 +54,8 @@ class SendApprovedComunicazioneNotificationToUser implements ShouldQueue
                 $anagrafiche = $anagrafiche->values();
 
                 if ($anagrafiche->isNotEmpty()) {
-                    Notification::send($anagrafiche, new NewComunicazioneNotification($comunicazione));
+                    // All'email dell'account di chi ce l'ha, non a quella dell'anagrafica (decisione 1477, `DestinatariDelPortale`).
+                    Notification::send(DestinatariDelPortale::degliAccount($anagrafiche), AvvisoDellaComunicazioneNuova::per($comunicazione));
                 }
             }
 

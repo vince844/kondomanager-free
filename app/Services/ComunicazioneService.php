@@ -74,14 +74,30 @@ class ComunicazioneService
         // Senza un ordine scelto, dalle più recenti: per il condòmino conta quando è uscita, come nella sua dashboard.
         $query->reorder()->orderByRaw('COALESCE(pubblicata_il, created_at) DESC')->orderBy('id', 'desc');
 
+        $colonneUtente = array_diff_key(ComunicazioneIndexRequest::colonneOrdinabili(), ['letture' => true]);
+
         return $query
-            ->tap(fn ($q) => $this->ordina($q, $validated, ComunicazioneIndexRequest::colonneOrdinabili()))
+            // Senza un ordine scelto resta quello qui sopra (1.12.0): un ordine di serie per `created_at` lo toglierebbe, e una
+            // comunicazione programmata uscita oggi resterebbe sotto quelle scritte dopo di lei.
+            ->tap(fn ($q) => $this->ordina($q, $validated, $colonneUtente))
             // ⚠️ Il ripiego non è più la catena: `per_page` arriva **già risolto** dal controller
             // (`App\Traits\PaginaElenco`), che tiene conto della scelta salvata dall'utente e delle
             // impostazioni generali. Resta qui come rete per un chiamante futuro che se ne dimenticasse,
             // perché un elenco che ripiega su dieci righe è meglio di un elenco che va in errore.
             ->paginate($validated['per_page'] ?? config('pagination.default_per_page'))
             ->withQueryString();
+    }
+
+    /**
+     * Le righe dell'elenco dello studio, prima dei filtri: oggi tutte, perché chi apre l'elenco (`view` sul modello) vede
+     * tutto. Da qui partono l'elenco e i numeri per stato della bacheca (`getConteggiStato`): una restrizione futura,
+     * per esempio per condominio, vale per tutti e due.
+     *
+     * @return Builder<Comunicazione>
+     */
+    public function baseDellElencoStudio(): Builder
+    {
+        return Comunicazione::query();
     }
 
     /**
@@ -93,7 +109,8 @@ class ComunicazioneService
      */
     private function getAdminScopedQuery(array $validated = [], ?int $limit = null): LengthAwarePaginator|Collection
     {
-        $query = Comunicazione::with(['createdBy', 'condomini.esercizioAperto', 'anagrafiche'])
+        $query = $this->baseDellElencoStudio()
+            ->with(['createdBy', 'condomini.esercizioAperto', 'anagrafiche'])
             ->withCount([
                 'letture as letture_aperte_count' => fn ($q) => $q->whereNotNull('aperta_il'),
                 'letture as letture_prese_visione_count' => fn ($q) => $q->whereNotNull('presa_visione_il'),
@@ -109,8 +126,17 @@ class ComunicazioneService
 
         // Senza un ordine scelto resta quello della query: dalle più recenti.
         return $query
-            ->orderBy('id', 'desc')
-            ->tap(fn ($q) => $this->ordina($q, $validated, ComunicazioneIndexRequest::colonneOrdinabili()))
+            ->tap(function ($q) use ($validated) {
+                $this->ordina($q, $validated, ComunicazioneIndexRequest::colonneOrdinabili(), predefinita: 'created_at', versoPredefinito: 'desc');
+
+                // Nella bacheca dello studio le comunicazioni «In evidenza» precedono sempre l'ordine scelto o predefinito.
+                $ordini = $q->getQuery()->orders ?? [];
+                $q->getQuery()->orders = null;
+                $q->orderByDesc('is_featured');
+                foreach ($ordini as $ordine) {
+                    $q->getQuery()->orders[] = $ordine;
+                }
+            })
             // ⚠️ Il ripiego non è più la catena: `per_page` arriva **già risolto** dal controller
             // (`App\Traits\PaginaElenco`), che tiene conto della scelta salvata dall'utente e delle
             // impostazioni generali. Resta qui come rete per un chiamante futuro che se ne dimenticasse,
@@ -184,23 +210,57 @@ class ComunicazioneService
                 });
             })
             // NUOVO FILTRO: Visibilità (pubblicata, bozza, da approvare, privata)
+            // Le condizioni sono quelle delle linguette della bacheca: le stesse dei numeri per stato (`getConteggiStato`).
             ->when($validated['visibility'] ?? false, function ($q, $visibilities) {
                 $q->where(function ($subQuery) use ($visibilities) {
                     foreach ((array) $visibilities as $vis) {
-                        if ($vis === 'published') {
-                            $subQuery->orWhere(fn ($sq) => $sq->where('is_approved', true)->where('is_published', true));
-                        } elseif ($vis === 'draft') {
-                            $subQuery->orWhere(fn ($sq) => $sq->where('is_approved', true)->where('is_published', false)->whereNull('programmata_per'));
-                        } elseif ($vis === 'scheduled') {
-                            $subQuery->orWhere(fn ($sq) => $sq->whereNotNull('programmata_per'));
-                        } elseif ($vis === 'pending') {
-                            $subQuery->orWhere('is_approved', false);
-                        } elseif ($vis === 'private') {
-                            $subQuery->orWhere('is_private', true);
+                        $condizione = self::condizioneDellaVisibilita((string) $vis);
+                        if ($condizione !== null) {
+                            $subQuery->orWhere($condizione);
                         }
                     }
                 });
-            });
+            })
+            ->when(!empty($validated['solo_private']), fn ($q) => $q->where('is_private', true));
+    }
+
+    /**
+     * Una linguetta del filtro «visibility»: la condizione che l'elenco applica e che i numeri contano.
+     *
+     * @return (\Closure(Builder<Comunicazione>): mixed)|null
+     */
+    private static function condizioneDellaVisibilita(string $vis): ?\Closure
+    {
+        return match ($vis) {
+            'published' => fn ($q) => $q->where('is_approved', true)->where('is_published', true),
+            'draft' => fn ($q) => $q->where('is_approved', true)->where('is_published', false)->whereNull('programmata_per'),
+            'scheduled' => fn ($q) => $q->whereNotNull('programmata_per'),
+            'pending' => fn ($q) => $q->where('is_approved', false),
+            'private' => fn ($q) => $q->where('is_private', true),
+            default => null,
+        };
+    }
+
+    /**
+     * I numeri delle linguette della bacheca dello studio. Contano la stessa base dell'elenco
+     * (`baseDellElencoStudio`) con le stesse condizioni del filtro «visibility», senza gli altri filtri: ogni numero è
+     * il totale che l'elenco mostra aprendo quella linguetta.
+     *
+     * @return array{tutte: int, pubblicate: int, programmate: int, bozze: int, da_approvare: int}
+     */
+    public function getConteggiStato(): array
+    {
+        $conta = fn (?string $vis) => $vis === null
+            ? $this->baseDellElencoStudio()->count()
+            : $this->baseDellElencoStudio()->where(self::condizioneDellaVisibilita($vis))->count();
+
+        return [
+            'tutte' => $conta(null),
+            'pubblicate' => $conta('published'),
+            'programmate' => $conta('scheduled'),
+            'bozze' => $conta('draft'),
+            'da_approvare' => $conta('pending'),
+        ];
     }
 
     /**
@@ -211,7 +271,7 @@ class ComunicazioneService
     public function getComunicazioniStats(): object
     {
         return $this->isAdmin()
-            ? $this->getStatsQuery(Comunicazione::query())
+            ? $this->getStatsQuery($this->baseDellElencoStudio())
             : $this->getUserStats(Auth::user());
     }
 

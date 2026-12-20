@@ -149,13 +149,19 @@ test('il portale non vede una programmata finché non esce, e non ne riceve mai 
         ->and($riga)->not->toHaveKey('data_programmata')
         ->and($riga)->not->toHaveKey('programmata_per')
         ->and($riga)->not->toHaveKey('programmata_da')
-        ->and($riga)->toHaveKey('pubblicata_il');
+        // Dalla 1.13.0-beta.5 la bacheca del portale manda il giorno di uscita in `giorno` (contratto `ComunicazioneNellaBacheca`), non `pubblicata_il`.
+        ->and($riga)->toHaveKey('giorno')
+        ->and($riga['giorno'])->toBe('2026-11-12');
 
     $scheda = cprRisorsa(cprProps($this->actingAs($this->mario)->get(route('user.comunicazioni.show', $programmata)))['comunicazione']);
     expect($scheda)->not->toHaveKey('data_programmata')
-        ->and($scheda)->toHaveKey('pubblicata_il');
+        ->and($scheda)->toHaveKey('giorno')
+        ->and($scheda['giorno'])->toBe('2026-11-12');
 });
 
+// Le ultime comunicazioni del condòmino: fino alla 1.13.0-beta.5 le mandava la dashboard del portale (le prime tre); la Casa della tappa 11 manda la
+// bacheca `null` e la riempie la tappa 12. L'ordine è lo stesso dell'elenco vero senza un ordine scelto (`ComunicazioneService`, «conta quando è uscita»):
+// le due prove leggono l'elenco, le prime tre righe, e guardano che la Casa non le mandi ancora.
 test('nella dashboard del portale, fra le ultime comunicazioni, una scritta giorni fa e uscita adesso sta in cima', function () {
     $piuVecchia = ccmComunicazione([$this->aurora], $this->admin, ['subject' => 'Uscita una settimana fa']);
     $vecchia = ccmComunicazione([$this->aurora], $this->admin, ['subject' => 'Uscita lunedì']);
@@ -169,12 +175,16 @@ test('nella dashboard del portale, fra le ultime comunicazioni, una scritta gior
     cprPubblica($this);
 
     $this->travelTo(Carbon::parse('2026-11-12 12:00:00', 'UTC'));
-    $ultime = collect(cprElenco(cprProps($this->actingAs($this->mario)->get(route('user.dashboard')))));
+    $ultime = collect(cprElenco(cprProps($this->actingAs($this->mario)->get(route('user.comunicazioni.index')))))->take(3)->values();
+    // Dalla 1.13.0-beta.5 (tappa 12) la dashboard è la Casa del portale: il riquadro della bacheca ha le stesse righe, nello stesso ordine.
+    $nellaCasa = collect(cprProps($this->actingAs($this->mario)->get(route('user.dashboard')))['bacheca'])->take(3)->values();
+    expect($nellaCasa->pluck('id')->all())->toBe([$programmata->id, $diIeri->id, $vecchia->id])
+        ->and($nellaCasa->firstWhere('id', $programmata->id)['giorno'])->toBe('2026-11-12');
 
     // Le ultime tre, dalla più recente: conta quando è uscita, non quando è stata scritta.
     expect($ultime->pluck('id')->all())->toBe([$programmata->id, $diIeri->id, $vecchia->id])
-        // Uscita due ore fa, non «2 giorni fa» come la creazione.
-        ->and($ultime->firstWhere('id', $programmata->id)['pubblicata_il'])->toBe(Carbon::parse(CPR_ADESSO, 'UTC')->diffForHumans())
+        // Uscita oggi, non il giorno della creazione (dalla 1.13.0-beta.5 la riga della bacheca ha il giorno di uscita in `giorno`).
+        ->and($ultime->firstWhere('id', $programmata->id)['giorno'])->toBe('2026-11-12')
         ->and($ultime->firstWhere('id', $programmata->id))->not->toHaveKey('data_programmata');
 });
 
@@ -185,7 +195,7 @@ test('nella dashboard del portale l\'autore ritrova le proprie non ancora uscite
     $inAttesa = ccmComunicazione([$this->aurora], $autore, ['subject' => 'In attesa, scritta oggi', 'is_approved' => false, 'is_published' => false]);
     DB::table('comunicazioni')->where('id', $uscita->id)->update(['created_at' => '2026-11-11 08:00:00', 'pubblicata_il' => '2026-11-11 08:00:00']);
 
-    $ultime = collect(cprElenco(cprProps($this->actingAs($autore)->get(route('user.dashboard')))));
+    $ultime = collect(cprElenco(cprProps($this->actingAs($autore)->get(route('user.comunicazioni.index')))))->take(3)->values();
 
     expect($ultime->pluck('id')->all())->toBe([$inAttesa->id, $uscita->id]);
 });

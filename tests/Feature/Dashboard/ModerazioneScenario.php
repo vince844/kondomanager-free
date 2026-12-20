@@ -64,7 +64,9 @@ function mdProps($test, array $query = [], ?User $chi = null): array
 {
     Cache::flush();
 
-    return $test->actingAs($chi ?? $test->admin)->get(route('admin.inbox', $query))->assertOk()->viewData('page')['props'];
+    $test->actingAs($chi ?? $test->admin);
+
+    return inboxConIRiquadri($test, $query);
 }
 
 function mdRiga(array $props, int $id): array

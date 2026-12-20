@@ -8,7 +8,8 @@
  *
  * - Le tre card in alto (la posta, la PEC, gli invii del mese con «Apri lo storico»): lo stato si dice lì, e le due card delle caselle aprono la loro scheda.
  * - Nelle schede il modulo è già in vista, senza «Modifica»; un avviso c'è solo quando c'è qualcosa da fare; «Prova l'invio» e «Salva» stanno nella barra in fondo.
- * - La PEC: l'indirizzo proposto dalla carta dello studio e l'utente uguale; la cifratura è un `v-select` con SSL e TLS soli; la password non c'è mai.
+ * - La PEC: l'indirizzo proposto dalla carta dello studio e l'utente uguale; la cifratura è il menu dell'elenco delle segnalazioni (decisione 1050 (5),
+ *   prima un `v-select`) con SSL e TLS soli; la password non c'è mai.
  * - La prova della PEC va di serie alla stessa casella e passa dalla sua rotta; la prova non andata dice il motivo, l'azione giusta e il testo del server.
  * - Dove la posta la prepara l'installazione, la scheda della posta non ha il modulo. Con `apri: 'pec'` è aperta la scheda della PEC.
  * - Nei sorgenti nuovi: nessun `<select>` del browser, nessun `v-html`, niente scritte sotto i 12 pixel, nessun badge a pillola.
@@ -106,7 +107,9 @@ describe('la pagina delle caselle dello studio', () => {
         const schede = [...document.body.querySelectorAll('[role="tab"]')];
         expect(schede.map(parole)).toEqual(['La posta dello studio', 'La casella PEC']);
         expect(schede.map((s) => s.getAttribute('aria-selected'))).toEqual(['true', 'false']);
-        expect(schede.every((s) => s.className.includes('rounded-md') && !s.className.includes('rounded-full'))).toBe(true);
+        // Nella grafica nuova le schede sono sottolineate, come nelle altre pagine delle impostazioni: la scelta ha la riga nera sotto, mai una pillola.
+        expect(schede.map((s) => s.className.includes('border-foreground'))).toEqual([true, false]);
+        expect(schede.every((s) => s.className.includes('border-b-2') && !s.className.includes('rounded-full'))).toBe(true);
         expect(visibile('#pannello-posta')).toBe(true);
         expect(visibile('#pannello-pec')).toBe(false);
         for (const sel of ['[data-testid="stato-casella"]', '[data-testid="adesso-casella"]', '[data-testid="riga-casella"]']) expect(qui(sel)).toBeNull();
@@ -183,12 +186,16 @@ describe('la pagina delle caselle dello studio', () => {
         expect((qui('#pec-password') as HTMLInputElement).value).toBe('');
         expect(parole(qui('[data-testid="stato-password-pec"]'))).toBe('Da impostare');
 
-        // La cifratura è un v-select con due voci: «Nessuna» non c'è.
+        // La cifratura è il menu dell'elenco delle segnalazioni (decisione 1050 (5)) con due voci: «Nessuna» non c'è.
         const menu = qui('[data-testid="cifratura-pec"]')!;
-        expect(menu.classList.contains('v-select')).toBe(true);
-        menu.querySelector('.vs__search')!.dispatchEvent(new FocusEvent('focus'));
+        expect(menu.querySelector('.v-select')).toBeNull();
+        const pulsante = menu.querySelector<HTMLButtonElement>('[data-menu-filtro]')!;
+        expect(pulsante.id).toBe('pec-cifratura');
+        pulsante.click();
         await flushPromises();
-        expect([...menu.querySelectorAll('.vs__dropdown-option')].map(parole)).toEqual(['SSL con la porta 465', 'TLS con la porta 587']);
+        expect([...document.body.querySelectorAll('[data-menu-filtro-opzione]')].map(parole)).toEqual(['SSL con la porta 465', 'TLS con la porta 587']);
+        pulsante.click();
+        await flushPromises();
         expect(qui('[data-testid="modulo-pec"] select')).toBeNull();
 
         // Cambiato l'indirizzo, l'utente e l'indirizzo della prova lo seguono.
@@ -251,11 +258,19 @@ describe('la pagina delle caselle dello studio', () => {
         expect(qui('[data-testid="modulo-pec"]')).not.toBeNull();
     });
 
-    test('la scheda della posta: «Cifratura» è un v-select con TLS, SSL e Nessuna, le parole degli standard, la password mai', async () => {
+    test('la scheda della posta: «Cifratura» è il menu delle segnalazioni con TLS, SSL e Nessuna, le parole degli standard, la password mai', async () => {
         await monta();
         const modulo = qui('[data-testid="modulo-posta"]')!;
         expect(modulo.querySelector('select')).toBeNull();
-        expect(qui('[data-testid="cifratura-posta"]')!.classList.contains('v-select')).toBe(true);
+        expect(qui('[data-testid="cifratura-posta"] .v-select')).toBeNull();
+        const cifratura = qui('[data-testid="cifratura-posta"] [data-menu-filtro]') as HTMLButtonElement;
+        expect(cifratura.id).toBe('posta-cifratura');
+        cifratura.click();
+        await flushPromises();
+        expect([...document.body.querySelectorAll('[data-menu-filtro-opzione]')].map(parole))
+            .toEqual(['TLS con la porta 587', 'SSL con la porta 465', 'Nessuna solo su una rete interna']);
+        cifratura.click();
+        await flushPromises();
         const etichette = parole(modulo);
         for (const p of ['Manda la posta da questa casella', 'Come si manda', 'Server di posta in uscita', 'Porta', 'Utente', 'Password', 'Cifratura',
             'Indirizzo del mittente', 'Nome del mittente', 'Salva la posta']) expect(etichette).toContain(p);

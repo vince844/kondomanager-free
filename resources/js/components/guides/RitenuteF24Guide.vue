@@ -334,7 +334,7 @@ const soglia = (cents: number) =>
                             </h3>
                             <ul class="list-disc space-y-1 pl-5">
                                 <li>
-                                    Finché una ritenuta non è in una delega, nella tua Inbox c'è <strong>un promemoria solo</strong> per
+                                    Finché una ritenuta non è in una delega, in «Da fare» c'è <strong>un promemoria solo</strong> per
                                     condominio, «Prepara le deleghe F24», con la data del cumulo: quella che avrà la delega.
                                 </li>
                                 <li>

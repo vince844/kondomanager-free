@@ -63,7 +63,11 @@ describe('«Promemoria per email delle convocazioni da spedire»', () => {
         expect(t).toContain('I promemoria per email');
         expect(t).toContain('Promemoria per email delle convocazioni da spedire');
         expect(t).toContain(ACCESO.adesso);
-        expect(t).toContain('Esempio: con le raccomandate da spedire entro giovedì 03/12, l\'email arriva martedì 01/12 e giovedì 03/12, la mattina.');
+        // L'esempio sta nella «i» accanto al titolo (decisione 1041), e sotto il titolo si legge che si salva da solo.
+        expect(t).not.toContain('Esempio:');
+        expect(parte.get('[data-testid="info-promemoria"]').attributes('aria-label'))
+            .toBe('Esempio: con le raccomandate da spedire entro giovedì 03/12, l\'email arriva martedì 01/12 e giovedì 03/12, la mattina.');
+        expect(t).toContain('Si salva da solo, appena lo muovi: non serve «Salva».');
         expect(w!.get('[data-testid="interruttore-promemoria"]').attributes('aria-checked')).toBe('true');
     });
 

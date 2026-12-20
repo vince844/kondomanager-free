@@ -113,9 +113,11 @@ final class ImmagineDiStampa
      * dati della foto si gira (e si specchia, per le foto specchiate) come lo mostra il telefono; si gira la riscritta, già ridotta, che chiede meno
      * memoria della foto intera.
      *
+     * Il lato lungo è al massimo `$latoMassimo` pixel: 1.000 per le stampe; il logo e l'icona delle pagine online ne chiedono meno (decisione 1341).
+     *
      * @throws \RuntimeException se l'immagine non si apre
      */
-    public static function riscritta(string $percorso): string
+    public static function riscritta(string $percorso, int $latoMassimo = self::LATO_MASSIMO): string
     {
         $contenuto = @file_get_contents($percorso);
         $sorgente = $contenuto === false ? false : @imagecreatefromstring($contenuto);
@@ -125,7 +127,7 @@ final class ImmagineDiStampa
         unset($contenuto);
         $larghezza = imagesx($sorgente);
         $altezza = imagesy($sorgente);
-        $scala = min(1, self::LATO_MASSIMO / max($larghezza, $altezza));
+        $scala = min(1, $latoMassimo / max($larghezza, $altezza));
         $nuovaLarghezza = max(1, (int) round($larghezza * $scala));
         $nuovaAltezza = max(1, (int) round($altezza * $scala));
 

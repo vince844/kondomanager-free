@@ -119,12 +119,26 @@ it('per andare online: un indirizzo di questo computer e la posta sul registro s
         ->assertInertia(fn ($p) => $p
             ->where('per_andare_online.0.chiave', 'indirizzo')
             ->where('per_andare_online.0.a_posto', false)
-            ->where('per_andare_online.0.frase', 'L\'indirizzo «kondomanager.test» non si raggiunge da fuori: i link nelle email non si aprono.')
+            ->where('per_andare_online.0.frase', 'L\'indirizzo «kondomanager.test» vale solo su questo computer o nella rete dello studio: i condòmini non lo raggiungono, e i link nelle email (inviti, recupero della password) non si aprono.')
+            ->has('per_andare_online.0.consigli', 2)
+            ->where('per_andare_online.0.consigli.0', fn ($consiglio) => str_contains($consiglio, '«APP_URL» nel file «.env»'))
+            ->where('per_andare_online.0.consigli.1', fn ($consiglio) => str_contains($consiglio, 'il portale si può spegnere'))
+            ->where('per_andare_online.1.consigli', [])
             ->where('per_andare_online.1.chiave', 'posta')
             ->where('per_andare_online.1.a_posto', false)
             ->where('per_andare_online.1.frase', 'La posta non parte: manca il server di posta.')
             ->where('per_andare_online.1.azione.etichetta', 'Configura la posta')
             ->where('per_andare_online.1.azione.url', route('impostazioni.mail')));
+});
+
+it('per andare online: «localhost» si apre solo da questo computer', function () {
+    config(['app.url' => 'http://localhost:8000']);
+
+    $this->actingAs($this->admin)->get(route('impostazioni.generali'))
+        ->assertInertia(fn ($p) => $p
+            ->where('per_andare_online.0.a_posto', false)
+            ->where('per_andare_online.0.frase', 'L\'indirizzo «localhost» si apre solo da questo computer: i condòmini non lo raggiungono, e i link nelle email (inviti, recupero della password) non si aprono.')
+            ->has('per_andare_online.0.consigli', 2));
 });
 
 it('per andare online: un indirizzo pubblico e un server di posta sono a posto', function () {
@@ -134,6 +148,7 @@ it('per andare online: un indirizzo pubblico e un server di posta sono a posto',
         ->assertInertia(fn ($p) => $p
             ->where('per_andare_online.0.a_posto', true)
             ->where('per_andare_online.0.frase', 'L\'indirizzo «studio-bianchi.it» si raggiunge da internet.')
+            ->where('per_andare_online.0.consigli', [])
             ->where('per_andare_online.1.a_posto', true)
             ->where('per_andare_online.1.frase', 'La posta ha il suo server.')
             ->where('per_andare_online.1.azione', null));

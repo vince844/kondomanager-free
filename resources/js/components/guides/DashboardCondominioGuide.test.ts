@@ -72,7 +72,7 @@ describe('la guida della dashboard del condominio', () => {
     test('aperta mostra una parte per riquadro; chiusa non c\'è', async () => {
         const t = await apri();
         for (const parte of ['A che cosa serve', 'Sei mesi per agire', 'Tesoreria a 30 giorni', 'Saldo previsto', 'Le azioni consigliate', 'Copertura bilancio',
-            'Inbox operativa', 'Gli altri riquadri']) {
+            'Da fare', 'Gli altri riquadri']) {
             expect(t).toContain(parte);
         }
         w!.unmount();

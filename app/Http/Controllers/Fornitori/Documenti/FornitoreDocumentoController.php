@@ -18,6 +18,7 @@ use App\Http\Resources\Documenti\DocumentoResource;
 use App\Http\Resources\Fornitore\FornitoreResource;
 use App\Models\Documento;
 use App\Models\Fornitore;
+use App\Support\Fornitori\TestaDelFornitore;
 use App\Traits\HandleFlashMessages;
 use App\Traits\PaginaElenco;
 use App\Traits\ScaricaEApprovaDocumento;
@@ -62,6 +63,9 @@ class FornitoreDocumentoController extends Controller
 
         return Inertia::render('fornitori/documenti/DocumentiList', [
             'fornitore'   => new FornitoreResource($fornitore),
+            'testa'       => TestaDelFornitore::per($fornitore),
+            // Il limite dei file, per la Guida (decisione 947).
+            'limiteFile'  => \App\Support\LimiteCaricamento::etichetta(),
             'documenti'  => DocumentoResource::collection($documenti)->resolve(),
             'meta' => [
                 'current_page' => $documenti->currentPage(),
@@ -84,6 +88,7 @@ class FornitoreDocumentoController extends Controller
 
          return Inertia::render('fornitori/documenti/DocumentiNew', [
             'fornitore'  => $fornitore,
+            'testa'      => TestaDelFornitore::per($fornitore),
             // Il limite lo decide il server, non noi.
             'limiteFile' => \App\Support\LimiteCaricamento::etichetta(),
         ]);
@@ -148,6 +153,7 @@ class FornitoreDocumentoController extends Controller
         return Inertia::render('fornitori/documenti/DocumentiEdit', [
             'documento'   => new DocumentoResource($documento),
             'fornitore'  => $fornitore,
+            'testa'      => TestaDelFornitore::per($fornitore),
             // Il limite lo decide il server, non noi.
             'limiteFile' => \App\Support\LimiteCaricamento::etichetta(),
             // Le versioni di prima del file (1.12.0-beta.13, decisione 559): in sola lettura, senza il percorso.

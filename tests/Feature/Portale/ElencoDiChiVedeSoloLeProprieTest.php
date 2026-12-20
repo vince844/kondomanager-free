@@ -27,6 +27,8 @@ use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Facades\Notification;
 use Spatie\Permission\Models\Role as RuoloSpatie;
 
+require_once __DIR__ . '/../../Support/elenchiDelPortale.php';
+
 beforeEach(function () {
     $this->seed(RolesAndPermissionsSeeder::class);
     Notification::fake();
@@ -74,9 +76,10 @@ function elencoProprieComunicazione(User $autore, string $oggetto, array $stato 
 /** Gli oggetti che l'elenco del portale manda alla pagina. */
 function elencoProprieOggetti(User $user, string $rotta, string $chiave): array
 {
-    $props = test()->actingAs($user)->get(route($rotta))->assertOk()->viewData('page')['props'];
+    // Dalla 1.13.0-beta.5 l'elenco è per palazzo e in due schede, e la riga ha il `titolo` (`tests/Support/elenchiDelPortale.php`).
+    expect($rotta)->toBe('user.' . $chiave . '.index');
 
-    return collect($props[$chiave]['data'])->pluck('subject')->sort()->values()->all();
+    return collect(righeNegliElenchiDelPortale($user, $chiave))->pluck('titolo')->sort()->values()->all();
 }
 
 test('decisione 134 — chi vede solo le proprie segnalazioni apre una segnalazione dal portale, e l\'elenco dove arriva si apre con le sue', function () {
@@ -85,10 +88,10 @@ test('decisione 134 — chi vede solo le proprie segnalazioni apre una segnalazi
     elencoProprieSegnalazione($mario, "Perdita nel box «2»");
     elencoProprieSegnalazione($mario, 'La mia in moderazione', ['is_approved' => false]);
 
-    $this->actingAs($mario)->post(route('user.segnalazioni.store'), [
+    mandaDalPortale($mario, [
         'subject' => "Cancello dell'ingresso rotto", 'description' => 'x', 'priority' => 'alta', 'stato' => 'aperta',
         'condominio_id' => $this->aurora->id, 'is_private' => false,
-    ])->assertSessionHasNoErrors()->assertRedirect(route('user.segnalazioni.index'));
+    ])->assertSessionHasNoErrors()->assertRedirect(route('user.segnalazioni.index', ['condominio' => $this->aurora->id]));
 
     // Le sue, anche quella in moderazione (Coda 389); non quella del vicino.
     expect(elencoProprieOggetti($mario, 'user.segnalazioni.index', 'segnalazioni'))

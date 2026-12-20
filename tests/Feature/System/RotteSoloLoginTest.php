@@ -73,6 +73,32 @@ function elencoRotteSoloLogin(): array
         'two-factor.regenerate-recovery-codes' => $account,
         'user.settings.notifications.index'    => $account,
         'user.settings.notifications.update'   => $account,
+        // Il profilo del portale (1.13.0-beta.5, tappa 11): le tre pagine parlano solo dell'account che chiede, senza id nell'indirizzo; gli avvisi
+        // scrivono le preferenze di chi è collegato; le due richieste allo studio sono le sue, e «Annulla» trova solo la propria in attesa (404).
+        'user.profilo'                         => $account,
+        'user.profilo.accesso'                 => $account,
+        'user.profilo.avvisi'                  => $account,
+        'user.profilo.avvisi.update'           => $account,
+        'user.profilo.eliminazione.store'      => [ROTTA_ACCOUNT, 'la richiesta di eliminare il proprio account, con la propria password'],
+        'user.profilo.eliminazione.destroy'    => [ROTTA_ACCOUNT, 'annulla solo la propria richiesta in attesa'],
+        'user.profilo.correzione.store'        => [ROTTA_ACCOUNT, 'la richiesta di correggere i propri dati, con un palazzo fra i propri'],
+        'user.profilo.correzione.destroy'      => [ROTTA_ACCOUNT, 'annulla solo la propria richiesta aperta'],
+        // «La mia posizione» del portale (1.13.0-beta.5, tappa 13): solo le cifre di chi è collegato, nei suoi palazzi (il telaio dà 404 per un altro); la
+        // ricevuta e l'estratto conto solo a suo nome, con le cifre del palazzo accese, altrimenti 404 (`PortalePosizioneTest`).
+        'user.posizione'                       => [ROTTA_ACCOUNT, 'le cifre della persona collegata, nei suoi palazzi'],
+        'user.ricevute.show'                   => [ROTTA_ACCOUNT, 'la copia della ricevuta già emessa a nome della persona collegata, in un suo palazzo; altrimenti 404'],
+        'user.estratto-conto'                  => [ROTTA_ACCOUNT, 'l\'estratto conto della persona collegata, in un suo palazzo con le cifre accese; altrimenti 404'],
+        // Le assemblee del portale (1.13.0-beta.5, tappa 15, decisioni 1539 e 1541): solo quelle dei palazzi della persona collegata, mostrate ai convocati
+        // dallo studio; la delega solo a chi è convocato, finché si può; i file solo a chi li riguarda, altrimenti 404 (`PortaleAssembleeTest`).
+        'user.assemblee.index'                 => [ROTTA_ACCOUNT, 'le assemblee dei palazzi della persona collegata, mostrate ai convocati'],
+        'user.assemblee.show'                  => [ROTTA_ACCOUNT, 'un\'assemblea di un suo palazzo, mostrata ai convocati; altrimenti 404'],
+        'user.assemblee.delegabili'            => [ROTTA_ACCOUNT, 'la ricerca fra i convocati della stessa assemblea, solo per chi è convocato e finché le deleghe sono aperte'],
+        'user.assemblee.delega.store'          => [ROTTA_ACCOUNT, 'la delega della persona collegata, convocata, con le deleghe dal portale accese e finché si può'],
+        'user.assemblee.delega.destroy'        => [ROTTA_ACCOUNT, 'revoca solo la propria delega, finché si può'],
+        'user.assemblee.avviso'                => [ROTTA_ACCOUNT, 'la copia della propria convocazione; altrimenti 404'],
+        'user.assemblee.delega.file'           => [ROTTA_ACCOUNT, 'il PDF della delega firmata con l\'accesso, solo al delegante e al delegato; altrimenti 404'],
+        'user.assemblee.delega.modulo'         => [ROTTA_ACCOUNT, 'il modulo da firmare a mano, solo a chi è convocato e finché si può; altrimenti 404'],
+        'user.assemblee.verbale'               => [ROTTA_ACCOUNT, 'il verbale pubblicato nel portale, solo a chi era convocato per tutti i punti; altrimenti 404'],
         'verification.notice'                  => $account,
         'verification.send'                    => $account,
         'verification.verify'                  => [ROTTA_ACCOUNT, 'link firmato di verifica della propria email'],
@@ -82,8 +108,12 @@ function elencoRotteSoloLogin(): array
 
         // --- debito noto: giro completo sulle rotte ------------------------------------------
         'user.anagrafiche.create' => [ROTTA_DA_VERIFICARE, 'primo accesso di chi non ha un\'anagrafica (CheckHasAnagrafica)'],
-        'user.anagrafiche.store'  => [ROTTA_DA_VERIFICARE, 'CreateUserAnagraficaRequest::authorize() dà sempre true: chi ha già un\'anagrafica ne crea un\'altra'],
-        'user.dashboard'          => [ROTTA_DA_VERIFICARE, 'manda segnalazioni, comunicazioni, documenti ed eventi del palazzo senza guardare i VIEW_*: la pagina nasconde le schede, ma i dati arrivano nelle props'],
+        // Dalla tappa 11 della 1.13.0-beta.5 `CreateUserAnagraficaRequest::authorize()` rifiuta chi ha un'anagrafica già collegata a un condominio; chi
+        // non è ancora collegato corregge la sua (decisione 987), e i condomini dell'invito si collegano solo alla creazione.
+        'user.anagrafiche.store'  => [ROTTA_DA_VERIFICARE, 'CreateUserAnagraficaRequest::authorize(): rifiuta solo chi è già collegato a un condominio; aggiorna la propria'],
+        // La Casa della tappa 11 manda i palazzi della persona e il suo palazzo scelto; i riquadri delle segnalazioni, della bacheca, dei documenti e
+        // dell'agenda sono `null` finché la tappa 12 non li riempie (con i VIEW_*).
+        'user.dashboard'          => [ROTTA_DA_VERIFICARE, 'la Casa: i palazzi della persona; i riquadri arrivano con la tappa 12, che guarda i VIEW_*'],
         'segnalazioni.stats'      => [ROTTA_DA_VERIFICARE, 'hasRole/hasPermissionTo scelgono la query, non autorizzano: niente VIEW_SEGNALAZIONI (i conteggi seguono la regola dell\'elenco; senza anagrafica non va più in errore)'],
 
         // --- impostazioni, utenti, ruoli, inviti: gestione dell'installazione ------------------
@@ -92,6 +122,8 @@ function elencoRotteSoloLogin(): array
         'impostazioni.generali.store'          => $gestione,
         // «Cancella le aperture registrate» (Coda 594): lo stesso Gate delle impostazioni generali.
         'impostazioni.generali.aperture.destroy' => $gestione,
+        // Il logo online (decisione 1341): lo stesso Gate delle impostazioni generali, nella richiesta e nel controller.
+        'impostazioni.generali.logo-online'    => $gestione,
         'impostazioni.installazione'           => $gestione,
         // Il registro delle modifiche dello studio (1.12.0-beta.13): «Vede il registro delle modifiche» nel controller, mai i ruoli del portale
         // (`AccessoAlRegistro`, provato da `RegistroModifichePermessiTest`).
@@ -130,10 +162,21 @@ function elencoRotteSoloLogin(): array
         'utenti.suspend'                       => $gestione,
         'utenti.unsuspend'                     => $gestione,
         'utenti.toggle-verification'           => $gestione,
+        // Le azioni in blocco dell'elenco (decisione 952): il controllo dell'elenco («Visualizza utenti») nel controller, poi la policy della card
+        // per ognuno (`ApplicaInBlocco::aOgnuno`), provate da `UtentiInBloccoTest`.
+        'utenti.sospendi-in-blocco'            => $gestione,
+        'utenti.riattiva-in-blocco'            => $gestione,
+        'utenti.accesso-in-blocco'             => $gestione,
+        'utenti.esporta-in-blocco'             => $gestione,
         'inviti.index'                         => $gestione,
         'inviti.create'                        => $gestione,
         'inviti.store'                         => $gestione,
         'inviti.destroy'                       => $gestione,
+        // Le azioni in blocco dell'elenco e «Rinnova» della card (decisione 994): «Crea utenti» nel controller, poi la policy della card
+        // per ognuno (`ApplicaInBlocco::aOgnuno`, `InvitoPolicy`), provate da `InvitiInBloccoTest`.
+        'inviti.elimina-in-blocco'             => $gestione,
+        'inviti.rinnova-in-blocco'             => $gestione,
+        'inviti.rinnova'                       => $gestione,
 
         // --- portale del condòmino --------------------------------------------------------
         // Gli allegati: la regola della scheda in `RegoleAllegati`, chiamata dal controller.
@@ -164,6 +207,8 @@ function elencoRotteSoloLogin(): array
         'user.documenti.destroy'           => $policy,
         'user.documenti.download'          => $policy,
         'user.eventi.index'                => $policy,
+        // «Nel mio calendario» dell'agenda del portale (tappa 12 della 1.13.0-beta.5): la stessa policy dell'agenda (`viewAny`), nel controller.
+        'user.eventi.calendario'           => $policy,
         'user.eventi.create'               => $policy,
         'user.eventi.store'                => $policy,
         'user.eventi.edit'                 => $policy,

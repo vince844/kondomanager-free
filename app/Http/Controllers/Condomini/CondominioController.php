@@ -17,12 +17,17 @@ use App\Http\Requests\Condominio\UpdateCondominioRequest;
 use App\Http\Resources\Condominio\CondominioResource;
 use App\Models\Condominio;
 use App\Actions\Condominio\CreaCondominioDimostrativoAction;
+use App\Services\Condomini\CardElencoCondomini;
+use App\Http\Requests\Condominio\EsportaCondominiRequest;
+use App\Support\Elenchi\ColonneCondomini;
+use App\Support\Elenchi\EsportaElenco;
 use App\Services\CondominioService;
 use App\Services\Gestionale\Esercizi\AperturaInBlocco;
 use App\Traits\HandleFlashMessages;
 use App\Traits\PaginaElenco;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
@@ -33,13 +38,10 @@ class CondominioController extends Controller
 {
     use OrdinaElenco;
 
-    /** ⚠️ Fuori «Anagrafiche», che contiene un elenco di soggetti. */
+    /** Le colonne per cui l'elenco si ordina: stanno nel servizio dell'elenco, con le regole e la query (decisione 1466). */
     public static function colonneOrdinabili(): array
     {
-        return [
-            'nome'      => 'nome',
-            'indirizzo' => 'indirizzo',
-        ];
+        return CardElencoCondomini::colonneOrdinabili();
     }
 
     use HandleFlashMessages;
@@ -52,7 +54,23 @@ class CondominioController extends Controller
      */
     public function __construct(
         private CondominioService $condominioService,
+        private CardElencoCondomini $cardElencoCondomini,
     ) {}
+
+    /**
+     * Tutto l'elenco in Excel, in CSV o in stampa (decisione 1466): la stessa query della pagina, con la ricerca, la card e l'ordine, su tutte
+     * le pagine. Il permesso è quello dell'esportazione delle righe scelte: `viewAny` dei condomini risponde no a tutti.
+     */
+    public function esporta(EsportaCondominiRequest $request, EsportaElenco $esporta): \Symfony\Component\HttpFoundation\Response
+    {
+        Gate::authorize('view', Condominio::class);
+
+        $validated = $request->validated();
+        $colonne = new ColonneCondomini();
+
+        return $esporta->risposta($colonne, $this->cardElencoCondomini->elenco($request->user(), $validated)->withCount('anagrafiche')->get(), $validated,
+            scelte: false, filtri: $colonne->filtri($validated));
+    }
 
     /**
      * Display a list of condomini with optional filtering and pagination.
@@ -75,42 +93,39 @@ class CondominioController extends Controller
         // restituiva, `$validated['sort']` non esisteva e l'ordinamento non veniva mai applicato —
         // le frecce nelle intestazioni erano cliccabili e non facevano niente, senza dare errore.
         // Il nome della colonna finisce dentro `orderBy()`, quindi la lista è anche il confine.
-        $validated = $request->validate(array_merge([
-            'page' => ['sometimes', 'integer', 'min:1'],
-            'per_page' => ['sometimes', 'integer'],
-            'nome' => ['sometimes', 'string', 'max:255'],
-        ], self::regoleOrdinamento(array_keys(self::colonneOrdinabili()))));
+        $validated = $request->validate(CardElencoCondomini::regole());
 
         // Le righe per pagina si risolvono qui, una volta: la scelta esplicita se c'è, altrimenti
         // quella che l'utente aveva già fatto su questo elenco, altrimenti le impostazioni generali.
         $validated['per_page'] = $this->righePerPagina($request);
 
-        $condomini = Condominio::query()
-            ->with('anagrafiche') 
-            ->when($validated['nome'] ?? false, function ($query, $nome) {
-                $query->where('nome', 'like', "%{$nome}%");
-            })
-            ->tap(fn ($q) => $this->ordina($q, $validated, self::colonneOrdinabili(), predefinita: 'nome', versoPredefinito: 'asc'))
+        $base = $this->cardElencoCondomini->baseVisibile($request->user());
+
+        // La ricerca, la card e l'ordine sono nel servizio: l'esportazione dell'elenco (decisione 1466) prende la stessa query.
+        $condomini = $this->cardElencoCondomini->elenco($request->user(), $validated)
+            ->with('anagrafiche')
             ->paginate($validated['per_page']);
-    
+
         return Inertia::render('buildings/BuildingsList', [
             'buildings' => CondominioResource::collection($condomini)->response()->getData(true)['data'],
+            'conteggi_card' => fn () => $this->cardElencoCondomini->conteggi($base),
             'meta' => [
                 'current_page' => $condomini->currentPage(),
                 'last_page'    => $condomini->lastPage(),
                 'per_page'     => $condomini->perPage(),
                 'total'        => $condomini->total(),
             ],
-            'filters' => $request->only(['nome']),
+            'filters' => $request->only(['nome', 'filtro']),
             // Il condominio dimostrativo, se c'è: la barra degli strumenti offre di crearlo oppure,
-            // quando esiste già, di aprirlo o rimuoverlo.
-            'condominioDemo' => ($demo = app(CreaCondominioDimostrativoAction::class)->esisteGia())
+            // quando esiste già, di aprirlo o rimuoverlo. In una chiusura: i filtri dell'elenco non lo chiedono (12/12/2026).
+            'condominioDemo' => fn () => ($demo = app(CreaCondominioDimostrativoAction::class)->esisteGia())
                 ? ['id' => $demo->id, 'nome' => $demo->nome]
-                : null, 
+                : null,
             'sort'      => $validated['sort'] ?? null,
             'direction' => $validated['direction'] ?? null,
             // «Apri gli esercizi» (1.13.0-beta.2, tappa 4b): il pulsante con il numero dei condomini dall'esercizio in corso già finito; senza nessuno, niente.
-            'aperturaInBlocco' => ($quanti = AperturaInBlocco::quanti($request->user())) > 0
+            // In una chiusura, come `condominioDemo`: i filtri dell'elenco non lo chiedono.
+            'aperturaInBlocco' => fn () => ($quanti = AperturaInBlocco::quanti($request->user())) > 0
                 ? ['quanti' => $quanti, 'href' => route('admin.esercizi.apertura-in-blocco', [], false)]
                 : null,
         ]);

@@ -83,7 +83,8 @@ final class CompitoDellaSegnalazione
         $tipoSql = FasceDeiCompiti::sqlTipo();
         $segnalazione = (new Segnalazione())->getMorphClass();
         // Gli avvisi degli errori (1.12.0-beta.14) hanno la loro regola: solo chi ha «Gestisci impostazioni generali» ({@see CompitoDellErrore}).
-        $speciali = [self::TIPO, CompitoDaModerare::TIPO, CompitoDellErrore::TIPO];
+        // Le richieste dal profilo del portale (1.13.0-beta.5) anche: solo chi le decide ({@see CompitoDellaRichiestaDelPortale}).
+        $speciali = [self::TIPO, CompitoDaModerare::TIPO, CompitoDellErrore::TIPO, ...CompitoDellaRichiestaDelPortale::TIPI];
         $segnaposti = implode(', ', array_fill(0, count($speciali), '?'));
 
         return $query->where(function (Builder $q) use ($tipoSql, $vede, $segnalazione, $moderare, $speciali, $segnaposti) {
@@ -104,6 +105,8 @@ final class CompitoDellaSegnalazione
             CompitoDaModerare::aggiungiLaRegola($q, $moderare);
             // Gli avvisi degli errori, a chi ha «Gestisci impostazioni generali» (`$moderare['errori']`, da `CompitoDaModerare::chiVede()`).
             CompitoDellErrore::aggiungiLaRegola($q, $moderare);
+            // Le richieste di eliminare un account e di correggere i dati, a chi le decide (`$moderare['richieste']`).
+            CompitoDellaRichiestaDelPortale::aggiungiLaRegola($q, $moderare);
         });
     }
 
@@ -275,6 +278,7 @@ final class CompitoDellaSegnalazione
 
     private function descrizione(Segnalazione $segnalazione): string
     {
-        return Str::limit(trim((string) $segnalazione->description), 500, '…');
+        // La card mostra testo: la descrizione scritta con l'editor arriva senza tag (`TestoFormattato::inTesto`).
+        return Str::limit(trim(\App\Support\TestoFormattato::inTesto((string) $segnalazione->description)), 500, '…');
     }
 }

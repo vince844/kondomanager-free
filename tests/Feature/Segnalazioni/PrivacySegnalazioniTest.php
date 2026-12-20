@@ -37,6 +37,10 @@ use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
 
+require_once __DIR__ . '/../../Support/elenchiDelPortale.php';
+
+// Dalla 1.13.0-beta.5 (decisione 1477) gli avvisi della bacheca, delle segnalazioni e dei documenti partono all'account di chi ce l'ha, non
+// alla sua anagrafica: le prove sul destinatario guardano l'account.
 beforeEach(function () {
     $this->seed(RolesAndPermissionsSeeder::class);
     Notification::fake();
@@ -64,7 +68,7 @@ function privacyResidente(Condominio $condominio): User
 /** Mario apre una segnalazione privata dal portale, come farebbe dal modulo. */
 function privacyPrivataDiMario($test): Segnalazione
 {
-    $test->actingAs($test->mario)->post(route('user.segnalazioni.store'), [
+    mandaDalPortale($test->mario, [
         'subject'       => 'Perdita in bagno',
         'description'   => 'Dettagli che riguardano solo me',
         'priority'      => 'media',
@@ -100,10 +104,8 @@ function privacyModuloModifica(Segnalazione $s, ?array $anagrafiche, bool $avvis
 
 function privacyIdInElenco($test, User $user): array
 {
-    $props = $test->actingAs($user)->get(route('user.segnalazioni.index'))
-        ->assertOk()->viewData('page')['props'];
-
-    return collect($props['segnalazioni']['data'])->pluck('id')->all();
+    // Dalla 1.13.0-beta.5 l'elenco è per palazzo e in due schede: si chiede a ogni palazzo e a ogni scheda (`tests/Support/elenchiDelPortale.php`).
+    return idNegliElenchiDelPortale($user, 'segnalazioni');
 }
 
 // ─── L'approvazione non rende pubblica una privata ───────────────────────────────────────────
@@ -250,7 +252,7 @@ test('Coda 302 — spostare la privata in un altro palazzo non la annuncia ai nu
 });
 
 test('Coda 263 — una segnalazione pubblica ancora in moderazione non si apre per indirizzo diretto', function () {
-    $this->actingAs($this->mario)->post(route('user.segnalazioni.store'), [
+    mandaDalPortale($this->mario, [
         'subject'       => 'Testo non ancora moderato',
         'description'   => 'In attesa dell\'amministratore',
         'priority'      => 'media',
@@ -278,5 +280,5 @@ test('Coda 302 — il vicino non riceve per mail l\'avviso di modifica della pri
         ->put(route('admin.segnalazioni.update', $s), privacyModuloModifica($s, [$this->mario->anagrafica->id], avvisa: true))
         ->assertRedirect();
 
-    Notification::assertNotSentTo($this->luigi->anagrafica, UpdatedSegnalazioneNotification::class);
+    Notification::assertNotSentTo($this->luigi, UpdatedSegnalazioneNotification::class);
 });

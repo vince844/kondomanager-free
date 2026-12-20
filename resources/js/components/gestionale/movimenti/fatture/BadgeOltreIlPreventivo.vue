@@ -56,7 +56,7 @@ const spiegazione = computed(() => (props.approvata
                     {{ etichetta }}
                 </button>
             </TooltipTrigger>
-            <TooltipContent class="max-w-72 text-xs leading-snug" data-testid="suggerimento-oltre-il-preventivo"><p>{{ spiegazione }}</p></TooltipContent>
+            <TooltipContent data-testid="suggerimento-oltre-il-preventivo"><p>{{ spiegazione }}</p></TooltipContent>
         </Tooltip>
     </TooltipProvider>
 </template>

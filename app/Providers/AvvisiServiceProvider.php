@@ -5,8 +5,10 @@
 
 namespace App\Providers;
 
+use App\Support\Comunicazioni\SegnaLEmailDellaComunicazione;
 use App\Support\Notifiche\FermaGliAvvisiAChiESospeso;
 use Illuminate\Notifications\Events\NotificationSending;
+use Illuminate\Notifications\Events\NotificationSent;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 
@@ -18,5 +20,7 @@ class AvvisiServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Event::listen(NotificationSending::class, FermaGliAvvisiAChiESospeso::class);
+        // Il giorno dell'email di una comunicazione per persona (1.13.0-beta.5, scelta B3).
+        Event::listen(NotificationSent::class, SegnaLEmailDellaComunicazione::class);
     }
 }

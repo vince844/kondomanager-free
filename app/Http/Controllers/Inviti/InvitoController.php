@@ -46,7 +46,7 @@ class InvitoController extends Controller
         return Inertia::render('inviti/ElencoInviti', [
             'inviti' => InvitoResource::collection(Invito::all()),
             // Portale spento: al posto di «Invita» la riga che dice perché e il collegamento all'interruttore.
-            'portale' => PortaleCondomini::perLaPagina(PortaleCondomini::INVITI_SPENTI),
+            'portale' => Gate::allows('create', User::class) ? PortaleCondomini::perLaPagina(PortaleCondomini::INVITI_SPENTI) : null, 'schede' => fn () => \App\Support\Utenti\SchedeDellaSezioneUtenti::per(request()->user()), // la riga solo a chi può invitare; le schede della sezione (decisione 950 (3)). Righe contate: la guida cita la 96
         ]); 
     }
 

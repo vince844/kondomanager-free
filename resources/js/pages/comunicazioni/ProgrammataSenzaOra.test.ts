@@ -23,6 +23,7 @@ import { flushPromises, shallowMount, type VueWrapper } from '@vue/test-utils';
 import { router } from '@inertiajs/core';
 import vSelect from 'vue-select';
 import InputError from '@/components/InputError.vue';
+import SelettoreDataOra from '@/components/SelettoreDataOra.vue';
 
 vi.mock('@inertiajs/vue3', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@inertiajs/vue3')>()),
@@ -33,6 +34,7 @@ vi.mock('@inertiajs/vue3', async (importOriginal) => ({
 vi.mock('@/composables/permissions', () => ({
     usePermission: () => ({
         generatePath: (p: string) => `/${p}`, generateRoute: (n: string) => n, hasRole: () => true, hasPermission: () => true,
+        getRolePrefix: () => 'admin',
     }),
 }));
 vi.mock('axios', () => ({ default: { get: vi.fn(async () => ({ data: [] })) } }));
@@ -71,11 +73,27 @@ function montaModifica(campi: Record<string, unknown> = {}) {
 }
 
 const tendina = (pagina: VueWrapper) => pagina.findAllComponents(vSelect).find((c) => c.attributes('id') === 'stato')!;
-const campo = (pagina: VueWrapper) => pagina.find('input[data-campo="data-programmata"]');
+const campo = (pagina: VueWrapper) => pagina.find('[data-campo="data-programmata"]');
 const erroreMostrato = (pagina: VueWrapper) => pagina.findAllComponents(InputError).some((e) => e.props('message') === ERRORE);
 
+async function impostaData(pagina: VueWrapper, valore: string) {
+    const selettore = pagina.findComponent(SelettoreDataOra);
+    if (selettore.exists()) {
+        selettore.vm.$emit('update:modelValue', valore);
+    } else {
+        await pagina.get('input[data-campo="data-programmata"]').setValue(valore);
+    }
+    await flushPromises();
+}
+
 async function scegli(pagina: VueWrapper, stato: unknown) {
-    tendina(pagina).vm.$emit('update:modelValue', stato);
+    const chiave = stato === true ? 'published' : stato === false ? 'draft' : 'scheduled';
+    const pulsante = pagina.find(`button[data-pub="${chiave}"]`);
+    if (pulsante.exists()) {
+        await pulsante.trigger('click');
+    } else {
+        tendina(pagina).vm.$emit('update:modelValue', stato);
+    }
     await flushPromises();
 }
 
@@ -111,7 +129,7 @@ describe('ComunicazioniNew — «Programmata» senza l\'ora', () => {
         await invia(pagina);
         expect(router.post).not.toHaveBeenCalled();
 
-        await campo(pagina).setValue('2027-01-15T09:00');
+        await impostaData(pagina, '2027-01-15T09:00');
         await invia(pagina);
 
         expect(router.post).toHaveBeenCalledTimes(1);
@@ -159,7 +177,7 @@ describe('ComunicazioniEdit — «Programmata» senza l\'ora', () => {
     test('una programmata a cui si svuota l\'ora non parte', async () => {
         const pagina = montaModifica({ data_programmata: '2027-01-15T09:00' });
         await flushPromises();
-        await campo(pagina).setValue('');
+        await impostaData(pagina, '');
 
         await invia(pagina);
 
@@ -174,7 +192,7 @@ describe('ComunicazioniEdit — «Programmata» senza l\'ora', () => {
         await invia(pagina);
         expect(router.put).not.toHaveBeenCalled();
 
-        await campo(pagina).setValue('2027-02-01T18:30');
+        await impostaData(pagina, '2027-02-01T18:30');
         await invia(pagina);
 
         expect(router.put).toHaveBeenCalledTimes(1);

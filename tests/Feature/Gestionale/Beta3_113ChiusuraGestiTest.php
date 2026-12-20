@@ -13,6 +13,7 @@ use App\Services\Gestionale\Esercizi\ChiusuraDellEsercizio;
 use Illuminate\Support\Facades\DB;
 
 require_once __DIR__ . '/Beta3_113ChiusuraScenario.php';
+require_once __DIR__ . '/../../Support/agendaDelPortale.php';
 
 /**
  * I gesti della chiusura (1.13.0-beta.3, tappa 4a): ciò che «Approva», «Annulla l'approvazione», «Rifai le scelte» e «Blocca» rifiutano, con la frase e senza
@@ -24,6 +25,8 @@ require_once __DIR__ . '/Beta3_113ChiusuraScenario.php';
 uses(\Illuminate\Foundation\Testing\RefreshDatabase::class);
 
 beforeEach(function () {
+    // Le cifre del portale accese: con l'interruttore spento la segnalazione del bonifico è un 404 (1505).
+    cifreDelPortaleAccese();
     $this->withoutVite();
     $this->user = be52Utente();
 });

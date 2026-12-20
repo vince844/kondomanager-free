@@ -6,27 +6,39 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 <script setup lang="ts">
 /**
  * Le finestre delle risposte a un compito dell'agenda, una sola istanza per pagina: il menu «⋯» di ogni riga la apre con `apri(voce, compito)`. Sono le
- * finestre delle risposte dei sei mesi, con le loro parti (il titolo con l'icona, il compito in grigio, il campo, i pulsanti in fondo):
+ * finestre delle risposte dei sei mesi, con le loro parti (il titolo, il compito in grigio, il campo, i pulsanti piccoli in fondo):
  *
  * - «Fatto»: la nota facoltativa; Invio conferma (Maiuscolo+Invio va a capo).
  * - «Non serve»: il motivo; sul bonifico segnalato dal portale è il rifiuto della segnalazione, e il motivo lo legge il condòmino.
  * - «Ricordamelo»: il giorno, da domani nel giorno dell'amministratore (arriva dal server, non dal browser), e la nota; il giorno va nell'agenda.
  * - «Il registro»: le risposte del compito, la più recente prima.
  *
- * Le scrive il server (`admin.inbox.risposta`); i rifiuti arrivano con le loro frasi.
+ * Le scrive il server (`admin.inbox.risposta`); i rifiuti arrivano con le loro frasi. Una pagina può togliere subito il compito dal suo elenco (`ottimista`,
+ * l'aggiornamento ottimistico di Inertia): la riga sparisce prima della risposta del server, e torna da sola se il server rifiuta. Vale solo per una risposta
+ * che il server può accettare: «Non serve» con un motivo di almeno 3 lettere, «Ricordamelo» con un giorno da domani. Ogni risposta svuota i precaricamenti
+ * della pagina (`invalidateCacheTags`), che altrimenti mostrerebbero ancora il compito.
  */
 import { computed, ref } from 'vue';
 import { router } from '@inertiajs/vue3';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import type { OptimisticCallback } from '@inertiajs/core';
+import CampoGiorno from '@/components/CampoGiorno.vue';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { BellRing, CheckCircle2, CircleSlash, History, Loader2, XCircle } from 'lucide-vue-next';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { BellRing, Check, Loader2, X, XCircle } from 'lucide-vue-next';
+import { FILA_PULSANTI, ICONA, PULSANTE_CHIARO, PULSANTE_ROSSO, PULSANTE_SCURO } from '@/lib/finestre/pulsanti';
+import { CAMPO_LUNGO } from '@/lib/moduli/campi';
 import { domani as giornoDopo } from '@/lib/gestionale/lettere/lettere';
+import { ETICHETTA_PRECARICAMENTI } from '@/lib/inbox/actionInbox';
 import { eUnBonificoSegnalato, fraseDelPromemoriaAParte, fraseDopoLaScadenza, rigaDelRegistroDelCompito, type CompitoConRisposte, type VoceDelCompito } from '@/lib/inbox/risposteDelCompito';
 
-const props = defineProps<{ oggi: string }>();
+const props = defineProps<{
+    oggi: string;
+    /** Le prop della pagina senza il compito: si usano mentre la risposta va al server (l'aggiornamento ottimistico di Inertia). */
+    ottimista?: (compitoId: number) => OptimisticCallback;
+    /** Dopo una risposta tolta subito dall'elenco e poi rifiutata dal server: la pagina rilegge l'elenco (la 983 del registro delle decisioni). */
+    seRifiutata?: () => void;
+}>();
 
 const compito = ref<CompitoConRisposte | null>(null);
 const voce = ref<VoceDelCompito | null>(null);
@@ -39,6 +51,8 @@ const inCorso = ref(false);
 
 const domani = computed(() => (props.oggi ? giornoDopo(props.oggi) : ''));
 const bonifico = computed(() => (compito.value ? eUnBonificoSegnalato(compito.value) : false));
+/** «Rifiuta la segnalazione»: il pulsante è rosso, il titolo resta nero come in tutte le finestre. */
+const rifiuto = computed(() => voce.value === 'non_serve' && bonifico.value);
 const dopoLaScadenza = computed(() => (compito.value?.scadenza && giornoScelto.value && giornoScelto.value > compito.value.scadenza
     ? fraseDopoLaScadenza(compito.value.scadenza) : null));
 const titolo = computed(() => {
@@ -77,10 +91,18 @@ function conferma() {
         : voce.value === 'non_serve' ? { tipo: 'non_serve', motivo: testo.value }
         : { tipo: 'ricordamelo', giorno: giornoScelto.value, nota: testo.value };
     inCorso.value = true;
+    const accettabile = voce.value === 'fatto' || (voce.value === 'non_serve' && testo.value.trim().length >= 3)
+        || (voce.value === 'ricordamelo' && !!giornoScelto.value && giornoScelto.value >= domani.value);
+    const ottimista = !!props.ottimista && accettabile;
     router.post(route('admin.inbox.risposta', c.id), dati, {
         preserveScroll: true,
+        invalidateCacheTags: [ETICHETTA_PRECARICAMENTI],
+        ...(ottimista ? { optimistic: props.ottimista!(c.id) } : {}),
         onSuccess: () => { aperta.value = false; },
-        onError: (e: Record<string, string>) => { errori.value = e; },
+        onError: (e: Record<string, string>) => {
+            errori.value = e;
+            if (ottimista) props.seRifiutata?.();
+        },
         onFinish: () => { inCorso.value = false; },
     });
 }
@@ -103,14 +125,8 @@ defineExpose({ apri });
 <template>
     <Dialog v-model:open="aperta">
         <DialogContent class="sm:max-w-[450px]" data-testid="finestra-risposta" @open-auto-focus="fuoco">
-            <DialogHeader>
-                <DialogTitle class="flex items-center gap-2" :class="{ 'text-red-600 dark:text-red-400': voce === 'non_serve' && bonifico }">
-                    <CheckCircle2 v-if="voce === 'fatto'" class="h-5 w-5 text-emerald-600" />
-                    <XCircle v-else-if="voce === 'non_serve' && bonifico" class="h-5 w-5" />
-                    <CircleSlash v-else-if="voce === 'non_serve'" class="h-5 w-5 text-slate-500" />
-                    <BellRing v-else class="h-5 w-5 text-amber-600" />
-                    {{ titolo }}
-                </DialogTitle>
+            <DialogHeader class="text-left">
+                <DialogTitle>{{ titolo }}</DialogTitle>
                 <DialogDescription class="text-slate-500 dark:text-slate-400">{{ compito?.title }}</DialogDescription>
             </DialogHeader>
 
@@ -121,34 +137,40 @@ defineExpose({ apri });
                     <p class="text-xs text-slate-600 dark:text-slate-300">Il giorno va nell'agenda.</p>
                     <p v-if="compito?.promemoria_a_parte" class="text-xs text-slate-600 dark:text-slate-300">{{ fraseDelPromemoriaAParte(compito.type) }}</p>
                     <div class="grid gap-1.5">
-                        <Label for="compito-giorno" class="text-xs">Il giorno</Label>
-                        <Input id="compito-giorno" v-model="giornoScelto" type="date" class="h-8 w-44 text-xs" data-testid="giorno" :min="domani" />
+                        <Label for="compito-giorno" class="text-xs font-semibold">Il giorno</Label>
+                        <CampoGiorno id="compito-giorno" v-model="giornoScelto" class="h-9 w-44 text-sm" data-testid="giorno" :min="domani" />
                         <p v-if="dopoLaScadenza" class="text-xs text-amber-700 dark:text-amber-400" data-testid="dopo-la-scadenza">{{ dopoLaScadenza }}</p>
                     </div>
                 </template>
                 <div class="grid gap-1.5">
-                    <Label for="compito-testo" class="text-xs">{{ voce === 'non_serve' ? 'Perché' : 'Una nota, se vuoi' }}</Label>
-                    <Textarea id="compito-testo" v-model="testo" rows="3" class="min-h-[80px] resize-none text-sm" @keydown.enter="invio" />
+                    <Label for="compito-testo" class="text-xs font-semibold">{{ voce === 'non_serve' ? 'Perché' : 'Una nota, se vuoi' }}</Label>
+                    <Textarea id="compito-testo" v-model="testo" rows="3" :class="[CAMPO_LUNGO, 'min-h-[80px] resize-none']" @keydown.enter="invio" />
                 </div>
                 <ul v-if="Object.keys(errori).length" class="list-disc pl-4 text-xs text-rose-700 dark:text-rose-300" data-testid="errori">
                     <li v-for="(m, k) in errori" :key="k">{{ m }}</li>
                 </ul>
             </div>
 
-            <DialogFooter class="gap-2">
-                <Button variant="outline" size="sm" :disabled="inCorso" @click="aperta = false">Annulla</Button>
-                <Button size="sm" :variant="voce === 'non_serve' && bonifico ? 'destructive' : 'default'" :disabled="inCorso" data-testid="conferma" @click="conferma">
-                    <Loader2 v-if="inCorso" class="mr-1 h-4 w-4 animate-spin" />
-                    {{ etichettaConferma }}
-                </Button>
-            </DialogFooter>
+            <div :class="FILA_PULSANTI">
+                <button type="button" :class="rifiuto ? PULSANTE_ROSSO : PULSANTE_SCURO" :disabled="inCorso" data-testid="conferma" @click="conferma">
+                    <Loader2 v-if="inCorso" :class="[ICONA, 'animate-spin']" aria-hidden="true" />
+                    <XCircle v-else-if="rifiuto" :class="ICONA" aria-hidden="true" />
+                    <BellRing v-else-if="voce === 'ricordamelo'" :class="ICONA" aria-hidden="true" />
+                    <Check v-else :class="ICONA" aria-hidden="true" />
+                    <span>{{ etichettaConferma }}</span>
+                </button>
+                <button type="button" :class="PULSANTE_CHIARO" :disabled="inCorso" @click="aperta = false">
+                    <X :class="ICONA" aria-hidden="true" />
+                    <span>Annulla</span>
+                </button>
+            </div>
         </DialogContent>
     </Dialog>
 
     <Dialog v-model:open="registroAperto">
         <DialogContent class="sm:max-w-[450px]" data-testid="finestra-registro">
-            <DialogHeader>
-                <DialogTitle class="flex items-center gap-2"><History class="h-5 w-5 text-slate-500" /> Il registro</DialogTitle>
+            <DialogHeader class="text-left">
+                <DialogTitle>Il registro</DialogTitle>
                 <DialogDescription class="text-slate-500 dark:text-slate-400">{{ compito?.title }}</DialogDescription>
             </DialogHeader>
             <ul class="space-y-1 py-2 text-xs text-slate-600 dark:text-slate-300">
@@ -156,9 +178,12 @@ defineExpose({ apri });
                     {{ rigaDelRegistroDelCompito(r) }}
                 </li>
             </ul>
-            <DialogFooter>
-                <Button variant="outline" size="sm" @click="registroAperto = false">Chiudi</Button>
-            </DialogFooter>
+            <div :class="FILA_PULSANTI">
+                <button type="button" :class="PULSANTE_CHIARO" @click="registroAperto = false">
+                    <X :class="ICONA" aria-hidden="true" />
+                    <span>Chiudi</span>
+                </button>
+            </div>
         </DialogContent>
     </Dialog>
 </template>

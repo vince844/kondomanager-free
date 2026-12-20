@@ -194,7 +194,7 @@ Per aprire KondoManager da fuori casa, per esempio `https://gestionale.miodomini
 
 Nel contenitore l'aggiornamento dal pannello è spento: aggiornare vuol dire usare l'immagine di una versione nuova.
 
-1. Dal programma: **Impostazioni → Gestione backups**, «Crea backup», e scaricalo.
+1. Dal programma: **Impostazioni → Backup e ripristino**, «Crea backup», e scaricalo.
 2. Nel file `.env` scrivi la versione nuova in `KONDOMANAGER_VERSIONE`.
 3. Scarica l'immagine nuova e ricrea il contenitore di KondoManager. Con SSH:
    ```bash
@@ -224,7 +224,7 @@ Se l'avvio della versione nuova non riesce, il contenitore resta acceso e dice d
 
 ## Il backup e i volumi
 
-- Il backup del programma (**Impostazioni → Gestione backups**) contiene il database e i documenti e sta in `storage/app/backups`, cioè nel volume `storage`: si scarica dall'interfaccia. Come funziona è nella guida [Backup e ripristino](https://kondomanager.com/docs/backup.html) del sito. Il ripristino dentro il contenitore non l'abbiamo ancora provato.
+- Il backup del programma (**Impostazioni → Backup e ripristino**) contiene il database e i documenti e sta in `storage/app/backups`, cioè nel volume `storage`: si scarica dall'interfaccia. Come funziona è nella guida [Backup e ripristino](https://kondomanager.com/docs/backup.html) del sito. Il ripristino dentro il contenitore non l'abbiamo ancora provato.
 - Il file `.env` non è nell'archivio: nel contenitore la configurazione sta fuori, accanto al compose. Tieni una copia del `.env`, con la sua `APP_KEY`, insieme agli archivi.
 - Un archivio che resta sul NAS non ti protegge se perdi il NAS: scaricalo e conservalo altrove.
 - I volumi `storage` e `database` non stanno in una cartella condivisa. Non abbiamo verificato se i programmi di copia del NAS (per esempio Hyper Backup) li includono: non contarci, e scarica gli archivi del programma.

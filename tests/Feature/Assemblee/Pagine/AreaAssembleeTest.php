@@ -195,7 +195,7 @@ it('il memo dalla finestra: «Creata …, ricordamelo dal …, a te»; «Non ser
     $righe = aaRighe($prima, 'memo_assemblea');
     expect($righe)->toHaveCount(1)
         ->and($righe[0]->riepilogo)->toBe('Creata: «Ratifica della spesa urgente di € 1.800,00», ricordamelo dal ' . \Illuminate\Support\Carbon::parse($giorno)->format('d/m/Y') . ', a te')
-        ->and($r->json('frase'))->toContain('nell\'Action inbox e nell\'agenda, a te.');
+        ->and($r->json('frase'))->toContain('fra le cose da fare e nell\'agenda, a te.');
 
     $memo = MemoDellAssemblea::query()->findOrFail($r->json('memo.id'));
     $prima = ViaRoma12::ultimaRiga();

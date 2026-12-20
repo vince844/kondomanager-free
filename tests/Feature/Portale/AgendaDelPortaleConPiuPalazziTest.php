@@ -17,8 +17,9 @@
  * (una rata negativa non ancora usata); la lista nomina le rate rimaste insolute. Contano solo i piani degli
  * esercizi aperti.
  *
- * Senza palazzi non conta nessuna quota. La dashboard del portale chiama lo stesso calcolo senza i palazzi (`null`, nessun
- * filtro): qui un test solo, con le cifre di un suo palazzo.
+ * Senza palazzi non conta nessuna quota. Dalla 1.13.0-beta.5 (tappa 12) la dashboard del portale, la Casa, legge le stesse date dell'agenda con lo
+ * stesso calcolo: qui un test solo, con le cifre di un suo palazzo. L'agenda mostra un palazzo alla volta: le prove leggono ogni palazzo della persona
+ * (`promemoriaNellAgendaDelPortale()`).
  *
  * Cosa NON copre: il resto della dashboard del portale (`ScadenzeNellaDashboardDelPortaleTest`,
  * `DatiDeiViciniNelPortaleTest`); le scadenze ricorrenti.
@@ -39,9 +40,13 @@ use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Facades\DB;
 
+require_once __DIR__ . '/../../Support/agendaDelPortale.php';
+
 beforeEach(function () {
     $this->seed(RolesAndPermissionsSeeder::class);
     $this->withoutVite();
+    // Le cifre dell'agenda e della Casa ci sono solo con le cifre del portale accese (tappa 13).
+    cifreDelPortaleAccese();
 
     $this->staff = User::factory()->create(['email_verified_at' => now()]);
     $this->aurora = Condominio::factory()->create(['nome' => 'Condominio Aurora']);
@@ -143,8 +148,8 @@ test('agenda del portale — con due palazzi si apre, e arretrati e crediti dell
     $inAurora = agendaPalazziPromemoria($seconda, $pianoAurora, $mario, $this->aurora, $this->staff);
     $inBorea = agendaPalazziPromemoria($secondaBorea, $pianoBorea, $mario, $this->borea, $this->staff);
 
-    $eventi = collect($this->actingAs($user)->get(route('user.eventi.index'))->assertOk()
-        ->viewData('page')['props']['eventi']['data'])->keyBy('id');
+    // Dalla tappa 12 l'agenda mostra un palazzo alla volta: i promemoria delle rate di ogni palazzo, con il `meta` del calcolo.
+    $eventi = promemoriaNellAgendaDelPortale($user);
 
     $storico = fn (Evento $e) => array_intersect_key($eventi[$e->id]['meta'], array_flip(['storico_arretrati', 'storico_crediti', 'storico_rate_rif']));
 
@@ -167,8 +172,8 @@ test('agenda del portale — senza esercizi aperti contano le quote dei suoi pal
     agendaPalazziRata($pianoCielo, $mario, 1, -60, 7000, 0);
     $inCielo = agendaPalazziPromemoria(agendaPalazziRata($pianoCielo, $mario, 2, 15, 7000, 0), $pianoCielo, $mario, $cielo, $this->staff);
 
-    $eventi = collect($this->actingAs($user)->get(route('user.eventi.index'))->assertOk()
-        ->viewData('page')['props']['eventi']['data'])->keyBy('id');
+    // Dalla tappa 12 l'agenda mostra un palazzo alla volta: i promemoria delle rate di ogni palazzo, con il `meta` del calcolo.
+    $eventi = promemoriaNellAgendaDelPortale($user);
 
     expect(array_intersect_key($eventi[$inAurora->id]['meta'], array_flip(['storico_arretrati', 'storico_crediti', 'storico_rate_rif'])))
         ->toBe(['storico_arretrati' => 6000, 'storico_crediti' => 0, 'storico_rate_rif' => '#1'])
@@ -184,8 +189,8 @@ test('agenda del portale — senza palazzi non conta nessuna quota: il promemori
     agendaPalazziRata($pianoCielo, $mario, 1, -60, 7000, 0);
     $inCielo = agendaPalazziPromemoria(agendaPalazziRata($pianoCielo, $mario, 2, 15, 7000, 0), $pianoCielo, $mario, $cielo, $this->staff);
 
-    $eventi = collect($this->actingAs($user)->get(route('user.eventi.index'))->assertOk()
-        ->viewData('page')['props']['eventi']['data'])->keyBy('id');
+    // Dalla tappa 12 l'agenda mostra un palazzo alla volta: i promemoria delle rate di ogni palazzo, con il `meta` del calcolo.
+    $eventi = promemoriaNellAgendaDelPortale($user);
 
     expect($eventi)->toHaveKey($inCielo->id)
         ->and($eventi[$inCielo->id]['meta'])->not->toHaveKey('storico_arretrati')
@@ -206,22 +211,25 @@ test('agenda del portale — con un palazzo le cifre della regola, e le quote di
     agendaPalazziRata($pianoCielo, $mario, 1, -60, 7000, 0);
     $inCielo = agendaPalazziPromemoria(agendaPalazziRata($pianoCielo, $mario, 2, 15, 7000, 0), $pianoCielo, $mario, $cielo, $this->staff);
 
-    $eventi = collect($this->actingAs($user)->get(route('user.eventi.index'))->assertOk()
-        ->viewData('page')['props']['eventi']['data'])->keyBy('id');
+    // Dalla tappa 12 l'agenda mostra un palazzo alla volta: i promemoria delle rate di ogni palazzo, con il `meta` del calcolo.
+    $eventi = promemoriaNellAgendaDelPortale($user);
 
     expect(array_intersect_key($eventi[$inAurora->id]['meta'], array_flip(['storico_arretrati', 'storico_crediti', 'storico_rate_rif'])))
         ->toBe(['storico_arretrati' => 6000, 'storico_crediti' => 0, 'storico_rate_rif' => '#1'])
         ->and($eventi[$inCielo->id]['meta'])->not->toHaveKey('storico_arretrati');
 });
 
-test('dashboard del portale — chiama il calcolo senza palazzi, cioè senza filtro, e la scadenza di un suo palazzo ha le cifre della regola', function () {
+test('dashboard del portale — la Casa legge le stesse date dell\'agenda, e la scadenza di un suo palazzo ha le cifre della regola', function () {
     [$user, $mario] = agendaPalazziCondomino([$this->aurora]);
     $pianoAurora = agendaPalazziPiano($this->aurora, 'aperto');
     agendaPalazziRata($pianoAurora, $mario, 1, -60, 10000, 4000);
     $inAurora = agendaPalazziPromemoria(agendaPalazziRata($pianoAurora, $mario, 2, 10, 10000, 0), $pianoAurora, $mario, $this->aurora, $this->staff);
 
-    $eventi = $this->actingAs($user)->get(route('user.dashboard'))->assertOk()->viewData('page')['props']['eventi'];
-    $eventi = collect($eventi['data'] ?? $eventi)->keyBy('id');
+    // Fino alla 1.13.0-beta.5 la dashboard chiamava il calcolo senza filtri; dalla tappa 12 la Casa legge le date dell'agenda (`AgendaDelPortale`), con lo
+    // stesso calcolo, e della rata mostra l'importo e lo stato: le cifre dello storico stanno nel promemoria dell'agenda.
+    $casa = $this->actingAs($user)->get(route('user.dashboard'))->assertOk()->viewData('page')['props']['agenda'];
+    expect(collect($casa)->firstWhere('id', 'rata-' . $inAurora->id))->toMatchArray(['titolo' => 'Scadenza rata 2 - Condominio Aurora', 'dettaglio' => '€ 100,00 · da pagare']);
+    $eventi = promemoriaNellAgendaDelPortale($user);
 
     expect(array_intersect_key($eventi[$inAurora->id]['meta'], array_flip(['storico_arretrati', 'storico_crediti', 'storico_rate_rif'])))
         ->toBe(['storico_arretrati' => 6000, 'storico_crediti' => 0, 'storico_rate_rif' => '#1']);

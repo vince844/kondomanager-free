@@ -6,16 +6,31 @@ import { onMounted, ref } from 'vue';
 
 type Appearance = 'light' | 'dark' | 'system';
 
+let mediaQuery: MediaQueryList | null = null;
+let listenerAttached = false;
+
+function getMediaQuery(): MediaQueryList | null {
+    if (mediaQuery) {
+        return mediaQuery;
+    }
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+        mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+    }
+    return mediaQuery;
+}
+
 export function updateTheme(value: Appearance) {
+    if (typeof document === 'undefined') {
+        return;
+    }
     if (value === 'system') {
-        const systemTheme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        const mq = getMediaQuery();
+        const systemTheme = mq && mq.matches ? 'dark' : 'light';
         document.documentElement.classList.toggle('dark', systemTheme === 'dark');
     } else {
         document.documentElement.classList.toggle('dark', value === 'dark');
     }
 }
-
-const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
 
 const handleSystemThemeChange = () => {
     const currentAppearance = localStorage.getItem('appearance') as Appearance | null;
@@ -23,12 +38,19 @@ const handleSystemThemeChange = () => {
 };
 
 export function initializeTheme() {
+    if (typeof window === 'undefined') {
+        return;
+    }
     // Initialize theme from saved preference or default to system...
     const savedAppearance = localStorage.getItem('appearance') as Appearance | null;
     updateTheme(savedAppearance || 'system');
 
     // Set up system theme change listener...
-    mediaQuery.addEventListener('change', handleSystemThemeChange);
+    const mq = getMediaQuery();
+    if (mq && !listenerAttached) {
+        mq.addEventListener('change', handleSystemThemeChange);
+        listenerAttached = true;
+    }
 }
 
 export function useAppearance() {

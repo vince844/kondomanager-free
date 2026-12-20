@@ -39,6 +39,8 @@ use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Facades\Notification;
 use Spatie\Permission\Models\Role as SpatieRole;
 
+require_once __DIR__ . '/../../Support/elenchiDelPortale.php';
+
 beforeEach(function () {
     $this->seed(RolesAndPermissionsSeeder::class);
     Notification::fake();
@@ -62,6 +64,12 @@ function visibilitaResidente(Condominio $condominio, string $ruolo = 'utente'): 
     $anagrafica->condomini()->attach($condominio->id);
 
     return $user->fresh();
+}
+
+/** Le props della Casa del portale (la dashboard del condòmino, tappa 12). */
+function visibilitaCasa($test, User $user): array
+{
+    return $test->actingAs($user)->get(route('user.dashboard'))->assertOk()->viewData('page')['props'];
 }
 
 function visibilitaSegnalazione(Condominio $condominio, User $autore, array $stato = [], array $collegate = []): Segnalazione
@@ -112,16 +120,13 @@ function visibilitaComunicazione(Condominio $condominio, User $autore, array $st
 
 function visibilitaIdSegnalazioniInElenco($test, User $user): array
 {
-    $props = $test->actingAs($user)->get(route('user.segnalazioni.index', ['per_page' => 100]))->assertOk()->viewData('page')['props'];
-
-    return collect($props['segnalazioni']['data'])->pluck('id')->all();
+    // Dalla 1.13.0-beta.5 l'elenco è per palazzo e in due schede: si chiede a ogni palazzo e a ogni scheda (`tests/Support/elenchiDelPortale.php`).
+    return idNegliElenchiDelPortale($user, 'segnalazioni');
 }
 
 function visibilitaIdComunicazioniInElenco($test, User $user): array
 {
-    $props = $test->actingAs($user)->get(route('user.comunicazioni.index', ['per_page' => 100]))->assertOk()->viewData('page')['props'];
-
-    return collect($props['comunicazioni']['data'])->pluck('id')->all();
+    return idNegliElenchiDelPortale($user, 'comunicazioni');
 }
 
 // ─── Coda 263: le segnalazioni non pubblicate o non approvate ───────────────────────────────
@@ -182,8 +187,11 @@ test('Coda 304 — una privata con i residenti già tolti resta dell\'autore: il
     $this->actingAs($this->luigi)->get(route('user.segnalazioni.show', $s))->assertForbidden();
     expect((int) $this->actingAs($this->luigi)->getJson(route('segnalazioni.stats'))->json('urgente'))->toBe(0);
 
-    $dashboard = $this->actingAs($this->luigi)->get(route('user.dashboard'))->assertOk()->viewData('page')['props'];
-    expect(collect($dashboard['segnalazioni'])->pluck('id')->all())->not->toContain($s->id);
+    // La dashboard è la Casa del portale (tappa 12): il riquadro delle segnalazioni del vicino non la ha; quello dell'autore sì.
+    $dashboard = visibilitaCasa($this, $this->luigi);
+    expect($dashboard['segnalazioni'])->toBeArray()
+        ->and(collect($dashboard['segnalazioni'])->pluck('id')->all())->not->toContain($s->id)
+        ->and(collect(visibilitaCasa($this, $this->mario)['segnalazioni'])->pluck('id')->all())->toContain($s->id);
 
     // L'autore sì.
     expect(visibilitaIdSegnalazioniInElenco($this, $this->mario))->toContain($s->id);
@@ -289,7 +297,7 @@ test('Coda 305 — a un condòmino una segnalazione non si assegna da nessuna pa
     expect($s->fresh()->assigned_to)->toBeNull()
         ->and($s->fresh()->subject)->toBe('Infiltrazione dal tetto');
 
-    $this->actingAs($this->mario)->post(route('user.segnalazioni.store'), [
+    mandaDalPortale($this->mario, [
         'subject'       => 'Portone',
         'description'   => 'Non chiude',
         'priority'      => 'media',
@@ -340,8 +348,11 @@ test('Coda 304 — una comunicazione privata con i destinatari già tolti non la
     $this->actingAs($this->luigi)->get(route('user.comunicazioni.show', $c))->assertForbidden();
     $this->actingAs($autore)->get(route('user.comunicazioni.show', $c))->assertOk();
 
-    $dashboard = $this->actingAs($this->luigi)->get(route('user.dashboard'))->assertOk()->viewData('page')['props'];
-    expect(collect($dashboard['comunicazioni'])->pluck('id')->all())->not->toContain($c->id);
+    // Il canale della dashboard: la bacheca della Casa (tappa 12) del vicino non la ha; quella dell'autore sì.
+    $dashboard = visibilitaCasa($this, $this->luigi);
+    expect($dashboard['bacheca'])->toBeArray()
+        ->and(collect($dashboard['bacheca'])->pluck('id')->all())->not->toContain($c->id)
+        ->and(collect(visibilitaCasa($this, $autore)['bacheca'])->pluck('id')->all())->toContain($c->id);
 });
 
 test('Coda 198 — un utente con il permesso di vedere le comunicazioni ma senza anagrafica non apre la scheda e non riceve un errore', function () {

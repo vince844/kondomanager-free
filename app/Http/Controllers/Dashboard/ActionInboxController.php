@@ -10,16 +10,19 @@ use App\Http\Controllers\Controller;
 use App\Models\Condominio;
 use App\Models\Evento;
 use App\Services\Gestionale\Inbox\CompitoDaModerare;
+use App\Services\Gestionale\Inbox\CompitoDellaRichiestaDelPortale;
 use App\Services\Gestionale\Inbox\CompitoDellaSegnalazione;
 use App\Services\Gestionale\Inbox\ElencoDellInbox;
 use App\Services\Gestionale\Inbox\FasceDeiCompiti;
 use App\Services\Gestionale\Inbox\RiepilogoDellInbox;
+use App\Services\Gestionale\Inbox\StatisticheDellInbox;
 use App\Services\Gestionale\Inbox\TipiDeiCompiti;
 use App\Services\Gestionale\RispostePromemoria;
 use App\Traits\HandleFlashMessages;
 use App\Traits\HasCondomini;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Arr;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
@@ -31,10 +34,11 @@ use Inertia\Response;
  * L'Action inbox, la casella delle attività del pannello: i compiti aperti dell'amministratore (le verifiche dei bonifici segnalati, le rate da emettere e da
  * incassare, le fatture da pagare, le segnalazioni, le scadenze amministrative) di tutti i condomini o di quello scelto.
  *
- * La pagina porta: le cinque card, i due grafici e «Dove si accumulano», dalla lettura aggregata ({@see RiepilogoDellInbox}); l'elenco dei compiti
+ * La pagina porta: le cinque card, i due grafici e «Dove si accumulano», dalla lettura aggregata ({@see RiepilogoDellInbox}; i grafici e «Dove si
+ * accumulano» subito dopo, differiti); l'elenco dei compiti
  * ({@see ElencoDellInbox}) con le schede «Tutti / Scaduti / In arrivo» e il loro numero, la ricerca e l'ordine, 15 alla volta («Mostra altri 15»,
  * `Inertia::scroll`) o, con «Tutti» e più di un gruppo, l'anteprima di ogni gruppo; i condomini dei sei mesi per agire, che la pagina chiede uno alla volta
- * (`SeiMesiStudioController`). La regola di «scaduto» è una sola ({@see FasceDeiCompiti}), la prossima azione di ogni tipo pure ({@see TipiDeiCompiti}). I
+ * (`SeiMesiStudioController`); i numeri del cassetto «Statistiche» ({@see StatisticheDellInbox}), solo quando lo si apre. La regola di «scaduto» è una sola ({@see FasceDeiCompiti}), la prossima azione di ogni tipo pure ({@see TipiDeiCompiti}). I
  * filtri sono nell'indirizzo: `quando` (una scheda, la card «Scaduti» o una barra del grafico per età), `tipo` (una card del tipo o una barra del grafico per
  * tipo), `cerca`, `ordine`, `condominio_id`; si sommano, e un valore che non c'è non filtra. «Mostra altri 15» chiede solo l'elenco: le letture contate non
  * si rifanno.
@@ -60,12 +64,17 @@ class ActionInboxController extends Controller
     public const FRASE_PERCHE_RIFIUTI = 'Scrivi perché rifiuti la segnalazione: il condòmino lo legge.';
     public const FRASE_DA_DOMANI = 'Scegli un giorno da domani in poi.';
 
-    public function __invoke(Request $request, RiepilogoDellInbox $riepilogo): Response
+    public function __invoke(Request $request, RiepilogoDellInbox $riepilogo): Response|RedirectResponse
     {
         Gate::authorize('viewAny', Evento::class);
 
         // I filtri dell'indirizzo; le segnalazioni che si vedono vengono da chi legge, non dall'indirizzo.
         $filtri = ElencoDellInbox::filtri($request->only(['quando', 'tipo', 'cerca', 'ordine', 'condominio_id', 'mie']), $request->user());
+        // Una data e un tipo che insieme non trovano mai niente (la 985 del registro delle decisioni), da un indirizzo scritto a mano o salvato prima: la pagina
+        // non li manda più insieme. Resta il tipo, come dopo il clic su una card, e l'indirizzo lo dice.
+        if (FasceDeiCompiti::inContrasto($filtri['quando'], $filtri['tipo'])) {
+            return redirect()->route('admin.inbox', Arr::except($request->query(), ['quando']));
+        }
         $fasce = FasceDeiCompiti::oggi();
         $elenco = new ElencoDellInbox($fasce);
 
@@ -78,11 +87,16 @@ class ActionInboxController extends Controller
         $contati = function () use (&$perFascia, $elenco, $filtri) {
             return $perFascia ??= $elenco->perFascia($filtri);
         };
-        $gruppi = fn () => ElencoDellInbox::gruppi($contati(), $filtri['quando']);
+        $gruppiLetti = null;
+        $gruppi = function () use (&$gruppiLetti, $elenco, $filtri, $contati) {
+            return $gruppiLetti ??= $elenco->gruppiDelFiltro($filtri, $contati);
+        };
 
         return Inertia::render('dashboard/ActionInbox', [
             'tasks' => Inertia::scroll(fn () => $elenco->pagina($filtri)),
             'counts' => fn () => $leggi()['counts'],
+            // I riquadri «Da quanto aspettano», «Per tipo» e «Dove si accumulano» (la 976 del registro delle decisioni) arrivano con la pagina, dalla stessa
+            // lettura contata delle card: differirli la rifaceva, e dopo ogni risposta a un compito la pagina tornava senza (la 983).
             'grafici' => fn () => $leggi()['grafici'],
             'dove' => fn () => $leggi()['dove'],
             'schede' => fn () => ElencoDellInbox::schede($contati()),
@@ -103,6 +117,10 @@ class ActionInboxController extends Controller
                 ->map(fn (Condominio $c) => ['id' => (int) $c->id, 'nome' => (string) $c->nome])->values()->all(),
             // Il giorno dell'amministratore, per «Ricordamelo» (da domani): non quello del browser.
             'oggi' => DateHelper::oggiUtente(),
+            // Il cassetto «Statistiche» (la 976 del registro delle decisioni): si legge solo quando lo si apre (`only: ['statistiche']`), per il periodo
+            // chiesto (`periodo`, «3m» o «12m»); come le card, segue solo il condominio e le regole di chi legge.
+            'statistiche' => Inertia::optional(fn () => (new StatisticheDellInbox)->leggi((string) $request->input('periodo', StatisticheDellInbox::DI_SERIE),
+                $filtri['condominio_id'], $filtri['segnalazioni'], $filtri['moderare'], $fasce)),
         ]);
     }
 
@@ -130,6 +148,7 @@ class ActionInboxController extends Controller
 
         if ($tipo === RispostePromemoria::FATTO) {
             $this->fattoNonPerIlMemo($task);
+            $this->fattoNonPerLEliminazione($task);
             $this->fattoSoloDopoLIncasso($task);
             $dati = $request->validate(['nota' => ['nullable', 'string', 'max:500']]);
             $risposte->fattoDelCompito($task, $dati['nota'] ?? null, $utente);
@@ -203,6 +222,7 @@ class ActionInboxController extends Controller
         }
         $this->nonPerLeEmailFerme($task, 'tipo');
         $this->fattoNonPerIlMemo($task);
+        $this->fattoNonPerLEliminazione($task);
         $this->fattoSoloDopoLIncasso($task);
 
         $risposte->fattoDelCompito($task, null, $request->user());
@@ -221,6 +241,17 @@ class ActionInboxController extends Controller
     {
         if (($task->meta['type'] ?? $task->tipo?->value) === \App\Services\Assemblee\MemoriaDelCondominio::TIPO_DEL_COMPITO) {
             throw ValidationException::withMessages(['tipo' => self::FRASE_MEMO_SENZA_FATTO]);
+        }
+    }
+
+    /**
+     * La richiesta di eliminare un account (1.13.0-beta.5) non ha «Fatto»: l'account si elimina dall'elenco utenti, che chiude la richiesta, o
+     * si risponde con «Non serve più» e il motivo. Chiusa con «Fatto», la persona resterebbe in attesa di una risposta che non arriva.
+     */
+    private function fattoNonPerLEliminazione(Evento $task): void
+    {
+        if (($task->meta['type'] ?? $task->tipo?->value) === CompitoDellaRichiestaDelPortale::TIPO_ELIMINAZIONE) {
+            throw ValidationException::withMessages(['tipo' => __('richieste_portale.compito.fatto_rifiutato')]);
         }
     }
 
@@ -245,6 +276,10 @@ class ActionInboxController extends Controller
     private function loVede(Request $request, Evento $task): bool
     {
         $tipo = $task->meta['type'] ?? $task->tipo?->value;
+        // Le richieste dal profilo del portale: solo chi le decide (1.13.0-beta.5).
+        if (in_array($tipo, CompitoDellaRichiestaDelPortale::TIPI, true)) {
+            return CompitoDellaRichiestaDelPortale::loVede($request->user(), $tipo);
+        }
         if ($tipo !== CompitoDellaSegnalazione::TIPO && $tipo !== CompitoDaModerare::TIPO) {
             return true;
         }

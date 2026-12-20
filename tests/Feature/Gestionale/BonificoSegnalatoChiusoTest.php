@@ -20,8 +20,11 @@ use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Facades\DB;
 
 require_once __DIR__.'/LetturaDebitiProva.php';
+require_once __DIR__ . '/../../Support/agendaDelPortale.php';
 
 beforeEach(function () {
+    // Le cifre del portale accese: con l'interruttore spento la segnalazione del bonifico è un 404 (1505).
+    cifreDelPortaleAccese();
     $this->seed(RolesAndPermissionsSeeder::class);
     $this->withoutVite();
     $this->user = User::factory()->create(['name' => 'Vincenzo', 'email_verified_at' => now()]);

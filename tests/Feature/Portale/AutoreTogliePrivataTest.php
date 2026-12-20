@@ -27,6 +27,8 @@ use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Facades\Notification;
 
+require_once __DIR__ . '/../../Support/elenchiDelPortale.php';
+
 beforeEach(function () {
     $this->seed(RolesAndPermissionsSeeder::class);
     Notification::fake();
@@ -60,7 +62,7 @@ function togliePrivataCorpo(Segnalazione $s, array $cambi = []): array
 /** La privata aperta dal portale da `$autore`, come la manda la pagina «nuova». */
 function togliePrivataApre(User $autore, Condominio $condominio): Segnalazione
 {
-    test()->actingAs($autore)->post(route('user.segnalazioni.store'), [
+    mandaDalPortale($autore, [
         'subject' => "Muffa nella camera «grande»", 'description' => "Riguarda l'appartamento\ndel terzo piano",
         'priority' => 'media', 'stato' => 'aperta', 'condominio_id' => $condominio->id, 'is_private' => true,
     ])->assertSessionHasNoErrors();

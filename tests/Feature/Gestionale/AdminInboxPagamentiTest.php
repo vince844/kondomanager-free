@@ -138,7 +138,9 @@ it('segna il task inbox pagamento_fornitore come completato quando la fattura vi
     expect($inboxEvent)->not->toBeNull()
         ->and($inboxEvent->meta['requires_action'])->toBeFalse()
         ->and($inboxEvent->meta['is_completed'])->toBeTrue()
-        ->and($inboxEvent->is_completed)->toBeTrue();
+        ->and($inboxEvent->is_completed)->toBeTrue()
+        // Il giorno della chiusura, che le Statistiche dell'Action inbox contano (la 983 del registro delle decisioni).
+        ->and($inboxEvent->completed_at)->not->toBeNull();
 });
 
 it('riapre il task inbox pagamento_fornitore quando il pagamento viene stornato', function () {
@@ -183,5 +185,6 @@ it('riapre il task inbox pagamento_fornitore quando il pagamento viene stornato'
     expect($inboxEvent)->not->toBeNull()
         ->and($inboxEvent->meta['requires_action'])->toBeTrue()
         ->and($inboxEvent->meta['is_completed'])->toBeFalse()
-        ->and($inboxEvent->is_completed)->toBeFalse();
+        ->and($inboxEvent->is_completed)->toBeFalse()
+        ->and($inboxEvent->completed_at)->toBeNull();
 });

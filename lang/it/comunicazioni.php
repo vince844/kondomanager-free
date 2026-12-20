@@ -26,17 +26,17 @@ return [
      | Front-end strings (headings, titles, descriptions)
      | ------------------------------------------------------------------ */
     'header' => [
-        'list_communications_head'          => "Elenco comunicazioni bacheca",
-        'list_communications_title'         => "Elenco comunicazioni bacheca",
+        'list_communications_head'          => "Comunicazioni",
+        'list_communications_title'         => "Comunicazioni",
         'list_communications_description'   => "Di seguito la tabella con l'elenco di tutte le comunicazioni salvate nella bacheca del condominio",
-        'new_communication_head'            => "Crea nuova comunicazione",
-        'new_communication_title'           => "Crea nuova comunicazione",
+        'new_communication_head'            => "Nuova comunicazione",
+        'new_communication_title'           => "Nuova comunicazione",
         'new_communication_description'     => "Compila il seguente modulo per la creazione di una nuova comunicazione per la bacheca del condominio",
         'edit_communication_head'           => "Modifica comunicazione",
         'edit_communication_title'          => "Modifica comunicazione",
         'edit_communication_description'    => "Compila il seguente modulo per modificare la comunicazione per la bacheca del condominio",
-        'view_communication_head'           => "Visualizza comunicazione",
-        'view_communication_title'          => "Dettaglio comunicazione",
+        'view_communication_head'           => "Comunicazione",
+        'view_communication_title'          => "Comunicazione",
         'view_communication_description'    => "Visualizza il contenuto e le informazioni di recapito del messaggio.",
         'widget_communications_title'       => "Comunicazioni recenti registrate",
         'widget_communications_description' => "Elenco delle ultime comunicazioni pubblicate in bacheca",                   
@@ -58,7 +58,7 @@ return [
      | Dialogs
      | ------------------------------------------------------------------ */
     'dialogs' => [
-        'delete_communication_title'       => "Sei sicuro di volere eliminare questa comunicazione?",
+        'delete_communication_title'       => "Eliminare la comunicazione?",
         'delete_communication_description' => "Questa azione non è reversibile. Eliminerà la comunicazione e tutti i dati ad essa associati.",
         'no_communications'                => "Nessuna comunicazione",
         'no_communications_created'        => "Nessuna comunicazione ancora creata",
@@ -142,7 +142,7 @@ return [
         'read_less'         => 'Leggi meno',
         'in_evidenza'       => 'In evidenza',
         'recipients'        => 'Destinatari',
-        'destinatari_condomini' => '{1} :count condominio|[2,*] :count condomìni',
+        'destinatari_condomini' => '{1} :count condominio|[2,*] :count condomini',
         'destinatari_persone'   => '{1} :count persona|[2,*] :count persone',
         'destinatari_privata'   => 'Privata, con lo studio',
     ],
@@ -309,5 +309,16 @@ return [
         'confirm_hint'                => 'Lo studio chiede di confermare che hai letto questa comunicazione.',
         'confirm_button'              => 'Confermo di aver letto',
         'confirmed_on'                => 'Hai confermato la presa visione il :date alle :time.',
+    ],
+
+    // Le azioni in blocco dell'elenco (decisione 946).
+    'in_blocco' => [
+        'approvate' => '{1} :count comunicazione approvata e pubblicata: le email dell\'avviso partono come dalla card.|[2,*] :count comunicazioni approvate e pubblicate: le email dell\'avviso partono come dalla card.',
+        'gia_approvate' => '{1} :count lo era già.|[2,*] :count lo erano già.',
+        'in_evidenza' => '{1} :count comunicazione in evidenza.|[2,*] :count comunicazioni in evidenza.',
+        'tolte_evidenza' => '{1} :count comunicazione tolta dall\'evidenza.|[2,*] :count comunicazioni tolte dall\'evidenza.',
+        'eliminate' => '{1} :count comunicazione eliminata.|[2,*] :count comunicazioni eliminate.',
+        'nessuna' => 'Nessuna comunicazione cambiata.',
+        'rifiutate' => '{1} Per :count no: non hai il permesso.|[2,*] Per :count no: non hai il permesso.',
     ],
 ];

@@ -161,7 +161,7 @@ defineEmits(['update:open']);
                         <div class="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
                             <ul class="space-y-2">
                                 <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" /><span><strong>La coda ferma.</strong> Se una ricevuta resta in coda più di un'ora, la pagina lo dice, con che cosa fare.</span></li>
-                                <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" /><span><strong>Ferma da più di 3 giorni.</strong> La ricevuta non parte da sola: la pagina dice da quando è ferma e porta all'Action inbox, dove scegli se mandarla.</span></li>
+                                <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" /><span><strong>Ferma da più di 3 giorni.</strong> La ricevuta non parte da sola: la pagina dice da quando è ferma e porta a «Da fare», dove scegli se mandarla.</span></li>
                                 <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" /><span><strong>Le non partite.</strong> Accanto a ogni ricevuta c'è l'errore del server. «Riprova le non partite» le rimanda, dopo una conferma.</span></li>
                                 <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" /><div><strong>Le annullate da comunicare.</strong> L'incasso è stato annullato dopo l'uscita della ricevuta. Se e come dirlo alla persona lo decidi tu.
                                     <ul class="mt-1 list-disc space-y-0.5 pl-5">

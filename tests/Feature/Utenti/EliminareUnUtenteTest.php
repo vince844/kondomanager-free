@@ -97,7 +97,7 @@ it('Andrea elimina Lucia: la sua comunicazione e la scadenza di Giorgio restano,
     expect(json_encode($portale->viewData('page')['props'], JSON_UNESCAPED_UNICODE))->toContain('Rata 1 Ordinaria 2026');
 });
 
-it('Giorgio cancella il suo account: la segnalazione e i commenti restano, la conferma di lettura no, e il registro ha «Utente eliminato»', function () {
+it('Giorgio chiede di cancellare il suo account e lo studio lo elimina: la segnalazione e i commenti restano, la conferma di lettura no, e il registro ha «Utente eliminato»', function () {
     $segnalazione = Segnalazione::factory()->create(['subject' => 'Perdita in cantina', 'created_by' => $this->giorgio->id,
         'condominio_id' => $this->roma->id, 'is_private' => false, 'is_published' => true, 'is_approved' => true, 'can_comment' => true]);
     $suo = t6e_commento($this->giorgio, $segnalazione, 'Si allaga di nuovo');
@@ -107,7 +107,12 @@ it('Giorgio cancella il suo account: la segnalazione e i commenti restano, la co
         'created_at' => now(), 'updated_at' => now()]);
     $prima = RegistroModifica::query()->max('id') ?? 0;
 
-    $this->actingAs($this->giorgio)->delete(route('profile.destroy'), ['password' => 'password'])->assertRedirect('/');
+    // Dalla 1.13.0-beta.5 (decisione 709) il condòmino non elimina il suo account da solo: lo chiede con la password, e lo studio lo elimina
+    // dall'elenco utenti. Le conseguenze dell'eliminazione sono le stesse di prima.
+    $this->actingAs($this->giorgio)->delete(route('profile.destroy'), ['password' => 'password'])->assertRedirect(route('user.profilo'));
+    expect(User::query()->whereKey($this->giorgio->id)->exists())->toBeTrue();
+    $this->flushSession();
+    $this->actingAs($this->andrea)->delete(route('utenti.destroy', ['utenti' => $this->giorgio->id]))->assertSessionHasNoErrors();
 
     expect(User::query()->whereKey($this->giorgio->id)->exists())->toBeFalse()
         ->and($segnalazione->fresh()?->created_by)->toBeNull()

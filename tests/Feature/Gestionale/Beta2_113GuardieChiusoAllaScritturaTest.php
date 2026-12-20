@@ -27,6 +27,7 @@ uses(RefreshDatabase::class);
 const GCS_CHIUSO_CHE_RESTA = [
     'app/Services/Assemblee/PassiDellAssemblea.php' => [26, 'lo stato dei passi dell\'assemblea'],
     'app/Services/Assemblee/Seguito/SeguitoDelleDelibere.php' => [2, 'lo stato dei passi del seguito delle delibere'],
+    'app/Services/Gestionale/Inbox/StatisticheDellInbox.php' => [2, 'lo stato di un compito di «Da fare» nelle statistiche'],
     'app/Models/Gestionale/Conto.php' => [3, 'gli stati di un piano rate che fermano l\'importo della voce'],
     'app/Http/Resources/Gestionale/PianiDeiConti/Conti/ContoResource.php' => [1, 'gli stati di un piano rate'],
     'app/Services/Subentro/VociDaSpostare.php' => [2, 'gli stati di un piano rate'],

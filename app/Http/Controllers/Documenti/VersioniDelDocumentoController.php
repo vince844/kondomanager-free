@@ -13,7 +13,11 @@ use App\Models\DocumentoVersione;
 use App\Models\Fornitore;
 use App\Models\Immobile;
 use App\Services\Documenti\ArchivioDocumenti;
+use App\Services\Documenti\VersioniDeiDocumenti;
 use App\Traits\HandleFlashMessages;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 
@@ -60,6 +64,42 @@ class VersioniDelDocumentoController extends Controller
         Gate::authorize('view', $documento);
 
         return $this->scarica($documento, $versione);
+    }
+
+    /**
+     * Elimina una versione di prima (Coda 921, decisioni 922 (1) e 933). Solo l'amministratore, come l'oscuramento e la durata della conservazione: il
+     * ruolo è sulla rotta. La stessa rotta serve le quattro pagine che mostrano le versioni (archivio, persona, fornitore, unità), perché l'amministratore
+     * le vede tutte; la versione deve essere di quel documento (404 altrimenti).
+     */
+    public function destroy(Documento $documento, DocumentoVersione $versione): RedirectResponse
+    {
+        abort_unless((int) $versione->documento_id === (int) $documento->id, 404);
+
+        return $this->togli($documento, collect([$versione]));
+    }
+
+    /** «Elimina tutte»: tutte le versioni di prima del documento, in un gesto solo e con una riga sola del registro. */
+    public function destroyTutte(Documento $documento): RedirectResponse
+    {
+        return $this->togli($documento, $documento->versioni()->get());
+    }
+
+    /** @param  Collection<int, DocumentoVersione>  $versioni */
+    private function togli(Documento $documento, Collection $versioni): RedirectResponse
+    {
+        if ($versioni->isEmpty()) {
+            return redirect()->back()->with($this->flashInfo(__('documenti.no_versions_to_delete')));
+        }
+
+        try {
+            $tolte = DB::transaction(fn () => app(VersioniDeiDocumenti::class)->eliminaVersioni($documento, $versioni));
+        } catch (\Throwable $e) {
+            Log::error('Errore nell\'eliminazione delle versioni di prima di un documento', ['documento_id' => $documento->id, 'errore' => $e->getMessage()]);
+
+            return redirect()->back()->with($this->flashError(__('documenti.error_delete_versions')));
+        }
+
+        return redirect()->back()->with($this->flashSuccess(trans_choice('documenti.success_delete_versions', $tolte, ['n' => $tolte])));
     }
 
     private function scarica(Documento $documento, DocumentoVersione $versione)

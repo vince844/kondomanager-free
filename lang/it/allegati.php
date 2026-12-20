@@ -45,7 +45,10 @@ return [
         'take_photo' => 'Scatta una foto',
         'preparing' => 'Preparo le foto…',
         'photo_hint' => 'Le foto vengono rimpicciolite e ripulite dei dati di posizione.',
-        'photo_short' => 'Foto',
+        // Il riquadro «Seleziona i file» della forma «zona» (decisione 1461 (4)).
+        'zona_titolo' => 'Seleziona i file',
+        'zona_frase' => 'Trascina qui i file oppure clicca per selezionarli.',
+        'zona_frase_tocco' => 'Tocca per scegliere i file.',
         'selected_files' => 'File selezionati',
         'remove_file' => 'Rimuovi',
     ],

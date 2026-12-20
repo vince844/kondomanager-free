@@ -38,7 +38,8 @@ use Illuminate\Support\Str;
  * se non arriva niente di nuovo, no. Nessun elemento ha due compiti di moderazione aperti: i compiti di prima («Nuovo commento — …», «Allegati da approvare —
  * …») confluiscono qui e si chiudono.
  *
- * Il giorno è quello del primo commento o allegato ancora in attesa (per l'elemento in attesa, quello in cui è nato): da quanto aspetta, non una scadenza. Un
+ * Il giorno è quello del primo commento o allegato ancora in attesa (per l'elemento in attesa, quello in cui è nato; per un documento dell'archivio tornato
+ * da approvare con un file nuovo, dal 19/12/2026, quello in cui ci è tornato): da quanto aspetta, non una scadenza. Un
  * commento aspetta dall'ultima volta che è stato scritto: un pubblicato corretto dal suo autore torna in attesa quel giorno, ed è una cosa nuova anche dopo
  * una risposta (Fase 1-bis della 1.12.0-beta.11). Contano solo i commenti che la scheda mostra: una persona tolta dai destinatari porta via i suoi, un
  * palazzo tolto quelli scritti da lì (la 459 del registro). Il tipo sta a parte in {@see FasceDeiCompiti} come le segnalazioni aperte e i bonifici segnalati.
@@ -86,7 +87,8 @@ final class CompitoDaModerare
     public static function chiVede(?User $utente): array
     {
         if ($utente === null) {
-            return ['comunicazioni' => false, 'documenti' => false, 'eventi' => false, 'azioni' => self::azioniCheSaFare(null), 'errori' => false];
+            return ['comunicazioni' => false, 'documenti' => false, 'eventi' => false, 'azioni' => self::azioniCheSaFare(null), 'errori' => false,
+                'richieste' => CompitoDellaRichiestaDelPortale::chiVede(null)];
         }
 
         return [
@@ -96,6 +98,9 @@ final class CompitoDaModerare
             'azioni' => self::azioniCheSaFare($utente),
             // Gli avvisi degli errori (1.12.0-beta.14): non sono da moderare, ma viaggiano con questa regola, che arriva a ogni lettura dei compiti.
             'errori' => CompitoDellErrore::chiLoVede($utente),
+            // Le richieste dal profilo del portale (1.13.0-beta.5): l'eliminazione a chi elimina gli utenti, la correzione a chi modifica le
+            // anagrafiche.
+            'richieste' => CompitoDellaRichiestaDelPortale::chiVede($utente),
         ];
     }
 
@@ -333,10 +338,15 @@ final class CompitoDaModerare
             $elemento instanceof Evento => ! (bool) $elemento->is_approved && self::eUnEventoDellAgenda($elemento),
             default => false,
         };
-        // Il primo: dei commenti e degli allegati; l'elemento in attesa da solo, la sua nascita.
+        // Il primo: dei commenti e degli allegati; l'elemento in attesa da solo, la sua nascita. Un documento dell'archivio può tornare da approvare
+        // dopo la nascita, con un file nuovo cambiato dal portale da chi non pubblica da sé (19/12/2026): aspetta da quando ci è tornato, il suo ultimo
+        // salvataggio, come un documento nuovo. Il compito ha il giorno del file nuovo, non quello del primo caricamento, e torna anche dopo una
+        // risposta («Fatto») data al compito del primo caricamento: dalla risposta in poi è una cosa nuova. Per un documento appena caricato le due
+        // date coincidono.
         $primi = array_filter([$c?->primo, $a?->primo]);
-        if ($primi === [] && $proprio && $elemento->created_at !== null) {
-            $primi = [$elemento->created_at->format('Y-m-d H:i:s')];
+        $nascita = $elemento instanceof Documento ? ($elemento->updated_at ?? $elemento->created_at) : $elemento->created_at;
+        if ($primi === [] && $proprio && $nascita !== null) {
+            $primi = [$nascita->format('Y-m-d H:i:s')];
         }
         $ultimi = array_filter([$c?->ultimo, $a?->ultimo]);
 

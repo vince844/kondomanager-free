@@ -19,7 +19,11 @@ class NotifyAdminOfCreatedDocumento
     /**
      * Create a new event instance.
      */
-    public function __construct(array $validated, Documento $documento)
+    /**
+     * `$fileCambiato` (19/12/2026): il documento non è nuovo, è tornato da approvare perché chi non pubblica da sé ne ha cambiato il file dal
+     * portale; la mail allo studio lo dice, invece di «ha creato un nuovo documento».
+     */
+    public function __construct(array $validated, Documento $documento, public bool $fileCambiato = false)
     {
         $this->validated = $validated;
         $this->documento = $documento;

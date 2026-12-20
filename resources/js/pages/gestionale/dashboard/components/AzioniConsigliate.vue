@@ -37,6 +37,7 @@ import {
     RIGA_DELLE_SCADENZE, azioniConsigliate, cifreDellaSimulazione, descrizioneDelGraficoGrande, domandaDelRecupero, percentuale, quantoBasta, simulazione, situazione,
     tacca, testoDelleAltre, testoGiorniSottoZero, type AzioneConsigliata, type DatiDelleAzioni, type Recupero,
 } from '@/lib/gestionale/tesoreria/azioniConsigliate';
+import { CROCETTA } from '@/lib/finestre/pulsanti';
 
 const GraficoTreLinee = defineAsyncComponent(() => import('./GraficoTreLinee.vue'));
 
@@ -141,10 +142,7 @@ const apriEmissione = (a: AzioneConsigliata) => {
                         <div class="shrink-0 rounded-lg bg-indigo-100 p-1.5 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300"><Sparkles class="h-4 w-4" /></div>
                         <SheetTitle class="text-lg font-bold text-slate-900 dark:text-white">Tesoreria: che cosa puoi fare</SheetTitle>
                     </div>
-                    <SheetClose data-testid="chiudi-cassetto"
-                        class="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-bold text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200">
-                        <X class="h-4 w-4" /> Chiudi
-                    </SheetClose>
+                    <SheetClose data-testid="chiudi-cassetto" :class="CROCETTA"><X class="size-4" aria-hidden="true" /><span class="sr-only">Chiudi</span></SheetClose>
                 </div>
                 <SheetDescription class="mt-2 max-w-[640px] text-sm text-slate-600 dark:text-slate-300" data-testid="situazione"><span v-for="(p, i) in pezziDellaSituazione" :key="i" :class="p.tono ? TONI[p.tono] : ''">{{ p.testo }}</span></SheetDescription>
             </SheetHeader>

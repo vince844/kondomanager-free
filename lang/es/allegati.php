@@ -45,7 +45,10 @@ return [
         'take_photo' => 'Hacer una foto',
         'preparing' => 'Preparando las fotos…',
         'photo_hint' => 'Las fotos se reducen y se limpian de datos de ubicación.',
-        'photo_short' => 'Foto',
+        // El recuadro «Seleccionar archivos» de la forma «zona» (decisión 1461 (4)).
+        'zona_titolo' => 'Selecciona los archivos',
+        'zona_frase' => 'Arrastra aquí los archivos o haz clic para seleccionarlos.',
+        'zona_frase_tocco' => 'Toca para elegir los archivos.',
         'selected_files' => 'Archivos seleccionados',
         'remove_file' => 'Quitar',
     ],

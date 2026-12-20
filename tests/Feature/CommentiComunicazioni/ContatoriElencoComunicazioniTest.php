@@ -20,6 +20,7 @@ use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
 require_once __DIR__ . '/CommentiScenario.php';
+require_once __DIR__ . '/../../Support/elenchiDelPortale.php';
 
 beforeEach(function () {
     ccmPrepara($this);
@@ -43,7 +44,8 @@ function cecElenco($test, User $user, Comunicazione $c, string $porta = 'user'):
     $props = json_decode(json_encode(
         $test->actingAs($user)->get(route($porta . '.comunicazioni.index'))->assertOk()->viewData('page')['props']
     ), true);
-    $righe = $porta === 'user' ? $props['comunicazioni']['data'] : $props['comunicazioni'];
+    // Dalla 1.13.0-beta.5 l'elenco del portale è per palazzo (e per scheda): si chiede a ognuno (`tests/Support/elenchiDelPortale.php`).
+    $righe = $porta === 'user' ? righeConIContatoriDelPortale($user, 'comunicazioni') : $props['comunicazioni'];
     $riga = collect($righe)->firstWhere('id', $c->id);
     expect($riga)->not->toBeNull("La comunicazione {$c->id} non è nell'elenco di {$user->name}");
     expect($riga)->toHaveKey('contatori');
@@ -138,7 +140,8 @@ test('lo studio vede nell\'elenco il totale di tutte le discussioni e di tutti g
 test('con i commenti spenti e nessun commento il numero è zero, e gli allegati contano lo stesso', function () {
     $c = ccmComunicazione([$this->aurora], $this->admin, ['can_comment' => false]);
 
-    expect(cecElenco($this, $this->mario, $c))->toBe(['commenti' => 0, 'allegati' => 0, 'in_attesa' => 0, 'commenti_in_attesa' => 0, 'allegati_in_attesa' => 0])
+    // Dalla 1.13.0-beta.5 la riga del portale porta solo i due numeri (contratto `RigaBacheca`): il portale non ha «in attesa» da contare.
+    expect(cecElenco($this, $this->mario, $c))->toBe(['commenti' => 0, 'allegati' => 0])
         ->and(cecElenco($this, $this->admin, $c, 'admin'))->toBe(['commenti' => 0, 'allegati' => 0, 'in_attesa' => 0, 'commenti_in_attesa' => 0, 'allegati_in_attesa' => 0]);
 
     cecAllegato($c, $this->admin);
@@ -218,7 +221,13 @@ test('la risposta non porta i contatori dove nessuno li ha calcolati, e il porta
     $props = ccmScheda($this, $this->mario, $c);
 
     expect($props['comunicazione'])->not->toHaveKey('contatori')
-        ->and(cecElenco($this, $this->mario, $c))->toHaveKeys(['commenti', 'allegati', 'in_attesa']);
+        ->and(cecElenco($this, $this->mario, $c))->toHaveKeys(['commenti', 'allegati']);
+
+    // Dalla 1.13.0-beta.5 la riga del portale ha esattamente le chiavi del contratto `RigaBacheca`, e nessun «in attesa».
+    $riga = righeNegliElenchiDelPortale($this->mario, 'comunicazioni')[$c->id];
+    expect(array_keys($riga))->toBe(['id', 'titolo', 'incipit', 'mittente', 'giorno', 'mese', 'in_evidenza', 'priorita', 'da_confermare', 'nuova',
+        'solo_per_te', 'palazzi', 'allegati', 'commenti', 'href'])
+        ->and($riga)->not->toHaveKey('in_attesa');
 });
 
 /**

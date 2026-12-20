@@ -4,395 +4,418 @@ Copyright (C) Vincenzo Vecchio — KondoManager, https://github.com/vince844/kon
 Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 -->
 <script setup lang="ts">
-/**
- * La scheda di un'anagrafica — «Dettagli».
- *
- * ## ⚠️ Fino alla 1.11.0-beta.9 questa pagina non esisteva, e la rotta rispondeva bianco
- *
- * `AnagraficaController::show()` aveva il corpo vuoto (`//`): `Route::resource` registrava
- * comunque la rotta, che rispondeva **200 senza corpo**. Nessun errore, nessun log, pagina bianca.
- * E l'elenco della rubrica ci puntava già col nome della persona, quindi bastava cliccare un nome
- * per finirci dentro.
- *
- * È la famiglia del difetto arrivato dal forum nella beta.62 (`categorie.show` verso un metodo
- * inesistente, 500 in faccia), con una differenza che la rende peggiore: **un 500 lo si segnala,
- * una pagina bianca fa pensare che sia colpa della propria connessione.**
- *
- * ## La forma è quella della scheda del fornitore, di proposito
- *
- * Stessa intestazione, stesse schede in alto, stessi riquadri grigi con l'etichetta minuscola. Una
- * persona e una ditta sono due anagrafiche: che si leggano allo stesso modo è il punto.
- */
-import { computed } from 'vue';
-import { giornoItaliano } from '@/lib/giorno';
+import { computed, ref } from 'vue';
 import { Head, Link, usePage } from '@inertiajs/vue3';
-import { parolaDelMezzo } from '@/lib/assemblee/persona';
-import AppLayout from '@/layouts/AppLayout.vue';
-import AnagraficaLayout from '@/layouts/anagrafiche/AnagraficaLayout.vue';
+import { Info } from 'lucide-vue-next';
+import BadgeElenco from '@/components/BadgeElenco.vue';
 import Alert from '@/components/Alert.vue';
-import PageHeaderGuide from '@/components/PageHeaderGuide.vue';
-import { usePermission } from '@/composables/permissions';
-import { Permission } from '@/enums/Permission';
+import GuidaAnagraficheStudio from '@/components/anagrafiche/GuidaAnagraficheStudio.vue';
+import TestaSchedaAnagrafica from '@/components/anagrafiche/TestaSchedaAnagrafica.vue';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-import {
-  Building2, CalendarClock, Contact, FilePenLine, IdCard, Info, Mail, MapPin, Phone, ShieldCheck,
-  UserCheck, UserX,
-} from 'lucide-vue-next';
-import type { Flash } from '@/types/flash';
+import { usePermission } from '@/composables/permissions';
+import AnagraficaLayout from '@/layouts/anagrafiche/AnagraficaLayout.vue';
+import AppLayout from '@/layouts/AppLayout.vue';
+import { formattaQuota } from '@/lib/anagrafiche/unitaDellaPersona';
+import { parolaDelMezzo } from '@/lib/assemblee/persona';
+import { giornoItaliano } from '@/lib/giorno';
 import type { BreadcrumbItem } from '@/types';
+import type { Flash } from '@/types/flash';
 
 interface UnitaCollegata {
-  id: number;
-  etichetta: string;
-  condominio: string | null;
-  tipologia: string | null;
-  quota: number | string | null;
-  attivo: boolean;
-  data_inizio: string | null;
-  data_fine: string | null;
+    id: number;
+    etichetta: string;
+    condominio: string | null;
+    tipologia: string | null;
+    quota: number | string | null;
+    attivo: boolean;
+    data_inizio: string | null;
+    data_fine: string | null;
 }
 
 const props = defineProps<{
-  anagrafica: {
-    id: number;
-    nome: string;
-    indirizzo: string | null;
-    email: string | null;
-    email_secondaria: string | null;
-    pec: string | null;
-    telefono: string | null;
-    cellulare: string | null;
-    codice_fiscale: string | null;
-    condomini?: Array<{ id: number; nome: string }>;
-    [chiave: string]: unknown;
-  };
-  immobili: UnitaCollegata[];
-  documenti_count: number;
-  /** La riga delle assemblee (decisione 651; l'elenco è nella linguetta «Assemblee»): null senza «Vede le assemblee». */
-  assemblee_riepilogo?: { totale: number; condomini: number; ultima: string | null } | null;
+    anagrafica: {
+        id: number;
+        nome: string;
+        indirizzo: string | null;
+        email: string | null;
+        email_secondaria: string | null;
+        pec: string | null;
+        telefono: string | null;
+        cellulare: string | null;
+        codice_fiscale: string | null;
+        condomini?: Array<{ id: number; nome: string }>;
+        [chiave: string]: unknown;
+    };
+    immobili: UnitaCollegata[];
+    documenti_count: number;
+    /** La riga delle assemblee (decisione 651; l'elenco è nella linguetta «Assemblee»): null senza «Vede le assemblee». */
+    assemblee_riepilogo?: { totale: number; condomini: number; ultima: string | null } | null;
 }>();
 
-const { generatePath, generateRoute, hasPermission } = usePermission();
+const { generatePath, generateRoute } = usePermission();
 
 const page = usePage<{ flash: { message?: Flash } }>();
-const flashMessage = computed(() => page.props.flash.message);
+const flashMessage = computed(() => page.props.flash?.message);
 
-const breadcrumbs: BreadcrumbItem[] = [
-  { title: 'Anagrafiche', href: route(generateRoute('anagrafiche.index')) },
-  { title: 'Dettaglio anagrafica', href: '#' },
-];
+const breadcrumbs: BreadcrumbItem[] = [];
+const guidaAperta = ref(false);
 
-const pageGuides = [
-  {
-    title: 'Recapiti e contatti',
-    description: 'Indirizzo, telefoni e caselle di posta della persona; «Come si convoca» dice il mezzo delle convocazioni e il giorno in cui ti ha comunicato la PEC. Il pulsante «Modifica» apre il modulo per aggiornarli.',
-    icon: Contact,
-    colorVariant: 'blue' as const,
-  },
-  {
-    title: 'Stabili e unità',
-    description: 'In quali condomìni compare e quali unità occupa, con il ruolo e la quota che il riparto usa davvero.',
-    icon: Building2,
-    colorVariant: 'emerald' as const,
-  },
-  {
-    title: 'Documento d\'identità',
-    description: 'Tipo, numero e scadenza del documento registrato: serve alle pratiche e ai verbali che lo richiedono.',
-    icon: IdCard,
-    colorVariant: 'amber' as const,
-  },
-];
+const condomini = computed(() => props.anagrafica.condomini ?? []);
 
 /** Nessun recapito è un caso normale in rubrica, e va detto invece di lasciare un riquadro vuoto. */
-const senzaRecapiti = computed(() =>
-  !props.anagrafica.indirizzo && !props.anagrafica.telefono && !props.anagrafica.cellulare
-  && !props.anagrafica.email && !props.anagrafica.email_secondaria && !props.anagrafica.pec,
+const senzaRecapiti = computed(
+    () =>
+        !props.anagrafica.indirizzo &&
+        !props.anagrafica.telefono &&
+        !props.anagrafica.cellulare &&
+        !props.anagrafica.email &&
+        !props.anagrafica.email_secondaria &&
+        !props.anagrafica.pec,
 );
 
 const documento = computed(() => ({
-  tipologia: (props.anagrafica.tipologia_documento as string | null) ?? null,
-  numero: (props.anagrafica.numero_documento as string | null) ?? null,
-  scadenza: (props.anagrafica.scadenza_documento as string | null) ?? null,
+    tipologia: (props.anagrafica.tipologia_documento as string | null) ?? null,
+    numero: (props.anagrafica.numero_documento as string | null) ?? null,
+    scadenza: (props.anagrafica.scadenza_documento as string | null) ?? null,
 }));
 
-const senzaDocumento = computed(() =>
-  !documento.value.tipologia && !documento.value.numero && !documento.value.scadenza,
+const etichettaDocumento = computed(() => {
+    if (documento.value.tipologia === 'id_card') return "Carta d'identità";
+    if (documento.value.tipologia === 'passport') return 'Passaporto';
+    return documento.value.tipologia || '—';
+});
+
+const scadenzaDocumento = computed(() => {
+    const s = documento.value.scadenza;
+    if (!s) return '—';
+    return /^\d{4}-\d{2}-\d{2}/.test(s) ? giornoItaliano(s) : s;
+});
+
+const senzaDocumento = computed(
+    () => !documento.value.tipologia && !documento.value.numero && !documento.value.scadenza,
 );
 
 /** Come si convoca la persona (art. 66 disp. att.): il mezzo scelto, o niente se lo propone il programma dai dati; e il giorno della PEC comunicata. */
 const mezzoDellaPersona = computed(() => parolaDelMezzo(props.anagrafica.mezzo_convocazione as string | null));
 const pecComunicataIl = computed(() => (props.anagrafica.pec_comunicata_il as string | null) ?? null);
 
-/** Il collegamento all'utente: dice se questa persona ha accesso all'area riservata. */
+/** Il collegamento all'utente: dice se questa persona ha accesso all'area riservata (Coda 909 lato core). */
 const utente = computed(() => (props.anagrafica.user as { id: number; email: string } | null) ?? null);
-
-/**
- * Il sottotitolo è **generico e sempre lo stesso**.
- *
- * ⚠️ La prima stesura ci metteva il conteggio delle unità («2 unità»). Sotto il nome di una persona
- * quel numero è un dato di passaggio travestito da identità: cambia da solo quando qualcuno tocca
- * un'assegnazione, e non dice **niente** su chi si sta guardando. Le unità hanno già il loro
- * riquadro, dove stanno con il ruolo e la quota, cioè con quello che le rende leggibili.
- */
-const sottotitolo = 'Anagrafica in rubrica';
 
 /** Il ruolo sull'unità si legge come sta scritto sulla pivot, con la prima lettera maiuscola. */
 function etichettaRuolo(tipologia: string | null): string {
-  if (!tipologia) return '—';
-
-  return tipologia.charAt(0).toUpperCase() + tipologia.slice(1).replace(/_/g, ' ');
+    if (!tipologia) return '—';
+    return tipologia.charAt(0).toUpperCase() + tipologia.slice(1).replace(/_/g, ' ');
 }
+
+function formattaDataUnita(data: string | null): string | null {
+    if (!data) return null;
+    return /^\d{4}-\d{2}-\d{2}/.test(data) ? giornoItaliano(data) : data;
+}
+
 </script>
 
 <template>
-  <AppLayout>
     <Head :title="`${anagrafica.nome} — anagrafica`" />
 
-    <div class="px-6 py-8 space-y-4">
-      <PageHeaderGuide
-        :storia="{ tipo: 'anagrafica', id: props.anagrafica.id }"
-        :page-title="anagrafica.nome"
-        :page-subtitle="sottotitolo"
-        :guides="pageGuides"
-        :breadcrumbs="breadcrumbs"
-        :video-url="null"
-        :back-url="generatePath('anagrafiche')"
-        back-text="Indietro"
-      >
-        <template #actions>
-          <!-- Il modulo di modifica chiede «Modifica anagrafiche» (`AnagraficaPolicy::update`); la scheda la legge anche
-               chi ha la sola consultazione. -->
-          <Link
-            v-if="hasPermission([Permission.EDIT_ANAGRAFICHE])"
-            :href="route(generateRoute('anagrafiche.edit'), { anagrafica: anagrafica.id })"
-            class="inline-flex items-center justify-center gap-2 rounded-md bg-slate-900 dark:bg-slate-700 border border-slate-800 shadow-sm text-sm font-medium text-white px-3 py-1.5 h-8 hover:bg-slate-800 dark:hover:bg-slate-600 transition-colors"
-          >
-            <FilePenLine class="w-4 h-4" />
-            <span>Modifica dati</span>
-          </Link>
-        </template>
-      </PageHeaderGuide>
-
-      <div v-if="flashMessage" class="py-3">
-        <Alert :message="flashMessage.message" :type="flashMessage.type" />
-      </div>
-
-      <div class="w-full">
-        <AnagraficaLayout>
-          <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 pb-16">
-            <div class="lg:col-span-2 space-y-6">
-
-              <!-- Recapiti -->
-              <div class="rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/50">
-                <div class="px-5 py-3.5 border-b border-slate-200/80 dark:border-slate-700/50">
-                  <h2 class="text-[11px] font-bold uppercase tracking-widest text-slate-500 dark:text-slate-400">Recapiti e contatti</h2>
-                </div>
-                <div class="divide-y divide-slate-200/60 dark:divide-slate-700/40">
-                  <div v-if="anagrafica.indirizzo" class="flex items-start gap-3 px-5 py-3.5">
-                    <MapPin class="w-4 h-4 text-slate-400 mt-0.5 shrink-0" />
-                    <span class="text-sm text-slate-700 dark:text-slate-300">{{ anagrafica.indirizzo }}</span>
-                  </div>
-                  <div v-if="anagrafica.telefono" class="flex items-center gap-3 px-5 py-3.5">
-                    <Phone class="w-4 h-4 text-slate-400 shrink-0" />
-                    <span class="text-sm text-slate-700 dark:text-slate-300">{{ anagrafica.telefono }}</span>
-                    <span class="text-xs text-slate-400 ml-auto">Fisso</span>
-                  </div>
-                  <div v-if="anagrafica.cellulare" class="flex items-center gap-3 px-5 py-3.5">
-                    <Phone class="w-4 h-4 text-slate-400 shrink-0" />
-                    <span class="text-sm text-slate-700 dark:text-slate-300">{{ anagrafica.cellulare }}</span>
-                    <span class="text-xs text-slate-400 ml-auto">Cellulare</span>
-                  </div>
-                  <div v-if="anagrafica.email" class="flex items-center gap-3 px-5 py-3.5">
-                    <Mail class="w-4 h-4 text-slate-400 shrink-0" />
-                    <a :href="`mailto:${anagrafica.email}`" class="text-sm text-slate-700 dark:text-slate-300 hover:text-primary transition-colors">{{ anagrafica.email }}</a>
-                  </div>
-                  <div v-if="anagrafica.email_secondaria" class="flex items-center gap-3 px-5 py-3.5">
-                    <Mail class="w-4 h-4 text-slate-400 shrink-0" />
-                    <a :href="`mailto:${anagrafica.email_secondaria}`" class="text-sm text-slate-700 dark:text-slate-300 hover:text-primary transition-colors">{{ anagrafica.email_secondaria }}</a>
-                    <span class="text-xs text-slate-400 ml-auto">Secondaria</span>
-                  </div>
-                  <div v-if="anagrafica.pec" class="flex items-center gap-3 px-5 py-3.5">
-                    <Mail class="w-4 h-4 text-amber-400 shrink-0" />
-                    <span class="text-sm text-slate-700 dark:text-slate-300">{{ anagrafica.pec }}</span>
-                    <span class="ml-auto text-[10px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20 px-2 py-0.5 rounded-md">PEC</span>
-                  </div>
-                  <div v-if="senzaRecapiti" class="px-5 py-4 text-sm text-slate-400 italic">
-                    Nessun recapito registrato.
-                  </div>
-                </div>
-              </div>
-
-              <!-- Unità immobiliari -->
-              <div class="rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/50">
-                <div class="px-5 py-3.5 border-b border-slate-200/80 dark:border-slate-700/50">
-                  <h2 class="text-[11px] font-bold uppercase tracking-widest text-slate-500 dark:text-slate-400">Unità immobiliari</h2>
-                </div>
-                <div class="divide-y divide-slate-200/60 dark:divide-slate-700/40">
-                  <div v-for="unita in immobili" :key="unita.id" class="flex items-center gap-3 px-5 py-3.5">
-                    <Building2 class="w-4 h-4 text-slate-400 shrink-0" />
-                    <div class="min-w-0">
-                      <span class="block text-sm text-slate-800 dark:text-slate-200 truncate">{{ unita.etichetta }}</span>
-                      <span v-if="unita.condominio" class="block text-xs text-slate-400 truncate">{{ unita.condominio }}</span>
-                    </div>
-
-                    <span class="ml-auto flex items-center gap-2 shrink-0">
-                      <!--
-                        ⚠️ La riga **non attiva** si segna in ambra, non si nasconde: un legame
-                        chiuso spiega perché una persona compare in una stampa vecchia, e toglierlo
-                        dalla vista renderebbe quella comparsa inspiegabile.
-                      -->
-                      <span
-                        v-if="!unita.attivo"
-                        class="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400"
-                      >non attivo</span>
-                      <span class="text-xs font-semibold text-slate-600 dark:text-slate-400">{{ etichettaRuolo(unita.tipologia) }}</span>
-                      <span v-if="unita.quota !== null" class="text-xs text-slate-500 tabular-nums">{{ unita.quota }}%</span>
-                    </span>
-                  </div>
-
-                  <div v-if="immobili.length === 0" class="px-5 py-4 text-sm text-slate-400 italic">
-                    Non è collegata a nessuna unità.
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <!-- Colonna destra -->
-            <div class="space-y-6">
-
-              <!-- Accesso all'area riservata -->
-              <div class="rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/50">
-                <div class="px-5 py-3.5 border-b border-slate-200/80 dark:border-slate-700/50">
-                  <h2 class="text-[11px] font-bold uppercase tracking-widest text-slate-500 dark:text-slate-400">Area riservata</h2>
-                </div>
-                <div class="px-5 py-4">
-                  <div v-if="utente" class="flex items-start gap-3">
-                    <UserCheck class="w-4 h-4 text-emerald-500 mt-0.5 shrink-0" />
-                    <div class="min-w-0">
-                      <span class="block text-sm text-slate-800 dark:text-slate-200">Ha un accesso</span>
-                      <span class="block text-xs text-slate-500 truncate">{{ utente.email }}</span>
-                    </div>
-                  </div>
-                  <div v-else class="flex items-start gap-3">
-                    <UserX class="w-4 h-4 text-slate-400 mt-0.5 shrink-0" />
-                    <div class="min-w-0">
-                      <span class="flex items-center gap-1.5 text-sm text-slate-800 dark:text-slate-200">
-                        Nessun accesso
-
-                        <!--
-                          Il percorso, **verificato sul codice il 31/08/2026** (e corretto: la
-                          prima stesura di questo tooltip diceva il falso).
-                          `UserService::createUser()` e `updateUser()` accettano un'anagrafica e la
-                          collegano all'utente — `UserRepository::linkAnagrafica()` fa
-                          `$anagrafica->user()->associate($user)` — quindi **questa scheda si lega a
-                          un account dal modulo dell'utente**, scegliendola nel campo «Anagrafica».
-                          La pagina «crea anagrafica» compare a chi si registra **solo** quando
-                          l'anagrafica non ce l'ha: `CheckHasAnagrafica` reindirizza con
-                          `!$user->anagrafica && !$user->hasRole(AMMINISTRATORE)`. Se gliel'hai
-                          collegata tu, quella pagina non la vede e nessun doppione nasce.
-                        -->
-                        <TooltipProvider :delay-duration="150">
-                          <Tooltip>
-                            <TooltipTrigger as-child>
-                              <button type="button" class="text-slate-400 hover:text-slate-600 transition-colors" aria-label="Come si dà l'accesso">
-                                <Info class="w-3.5 h-3.5" />
-                              </button>
-                            </TooltipTrigger>
-                            <TooltipContent class="max-w-xs">
-                              <p class="text-xs leading-relaxed">
-                                L'accesso si dà da <strong>Utenti</strong>: crea l'utente — o modificane uno che
-                                esiste già — e nel campo «Anagrafica» scegli questa persona. Da quel momento la
-                                scheda e l'account sono la stessa cosa, e questo riquadro si accende.
-                              </p>
-                              <p class="text-xs leading-relaxed mt-2">
-                                Se invece inviti qualcuno per email <strong>senza collegargli un'anagrafica</strong>,
-                                al primo accesso il programma gliela fa compilare a lui: nasce una scheda nuova,
-                                separata da questa.
-                              </p>
-                            </TooltipContent>
-                          </Tooltip>
-                        </TooltipProvider>
-                      </span>
-                      <span class="block text-xs text-slate-500">Questa persona non entra nell'area riservata.</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <!-- La convocazione delle assemblee: il mezzo dell'art. 66 e il giorno in cui ha comunicato la PEC. -->
-              <div class="rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/50" data-testid="convocazione-della-persona">
-                <div class="px-5 py-3.5 border-b border-slate-200/80 dark:border-slate-700/50">
-                  <h2 class="text-xs font-bold uppercase tracking-widest text-slate-500 dark:text-slate-400">Convocazione delle assemblee</h2>
-                </div>
-                <div class="divide-y divide-slate-200/60 dark:divide-slate-700/40">
-                  <div class="px-5 py-3.5">
-                    <span class="block mb-1 text-xs text-slate-500 dark:text-slate-400">Come si convoca</span>
-                    <span class="text-sm text-slate-800 dark:text-slate-200">{{ mezzoDellaPersona ?? 'Lo propone il programma dai dati' }}</span>
-                  </div>
-                  <div class="px-5 py-3.5">
-                    <span class="block mb-1 text-xs text-slate-500 dark:text-slate-400">PEC comunicata dalla persona il</span>
-                    <span class="text-sm text-slate-800 dark:text-slate-200 tabular-nums">{{ pecComunicataIl ? giornoItaliano(pecComunicataIl) : 'non registrato' }}</span>
-                  </div>
-                  <!-- Le assemblee della persona stanno nella linguetta «Assemblee» (decisione 651); qui una riga e il collegamento. -->
-                  <div v-if="assemblee_riepilogo" class="px-5 py-3.5 text-sm text-slate-800 dark:text-slate-200" data-testid="riga-assemblee">
-                    <template v-if="assemblee_riepilogo.totale === 0">Nessuna assemblea, per ora</template>
-                    <template v-else>
-                      {{ assemblee_riepilogo.totale }} {{ assemblee_riepilogo.totale === 1 ? 'assemblea' : 'assemblee' }} in {{ assemblee_riepilogo.condomini }}
-                      {{ assemblee_riepilogo.condomini === 1 ? 'condominio' : 'condomini' }}<template v-if="assemblee_riepilogo.ultima"> · l'ultima il {{ assemblee_riepilogo.ultima }}</template>
-                      · <Link :href="generatePath('anagrafiche/:anagrafica/assemblee', { anagrafica: anagrafica.id })" class="font-medium text-sky-700 underline dark:text-sky-300">Vedi le sue assemblee</Link>
+    <AppLayout :breadcrumbs="breadcrumbs" sfondo="grigio">
+        <div class="min-h-full">
+            <div class="mx-auto w-full max-w-7xl space-y-4 px-4 pt-4 pb-16 sm:px-6 md:space-y-5 md:py-6">
+                <TestaSchedaAnagrafica
+                    :anagrafica="anagrafica"
+                    :storia="{ tipo: 'anagrafica', id: anagrafica.id }"
+                    @apri-guida="guidaAperta = true"
+                >
+                    <template v-if="flashMessage" #avviso>
+                        <div>
+                            <Alert :message="flashMessage.message" :type="flashMessage.type" />
+                        </div>
                     </template>
-                  </div>
-                </div>
-              </div>
+                </TestaSchedaAnagrafica>
 
-              <!-- Documento d'identità -->
-              <div class="rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/50">
-                <div class="px-5 py-3.5 border-b border-slate-200/80 dark:border-slate-700/50">
-                  <h2 class="text-[11px] font-bold uppercase tracking-widest text-slate-500 dark:text-slate-400">Documento d'identità</h2>
-                </div>
-                <div v-if="!senzaDocumento" class="divide-y divide-slate-200/60 dark:divide-slate-700/40">
-                  <div class="px-5 py-3.5">
-                    <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">Tipo</span>
-                    <span class="text-sm text-slate-800 dark:text-slate-200">{{ documento.tipologia || '—' }}</span>
-                  </div>
-                  <div class="px-5 py-3.5">
-                    <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">Numero</span>
-                    <span class="text-sm text-slate-800 dark:text-slate-200">{{ documento.numero || '—' }}</span>
-                  </div>
-                  <div class="flex items-center gap-2 px-5 py-3.5">
-                    <CalendarClock class="w-4 h-4 text-slate-400 shrink-0" />
-                    <span class="text-sm text-slate-800 dark:text-slate-200">{{ documento.scadenza || '—' }}</span>
-                    <span class="text-xs text-slate-400 ml-auto">Scadenza</span>
-                  </div>
-                </div>
-                <div v-else class="px-5 py-4 text-sm text-slate-400 italic">
-                  Nessun documento registrato.
-                </div>
-              </div>
+                <!-- RIGA 3: Linguette (AnagraficaLayout) e contenuto Dettagli -->
+                <AnagraficaLayout>
+                    <div class="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,340px)] lg:gap-5">
+                        <!-- COLONNA SINISTRA -->
+                        <div class="min-w-0 space-y-4">
+                            <!-- Card 1: Recapiti e contatti -->
+                            <section data-card-recapiti class="overflow-hidden rounded-xl border border-border bg-card shadow-2xs">
+                                <div class="border-b border-border/70 px-4 py-3 sm:px-5">
+                                    <h2 class="text-sm font-semibold text-foreground">Recapiti e contatti</h2>
+                                </div>
 
-              <!-- Condomìni -->
-              <div class="rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/50">
-                <div class="px-5 py-3.5 border-b border-slate-200/80 dark:border-slate-700/50">
-                  <h2 class="text-[11px] font-bold uppercase tracking-widest text-slate-500 dark:text-slate-400">Condomìni</h2>
-                </div>
-                <div class="px-5 py-4 flex flex-wrap gap-2">
-                  <span
-                    v-for="condominio in anagrafica.condomini ?? []"
-                    :key="condominio.id"
-                    class="inline-flex items-center gap-1.5 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-2 py-1 text-xs font-medium text-slate-700 dark:text-slate-300"
-                  >
-                    <ShieldCheck class="w-3 h-3 text-slate-400" />
-                    {{ condominio.nome }}
-                  </span>
-                  <span v-if="(anagrafica.condomini ?? []).length === 0" class="text-sm text-slate-400 italic">
-                    Non è associata a nessuno stabile.
-                  </span>
-                </div>
-              </div>
+                                <div v-if="!senzaRecapiti" class="divide-y divide-border/70">
+                                    <div v-if="anagrafica.indirizzo" class="grid grid-cols-1 gap-0.5 px-4 py-3 sm:grid-cols-[185px_minmax(0,1fr)] sm:gap-3 sm:px-5">
+                                        <span class="text-xs font-medium text-muted-foreground sm:pt-0.5">Indirizzo</span>
+                                        <span class="min-w-0 text-sm font-medium text-foreground break-words">{{ anagrafica.indirizzo }}</span>
+                                    </div>
+                                    <div v-if="anagrafica.telefono" class="grid grid-cols-1 gap-0.5 px-4 py-3 sm:grid-cols-[185px_minmax(0,1fr)] sm:gap-3 sm:px-5">
+                                        <span class="text-xs font-medium text-muted-foreground sm:pt-0.5">Telefono fisso</span>
+                                        <span class="min-w-0 text-sm font-medium text-foreground tabular-nums">{{ anagrafica.telefono }}</span>
+                                    </div>
+                                    <div v-if="anagrafica.cellulare" class="grid grid-cols-1 gap-0.5 px-4 py-3 sm:grid-cols-[185px_minmax(0,1fr)] sm:gap-3 sm:px-5">
+                                        <span class="text-xs font-medium text-muted-foreground sm:pt-0.5">Cellulare</span>
+                                        <span class="min-w-0 text-sm font-medium text-foreground tabular-nums">{{ anagrafica.cellulare }}</span>
+                                    </div>
+                                    <div v-if="anagrafica.email" class="grid grid-cols-1 gap-0.5 px-4 py-3 sm:grid-cols-[185px_minmax(0,1fr)] sm:gap-3 sm:px-5">
+                                        <span class="text-xs font-medium text-muted-foreground sm:pt-0.5">Email principale</span>
+                                        <a
+                                            :href="`mailto:${anagrafica.email}`"
+                                            class="min-w-0 text-sm font-medium text-foreground break-words hover:underline hover:underline-offset-2"
+                                        >
+                                            {{ anagrafica.email }}
+                                        </a>
+                                    </div>
+                                    <div v-if="anagrafica.email_secondaria" class="grid grid-cols-1 gap-0.5 px-4 py-3 sm:grid-cols-[185px_minmax(0,1fr)] sm:gap-3 sm:px-5">
+                                        <span class="text-xs font-medium text-muted-foreground sm:pt-0.5">Email secondaria</span>
+                                        <a
+                                            :href="`mailto:${anagrafica.email_secondaria}`"
+                                            class="min-w-0 text-sm font-medium text-foreground break-words hover:underline hover:underline-offset-2"
+                                        >
+                                            {{ anagrafica.email_secondaria }}
+                                        </a>
+                                    </div>
+                                    <div
+                                        v-if="anagrafica.pec"
+                                        data-riga-pec
+                                        class="grid grid-cols-1 gap-0.5 px-4 py-3 sm:grid-cols-[185px_minmax(0,1fr)] sm:gap-3 sm:px-5"
+                                    >
+                                        <span class="text-xs font-medium text-muted-foreground sm:pt-0.5">PEC</span>
+                                        <span class="min-w-0 text-sm font-medium text-foreground break-words">{{ anagrafica.pec }}</span>
+                                    </div>
+                                </div>
+                                <div v-else class="px-4 py-4 text-sm text-muted-foreground sm:px-5">
+                                    Nessun recapito registrato.
+                                </div>
+                            </section>
+
+                            <!-- Card 1 bis: Convocazione delle assemblee, una card sua con il titolo come le altre (decisione 1448) -->
+                            <section class="overflow-hidden rounded-xl border border-border bg-card shadow-2xs" data-testid="convocazione-della-persona">
+                                <div class="border-b border-border/70 px-4 py-3 sm:px-5">
+                                    <h2 class="text-sm font-semibold text-foreground">Convocazione delle assemblee</h2>
+                                </div>
+
+                                <div class="divide-y divide-border/70">
+                                    <div class="grid grid-cols-1 gap-0.5 px-4 py-3 sm:grid-cols-[185px_minmax(0,1fr)] sm:gap-3 sm:px-5">
+                                        <span class="text-xs font-medium text-muted-foreground sm:pt-0.5">Come si convoca</span>
+                                        <span class="min-w-0 text-sm font-medium text-foreground">
+                                            {{ mezzoDellaPersona ?? 'Lo propone il programma dai dati' }}
+                                        </span>
+                                    </div>
+                                    <div class="grid grid-cols-1 gap-0.5 px-4 py-3 sm:grid-cols-[185px_minmax(0,1fr)] sm:gap-3 sm:px-5">
+                                        <span class="text-xs font-medium text-muted-foreground sm:pt-0.5">PEC comunicata dalla persona il</span>
+                                        <span class="min-w-0 text-sm font-medium text-foreground tabular-nums">
+                                            {{ pecComunicataIl ? giornoItaliano(pecComunicataIl) : 'non registrato' }}
+                                        </span>
+                                    </div>
+                                    <div
+                                        v-if="assemblee_riepilogo"
+                                        class="grid grid-cols-1 gap-0.5 px-4 py-3 sm:grid-cols-[185px_minmax(0,1fr)] sm:gap-3 sm:px-5"
+                                    >
+                                        <span class="text-xs font-medium text-muted-foreground sm:pt-0.5">Assemblee</span>
+                                        <div class="flex min-w-0 flex-col items-start gap-1 text-sm font-medium text-foreground" data-testid="riga-assemblee">
+                                            <template v-if="assemblee_riepilogo.totale === 0">Nessuna assemblea, per ora</template>
+                                            <template v-else>
+                                                <span class="tabular-nums">
+                                                    {{ assemblee_riepilogo.totale }} {{ assemblee_riepilogo.totale === 1 ? 'assemblea' : 'assemblee' }} in {{ assemblee_riepilogo.condomini }}
+                                                    {{ assemblee_riepilogo.condomini === 1 ? 'condominio' : 'condomini' }}<template v-if="assemblee_riepilogo.ultima"> · l'ultima il {{ assemblee_riepilogo.ultima }}</template>
+                                                </span>
+                                                <Link
+                                                    :href="generatePath('anagrafiche/:anagrafica/assemblee', { anagrafica: anagrafica.id })"
+                                                    class="text-[13px] font-semibold text-sky-700 underline underline-offset-2 hover:text-sky-800 dark:text-sky-300 dark:hover:text-sky-200"
+                                                >
+                                                    Vedi le sue assemblee
+                                                </Link>
+                                            </template>
+                                        </div>
+                                    </div>
+                                </div>
+                            </section>
+
+                            <!-- Card 2: Unità immobiliari (quote all'italiana, condominio in un badge) -->
+                            <section data-card-unita class="overflow-hidden rounded-xl border border-border bg-card shadow-2xs">
+                                <div class="flex items-center justify-between gap-2 border-b border-border/70 px-4 py-3 sm:px-5">
+                                    <h2 class="text-sm font-semibold text-foreground">Unità immobiliari</h2>
+                                    <BadgeElenco
+                                        v-if="immobili.length > 0"
+                                        class="border-border bg-muted text-muted-foreground tabular-nums"
+                                    >
+                                        {{ immobili.length }} {{ immobili.length === 1 ? 'unità' : 'unità' }}
+                                    </BadgeElenco>
+                                </div>
+
+                                <div v-if="immobili.length > 0" class="divide-y divide-border/70">
+                                    <article
+                                        v-for="unita in immobili"
+                                        :key="unita.id"
+                                        class="space-y-1.5 px-4 py-3 sm:px-5"
+                                    >
+                                        <!-- Il condominio accanto all'interno, sulla stessa riga (Vincenzo, 19/12): una riga in meno per unità. -->
+                                        <div class="flex flex-wrap items-center gap-2">
+                                            <span class="text-sm font-semibold text-foreground">{{ unita.etichetta }}</span>
+                                            <BadgeElenco v-if="unita.condominio" data-campo="condominio" tono="bianco">{{ unita.condominio }}</BadgeElenco>
+                                            <BadgeElenco
+                                                v-if="!unita.attivo"
+                                                tono="ambra"
+                                            >
+                                                non attivo
+                                            </BadgeElenco>
+                                        </div>
+
+                                        <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+                                            <span class="inline-flex items-baseline gap-1.5">
+                                                <span class="text-muted-foreground">Tipo</span>
+                                                <span class="font-semibold text-foreground">{{ etichettaRuolo(unita.tipologia) }}</span>
+                                            </span>
+                                            <span v-if="formattaQuota(unita.quota) !== null" class="inline-flex items-baseline gap-1.5">
+                                                <span class="text-muted-foreground">Quota</span>
+                                                <span class="font-semibold text-foreground tabular-nums">{{ formattaQuota(unita.quota) }}&#160;%</span>
+                                            </span>
+                                            <span v-if="formattaDataUnita(unita.data_inizio) && formattaDataUnita(unita.data_fine)" class="inline-flex items-baseline gap-1.5">
+                                                <span class="text-muted-foreground">Periodo</span>
+                                                <span class="font-semibold text-foreground tabular-nums">{{ formattaDataUnita(unita.data_inizio) }} – {{ formattaDataUnita(unita.data_fine) }}</span>
+                                            </span>
+                                            <span v-else-if="formattaDataUnita(unita.data_inizio)" class="inline-flex items-baseline gap-1.5">
+                                                <span class="text-muted-foreground">Dal</span>
+                                                <span class="font-semibold text-foreground tabular-nums">{{ formattaDataUnita(unita.data_inizio) }}</span>
+                                            </span>
+                                        </div>
+                                    </article>
+                                </div>
+                                <div v-else class="px-4 py-4 text-sm text-muted-foreground sm:px-5">
+                                    Non è collegata a nessuna unità.
+                                </div>
+                            </section>
+                        </div>
+
+                        <!-- COLONNA DESTRA: Area riservata, Documento d'identità, Condomini -->
+                        <div class="min-w-0 space-y-4">
+                            <!-- Card 3: Area riservata (legge props.anagrafica.user come oggi — Coda 909) -->
+                            <section class="overflow-hidden rounded-xl border border-border bg-card shadow-2xs">
+                                <div class="border-b border-border/70 px-4 py-3">
+                                    <h2 class="text-sm font-semibold text-foreground">Area riservata</h2>
+                                </div>
+
+                                <div v-if="utente">
+                                    <div class="space-y-2 p-4">
+                                        <BadgeElenco class="border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300">
+                                            <span class="size-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+                                            <span>Ha un accesso</span>
+                                        </BadgeElenco>
+                                        <p class="text-xs leading-relaxed text-muted-foreground">
+                                            Questa persona può entrare nel portale dei condòmini con il proprio account.
+                                        </p>
+                                    </div>
+                                    <div class="grid grid-cols-1 gap-0.5 border-t border-border/70 px-4 py-2.5 sm:grid-cols-[90px_minmax(0,1fr)] sm:gap-2.5">
+                                        <span class="text-xs font-medium text-muted-foreground">Account</span>
+                                        <span class="min-w-0 truncate text-xs font-medium text-foreground" :title="utente.email">
+                                            {{ utente.email }}
+                                        </span>
+                                    </div>
+                                </div>
+
+                                <div v-else class="space-y-2 p-4">
+                                    <div class="flex items-center gap-2">
+                                        <BadgeElenco class="border-border bg-muted text-muted-foreground">
+                                            <span class="size-1.5 rounded-full bg-muted-foreground" aria-hidden="true" />
+                                            <span>Nessun accesso</span>
+                                        </BadgeElenco>
+
+                                        <TooltipProvider :delay-duration="150">
+                                            <Tooltip>
+                                                <TooltipTrigger as-child>
+                                                    <button
+                                                        type="button"
+                                                        class="inline-flex size-6 cursor-help items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground"
+                                                        aria-label="Come si dà l'accesso"
+                                                    >
+                                                        <Info class="h-3.5 w-3.5" aria-hidden="true" />
+                                                    </button>
+                                                </TooltipTrigger>
+                                                <TooltipContent>
+                                                    <p class="text-xs leading-relaxed">
+                                                        L'accesso si dà da <strong>Utenti</strong>: crea l'utente — o modificane uno che
+                                                        esiste già — e nel campo «Anagrafica» scegli questa persona. Da quel momento la
+                                                        scheda e l'account sono la stessa cosa, e questo riquadro si accende.
+                                                    </p>
+                                                    <p class="mt-2 text-xs leading-relaxed">
+                                                        Se invece inviti qualcuno per email <strong>senza collegargli un'anagrafica</strong>,
+                                                        al primo accesso il programma gliela fa compilare a lui: nasce una scheda nuova,
+                                                        separata da questa.
+                                                    </p>
+                                                </TooltipContent>
+                                            </Tooltip>
+                                        </TooltipProvider>
+                                    </div>
+                                    <p class="text-xs leading-relaxed text-muted-foreground">
+                                        Questa persona non entra nell'area riservata.
+                                    </p>
+                                </div>
+                            </section>
+
+                            <!-- Card 4: Documento d'identità (legge i campi documento come oggi — Coda 909) -->
+                            <section class="overflow-hidden rounded-xl border border-border bg-card shadow-2xs">
+                                <div class="border-b border-border/70 px-4 py-3">
+                                    <h2 class="text-sm font-semibold text-foreground">Documento d'identità</h2>
+                                </div>
+
+                                <div v-if="!senzaDocumento" class="divide-y divide-border/70">
+                                    <div class="grid grid-cols-1 gap-0.5 px-4 py-2.5 sm:grid-cols-[95px_minmax(0,1fr)] sm:gap-2.5">
+                                        <span class="text-xs font-medium text-muted-foreground">Tipo</span>
+                                        <span class="min-w-0 text-sm font-medium text-foreground">{{ etichettaDocumento }}</span>
+                                    </div>
+                                    <div class="grid grid-cols-1 gap-0.5 px-4 py-2.5 sm:grid-cols-[95px_minmax(0,1fr)] sm:gap-2.5">
+                                        <span class="text-xs font-medium text-muted-foreground">Numero</span>
+                                        <span class="min-w-0 text-sm font-medium text-foreground tabular-nums">{{ documento.numero || '—' }}</span>
+                                    </div>
+                                    <div class="grid grid-cols-1 gap-0.5 px-4 py-2.5 sm:grid-cols-[95px_minmax(0,1fr)] sm:gap-2.5">
+                                        <span class="text-xs font-medium text-muted-foreground">Scadenza</span>
+                                        <span class="min-w-0 text-sm font-medium text-foreground tabular-nums">{{ scadenzaDocumento }}</span>
+                                    </div>
+                                </div>
+                                <div v-else class="px-4 py-4 text-sm text-muted-foreground">
+                                    Nessun documento registrato.
+                                </div>
+                            </section>
+
+                            <!-- Card 5: Condomini -->
+                            <section class="overflow-hidden rounded-xl border border-border bg-card shadow-2xs">
+                                <div class="flex items-center justify-between gap-2 border-b border-border/70 px-4 py-3">
+                                    <h2 class="text-sm font-semibold text-foreground">Condomini</h2>
+                                    <BadgeElenco
+                                        v-if="condomini.length > 0"
+                                        class="border-border bg-muted text-muted-foreground tabular-nums"
+                                    >
+                                        {{ condomini.length }}
+                                    </BadgeElenco>
+                                </div>
+
+                                <div class="flex flex-wrap gap-1.5 p-4">
+                                    <BadgeElenco
+                                        v-for="condominio in condomini"
+                                        :key="condominio.id"
+                                        :as="Link"
+                                        :href="route(generateRoute('gestionale.index'), { condominio: condominio.id })"
+                                        tono="bianco"
+                                        class="transition-colors hover:bg-muted"
+                                    >
+                                        {{ condominio.nome }}
+                                    </BadgeElenco>
+                                    <span v-if="condomini.length === 0" class="text-sm text-muted-foreground">
+                                        Non è associata a nessuno stabile.
+                                    </span>
+                                </div>
+                            </section>
+                        </div>
+                    </div>
+                </AnagraficaLayout>
             </div>
-          </div>
-        </AnagraficaLayout>
-      </div>
-    </div>
-  </AppLayout>
+        </div>
+
+        <GuidaAnagraficheStudio
+            :open="guidaAperta"
+            variante="scheda"
+            @update:open="guidaAperta = $event"
+        />
+    </AppLayout>
 </template>

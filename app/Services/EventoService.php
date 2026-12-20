@@ -8,6 +8,7 @@ namespace App\Services;
 use App\Models\Evento;
 use App\Models\EccezioneEvento;
 use App\Models\RicorrenzaEvento;
+use App\Services\Eventi\DateTolteDellaSerie;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Recurr\Rule;
@@ -155,6 +156,10 @@ class EventoService
      */
     public function updateRecurringSeries(Evento $evento, array $validated): Evento
     {
+        // Le date eliminate della serie restano eliminate anche se cambiano l'ora o il giorno (Coda 1060).
+        $dateTolte = DateTolteDellaSerie::prima($evento);
+        $validated['recurrence_until'] = $dateTolte->fine($validated['recurrence_until'] ?? null, $validated['start_time']);
+
         // Update base event
         $eventData = $this->prepareEventData($validated);
         $evento->update($eventData);
@@ -162,7 +167,8 @@ class EventoService
 
         // Update recurrence rule
         $this->createOrUpdateRecurrenceRule($evento, $validated);
-        
+        $dateTolte->riallinea($evento);
+
         return $evento;
     }
 

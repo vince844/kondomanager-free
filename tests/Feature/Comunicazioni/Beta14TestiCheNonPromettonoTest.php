@@ -50,7 +50,11 @@ function tnpRiquadroPubblicaNascoste(): string
     $inizio = strpos($pagina, '<!-- PUBBLICA NASCOSTE -->');
     expect($inizio)->not->toBeFalse('Manca il pulsante «Pubblica nascoste» nella pagina del piano rate');
 
-    return substr($pagina, $inizio, strpos($pagina, '</HoverCard>', $inizio) - $inizio);
+    // Nella grafica nuova il riquadro è un suggerimento: prima era una scheda a comparsa.
+    $fine = strpos($pagina, '</TooltipContent>', $inizio);
+    expect($fine)->not->toBeFalse('Manca il suggerimento del pulsante «Pubblica nascoste»');
+
+    return substr($pagina, $inizio, $fine - $inizio);
 }
 
 it('nessuna frase del piano rate, in nessuna lingua, promette l\'app o le notifiche push', function (string $lingua) {
@@ -69,7 +73,7 @@ it('«Pubblica nascoste» dice che cosa fa: le rate nascoste diventano visibili 
     $riquadro = tnpRiquadroPubblicaNascoste();
 
     expect($riquadro)->toContain('Rate in sospeso')
-        ->and($riquadro)->toContain('<p>Ci sono rate emesse ma ancora <strong>nascoste</strong> ai condòmini.</p>')
+        ->and($riquadro)->toContain('<p>Ci sono rate emesse ma ancora <strong class="font-semibold">nascoste</strong> ai condòmini.</p>')
         ->and($riquadro)->toContain('<p>Il pulsante le rende visibili nel portale dei condòmini.</p>')
         ->and(mb_strtolower($riquadro))->not->toContain('email')
         ->and(mb_strtolower($riquadro))->not->toContain('notific');

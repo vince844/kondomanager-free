@@ -27,7 +27,10 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\Testing\TestResponse;
 
 require_once __DIR__ . '/AssegnazioneScenario.php';
+require_once __DIR__ . '/../../Support/elenchiDelPortale.php';
 
+// Dalla 1.13.0-beta.5 (decisione 1477) gli avvisi della segnalazione partono all'account di chi ce l'ha, non alla sua anagrafica:
+// le prove sul destinatario guardano l'account.
 beforeEach(function () {
     asgPrepara($this);
 });
@@ -237,11 +240,11 @@ test('chi approva le segnalazioni approva dal modulo, e gli avvisi sono quelli d
         ->and((bool) asgRiga($s)->is_published)->toBeTrue()
         // Chi l'ha scritta sa che è approvata; non riceve anche «nuova segnalazione» della propria.
         ->and(asgVolte($this->mario, ApprovedSegnalazioneNotification::class))->toBe(1)
-        ->and(asgVolte($this->mario->anagrafica, NewSegnalazioneNotification::class))->toBe(0)
+        ->and(asgVolte($this->mario, NewSegnalazioneNotification::class))->toBe(0)
         // Gli altri del palazzo la vedono adesso: «nuova segnalazione», una volta, e non «aggiornata».
-        ->and(asgVolte($this->paolo->anagrafica, NewSegnalazioneNotification::class))->toBe(1)
-        ->and(asgVolte($this->paolo->anagrafica, UpdatedSegnalazioneNotification::class))->toBe(0)
-        ->and(asgVolte($this->lucia->anagrafica, NewSegnalazioneNotification::class))->toBe(0);
+        ->and(asgVolte($this->paolo, NewSegnalazioneNotification::class))->toBe(1)
+        ->and(asgVolte($this->paolo, UpdatedSegnalazioneNotification::class))->toBe(0)
+        ->and(asgVolte($this->lucia, NewSegnalazioneNotification::class))->toBe(0);
 })->with([false, true]);
 
 test('salvare una segnalazione già approvata non avvisa di nuovo', function () {
@@ -252,7 +255,7 @@ test('salvare una segnalazione già approvata non avvisa di nuovo', function () 
     expect((bool) asgRiga($s)->is_approved)->toBeTrue()
         ->and(asgRiga($s)->subject)->toBe('Il cancello non chiude, ancora')
         ->and(asgVolte($this->mario, ApprovedSegnalazioneNotification::class))->toBe(0)
-        ->and(asgVolte($this->paolo->anagrafica, NewSegnalazioneNotification::class))->toBe(0);
+        ->and(asgVolte($this->paolo, NewSegnalazioneNotification::class))->toBe(0);
 });
 
 test('dal modulo si toglie l\'approvazione: nessuno la vede più, e nessuno riceve un avviso', function () {
@@ -266,7 +269,7 @@ test('dal modulo si toglie l\'approvazione: nessuno la vede più, e nessuno rice
 
     expect((bool) asgRiga($s)->is_approved)->toBeFalse()
         ->and((bool) asgRiga($s)->is_published)->toBeTrue()
-        ->and(asgVolte($this->paolo->anagrafica, NewSegnalazioneNotification::class))->toBe(0)
+        ->and(asgVolte($this->paolo, NewSegnalazioneNotification::class))->toBe(0)
         ->and(asgVolte($this->mario, ApprovedSegnalazioneNotification::class))->toBe(0);
 });
 
@@ -402,7 +405,7 @@ test('in creazione l\'approvazione continua a deciderla il permesso di pubblicar
 // --- Il portale ----------------------------------------------------------------------------------------------------
 
 test('nel portale non si assegna, né creando né modificando', function () {
-    $this->actingAs($this->mario)->post(route('user.segnalazioni.store'), [
+    mandaDalPortale($this->mario, [
         'subject' => 'Portone', 'description' => 'Non chiude', 'priority' => 'media', 'stato' => 'aperta',
         'condominio_id' => $this->aurora->id, 'is_private' => false, 'assigned_to' => $this->elena->id,
     ])->assertSessionHasNoErrors();

@@ -172,6 +172,66 @@ final class VersioniDeiDocumenti
         RegistroModifiche::durante($gesto, fn () => $documento->delete());
     }
 
+    /**
+     * Toglie una o più versioni di prima di un documento (Coda 921, decisioni 922 (1) e 933), dentro una transazione aperta: le versioni occupano spazio
+     * come gli altri file, e fino a qui si toglievano solo eliminando il documento. Come {@see elimina()}: una riga del registro con il nome, la
+     * grandezza e l'impronta di ogni file che se ne va, e i file cancellati **dopo il commit** (se la transazione cade, restano con le loro righe). Le
+     * versioni di un altro documento non si toccano. Non si torna indietro: la riga del registro dice che cosa c'era, non lo rimette.
+     *
+     * @param  iterable<DocumentoVersione>  $versioni
+     * @return int quante versioni sono state tolte
+     */
+    public function eliminaVersioni(Documento $documento, iterable $versioni): int
+    {
+        if (DB::transactionLevel() === 0) {
+            throw new LogicException('L\'eliminazione delle versioni di prima va fatta dentro una transazione: i file si tolgono dopo il commit.');
+        }
+
+        $versioni = collect($versioni)
+            ->filter(fn (DocumentoVersione $v) => (int) $v->documento_id === (int) $documento->id)
+            ->sortBy([['sostituita_il', 'asc'], ['id', 'asc']])
+            ->values();
+        if ($versioni->isEmpty()) {
+            return 0;
+        }
+
+        $files = $versioni->pluck('path')->map(fn ($p) => (string) $p)->filter(fn (string $p) => $p !== '')->values()->all();
+        DB::afterCommit(function () use ($files) {
+            foreach ($files as $path) {
+                try {
+                    $this->archivio->elimina($path);
+                } catch (Throwable $e) {
+                    // La versione è già tolta: un file rimasto occupa spazio ma non mente; lo dice il log.
+                    Log::warning('Versione di prima eliminata: il file non si è potuto cancellare dal disco', ['errore' => $e->getMessage()]);
+                }
+            }
+        });
+
+        $lavoro = function () use ($versioni): int {
+            foreach ($versioni as $versione) {
+                $versione->delete();
+            }
+
+            return $versioni->count();
+        };
+
+        $descrizione = CatalogoDelRegistro::descrizionePer($documento);
+        if ($descrizione === null || ! $descrizione->registra($documento)) {
+            return $lavoro();
+        }
+
+        $gesto = Gesto::sulModello($documento)->azione('modificata');
+        foreach ($versioni as $versione) {
+            $gesto->campo('versione_' . $versione->id, 'Versione di prima del ' . self::giorno($versione->sostituita_il),
+                self::testoDelFile($versione->nome_originale, (int) $versione->file_size, $versione->impronta), null);
+        }
+        $gesto->riepilogo($versioni->count() === 1
+            ? 'Versione di prima eliminata: il suo file è tolto dal disco e non si può riavere.'
+            : $versioni->count() . ' versioni di prima eliminate: i loro file sono tolti dal disco e non si possono riavere.');
+
+        return RegistroModifiche::durante($gesto, $lavoro);
+    }
+
     /** Lo spazio delle versioni, in byte: conta come gli altri file (decisione 518 (4)). */
     public static function byteDelleVersioni(): int
     {

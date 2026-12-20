@@ -44,6 +44,7 @@ function scheda(extra: Record<string, unknown> = {}) {
             },
             immobili: [],
             documenti_count: 0,
+            ...(extra.immobili ? { immobili: extra.immobili } : {}),
         },
         global: {
             mocks: { route },
@@ -111,11 +112,12 @@ describe('AnagraficheView — «Modifica dati» chiede il permesso del modulo di
 });
 
 describe('AnagraficheView — in «Dettagli» le assemblee sono una riga che porta alla linguetta (decisione 651)', () => {
-    test('«N assemblee in M condomini · l\'ultima il … · Vedi le sue assemblee», con il collegamento alla linguetta; l\'elenco non c\'è più', () => {
+    test('«N assemblee in M condomini · l\'ultima il …» con «Vedi le sue assemblee» su riga sua e collegamento alla linguetta; l\'elenco non c\'è più', () => {
         const pagina = scheda({ assemblee_riepilogo: { totale: 7, condomini: 2, ultima: '15/12/2026' } });
         const riga = pagina.find('[data-testid="riga-assemblee"]');
 
-        expect(riga.text().replace(/\s+/g, ' ')).toContain("7 assemblee in 2 condomini · l'ultima il 15/12/2026 · Vedi le sue assemblee");
+        expect(riga.text().replace(/\s+/g, ' ')).toContain("7 assemblee in 2 condomini · l'ultima il 15/12/2026");
+        expect(riga.find('a').text()).toContain('Vedi le sue assemblee');
         expect(riga.find('a').attributes('href')).toBe('/admin/anagrafiche/7/assemblee');
         expect(pagina.find('[data-testid="le-sue-assemblee"]').exists()).toBe(false);
     });
@@ -124,5 +126,28 @@ describe('AnagraficheView — in «Dettagli» le assemblee sono una riga che por
         expect(scheda({ assemblee_riepilogo: { totale: 0, condomini: 0, ultima: null } }).find('[data-testid="riga-assemblee"]').text()).toBe('Nessuna assemblea, per ora');
         expect(scheda({ assemblee_riepilogo: null }).find('[data-testid="riga-assemblee"]').exists()).toBe(false);
         expect(scheda().find('[data-testid="riga-assemblee"]').exists()).toBe(false);
+    });
+});
+
+describe('AnagraficheView — nella card «Unità immobiliari» il condominio sta accanto all\'interno (Vincenzo, 19/12)', () => {
+    test('l\'interno, il badge del condominio e «non attivo» sulla stessa riga; senza condominio niente badge', () => {
+        const unita = { tipologia: 'proprietario', quota: 100, data_inizio: '2026-01-01', data_fine: null };
+        const pagina = scheda({
+            immobili: [
+                { id: 1, etichetta: 'Int. 1C (Immobile 1C)', condominio: 'Via roma', attivo: true, ...unita },
+                { id: 2, etichetta: 'Int. 1B (Interno 1B)', condominio: 'Condominio test', attivo: false, ...unita },
+                { id: 3, etichetta: 'Box 4', condominio: null, attivo: true, ...unita },
+            ],
+        });
+        const righe = pagina.findAll('[data-card-unita] article');
+
+        expect(righe).toHaveLength(3);
+        const prima = righe[0].element.firstElementChild as HTMLElement;
+        expect(prima.textContent).toContain('Int. 1C (Immobile 1C)');
+        expect(prima.querySelector('[data-campo="condominio"]')!.textContent).toContain('Via roma');
+        const seconda = righe[1].element.firstElementChild as HTMLElement;
+        expect(seconda.querySelector('[data-campo="condominio"]')!.textContent).toContain('Condominio test');
+        expect(seconda.textContent).toContain('non attivo');
+        expect(righe[2].find('[data-campo="condominio"]').exists()).toBe(false);
     });
 });

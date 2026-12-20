@@ -48,7 +48,7 @@ it('il memo rimandato dal compito e poi eliminato dall\'agenda: il compito e il 
     expect($memo->fresh()->ricordami_dal->format('Y-m-d'))->toBe('2027-01-15');
 
     $this->actingAs($s->admin)->from(route('admin.eventi.index'))->delete(route('admin.eventi.destroy', $compito))
-        ->assertSessionHas('message.message', 'Ho tolto il rinvio: il compito è tornato nell\'Action inbox, al 18/12/2026.');
+        ->assertSessionHas('message.message', 'Ho tolto il rinvio: il compito è tornato in «Da fare», al 18/12/2026.');
 
     expect(Evento::query()->find($compito->id)->start_time->format('Y-m-d H:i'))->toBe('2026-12-18 09:00')
         ->and($memo->fresh()->ricordami_dal->format('Y-m-d'))->toBe('2026-12-18')
@@ -68,7 +68,7 @@ it('la cosa da fare di una delibera: «entro il» torna al giorno di prima, e il
     expect($cosa->fresh()->entro_il->format('Y-m-d'))->toBe('2027-01-08');
 
     $this->actingAs($s->admin)->from(route('admin.eventi.index'))->delete(route('admin.eventi.destroy', $compito))
-        ->assertSessionHas('message.message', 'Ho tolto il rinvio: il compito è tornato nell\'Action inbox, al 20/12/2026.');
+        ->assertSessionHas('message.message', 'Ho tolto il rinvio: il compito è tornato in «Da fare», al 20/12/2026.');
 
     expect(Evento::query()->find($compito->id)->start_time->format('Y-m-d'))->toBe('2026-12-20')
         ->and($cosa->fresh()->entro_il->format('Y-m-d'))->toBe('2026-12-20')

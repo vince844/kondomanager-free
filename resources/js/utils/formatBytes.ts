@@ -2,6 +2,10 @@
 // Copyright (C) Vincenzo Vecchio — KondoManager, https://github.com/vince844/kondomanager-free
 // Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 // utils/formatBytes.ts
+
+/** La virgola dei decimali, all'italiana (decisione 933): «845,82 KB», mai «845.82 KB». Il valore arriva già arrotondato. */
+const conLaVirgola = (valore: number): string => String(valore).replace('.', ',');
+
 export function formatBytes(
     bytes: number, 
     precision: number = 2, 
@@ -33,7 +37,28 @@ export function formatBytes(
         value = Math.round(value);
     }
     
-    return `${value} ${units[i]}`;
+    return `${conLaVirgola(value)} ${units[i]}`;
+}
+
+/**
+ * Lo spazio dell'archivio (11/12/2026, chiesto da Vincenzo): sempre un decimale, anche quando è zero, perché i numeri della stessa riga
+ * si leggano uguali («425,2 KB · 106,3 KB · 2,0 MB»); i byte restano interi («512 B»). Unità SI, come `formatFileSize`.
+ *
+ * Non cambia `formatBytes`, che scrive le dimensioni dei file in tutto il resto del programma.
+ */
+export function formatBytesUnDecimale(bytes: number): string {
+    if (!Number.isFinite(bytes) || bytes < 1000) return `${Math.max(0, Math.round(bytes || 0))} B`;
+
+    const unita = ['KB', 'MB', 'GB', 'TB', 'PB'];
+    let valore = bytes / 1000;
+    let i = 0;
+    // ⚠️ 999.960 byte arrotondati a un decimale fanno «1.000,0 KB»: si passa all'unità dopo prima di arrotondare.
+    while (valore >= 999.95 && i < unita.length - 1) {
+        valore /= 1000;
+        i++;
+    }
+
+    return `${new Intl.NumberFormat('it-IT', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(valore)} ${unita[i]}`;
 }
 
 export function formatBytesFromString(

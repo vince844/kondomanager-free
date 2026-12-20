@@ -133,6 +133,24 @@ test('i filtri: stato, tipo, condominio, autore e data', function () {
         ->and($ordinati(['al' => '2026-10-31']))->toBe([$a]);
 });
 
+test('«Dal» e «Al» contano i giorni di Roma: un file caricato alle 00:30 è di quel giorno', function () {
+    $s = algSegnalazione($this->aurora, $this->mario);
+    $caricato = function (string $nome, string $utc) use ($s) {
+        $id = algAllegatoSalvato($s, $this->mario, $nome);
+        DB::table('documenti')->where('id', $id)->update(['created_at' => $utc]);
+
+        return $id;
+    };
+    $giugno = $caricato('giugno.jpg', '2026-06-30 21:59:59');   // a Roma il 30 giugno, un secondo prima di mezzanotte
+    $luglio = $caricato('luglio.jpg', '2026-06-30 22:30:00');   // a Roma le 00:30 del primo luglio
+    $agosto = $caricato('agosto.jpg', '2026-07-31 22:00:00');   // a Roma la mezzanotte del primo agosto
+    $ids = fn (array $date) => collect(algIdPagina(algPagina($this, $this->admin, $date)))->sort()->values()->all();
+
+    expect($ids(['dal' => '2026-07-01', 'al' => '2026-07-31']))->toBe([$luglio])
+        ->and($ids(['dal' => '2026-07-01']))->toBe([$luglio, $agosto])
+        ->and($ids(['al' => '2026-06-30']))->toBe([$giugno]);
+});
+
 test('il collaboratore vede nella pagina ciò che vedrebbe nelle schede: i pubblicati e i suoi, non quelli in attesa degli altri', function () {
     $s = algSegnalazione($this->aurora, $this->mario);
     $pubblicato = algAllegatoSalvato($s, $this->mario, 'pubblicato.jpg');

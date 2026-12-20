@@ -12,18 +12,18 @@ import { usePermission } from "@/composables/permissions";
 import PageHeaderGuide from '@/components/PageHeaderGuide.vue';
 import TabelleGuide from '@/components/guides/TabelleGuide.vue';
 import { Button } from '@/components/ui/button';
-import { Plus, LoaderCircle, Table, Settings, Info } from 'lucide-vue-next';
+import { Plus, LoaderCircle, Table, Settings } from 'lucide-vue-next';
 import { Checkbox } from '@/components/ui/checkbox';
-import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import InputError from '@/components/InputError.vue';
 import { Textarea } from '@/components/ui/textarea';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
-import { Separator } from '@/components/ui/separator';
-import vSelect from "vue-select";
 import type { Building } from '@/types/buildings';
 import type { BreadcrumbItem } from '@/types';
+import { Separator } from '@/components/ui/separator';
+import vSelect from "vue-select";
+import SuggerimentoDellaI from '@/components/assemblee/convocazione/SuggerimentoDellaI.vue';
 
 const props = defineProps<{
   condominio: Building;
@@ -155,28 +155,14 @@ watch(() => form.tipologia, (newVal) => {
               <div class="sm:col-span-3">
                 <div class="flex items-center gap-1 h-5">
                   <Label for="tipologia">Tipologia</Label>
-                  <HoverCard>
-                    <HoverCardTrigger as-child>
-                      <button type="button" class="cursor-pointer flex items-center">
-                        <Info class="w-3.5 h-3.5 text-slate-400 hover:text-indigo-500 transition-colors" />
-                      </button>
-                    </HoverCardTrigger>
-                    <HoverCardContent class="w-80 z-50">
-                      <div class="space-y-3">
-                        <h4 class="text-sm font-semibold flex items-center gap-2">
-                          <Info class="w-4 h-4" /> Tipo tabella
-                        </h4>
-                        <div class="text-sm space-y-2 text-slate-500">
-                          <ul class="list-disc pl-4 space-y-1 text-xs">
-                            <li><strong>Standard:</strong> La tipica tabella generale, di proprietà.</li>
-                            <li><strong>Ascensore / Scale:</strong> Il 50/50 (Art. 1124) non è calcolato in automatico. Inserisci i valori finali. (Consigliato: Quote).</li>
-                            <li><strong>Riscaldamento / Acqua:</strong> Per le spese termiche e idriche.</li>
-                            <li><strong>Lastrico / Speciale:</strong> Per organizzare ripartizioni particolari (es. 1/3 e 2/3, oppure tetti, corselli box).</li>
-                          </ul>
-                        </div>
-                      </div>
-                    </HoverCardContent>
-                  </HoverCard>
+                  <SuggerimentoDellaI titolo="Tipo tabella" testo="Standard: la tipica tabella generale, di proprietà. Ascensore / Scale: il 50/50 (art. 1124) non è calcolato in automatico. Riscaldamento / Acqua: per le spese termiche e idriche. Lastrico / Speciale: per ripartizioni particolari.">
+                    <ul class="list-disc space-y-1 pl-4">
+                      <li><strong class="font-semibold">Standard:</strong> La tipica tabella generale, di proprietà.</li>
+                      <li><strong class="font-semibold">Ascensore / Scale:</strong> Il 50/50 (Art. 1124) non è calcolato in automatico. Inserisci i valori finali. (Consigliato: Quote).</li>
+                      <li><strong class="font-semibold">Riscaldamento / Acqua:</strong> Per le spese termiche e idriche.</li>
+                      <li><strong class="font-semibold">Lastrico / Speciale:</strong> Per organizzare ripartizioni particolari (es. 1/3 e 2/3, oppure tetti, corselli box).</li>
+                    </ul>
+                  </SuggerimentoDellaI>
                 </div>
                 <v-select
                   class="mt-1 bg-white dark:bg-slate-950 text-sm w-full"
@@ -192,27 +178,13 @@ watch(() => form.tipologia, (newVal) => {
               <div class="sm:col-span-3">
                 <div class="flex items-center gap-1 h-5">
                   <Label for="quota">Unità di misura</Label>
-                  <HoverCard>
-                    <HoverCardTrigger as-child>
-                      <button type="button" class="cursor-pointer flex items-center">
-                        <Info class="w-3.5 h-3.5 text-slate-400 hover:text-indigo-500 transition-colors" />
-                      </button>
-                    </HoverCardTrigger>
-                    <HoverCardContent class="w-80 z-50">
-                      <div class="space-y-3">
-                        <h4 class="text-sm font-semibold flex items-center gap-2">
-                          <Info class="w-4 h-4" /> Quale scegliere?
-                        </h4>
-                        <div class="text-sm space-y-2 text-slate-500">
-                          <ul class="list-disc pl-4 space-y-1 text-xs">
-                            <li><strong>Millesimi:</strong> Il classico calcolo su base 1.000.</li>
-                            <li><strong>Quote:</strong> Utile se ripartisci in parti proporzionali (es. 1 quota al PT, 2 quote al piano 1). Il totale può essere qualsiasi numero.</li>
-                            <li><strong>Persone / Metri cubi:</strong> Ripartizione a consumo o teste.</li>
-                          </ul>
-                        </div>
-                      </div>
-                    </HoverCardContent>
-                  </HoverCard>
+                  <SuggerimentoDellaI titolo="Quale scegliere?" testo="Millesimi: il classico calcolo su base 1.000. Quote: utile se ripartisci in parti proporzionali. Persone / Metri cubi: ripartizione a consumo o teste.">
+                    <ul class="list-disc space-y-1 pl-4">
+                      <li><strong class="font-semibold">Millesimi:</strong> Il classico calcolo su base 1.000.</li>
+                      <li><strong class="font-semibold">Quote:</strong> Utile se ripartisci in parti proporzionali (es. 1 quota al PT, 2 quote al piano 1). Il totale può essere qualsiasi numero.</li>
+                      <li><strong class="font-semibold">Persone / Metri cubi:</strong> Ripartizione a consumo o teste.</li>
+                    </ul>
+                  </SuggerimentoDellaI>
                 </div>
                 <v-select
                   class="mt-1 bg-white dark:bg-slate-950 text-sm w-full"
@@ -308,23 +280,7 @@ watch(() => form.tipologia, (newVal) => {
                     Associa tutti gli immobili esistenti
                   </label>
 
-                  <HoverCard>
-                    <HoverCardTrigger as-child>
-                      <button type="button" class="cursor-pointer">
-                        <Info class="w-4 h-4 text-muted-foreground" />
-                      </button>
-                    </HoverCardTrigger>
-                    <HoverCardContent class="w-80 z-50">
-                      <div class="flex justify-between space-x-4">
-                        <div class="space-y-1">
-                          <h4 class="text-sm font-semibold">Inserimento massivo</h4>
-                          <p class="text-sm">
-                            Selezionando questa opzione, dopo aver salvato la tabella si aprirà una nuova schermata che mostra tutti gli immobili del condominio, permettendoti di inserire massivamente tutte le quote e i parametri in un solo passaggio.
-                          </p>
-                        </div>
-                      </div>
-                    </HoverCardContent>
-                  </HoverCard>
+                  <SuggerimentoDellaI titolo="Inserimento massivo" testo="Selezionando questa opzione, dopo aver salvato la tabella si aprirà una nuova schermata che mostra tutti gli immobili del condominio, permettendoti di inserire massivamente tutte le quote e i parametri in un solo passaggio." />
                 </div>
               </div>
             </div>

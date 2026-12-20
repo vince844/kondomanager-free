@@ -101,6 +101,8 @@ function datiSegnalazione(Segnalazione $s, Condominio $condominio, array $anagra
     ];
 }
 
+// Dalla 1.13.0-beta.5 (decisione 1477) gli avvisi partono all'account di chi ce l'ha, non alla sua anagrafica: le prove sul destinatario
+// guardano l'account (`->user`).
 beforeEach(function () {
     app()[\Spatie\Permission\PermissionRegistrar::class]->forgetCachedPermissions();
 
@@ -155,7 +157,7 @@ it('cambiando condominio, chi non ne sapeva niente riceve la segnalazione', func
         datiSegnalazione($this->segnalazione, $this->altroCondominio)
     );
 
-    Notification::assertSentTo($this->estraneo, NewSegnalazioneNotification::class);
+    Notification::assertSentTo($this->estraneo->user, NewSegnalazioneNotification::class);
 });
 
 it('e chi non ne fa più parte non riceve niente', function () {
@@ -164,7 +166,7 @@ it('e chi non ne fa più parte non riceve niente', function () {
         datiSegnalazione($this->segnalazione, $this->altroCondominio, avvisa: true)
     );
 
-    Notification::assertNothingSentTo($this->abitante);
+    Notification::assertNothingSentTo($this->abitante->user);
 });
 
 it("con la casella spuntata, il condominio riceve l'avviso di modifica", function () {
@@ -173,7 +175,7 @@ it("con la casella spuntata, il condominio riceve l'avviso di modifica", functio
         datiSegnalazione($this->segnalazione, $this->condominio, avvisa: true)
     );
 
-    Notification::assertSentTo($this->abitante, UpdatedSegnalazioneNotification::class);
+    Notification::assertSentTo($this->abitante->user, UpdatedSegnalazioneNotification::class);
 });
 
 it('senza la casella non parte niente', function () {
@@ -182,5 +184,5 @@ it('senza la casella non parte niente', function () {
         datiSegnalazione($this->segnalazione, $this->condominio, avvisa: false)
     );
 
-    Notification::assertNothingSentTo($this->abitante);
+    Notification::assertNothingSentTo($this->abitante->user);
 });

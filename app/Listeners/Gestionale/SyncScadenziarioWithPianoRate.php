@@ -53,10 +53,7 @@ class SyncScadenziarioWithPianoRate implements ShouldQueue
             // il primo e legge ciò che ha scritto. Senza, la coda creava compiti e promemoria per una rata già emessa.
             DB::table('rate_quote')->whereIn('rata_id', $idRate)->lockForUpdate()->pluck('id');
 
-            $catAdmin = CategoriaEvento::firstOrCreate(
-                ['name' => CategoriaEventoEnum::SCADENZE_AMMINISTRATIVE->value],
-                ['description' => 'Auto']
-            );
+            $catAdmin = CategoriaEvento::diSerie(CategoriaEventoEnum::SCADENZE_AMMINISTRATIVE);
             $eventiRata = app(EventiRataCondomino::class);
 
             $rate = $pianoRate->rate()

@@ -6,7 +6,8 @@
 /**
  * L'elenco dei compiti dell'Action inbox: le schede «Tutti / Scaduti / In arrivo» con il loro numero, la ricerca («Cerca un compito, un condominio, una
  * persona»), l'ordine, l'anteprima dei gruppi con «Tutti» (la regola delle 8) e le schede 15 alla volta («Mostra altri 15»). I filtri sono nell'indirizzo e
- * si sommano; i numeri arrivano dal server con gli stessi filtri, mai dalla pagina caricata. Oggi è il 20/05/2026, alle 10:00 di Roma.
+ * si sommano, se insieme possono trovare compiti (la 985 del registro delle decisioni); i numeri arrivano dal server con gli stessi filtri, mai dalla pagina
+ * caricata. Oggi è il 20/05/2026, alle 10:00 di Roma.
  */
 
 use App\Models\Anagrafica;
@@ -178,6 +179,25 @@ it('l\'ordine: i più vecchi prima (di serie), i più recenti prima, per condomi
         ->and(aiePagina($this, ['ordine' => 'recenti'])['filtri']['ordine'])->toBe('recenti');
     // Nell'anteprima, lo stesso ordine.
     expect(collect(aiePagina($this, ['ordine' => 'recenti'])['anteprima'])->firstWhere('gruppo', 'scaduti')['righe'][0]['title'])->toBe('Scaduto Alfieri');
+});
+
+it('una data e un tipo che insieme non troverebbero niente, da un indirizzo scritto a mano: resta il tipo, e l\'indirizzo lo dice; le combinazioni possibili restano (la 985 del registro delle decisioni)', function () {
+    aieCompito($this, 'segnalazione_guasto', -200, 'Ascensore fermo');
+    aieCompito($this, 'controllo_incassi', 3, 'In arrivo 3');
+    $admin = $this->actingAs($this->admin);
+
+    $admin->get(route('admin.inbox', ['quando' => 'scaduti', 'tipo' => 'segnalazione_guasto', 'cerca' => 'ascensore']))
+        ->assertRedirect(route('admin.inbox', ['tipo' => 'segnalazione_guasto', 'cerca' => 'ascensore']));
+    $admin->get(route('admin.inbox', ['quando' => 'senza_scadenza_ultimi_30', 'tipo' => 'controllo_incassi']))
+        ->assertRedirect(route('admin.inbox', ['tipo' => 'controllo_incassi']));
+
+    $seguita = $admin->followingRedirects()->get(route('admin.inbox', ['quando' => 'prossimi_7', 'tipo' => 'segnalazione_guasto']))->assertOk()->viewData('page')['props'];
+    expect(collect($seguita['tasks']['data'])->pluck('title')->all())->toBe(['Ascensore fermo'])
+        ->and($seguita['filtri']['quando'])->toBeNull();
+
+    // Possibili: un tipo con una scadenza e la data; un pezzo a righe e un tipo senza scadenza.
+    expect(aieTitoli($this, ['quando' => 'prossimi_7', 'tipo' => 'controllo_incassi']))->toBe(['In arrivo 3'])
+        ->and(aiePagina($this, ['quando' => 'senza_scadenza_oltre_90', 'tipo' => 'segnalazione_guasto'])['filtri']['quando'])->toBe('senza_scadenza_oltre_90');
 });
 
 /** Il compito delle email ferme, come lo scrive il programma quando trattiene un'email in coda da quattro giorni. */

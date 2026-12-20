@@ -192,14 +192,16 @@ it('con un altro amministratore attivo, l\'amministratore elimina il proprio acc
 });
 
 it('chi non è amministratore continua a eliminare il proprio account dal profilo, anche con un solo amministratore in casa', function () {
-    $condomino = User::factory()->create(['email_verified_at' => now()]);
-    $condomino->assignRole(RoleEnum::UTENTE->value);
+    // Una collaboratrice: dalla 1.13.0-beta.5 il condòmino non elimina il suo account da solo, lo chiede allo studio (decisione 709,
+    // `PortaleCondomini/PortaleRichiesteTest`).
+    $collaboratrice = User::factory()->create(['email_verified_at' => now()]);
+    $collaboratrice->assignRole(RoleEnum::COLLABORATORE->value);
 
-    eliminaDalProfilo($this, $condomino)
+    eliminaDalProfilo($this, $collaboratrice)
         ->assertSessionHasNoErrors()
         ->assertRedirect('/');
 
-    expect(User::find($condomino->id))->toBeNull()
+    expect(User::find($collaboratrice->id))->toBeNull()
         ->and(User::find($this->admin->id))->not->toBeNull();
 });
 

@@ -13,9 +13,13 @@
  *
  * - elenco dei fornitori: «Crea fornitori» con «Crea anagrafiche»;
  * - scheda del fornitore: «Modifica dati» con «Modifica anagrafiche»;
- * - referenti: «Associa» e il menù con «Dissocia» con «Modifica anagrafiche»;
- * - documenti: «Crea» e il menù con «Modifica» ed «Elimina» con «Modifica anagrafiche»;
- * - categorie: «Nuova categoria» con «Crea» o «Modifica anagrafiche», il menù di riga con «Modifica anagrafiche».
+ * - referenti: «Aggiungi referente» e «Togli dai referenti» nel menu della card con «Modifica anagrafiche»; «Apri la scheda
+ *   della persona» per tutti;
+ * - documenti: «Carica documento» e il menu con «Modifica» ed «Elimina» con «Modifica anagrafiche»;
+ * - categorie: «Nuova categoria» con «Crea» o «Modifica anagrafiche», il menu della card con «Modifica anagrafiche».
+ *
+ * Dalla decisione 947 le pagine della scheda e le categorie sono nella grafica nuova: i comandi si cercano per
+ * `data-azione`, e le voci dei menu sono scritte in italiano nella pagina.
  *
  * L'amministratore e il collaboratore di serie hanno i permessi in gioco, e vedono tutti i comandi. I permessi degli
  * account («Crea utenti») e dell'archivio («Crea documenti archivio») non c'entrano. La pagina dei debiti pregressi ha il
@@ -48,11 +52,9 @@ const route = (nome: string, parametri?: Record<string, unknown>) => `/${nome}${
 (globalThis as Record<string, unknown>).route = route;
 
 const ToolbarFornitori = (await import('@/components/fornitori/DataTableToolbar.vue')).default;
-const ToolbarReferenti = (await import('@/components/fornitori/anagrafiche/DataTableToolbar.vue')).default;
-const RigaReferente = (await import('@/components/fornitori/anagrafiche/DataTableRowActions.vue')).default;
-const ToolbarDocumenti = (await import('@/components/fornitori/documenti/DataTableToolbar.vue')).default;
-const RigaDocumento = (await import('@/components/fornitori/documenti/DataTableRowActions.vue')).default;
 const SchedaFornitore = (await import('./FornitoriView.vue')).default;
+const Referenti = (await import('./anagrafiche/AnagraficheList.vue')).default;
+const Documenti = (await import('./documenti/DocumentiList.vue')).default;
 const CategorieList = (await import('./categorie/CategorieList.vue')).default;
 
 const passa = { template: '<div><slot /></div>' };
@@ -65,6 +67,13 @@ const stubMenu = {
     Link: { props: ['href'], template: '<a :href="href"><slot /></a>' },
 };
 const tabella = { getColumn: () => undefined, reset: vi.fn() } as never;
+/** Le parti della pagina che qui non contano: la cornice, la testa, la guida, le finestre. */
+const cornice = {
+    AppLayout: passa, FornitoreLayout: passa, TestaSchedaFornitore: true, GuidaSchedaFornitore: true, StoriaDellaScheda: true,
+    FinestraReferenteFornitore: true, FinestraCategoriaFornitore: true, BarraPaginazioneElenco: true, Alert: true,
+    DropdownMenuSeparator: true, Popover: passa, PopoverTrigger: passa, PopoverContent: true, MenuFiltroSelect: true,
+    Dialog: true,
+};
 
 const COLLABORATORE = ['Accesso pannello amministratore', 'Crea utenti', 'Modifica utenti', 'Visualizza utenti', 'Crea anagrafiche', 'Modifica anagrafiche', 'Visualizza anagrafiche'];
 const AMMINISTRATORE = [...COLLABORATORE, 'Elimina anagrafiche', 'Crea documenti archivio'];
@@ -116,9 +125,9 @@ describe('Scheda del fornitore — «Modifica dati» chiede «Modifica anagrafic
         props: { fornitore: { id: 9, ragione_sociale: "Idraulica D'Àngelo S.r.l.", stato: 'attivo' } as never },
         global: {
             mocks: { route },
-            stubs: { ...stubMenu, AppLayout: passa, FornitoreLayout: passa, PageHeaderGuide: { template: '<div><slot name="actions" /></div>' } },
+            stubs: { ...stubMenu, ...cornice, TestaSchedaFornitore: false },
         },
-    }).findAll('a').filter((a) => a.attributes('href')?.endsWith('/fornitori/9/edit'));
+    }).findAll('[data-azione="modifica-fornitore"]').filter((a) => a.attributes('href') === '/admin.fornitori.edit/9');
 
     test.each([
         ['il collaboratore di serie', 'collaboratore', COLLABORATORE],
@@ -140,12 +149,53 @@ describe('Scheda del fornitore — «Modifica dati» chiede «Modifica anagrafic
     });
 });
 
-describe('Referenti — «Associa» e «Dissocia» chiedono «Modifica anagrafiche»', () => {
-    const associa = () => linkVersoRotta(ToolbarReferenti, { table: tabella }, 'admin.fornitori.anagrafiche.create');
-    const dissocia = () => mount(RigaReferente as never, {
-        props: { fornitore: { id: 9 } as never, anagrafica: { id: 4, nome: 'Mario Rossi' } as never },
-        global: { mocks: { route }, stubs: stubMenu },
-    }).findAll('.voce').map((v) => v.text().trim());
+describe('Scheda del fornitore — sul telefono la fila in alto sta su una riga (11/12)', () => {
+    test('«Modifica dati» è la sola matita sotto md, con il nome al lettore di schermo e al passaggio del mouse', () => {
+        come('collaboratore', COLLABORATORE);
+        const pagina = mount(SchedaFornitore as never, {
+            props: { fornitore: { id: 9, ragione_sociale: "Idraulica D'Àngelo S.r.l.", stato: 'attivo' } as never },
+            global: { mocks: { route }, stubs: { ...stubMenu, ...cornice, TestaSchedaFornitore: false } },
+        });
+        const modifica = pagina.get('[data-azione="modifica-fornitore"]');
+        expect(modifica.classes()).toEqual(expect.arrayContaining(['max-md:w-[30px]', 'max-md:px-0']));
+        expect(modifica.get('span').classes()).toContain('max-md:sr-only');
+        expect(modifica.attributes('title')).toBe('Modifica dati');
+        const fila = pagina.get('[data-azione="torna-elenco"]').element.parentElement!;
+        expect(fila.className).not.toMatch(/(^|\s)flex-wrap(\s|$)/);
+    });
+
+    test('categoria, partita IVA e codice fiscale: i «·» solo da md in su, ogni dato intero, così nessun «·» resta da solo in fondo alla riga', () => {
+        come('collaboratore', COLLABORATORE);
+        const pagina = mount(SchedaFornitore as never, {
+            props: {
+                fornitore: {
+                    id: 9, ragione_sociale: "Idraulica D'Àngelo S.r.l.", stato: 'attivo',
+                    categoria: { name: 'Idraulico' }, partita_iva: '01234567890', codice_fiscale: 'DNGMRA80A01C351X',
+                } as never,
+            },
+            global: { mocks: { route }, stubs: { ...stubMenu, ...cornice, TestaSchedaFornitore: false } },
+        });
+        const riga = pagina.get('[data-riga-fiscale]');
+        expect(riga.text().replace(/\s*·\s*/g, ' · ').replace(/\s+/g, ' ')).toBe('Idraulico · P. IVA 01234567890 · Codice fiscale DNGMRA80A01C351X');
+        const puntini = riga.findAll('span').filter((s) => s.text() === '·');
+        expect(puntini).toHaveLength(2);
+        expect(puntini.every((p) => p.classes().includes('hidden') && p.classes().includes('md:inline'))).toBe(true);
+        const dati = riga.findAll(':scope > span').filter((s) => /P\. IVA|Codice fiscale/.test(s.text()));
+        expect(dati.every((d) => d.classes().includes('whitespace-nowrap'))).toBe(true);
+    });
+});
+
+describe('Referenti — «Aggiungi referente» e «Togli dai referenti» chiedono «Modifica anagrafiche»', () => {
+    const pagina = () => mount(Referenti as never, {
+        props: {
+            fornitore: { id: 9, ragione_sociale: "Idraulica D'Àngelo S.r.l." },
+            referenti: [{ id: 4, nome: 'Mario Rossi', ruolo: 'Tecnico', email: null, telefono: null, cellulare: null, ha_accesso: false }],
+            ruoli: [],
+        },
+        global: { mocks: { route }, stubs: { ...stubMenu, ...cornice } },
+    });
+    const aggiungi = () => pagina().findAll('[data-azione="aggiungi-referente"]');
+    const menu = () => pagina().findAll('.voce').map((v) => v.text().trim());
 
     test.each([
         ['il collaboratore di serie', 'collaboratore', COLLABORATORE],
@@ -153,28 +203,53 @@ describe('Referenti — «Associa» e «Dissocia» chiedono «Modifica anagrafic
     ])('con %s i due comandi ci sono', (_chi, ruolo, permessi) => {
         come(ruolo, permessi);
 
-        expect(associa()).toHaveLength(1);
-        expect(dissocia()).toEqual(['Dissocia']);
+        expect(aggiungi()).toHaveLength(1);
+        expect(menu()).toEqual(['Apri la scheda della persona', 'Togli dai referenti']);
     });
 
     test.each([
         ['la sola consultazione', CONSULTAZIONE],
         ['«Crea anagrafiche» senza «Modifica anagrafiche»', ['Accesso pannello amministratore', 'Visualizza anagrafiche', 'Crea anagrafiche']],
         ['«Crea utenti» senza «Modifica anagrafiche»', ALTRI],
-    ])('con %s i due comandi non ci sono', (_caso, permessi) => {
+    ])('con %s i due comandi non ci sono, e la scheda della persona si apre', (_caso, permessi) => {
         come('Su misura', permessi);
 
-        expect(associa()).toHaveLength(0);
-        expect(dissocia()).toEqual([]);
+        expect(aggiungi()).toHaveLength(0);
+        expect(menu()).toEqual(['Apri la scheda della persona']);
+    });
+
+    test('le iniziali nel quadrato delle anagrafiche e la barra come quella dei documenti, con una sola crocetta (decisione 1004)', async () => {
+        come('collaboratore', COLLABORATORE);
+        const w = pagina();
+
+        const quadrato = w.get('[data-iniziali-referente]');
+        expect(quadrato.text()).toBe('MR');
+        expect(quadrato.classes()).toEqual(expect.arrayContaining(['rounded-lg', 'border', 'bg-background', 'font-bold']));
+        expect(quadrato.classes()).not.toContain('rounded-full');
+
+        const campo = w.get('[data-campo="cerca-referente"]');
+        expect(campo.attributes('type')).toBe('text');
+        expect(campo.element.parentElement?.className).toContain('sm:max-w-[300px]');
+        expect(w.find('[data-azione="azzera-ricerca"]').exists()).toBe(false);
+        await campo.setValue('nessuno');
+        expect(w.get('[data-conteggio-referenti]').text()).toBe('0 referenti');
+        await w.get('[data-azione="azzera-ricerca"]').trigger('click');
+        expect(w.get('[data-conteggio-referenti]').text()).toBe('1 referente');
+        expect(w.find('[data-azione="azzera-ricerca"]').exists()).toBe(false);
     });
 });
 
-describe('Documenti del fornitore — «Crea», «Modifica» ed «Elimina» chiedono «Modifica anagrafiche»', () => {
-    const crea = () => linkVersoRotta(ToolbarDocumenti, { table: tabella }, 'admin.fornitori.documenti.create');
-    const menu = () => mount(RigaDocumento as never, {
-        props: { documento: { id: 31, name: 'DURC 2026' } as never, fornitore: { id: 9 } as never },
-        global: { mocks: { route }, stubs: stubMenu },
-    }).findAll('.voce').map((v) => v.text().trim());
+describe('Documenti del fornitore — «Carica documento», «Modifica» ed «Elimina» chiedono «Modifica anagrafiche»', () => {
+    const pagina = () => mount(Documenti as never, {
+        props: {
+            fornitore: { id: 9, ragione_sociale: "Idraulica D'Àngelo S.r.l.", stato: 'attivo' },
+            documenti: [{ id: 31, name: 'DURC 2026', is_approved: true, is_published: true }],
+            meta: { current_page: 1, last_page: 1, per_page: 10, total: 1 },
+        },
+        global: { mocks: { route }, stubs: { ...stubMenu, ...cornice } },
+    });
+    const crea = () => pagina().findAll('a').filter((a) => a.attributes('href')?.startsWith('/admin.fornitori.documenti.create'));
+    const menu = () => pagina().findAll('.voce').map((v) => v.text().trim());
 
     test.each([
         ['il collaboratore di serie', 'collaboratore', COLLABORATORE],
@@ -183,7 +258,7 @@ describe('Documenti del fornitore — «Crea», «Modifica» ed «Elimina» chie
         come(ruolo, permessi);
 
         expect(crea()).toHaveLength(1);
-        expect(menu()).toEqual(['Modifica', 'Elimina']);
+        expect(menu()).toEqual(['Scarica', 'Modifica', 'Elimina']);
     });
 
     test.each([
@@ -198,21 +273,13 @@ describe('Documenti del fornitore — «Crea», «Modifica» ed «Elimina» chie
     });
 });
 
-describe('Categorie dei fornitori — «Nuova categoria» chiede «Crea» o «Modifica anagrafiche», il menù di riga «Modifica anagrafiche»', () => {
+describe('Categorie dei fornitori — «Nuova categoria» chiede «Crea» o «Modifica anagrafiche», il menu della card «Modifica anagrafiche»', () => {
     const categorie = [{ id: 2, name: 'Idraulico', description: null, fornitori_count: 0, fornitori: [] }];
     const pagina = () => mount(CategorieList as never, {
         props: { categorie },
-        global: {
-            mocks: { route },
-            stubs: {
-                ...stubMenu, AppLayout: passa, PageHeaderGuide: passa, Alert: true, AnagraficheStack: true, Input: true, Textarea: true, Label: passa,
-                Table: passa, TableBody: passa, TableCell: passa, TableHead: passa, TableHeader: passa, TableRow: passa,
-                Sheet: passa, SheetContent: passa, SheetDescription: passa, SheetHeader: passa, SheetTitle: passa,
-                Dialog: passa, DialogContent: passa, DialogDescription: passa, DialogFooter: passa, DialogHeader: passa, DialogTitle: passa,
-            },
-        },
+        global: { mocks: { route }, stubs: { ...stubMenu, ...cornice } },
     });
-    const nuova = () => pagina().findAll('button').filter((b) => b.text().trim() === 'fornitori.categorie.new');
+    const nuova = () => pagina().findAll('[data-azione="nuova-categoria"]');
     const menuDiRiga = () => pagina().findAll('.voce').map((v) => v.text().trim());
 
     test.each([
@@ -237,16 +304,16 @@ describe('Categorie dei fornitori — «Nuova categoria» chiede «Crea» o «Mo
     test.each([
         ['il collaboratore di serie', 'collaboratore', COLLABORATORE],
         ['«Modifica anagrafiche» da solo', 'Su misura', ['Accesso pannello amministratore', 'Visualizza anagrafiche', 'Modifica anagrafiche']],
-    ])('con %s il menù di riga offre «Modifica» ed «Elimina»', (_chi, ruolo, permessi) => {
+    ])('con %s il menu della card offre «Modifica» ed «Elimina»', (_chi, ruolo, permessi) => {
         come(ruolo, permessi);
 
-        expect(menuDiRiga()).toEqual(['fornitori.categorie.edit', 'fornitori.categorie.delete']);
+        expect(menuDiRiga()).toEqual(['Modifica', 'Elimina']);
     });
 
     test.each([
         ['la sola consultazione', CONSULTAZIONE],
         ['«Crea anagrafiche» senza «Modifica anagrafiche»', ['Accesso pannello amministratore', 'Visualizza anagrafiche', 'Crea anagrafiche']],
-    ])('con %s il menù di riga non compare', (_caso, permessi) => {
+    ])('con %s il menu della card non compare', (_caso, permessi) => {
         come('Su misura', permessi);
 
         expect(menuDiRiga()).toEqual([]);

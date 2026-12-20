@@ -14,7 +14,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
  *   registro del condominio: scelto un esercizio, «Dal» e «Al» prendono le sue date) e
  *   i due giorni con il campo del giorno del programma; un giorno cambiato a mano accende «Scegli le date». «Al» prima di «Dal» è un errore rosso sotto
  *   «Al», e allora niente conto.
- * - **«Che cosa»**: chi, su che cosa, che cosa è successo (menu `v-select`, come i filtri della pagina), il testo da cercare; nello studio anche il
+ * - **«Che cosa»**: chi, su che cosa, che cosa è successo (i menu dell'elenco delle segnalazioni, come i filtri della pagina), il testo da cercare; nello studio anche il
  *   condominio.
  * - **Il conto**: a ogni cambio la finestra chiede al server quante righe uscirebbero e il limite di una stampa sola (gli stessi parametri della stampa;
  *   il testo da cercare dopo una breve pausa). Il piede lo dice («Stamperai 134 righe, dal 01/01/2026 al 31/12/2026, sulle assemblee.»); mentre conta,
@@ -24,14 +24,13 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
  */
 import { computed, ref, watch } from 'vue';
 import axios from 'axios';
-import vSelect from 'vue-select';
-import 'vue-select/dist/vue-select.css';
+import MenuFiltroSelect, { type OpzioneFiltroSelect } from '@/components/MenuFiltroSelect.vue';
 import { today } from '@internationalized/date';
 import { RadioGroupItem } from 'reka-ui';
-import { AlertTriangle, Loader2, Printer } from 'lucide-vue-next';
+import { AlertTriangle, Loader2, Printer, X } from 'lucide-vue-next';
 import { RadioGroup } from '@/components/ui/radio-group';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Button } from '@/components/ui/button';
+import { PULSANTE_CHIARO, PULSANTE_SCURO } from '@/lib/finestre/pulsanti';
 import { Input } from '@/components/ui/input';
 import CampoGiorno from '@/components/CampoGiorno.vue';
 import type { SceltaDelFiltro } from '@/lib/registroModifiche/registro';
@@ -213,6 +212,10 @@ const propostaEsercizio = computed(() => (esercizioDiSerie.value && scorciatoia.
 const gruppo = 'space-y-3 border-b border-slate-100 py-4 last:border-b-0 dark:border-slate-800';
 const titoloGruppo = 'text-xs font-semibold text-slate-500 dark:text-slate-400';
 const etichetta = 'mb-1 block text-[13px] font-medium text-slate-700 dark:text-slate-300';
+/** Le voci di un menu, senza quella «tutti» (il valore vuoto): «tutti» è il segnaposto, e la «x» ci torna. */
+const vociDi = (lista: SceltaDelFiltro[]): OpzioneFiltroSelect[] => lista.filter((s) => s.valore !== '').map((s) => ({ value: s.valore, label: s.nome }));
+const tutti = (lista: SceltaDelFiltro[], riserva: string) => lista.find((s) => s.valore === '')?.nome ?? riserva;
+const vociEsercizio = computed<OpzioneFiltroSelect[]>(() => esercizi.value.map((e) => ({ value: String(e.id), label: nomeDelMenuEsercizio(e) })));
 const erroreRosso = 'mt-1 text-sm text-red-600 dark:text-red-500';
 const riquadroArancio = 'flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200';
 </script>
@@ -250,10 +253,11 @@ const riquadroArancio = 'flex items-start gap-2 rounded-lg border border-amber-2
                             {{ v.nome }}
                         </RadioGroupItem>
                     </RadioGroup>
-                    <div v-if="esercizi.length" class="menu-campo" data-testid="stampa-esercizio">
-                        <span :class="etichetta">L'esercizio</span>
-                        <v-select :model-value="sceltaEsercizio" :options="esercizi" label="nome" :get-option-label="nomeDelMenuEsercizio" :reduce="(e: EsercizioDellaStampa) => e.id"
-                            :clearable="false" :searchable="false" placeholder="Scegli un esercizio" class="w-full" @update:model-value="scegliEsercizio" />
+                    <div v-if="esercizi.length" data-testid="stampa-esercizio">
+                        <label for="stampa-registro-esercizio" :class="etichetta">L'esercizio</label>
+                        <MenuFiltroSelect id="stampa-registro-esercizio" :model-value="sceltaEsercizio === null ? null : String(sceltaEsercizio)" :options="vociEsercizio"
+                            placeholder="Scegli un esercizio" :searchable="vociEsercizio.length > 8" :clearable="false" altezza-media aria-label="L'esercizio"
+                            @update:model-value="(v) => scegliEsercizio(v === null ? null : Number(v))" />
                     </div>
                     <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <div>
@@ -278,29 +282,31 @@ const riquadroArancio = 'flex items-start gap-2 rounded-lg border border-amber-2
                 <section :class="gruppo">
                     <h3 :class="titoloGruppo" data-testid="titolo-gruppo">Che cosa</h3>
                     <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        <div v-if="stampa.delloStudio" class="menu-campo sm:col-span-2" data-testid="stampa-condominio">
-                            <span :class="etichetta">Condominio</span>
-                            <v-select v-model="f.condominio" :options="stampa.scelte.condomini" label="nome" :reduce="(s: SceltaDelFiltro) => s.valore" :clearable="false"
-                                :searchable="stampa.scelte.condomini.length > 8" class="w-full" />
+                        <div v-if="stampa.delloStudio" class="sm:col-span-2" data-testid="stampa-condominio">
+                            <label for="stampa-registro-condominio" :class="etichetta">Condominio</label>
+                            <MenuFiltroSelect id="stampa-registro-condominio" :model-value="f.condominio || null" :options="vociDi(stampa.scelte.condomini)"
+                                :placeholder="tutti(stampa.scelte.condomini, 'Tutti i condomini')" placeholder-ricerca="Cerca un condominio…" testo-vuoto="Nessun condominio trovato"
+                                :searchable="stampa.scelte.condomini.length > 8" clearable altezza-media aria-label="Condominio" @update:model-value="(v) => (f.condominio = v ?? '')" />
                         </div>
-                        <div class="menu-campo" data-testid="stampa-chi">
-                            <span :class="etichetta">Chi</span>
-                            <v-select v-model="f.chi" :options="stampa.scelte.chi" label="nome" :reduce="(s: SceltaDelFiltro) => s.valore" :clearable="false"
-                                :searchable="stampa.scelte.chi.length > 8" class="w-full" />
+                        <div data-testid="stampa-chi">
+                            <label for="stampa-registro-chi" :class="etichetta">Chi</label>
+                            <MenuFiltroSelect id="stampa-registro-chi" :model-value="f.chi || null" :options="vociDi(stampa.scelte.chi)" :placeholder="tutti(stampa.scelte.chi, 'Tutti')"
+                                placeholder-ricerca="Cerca una persona…" testo-vuoto="Nessuna persona trovata" :searchable="stampa.scelte.chi.length > 8" clearable altezza-media
+                                aria-label="Chi" @update:model-value="(v) => (f.chi = v ?? '')" />
                         </div>
-                        <div class="menu-campo" data-testid="stampa-area">
-                            <span :class="etichetta">Su che cosa</span>
-                            <v-select v-model="f.area" :options="stampa.scelte.aree" label="nome" :reduce="(s: SceltaDelFiltro) => s.valore" :clearable="false"
-                                :searchable="false" class="w-full" />
+                        <div data-testid="stampa-area">
+                            <label for="stampa-registro-area" :class="etichetta">Su che cosa</label>
+                            <MenuFiltroSelect id="stampa-registro-area" :model-value="f.area || null" :options="vociDi(stampa.scelte.aree)" :placeholder="tutti(stampa.scelte.aree, 'Tutto')"
+                                :searchable="false" clearable altezza-media aria-label="Su che cosa" @update:model-value="(v) => (f.area = v ?? '')" />
                         </div>
-                        <div class="menu-campo" data-testid="stampa-azione">
-                            <span :class="etichetta">Che cosa è successo</span>
-                            <v-select v-model="f.azione" :options="stampa.scelte.azioni" label="nome" :reduce="(s: SceltaDelFiltro) => s.valore" :clearable="false"
-                                :searchable="false" class="w-full" />
+                        <div data-testid="stampa-azione">
+                            <label for="stampa-registro-azione" :class="etichetta">Che cosa è successo</label>
+                            <MenuFiltroSelect id="stampa-registro-azione" :model-value="f.azione || null" :options="vociDi(stampa.scelte.azioni)" :placeholder="tutti(stampa.scelte.azioni, 'Tutto')"
+                                :searchable="false" clearable altezza-media aria-label="Che cosa è successo" @update:model-value="(v) => (f.azione = v ?? '')" />
                         </div>
                         <label class="block">
                             <span :class="etichetta">Cerca nel testo</span>
-                            <Input v-model="f.cerca" type="search" placeholder="per esempio «delega»" maxlength="100" class="h-8 text-sm" data-testid="stampa-cerca" />
+                            <Input v-model="f.cerca" type="search" placeholder="per esempio «delega»" maxlength="100" class="h-9 rounded-lg border-border bg-card shadow-none" data-testid="stampa-cerca" />
                         </label>
                     </div>
                 </section>
@@ -335,13 +341,12 @@ const riquadroArancio = 'flex items-start gap-2 rounded-lg border border-amber-2
                     </span>
                 </p>
                 <div class="ml-auto flex flex-wrap justify-end gap-2">
-                    <Button variant="outline" @click="aperta = false">Annulla</Button>
-                    <Button v-if="pronto" as-child>
-                        <a :href="indirizzoDelPdf" target="_blank" rel="noopener" data-testid="stampa-il-pdf" @click="aperta = false">
-                            <Printer class="mr-2 h-4 w-4" /> Stampa il PDF
-                        </a>
-                    </Button>
-                    <Button v-else disabled data-testid="stampa-il-pdf"><Printer class="mr-2 h-4 w-4" /> Stampa il PDF</Button>
+                    <!-- Pulsanti piccoli anche nelle finestre (decisione 1050 (6)). -->
+                    <a v-if="pronto" :href="indirizzoDelPdf" target="_blank" rel="noopener" :class="PULSANTE_SCURO" data-testid="stampa-il-pdf" @click="aperta = false">
+                        <Printer class="size-3.5" /> Stampa il PDF
+                    </a>
+                    <button v-else type="button" disabled :class="PULSANTE_SCURO" data-testid="stampa-il-pdf"><Printer class="size-3.5" /> Stampa il PDF</button>
+                    <button type="button" :class="PULSANTE_CHIARO" @click="aperta = false"><X class="size-3.5 shrink-0" aria-hidden="true" /> Annulla</button>
                 </div>
             </div>
         </DialogContent>

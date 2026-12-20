@@ -5,6 +5,7 @@
 
 use App\Services\Restore\RestoreMode;
 use App\Support\Pianificatore\LavoriRecuperabili;
+use App\Support\Pianificatore\RegistroDeiGiri;
 use App\Support\Pianificatore\StatoDelPianificatore;
 use Illuminate\Support\Facades\Schedule;
 use Illuminate\Support\Facades\Artisan;
@@ -130,6 +131,13 @@ LavoriRecuperabili::agganciaISegni(app(\Illuminate\Console\Scheduling\Schedule::
 Schedule::call(function () {
     LavoriRecuperabili::recupera(app(\Illuminate\Console\Scheduling\Schedule::class));
 })->name('recupero-lavori-saltati')->everyMinute();
+
+// ============================================================================
+// 4-octies. IL REGISTRO DEI GIRI (decisione 1053)
+// ============================================================================
+// La partenza e la fine dei lavori che la scheda «Pianificatore» della dashboard mostra (`RegistroDeiGiri::LAVORI`): una riga per i lavori a orario,
+// l'ultimo esito nella cache per quelli di ogni minuto. Dopo la registrazione di tutti, prima del blocco 5.
+RegistroDeiGiri::agganciaGliEsiti(app(\Illuminate\Console\Scheduling\Schedule::class));
 
 // ============================================================================
 // 5. NIENTE DURANTE UN RIPRISTINO

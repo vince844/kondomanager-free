@@ -248,6 +248,10 @@ it('il preventivo dell\'in corso non cambia: le voci nuove entrano a zero, quell
 
     $codici = collect($esito->avvisi)->pluck('codice');
     expect($codici)->toContain('capitoli.nell_anno_in_corso');
+
+    // La frase dice «dell'esercizio», non «di l'esercizio» (Coda 1128 (a)).
+    expect(collect($esito->avvisi)->firstWhere('codice', 'capitoli.nell_anno_in_corso')->messaggio)
+        ->toBe('Il piano dei conti è della gestione, la stessa dell\'«Esercizio 2025/2026», che è in corso: le voci nuove ci compaiono a € 0,00.');
 });
 
 it('la cascata del regime A toglie i saldi di ogni esercizio del condominio, anche quelli nell\'in corso con l\'origine nell\'anno terminato', function () {

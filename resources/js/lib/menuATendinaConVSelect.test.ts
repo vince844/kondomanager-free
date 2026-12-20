@@ -28,7 +28,6 @@ const ANCORA_CON_SELECT = [
     'components/gestionale/movimenti/incassi/CompensazioniSenzaAvviso.vue',
     'components/gestionale/pianiDeiConti/conti/ModalModificaConto.vue',
     'components/gestionale/saldi/SaldiDetailPanel.vue',
-    'pages/impostazioni/ModelliLettere.vue',
 ];
 
 /** Il sorgente senza i commenti: quelli HTML, i blocchi `/* … *\/` e le righe `//` (non `https://`). */

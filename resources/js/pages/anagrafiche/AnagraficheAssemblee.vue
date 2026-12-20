@@ -10,20 +10,19 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
  * In testa tre card (quante assemblee e in quanti condomini, «Può impugnare», come si convoca), poi i filtri per condominio e per anno e l'elenco a pagine.
  * **I filtri e le pagine lavorano sul server** e non ricaricano la pagina: una visita parziale di `righe`, `meta` e `filtri`, con `preserveState` e
  * `preserveScroll`; un filtro cambiato torna alla prima pagina e tiene le righe per pagina. Le card contano tutte le assemblee, non solo la pagina.
- * **Solo lo studio** (con «Vede le assemblee»); i menu sono `v-select`.
+ * **Solo lo studio** (con «Vede le assemblee»); i menu sono `MenuFiltroSelect`.
  */
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
-import vSelect from 'vue-select';
-import 'vue-select/dist/vue-select.css';
 import AppLayout from '@/layouts/AppLayout.vue';
 import AnagraficaLayout from '@/layouts/anagrafiche/AnagraficaLayout.vue';
-import PageHeaderGuide from '@/components/PageHeaderGuide.vue';
+import BarraPaginazioneElenco from '@/components/BarraPaginazioneElenco.vue';
+import GuidaAnagraficheStudio from '@/components/anagrafiche/GuidaAnagraficheStudio.vue';
+import TestaSchedaAnagrafica from '@/components/anagrafiche/TestaSchedaAnagrafica.vue';
 import ElencoAssembleeDellaPersona from '@/components/assemblee/ElencoAssembleeDellaPersona.vue';
-import PagineDelRegistro from '@/components/registroModifiche/PagineDelRegistro.vue';
+import MenuFiltroSelect, { type OpzioneFiltroSelect } from '@/components/MenuFiltroSelect.vue';
 import { usePermission } from '@/composables/permissions';
 import { parolaDelMezzo, type PersonaInAssemblea } from '@/lib/assemblee/persona';
-import { CalendarClock, Gavel, Mail } from 'lucide-vue-next';
 import type { BreadcrumbItem } from '@/types';
 
 interface Riepilogo {
@@ -34,7 +33,14 @@ interface Riepilogo {
 }
 
 const props = defineProps<{
-    anagrafica: { id: number; nome: string; mezzo_convocazione?: string | null; [chiave: string]: unknown };
+    anagrafica: {
+        id: number;
+        nome: string;
+        codice_fiscale?: string | null;
+        condomini?: Array<{ id: number; nome: string }> | null;
+        mezzo_convocazione?: string | null;
+        [chiave: string]: unknown;
+    };
     riepilogo: Riepilogo;
     righe: PersonaInAssemblea[];
     meta: { current_page: number; last_page: number; per_page: number; total: number };
@@ -43,19 +49,10 @@ const props = defineProps<{
     filtri: { condominio: number | null; anno: number | null };
 }>();
 
-const { generatePath, generateRoute } = usePermission();
+const { generatePath } = usePermission();
 
-const breadcrumbs = computed<BreadcrumbItem[]>(() => [
-    { title: 'Anagrafiche', href: route(generateRoute('anagrafiche.index')) },
-    { title: props.anagrafica.nome, href: generatePath('anagrafiche/:anagrafica', { anagrafica: props.anagrafica.id }) },
-    { title: 'Assemblee', href: '#' },
-]);
-
-const pageGuides = [
-    { title: 'Le sue assemblee', description: 'Tutte le assemblee in cui è convocata, di ogni condominio, con ciò che la riguarda.', icon: Gavel, colorVariant: 'blue' as const },
-    { title: 'Può impugnare', description: 'Finché corre il termine di trenta giorni, l\'assemblea è segnata in ambra.', icon: CalendarClock, colorVariant: 'amber' as const },
-    { title: 'Solo lo studio', description: 'La persona non la vede nel suo portale.', icon: Mail, colorVariant: 'emerald' as const },
-];
+const breadcrumbs: BreadcrumbItem[] = [];
+const guidaAperta = ref(false);
 
 const frase = (n: number, uno: string, molti: string) => `${n} ${n === 1 ? uno : molti}`;
 const assemblee = computed(() => `${frase(props.riepilogo.totale, 'assemblea', 'assemblee')} in ${frase(props.riepilogo.condomini, 'condominio', 'condomini')}`);
@@ -72,57 +69,97 @@ function visita(extra: Record<string, number | null>) {
     for (const [k, v] of Object.entries(tutto)) if (v !== null && v !== undefined) dati[k] = v;
     router.get(indirizzo(), dati, { preserveState: true, preserveScroll: true, replace: true, only: ['righe', 'meta', 'filtri'] });
 }
-const cambiaCondominio = (id: number | null) => visita({ condominio: id, page: null });
-const cambiaAnno = (anno: number | null) => visita({ anno, page: null });
+const opzioniCondomini = computed<OpzioneFiltroSelect[]>(() =>
+    props.condomini.map((c) => ({ value: String(c.id), label: c.nome })),
+);
+const opzioniAnni = computed<OpzioneFiltroSelect[]>(() =>
+    props.anni.map((a) => ({ value: String(a), label: String(a) })),
+);
+
+const cambiaCondominio = (valore: string | null) => visita({ condominio: valore ? Number(valore) : null, page: null });
+const cambiaAnno = (valore: string | null) => visita({ anno: valore ? Number(valore) : null, page: null });
 const vaiAllaPagina = (page: number) => visita({ page });
 const cambiaMisura = (per_page: number) => visita({ per_page, page: null });
+const haFiltriAttivi = computed(() => props.filtri.condominio !== null || props.filtri.anno !== null);
 
-const idDelCondominio = (c: { id: number }) => c.id;
-const menu = 'menu-campo w-full text-xs text-slate-700 dark:text-slate-300 sm:w-56';
-const card = 'rounded-xl border border-slate-200/80 bg-slate-50 px-5 py-3.5 dark:border-slate-700/50 dark:bg-slate-800/50';
+const card = 'rounded-xl border border-border bg-card px-4 py-3.5 shadow-2xs sm:px-5';
 </script>
 
 <template>
-    <AppLayout>
-        <Head :title="`Assemblee — ${anagrafica.nome}`" />
+    <Head :title="`Assemblee — ${anagrafica.nome}`" />
 
-        <div class="space-y-4 px-6 py-8">
-            <PageHeaderGuide :page-title="anagrafica.nome" page-subtitle="Le assemblee in cui è convocata" :guides="pageGuides" :breadcrumbs="breadcrumbs" :video-url="null"
-                :back-url="generatePath('anagrafiche')" back-text="Indietro" />
+    <AppLayout :breadcrumbs="breadcrumbs" sfondo="grigio">
+        <div class="min-h-full">
+            <div class="mx-auto w-full max-w-7xl space-y-4 px-4 pt-4 pb-16 sm:px-6 md:space-y-5 md:py-6">
+                <TestaSchedaAnagrafica
+                    :anagrafica="anagrafica"
+                    :storia="{ tipo: 'anagrafica', id: anagrafica.id }"
+                    @apri-guida="guidaAperta = true"
+                />
 
-            <div class="w-full">
                 <AnagraficaLayout>
-                    <div class="grid grid-cols-1 gap-4 pb-4 sm:grid-cols-3" data-testid="card-in-testa">
-                        <div :class="card" data-testid="card-assemblee">
-                            <span class="block text-xs text-slate-500 dark:text-slate-400">Assemblee</span>
-                            <span class="text-sm font-medium text-slate-900 dark:text-slate-100">{{ assemblee }}</span>
+                    <div class="space-y-4">
+                        <div class="grid grid-cols-1 gap-3 sm:grid-cols-3" data-testid="card-in-testa">
+                            <div :class="card" data-testid="card-assemblee">
+                                <span class="block text-xs font-medium text-muted-foreground">Assemblee</span>
+                                <span class="mt-0.5 block text-sm font-semibold text-foreground tabular-nums">{{ assemblee }}</span>
+                            </div>
+                            <div :class="card" data-testid="card-impugnare">
+                                <span class="block text-xs font-medium text-muted-foreground">Può impugnare</span>
+                                <span class="mt-0.5 block text-sm font-semibold text-foreground tabular-nums">{{ impugnare }}</span>
+                            </div>
+                            <div :class="card" data-testid="card-convocazione">
+                                <span class="block text-xs font-medium text-muted-foreground">Come si convoca</span>
+                                <span class="mt-0.5 block text-sm font-semibold text-foreground">{{ comeSiConvoca }}</span>
+                            </div>
                         </div>
-                        <div :class="card" data-testid="card-impugnare">
-                            <span class="block text-xs text-slate-500 dark:text-slate-400">Può impugnare</span>
-                            <span class="text-sm font-medium text-slate-900 dark:text-slate-100">{{ impugnare }}</span>
-                        </div>
-                        <div :class="card" data-testid="card-convocazione">
-                            <span class="block text-xs text-slate-500 dark:text-slate-400">Come si convoca</span>
-                            <span class="text-sm font-medium text-slate-900 dark:text-slate-100">{{ comeSiConvoca }}</span>
-                        </div>
-                    </div>
 
-                    <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-950">
-                        <div class="flex flex-col gap-2 border-b border-slate-100 p-4 dark:border-slate-800 sm:flex-row sm:items-center" data-testid="filtri">
-                            <div :class="menu" data-testid="filtro-condominio">
-                                <v-select :model-value="filtri.condominio" :options="condomini" label="nome" :reduce="idDelCondominio" placeholder="Tutti i condomini"
-                                    :clearable="true" class="w-full" @update:model-value="cambiaCondominio" />
+                        <section class="overflow-hidden rounded-xl border border-border bg-card shadow-2xs">
+                            <div class="flex flex-col gap-2 border-b border-border/70 px-4 py-3 sm:flex-row sm:items-center sm:px-5" data-testid="filtri">
+                                <div class="w-full sm:w-56" data-testid="filtro-condominio">
+                                    <MenuFiltroSelect
+                                        :model-value="filtri.condominio !== null ? String(filtri.condominio) : null"
+                                        :options="opzioniCondomini"
+                                        placeholder="Tutti i condomini"
+                                        testo-vuoto="Nessun condominio trovato"
+                                        placeholder-ricerca="Cerca condominio…"
+                                        aria-label="Filtra per condominio"
+                                        searchable
+                                        clearable
+                                        @update:model-value="cambiaCondominio"
+                                    />
+                                </div>
+                                <div class="w-full sm:w-44" data-testid="filtro-anno">
+                                    <MenuFiltroSelect
+                                        :model-value="filtri.anno !== null ? String(filtri.anno) : null"
+                                        :options="opzioniAnni"
+                                        placeholder="Tutti gli anni"
+                                        testo-vuoto="Nessun anno trovato"
+                                        aria-label="Filtra per anno"
+                                        :searchable="false"
+                                        clearable
+                                        @update:model-value="cambiaAnno"
+                                    />
+                                </div>
                             </div>
-                            <div :class="menu" data-testid="filtro-anno">
-                                <v-select :model-value="filtri.anno" :options="anni" placeholder="Tutti gli anni" :clearable="true" class="w-full" @update:model-value="cambiaAnno" />
-                            </div>
-                        </div>
-                        <ElencoAssembleeDellaPersona :assemblee="righe" />
-                        <PagineDelRegistro :pagina="meta.current_page" :pagine="meta.last_page" :per-pagina="meta.per_page" :totale="meta.total"
-                            @pagina="vaiAllaPagina" @per-pagina="cambiaMisura" />
+                            <ElencoAssembleeDellaPersona :assemblee="righe" :filtrata="haFiltriAttivi" />
+                        </section>
+
+                        <BarraPaginazioneElenco
+                            :meta="meta"
+                            aria-label="Paginazione assemblee"
+                            @cambia-pagina="vaiAllaPagina"
+                            @cambia-righe="cambiaMisura"
+                        />
                     </div>
                 </AnagraficaLayout>
             </div>
         </div>
+
+        <GuidaAnagraficheStudio
+            :open="guidaAperta"
+            variante="assemblee"
+            @update:open="guidaAperta = $event"
+        />
     </AppLayout>
 </template>

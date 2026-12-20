@@ -208,7 +208,7 @@ final class LivelloCapitoli implements LivelloImport
         if ($creati > 0 && $inCorso instanceof Esercizio) {
             $avvisi[] = Rilievo::avviso(
                 'capitoli.nell_anno_in_corso',
-                sprintf('Il piano dei conti è della gestione, la stessa di %s, che è in corso: le voci nuove ci compaiono a € 0,00.', AperturaDellEsercizio::nominato((string) $inCorso->nome)),
+                sprintf('Il piano dei conti è della gestione, la stessa %s, che è in corso: le voci nuove ci compaiono a € 0,00.', AperturaDellEsercizio::nominato((string) $inCorso->nome, 'del')),
                 'Gli importi del preventivo di quell\'esercizio non cambiano: l\'importazione scrive solo la struttura delle spese, e la cifra dell\'anno importato nella descrizione di ogni voce.',
             );
         }

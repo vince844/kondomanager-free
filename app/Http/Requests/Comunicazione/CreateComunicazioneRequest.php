@@ -9,6 +9,7 @@ use App\Enums\Permission;
 use App\Models\Comunicazione;
 use App\Support\Allegati\RegoleAllegati;
 use App\Support\Comunicazioni\PubblicazioneProgrammata;
+use App\Support\TestoFormattato;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -146,6 +147,12 @@ class CreateComunicazioneRequest extends FormRequest
      */
     public function prepareForValidation(): void
     {
+        if ($this->has('description') && is_string($this->input('description'))) {
+            $this->merge([
+                'description' => TestoFormattato::sanifica($this->input('description')),
+            ]);
+        }
+
         if ($this->inModifica()) {
             return;
         }
@@ -164,6 +171,13 @@ class CreateComunicazioneRequest extends FormRequest
         }
 
         $this->merge($dati);
+    }
+
+    public function messages(): array
+    {
+        return [
+            'condomini_ids.required' => 'Seleziona almeno un condominio.',
+        ];
     }
 
     /**

@@ -27,10 +27,13 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 
 require_once __DIR__.'/../Gestionale/LetturaDebitiProva.php';
+require_once __DIR__ . '/../../Support/agendaDelPortale.php';
 
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
+    // Le cifre del portale accese: con l'interruttore spento la segnalazione del bonifico è un 404 (1505).
+    cifreDelPortaleAccese();
     $this->seed(RolesAndPermissionsSeeder::class);
 });
 

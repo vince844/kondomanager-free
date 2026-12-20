@@ -61,12 +61,16 @@ const vociNav = computed<VoceSezione[]>(() => [
 
 <template>
   <div>
-    <NavSezione :items="vociNav" class="mb-4" />
+    <!-- Sul telefono le linguette sono la barra in basso, come nella segnalazione (11/12). -->
+    <NavSezione :items="vociNav" schede in-basso-sul-telefono class="md:mb-5" />
 
     <div class="w-full">
       <section class="w-full">
         <slot />
       </section>
     </div>
+
+    <!-- Lo spazio della barra in basso, che altrimenti coprirebbe l'ultima riga della pagina. -->
+    <div class="h-8 md:hidden" aria-hidden="true" />
   </div>
 </template>

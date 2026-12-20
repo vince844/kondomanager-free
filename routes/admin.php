@@ -4,6 +4,8 @@
 // Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 
 use App\Http\Controllers\Allegati\AllegatoController;
+use App\Http\Controllers\Anagrafiche\AnagraficheInBloccoController;
+use App\Http\Controllers\Segnalazioni\SegnalazioniInBloccoController;
 use App\Http\Controllers\Anagrafiche\AnagraficaController;
 use App\Http\Controllers\Anagrafiche\FetchAnagraficheController;
 use App\Http\Controllers\Api\TestContabilitaController;
@@ -24,7 +26,9 @@ use App\Http\Controllers\Eventi\EventoController;
 use App\Http\Controllers\Eventi\FetchCategorieController as EventiFetchCategorieController;
 use App\Http\Controllers\Fornitori\Anagrafiche\FornitoreAnagraficaController;
 use App\Http\Controllers\Fornitori\Documenti\FornitoreDocumentoController;
+use App\Http\Controllers\Fornitori\Documenti\FornitoreDocumentiInBloccoController;
 use App\Http\Controllers\Anagrafiche\Documenti\AnagraficaDocumentoController;
+use App\Http\Controllers\Anagrafiche\Documenti\AnagraficaDocumentiInBloccoController;
 use App\Http\Controllers\Fornitori\Categorie\CategoriaFornitoreController;
 use App\Http\Controllers\Fornitori\FornitoreController;
 use App\Http\Controllers\Fornitori\FornitoreSituazioneDebitoriaController;
@@ -83,6 +87,18 @@ Route::prefix('admin')->as('admin.')
     */
     Route::get('/fetch-anagrafiche', [FetchAnagraficheController::class, 'fetchAnagrafiche']);
 
+    // Le azioni in blocco dell'elenco (decisioni 941 e 943). Prima della risorsa: `anagrafiche/{anagrafica}` prenderebbe
+    // «esporta-in-blocco» come una persona.
+    Route::post('anagrafiche/aggiungi-condominio-in-blocco', [AnagraficheInBloccoController::class, 'aggiungi'])
+        ->name('anagrafiche.aggiungi-condominio-in-blocco');
+    Route::post('anagrafiche/togli-condominio-in-blocco', [AnagraficheInBloccoController::class, 'togli'])
+        ->name('anagrafiche.togli-condominio-in-blocco');
+    Route::get('anagrafiche/esporta-in-blocco', [AnagraficheInBloccoController::class, 'esporta'])
+        ->name('anagrafiche.esporta-in-blocco');
+    // Tutto l'elenco in Excel, in CSV o in stampa, con i filtri della pagina (decisione 1466). Anche lui prima della risorsa.
+    Route::get('anagrafiche/esporta-elenco', [AnagraficaController::class, 'esporta'])
+        ->name('anagrafiche.esporta-elenco');
+
     Route::resource('anagrafiche', AnagraficaController::class)
         ->parameters([
             'anagrafiche' => 'anagrafica'
@@ -96,6 +112,19 @@ Route::prefix('admin')->as('admin.')
     // dettaglio — si apre il file, oppure lo si modifica. Registrarla vorrebbe dire una rotta verso
     // un metodo inesistente in attesa di qualcuno, che su questo progetto è già costato due
     // segnalazioni dal forum.
+    // Scaricare un documento della persona e le azioni in blocco della sua linguetta (decisione 1006), prima di
+    // `Route::resource`, con i permessi della persona: le rotte dell'archivio lavorano solo sui documenti senza un proprietario.
+    Route::get('anagrafiche/{anagrafica}/documenti/zip-in-blocco', [AnagraficaDocumentiInBloccoController::class, 'zip'])
+        ->whereNumber('anagrafica')->name('anagrafiche.documenti.zip-in-blocco');
+    Route::post('anagrafiche/{anagrafica}/documenti/pubblica-in-blocco', [AnagraficaDocumentiInBloccoController::class, 'pubblica'])
+        ->whereNumber('anagrafica')->name('anagrafiche.documenti.pubblica-in-blocco');
+    Route::post('anagrafiche/{anagrafica}/documenti/nascondi-in-blocco', [AnagraficaDocumentiInBloccoController::class, 'nascondi'])
+        ->whereNumber('anagrafica')->name('anagrafiche.documenti.nascondi-in-blocco');
+    Route::post('anagrafiche/{anagrafica}/documenti/elimina-in-blocco', [AnagraficaDocumentiInBloccoController::class, 'elimina'])
+        ->whereNumber('anagrafica')->name('anagrafiche.documenti.elimina-in-blocco');
+    Route::get('anagrafiche/{anagrafica}/documenti/{documento}/download', [AnagraficaDocumentoController::class, 'download'])
+        ->whereNumber(['anagrafica', 'documento'])->name('anagrafiche.documenti.download');
+
     Route::resource('anagrafiche.documenti', AnagraficaDocumentoController::class)
         ->only(['index', 'create', 'store', 'edit', 'update', 'destroy'])
         ->parameters([
@@ -106,6 +135,15 @@ Route::prefix('admin')->as('admin.')
     // La linguetta «Assemblee» della scheda della persona (decisione 651): solo lo studio, con «Vede le assemblee». Si legge e basta.
     Route::get('anagrafiche/{anagrafica}/assemblee', [\App\Http\Controllers\Anagrafiche\AnagraficaAssembleeController::class, 'index'])
         ->whereNumber('anagrafica')->name('anagrafiche.assemblee');
+
+    // Le azioni in blocco dell'elenco (decisione 946), prima di `Route::resource`: «categoria-in-blocco» non è un fornitore.
+    Route::post('fornitori/categoria-in-blocco', [\App\Http\Controllers\Fornitori\FornitoriInBloccoController::class, 'categoria'])
+        ->name('fornitori.categoria-in-blocco');
+    Route::get('fornitori/esporta-in-blocco', [\App\Http\Controllers\Fornitori\FornitoriInBloccoController::class, 'esporta'])
+        ->name('fornitori.esporta-in-blocco');
+    // Tutto l'elenco in Excel, in CSV o in stampa, con i filtri della pagina (decisione 1466).
+    Route::get('fornitori/esporta-elenco', [FornitoreController::class, 'esporta'])
+        ->name('fornitori.esporta-elenco');
 
     Route::resource('fornitori', FornitoreController::class)
         ->parameters([
@@ -134,6 +172,13 @@ Route::prefix('admin')->as('admin.')
             'fornitori' => 'fornitore',
             'anagrafiche' => 'anagrafica'
         ]);
+
+    // Le azioni in blocco della linguetta «Documenti» del fornitore (decisione 1006), prima di `Route::resource`: lì
+    // «zip-in-blocco» sarebbe un documento.
+    Route::get('fornitori/{fornitore}/documenti/zip-in-blocco', [FornitoreDocumentiInBloccoController::class, 'zip'])
+        ->whereNumber('fornitore')->name('fornitori.documenti.zip-in-blocco');
+    Route::post('fornitori/{fornitore}/documenti/elimina-in-blocco', [FornitoreDocumentiInBloccoController::class, 'elimina'])
+        ->whereNumber('fornitore')->name('fornitori.documenti.elimina-in-blocco');
 
     Route::resource('fornitori.documenti', FornitoreDocumentoController::class)
         ->except(['show'])   // mai scritta
@@ -173,11 +218,31 @@ Route::prefix('admin')->as('admin.')
     // nell'elenco — ed è arrivata dal forum nella beta.62: *«cliccando su una qualsiasi delle
     // categorie mi compare Call to undefined method»*. Una categoria non ha una pagina di
     // dettaglio: si crea, si rinomina e si elimina dall'elenco, come i referenti dei fornitori.
+    // La finestra di una categoria che non si può eliminare sposta i suoi documenti in un'altra (decisione 1356).
+    Route::post('categorie/{categoria}/sposta', [CategoriaDocumentoController::class, 'sposta'])
+        ->whereNumber('categoria')->name('categorie.sposta');
+
     Route::resource('categorie', CategoriaDocumentoController::class)
         ->parameters([
             'categorie' => 'categoria'
         ])
         ->only(['index', 'update', 'destroy']);
+
+    // Le azioni in blocco dell'agenda (decisione 946), prima di `Route::resource`.
+    Route::post('eventi/approva-in-blocco', [\App\Http\Controllers\Eventi\EventiInBloccoController::class, 'approva'])
+        ->name('eventi.approva-in-blocco');
+    Route::post('eventi/elimina-in-blocco', [\App\Http\Controllers\Eventi\EventiInBloccoController::class, 'elimina'])
+        ->name('eventi.elimina-in-blocco');
+
+    // Un evento trascinato nel calendario dell'agenda (Coda 1055).
+    Route::put('eventi/{evento}/sposta', \App\Http\Controllers\Eventi\SpostaEventoController::class)
+        ->whereNumber('evento')->name('eventi.sposta');
+
+    // Le categorie dell'agenda (Coda 936), prima di `Route::resource`.
+    Route::resource('eventi/categorie', \App\Http\Controllers\Eventi\CategoriaEventoController::class)
+        ->names('eventi.categorie')
+        ->parameters(['categorie' => 'categoriaEvento'])
+        ->only(['index', 'store', 'update', 'destroy']);
 
     Route::resource('eventi', EventoController::class)
         ->except(['show'])   // mai scritta
@@ -190,6 +255,20 @@ Route::prefix('admin')->as('admin.')
 
     Route::get('/fetch-categorie-eventi', EventiFetchCategorieController::class)
         ->name('categorie.eventi');
+
+    // Le azioni in blocco dell'elenco (decisioni 941 e 943): la regola dell'azione della scheda, segnalazione per segnalazione.
+    Route::post('segnalazioni/stato-in-blocco', [SegnalazioniInBloccoController::class, 'stato'])
+        ->name('segnalazioni.stato-in-blocco');
+    Route::post('segnalazioni/priorita-in-blocco', [SegnalazioniInBloccoController::class, 'priorita'])
+        ->name('segnalazioni.priorita-in-blocco');
+    Route::post('segnalazioni/assegna-in-blocco', [SegnalazioniInBloccoController::class, 'assegna'])
+        ->name('segnalazioni.assegna-in-blocco');
+    Route::post('segnalazioni/approva-in-blocco', [SegnalazioniInBloccoController::class, 'approva'])
+        ->name('segnalazioni.approva-in-blocco');
+    Route::post('segnalazioni/evidenza-in-blocco', [SegnalazioniInBloccoController::class, 'evidenza'])
+        ->name('segnalazioni.evidenza-in-blocco');
+    Route::post('segnalazioni/elimina-in-blocco', [SegnalazioniInBloccoController::class, 'elimina'])
+        ->name('segnalazioni.elimina-in-blocco');
 
     Route::resource('segnalazioni', SegnalazioneController::class)
         ->parameters([
@@ -246,6 +325,14 @@ Route::prefix('admin')->as('admin.')
     Route::post('commenti/elimina-in-blocco', [CommentiPaginaController::class, 'eliminaInBlocco'])
         ->name('commenti.elimina-in-blocco');
 
+    // Le azioni in blocco dell'elenco (decisione 946), prima di `Route::resource`.
+    Route::post('comunicazioni/approva-in-blocco', [\App\Http\Controllers\Comunicazioni\ComunicazioniInBloccoController::class, 'approva'])
+        ->name('comunicazioni.approva-in-blocco');
+    Route::post('comunicazioni/evidenza-in-blocco', [\App\Http\Controllers\Comunicazioni\ComunicazioniInBloccoController::class, 'evidenza'])
+        ->name('comunicazioni.evidenza-in-blocco');
+    Route::post('comunicazioni/elimina-in-blocco', [\App\Http\Controllers\Comunicazioni\ComunicazioniInBloccoController::class, 'elimina'])
+        ->name('comunicazioni.elimina-in-blocco');
+
     Route::resource('comunicazioni', ComunicazioneController::class)
         ->parameters([
             'comunicazioni' => 'comunicazione'
@@ -300,6 +387,19 @@ Route::prefix('admin')->as('admin.')
 
     Route::delete('allegati/{allegato}', [AllegatoController::class, 'destroy'])
         ->name('allegati.destroy');
+
+    // Le azioni in blocco dell'archivio (decisione 946), prima di `Route::resource`.
+    Route::post('documenti/approva-in-blocco', [\App\Http\Controllers\Documenti\DocumentiInBloccoController::class, 'approva'])
+        ->name('documenti.approva-in-blocco');
+    Route::post('documenti/categoria-in-blocco', [\App\Http\Controllers\Documenti\DocumentiInBloccoController::class, 'categoria'])
+        ->name('documenti.categoria-in-blocco');
+    // «Sposta in» del menu della card e della barra della selezione (decisioni 1356 e 1357): restano solo nella categoria scelta.
+    Route::post('documenti/sposta-in-blocco', [\App\Http\Controllers\Documenti\DocumentiInBloccoController::class, 'sposta'])
+        ->name('documenti.sposta-in-blocco');
+    Route::get('documenti/zip-in-blocco', [\App\Http\Controllers\Documenti\DocumentiInBloccoController::class, 'zip'])
+        ->name('documenti.zip-in-blocco');
+    Route::post('documenti/elimina-in-blocco', [\App\Http\Controllers\Documenti\DocumentiInBloccoController::class, 'elimina'])
+        ->name('documenti.elimina-in-blocco');
 
     // `only()` e non `except(['update'])`: l'`update` sta a parte qui sotto perché accetta anche
     // `POST` (i moduli con allegato). L'`except` però lasciava registrata anche `show`, che

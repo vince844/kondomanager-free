@@ -7,6 +7,7 @@ namespace App\Http\Resources\Fornitore;
 
 use App\Enums\Fiscale\TipoRitenuta;
 use App\Helpers\DateHelper;
+use App\Enums\RuoloRappresentanteFornitore;
 use App\Helpers\MoneyHelper;
 use App\Http\Resources\Anagrafica\AnagraficaResource;
 use App\Http\Resources\Fornitore\Categorie\CategoriaFornitoreResource;
@@ -83,6 +84,16 @@ class FornitoreResource extends JsonResource
 
             // --- Relazioni ---
             'referenti'             => AnagraficaResource::collection($this->whenLoaded('referenti')),
+
+            // --- Elenco dei fornitori (decisione 926): ci sono solo dove il controllore li carica ---
+            // Il ruolo del referente, con l'etichetta: `AnagraficaResource` non porta la pivot.
+            'referenti_ruoli'       => $this->whenLoaded('referenti', fn () => $this->referenti
+                ->map(fn ($r) => ['id' => $r->id, 'ruolo' => RuoloRappresentanteFornitore::tryFrom((string) ($r->pivot?->ruolo ?? ''))?->label()])
+                ->values()
+                ->all()),
+            // Tutte le fatture (con una non si elimina) e quelle da pagare (la scritta sulla card).
+            'fatture_count'         => $this->whenCounted('fatture'),
+            'fatture_da_pagare'     => $this->whenCounted('fatture_da_pagare'),
         ];
     }
 

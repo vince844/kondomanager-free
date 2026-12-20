@@ -17,7 +17,7 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { flushPromises, shallowMount, type VueWrapper } from '@vue/test-utils';
 import { router } from '@inertiajs/core';
-import vSelect from 'vue-select';
+import SelettoreDataOra from '@/components/SelettoreDataOra.vue';
 
 vi.mock('@inertiajs/vue3', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@inertiajs/vue3')>()),
@@ -53,13 +53,18 @@ function monta(campi: Record<string, unknown> = {}, programmazione: Record<strin
     });
 }
 
-const tendina = (pagina: VueWrapper) => pagina.findAllComponents(vSelect).find((c) => c.attributes('id') === 'stato')!;
-const valori = (pagina: VueWrapper) => (tendina(pagina).props('options') as { value: unknown }[]).map((o) => o.value);
-const campo = (pagina: VueWrapper) => pagina.find('input[data-campo="data-programmata"]');
+const bottone = (pagina: VueWrapper, chiave: 'published' | 'draft' | 'scheduled') => pagina.find(`button[data-pub="${chiave}"]`);
+const campo = (pagina: VueWrapper) => pagina.find('[data-campo="data-programmata"]');
 const mandato = () => vi.mocked(router.put).mock.calls.at(-1)![1] as Record<string, unknown>;
 
 async function scegli(pagina: VueWrapper, stato: unknown) {
-    tendina(pagina).vm.$emit('update:modelValue', stato);
+    const chiave = stato === true ? 'published' : stato === false ? 'draft' : 'scheduled';
+    await bottone(pagina, chiave).trigger('click');
+    await flushPromises();
+}
+
+async function impostaData(pagina: VueWrapper, valore: string) {
+    pagina.findComponent(SelettoreDataOra).vm.$emit('update:modelValue', valore);
     await flushPromises();
 }
 
@@ -77,9 +82,9 @@ describe('ComunicazioniEdit — una comunicazione programmata', () => {
         const pagina = monta();
         await flushPromises();
 
-        expect(tendina(pagina).props('modelValue')).toBe('scheduled');
+        expect(bottone(pagina, 'scheduled').attributes('aria-checked')).toBe('true');
         expect(campo(pagina).exists()).toBe(true);
-        expect((campo(pagina).element as HTMLInputElement).value).toBe('2027-01-15T09:00');
+        expect(pagina.findComponent(SelettoreDataOra).props('modelValue')).toBe('2027-01-15T09:00');
         // Decisione 504: con il fuso italiano la riga sotto la data non c'è.
         expect(pagina.find('[data-nota="fuso"]').exists()).toBe(false);
     });
@@ -102,7 +107,7 @@ describe('ComunicazioniEdit — una comunicazione programmata', () => {
     test('cambiata l\'ora, manda quella nuova', async () => {
         const pagina = monta();
         await flushPromises();
-        await campo(pagina).setValue('2027-02-01T18:30');
+        await impostaData(pagina, '2027-02-01T18:30');
 
         invia(pagina);
 
@@ -136,12 +141,12 @@ describe('ComunicazioniEdit — le altre comunicazioni', () => {
         const pagina = monta({ data_programmata: null });
         await flushPromises();
 
-        expect(tendina(pagina).props('modelValue')).toBe(false);
+        expect(bottone(pagina, 'draft').attributes('aria-checked')).toBe('true');
         expect(campo(pagina).exists()).toBe(false);
-        expect(valori(pagina)).toEqual(expect.arrayContaining([true, false, 'scheduled']));
+        expect(bottone(pagina, 'scheduled').exists()).toBe(true);
 
         await scegli(pagina, 'scheduled');
-        await campo(pagina).setValue('2027-01-15T09:00');
+        await impostaData(pagina, '2027-01-15T09:00');
         invia(pagina);
 
         expect(mandato()).toMatchObject({ is_published: false, data_programmata: '2027-01-15T09:00' });
@@ -151,7 +156,7 @@ describe('ComunicazioniEdit — le altre comunicazioni', () => {
         const pagina = monta({ is_published: true, data_programmata: null });
         await flushPromises();
 
-        expect(tendina(pagina).props('modelValue')).toBe(true);
+        expect(bottone(pagina, 'published').attributes('aria-checked')).toBe('true');
         expect(campo(pagina).exists()).toBe(false);
     });
 
@@ -159,6 +164,8 @@ describe('ComunicazioniEdit — le altre comunicazioni', () => {
         const pagina = monta({ is_approved: false, data_programmata: null }, { puo_programmare: false });
         await flushPromises();
 
-        expect(valori(pagina).sort()).toEqual([false, true]);
+        expect(bottone(pagina, 'published').exists()).toBe(true);
+        expect(bottone(pagina, 'draft').exists()).toBe(true);
+        expect(bottone(pagina, 'scheduled').exists()).toBe(false);
     });
 });

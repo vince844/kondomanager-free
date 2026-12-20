@@ -4,16 +4,22 @@ Copyright (C) Vincenzo Vecchio — KondoManager, https://github.com/vince844/kon
 Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 -->
 <script setup>
+/**
+ * La finestra di conferma di tutto il programma, nella forma delle altre finestre (Coda 1070): il titolo nero, i pulsanti piccoli in fondo a destra,
+ * prima l'azione e poi «Annulla». Il colore lo porta il pulsante: rosso se toglie qualcosa, arancio se chiede attenzione. All'apertura il fuoco resta
+ * su «Annulla»: Invio non conferma niente per sbaglio.
+ */
+import { computed } from 'vue'
+import { AlertDialogAction, AlertDialogCancel } from 'reka-ui'
+import { Check, LoaderCircle, Trash2, X } from 'lucide-vue-next'
 import {
   AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
-  AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { FILA_PULSANTI, ICONA, PULSANTE_AMBRA, PULSANTE_CHIARO, PULSANTE_ROSSO, PULSANTE_SCURO } from '@/lib/finestre/pulsanti'
 import { cn } from '@/lib/utils'
 
 const props = defineProps({
@@ -73,6 +79,14 @@ const sizeClass = {
   xl: 'max-w-3xl',
 }
 
+const pulsante = computed(() => ({ destructive: PULSANTE_ROSSO, warning: PULSANTE_AMBRA }[props.variant] ?? PULSANTE_SCURO))
+
+/** Il cestino per chi elimina, la spunta per chi conferma; le altre azioni rosse (uno storno, un annullamento) non hanno icona. */
+const icona = computed(() => {
+  if (props.variant !== 'destructive') return Check
+  return /^(Sì, )?(elimin|togli|rimuov)/i.test(props.confirmText) ? Trash2 : null
+})
+
 const emit = defineEmits(['update:modelValue', 'confirm', 'cancel'])
 
 const confirm = () => {
@@ -91,46 +105,28 @@ const onOpenChange = (open) => {
 
 <template>
   <AlertDialog :open="modelValue" @update:open="onOpenChange">
-    <AlertDialogContent :class="cn(sizeClass[size])">
-      <AlertDialogHeader>
-        <AlertDialogTitle :class="{
-            'text-red-600': variant === 'destructive',
-            'text-amber-600': variant === 'warning'
-        }">
-            {{ title }}
-        </AlertDialogTitle>
-        
-        <AlertDialogDescription class="text-sm text-slate-600">
+    <AlertDialogContent :class="cn('w-[calc(100%-2rem)] rounded-lg', sizeClass[size])">
+      <AlertDialogHeader class="text-left">
+        <AlertDialogTitle>{{ title }}</AlertDialogTitle>
+
+        <AlertDialogDescription>
           <slot>
             {{ description }}
           </slot>
         </AlertDialogDescription>
       </AlertDialogHeader>
-      
-      <AlertDialogFooter>
-        <AlertDialogCancel @click="cancel">{{ cancelText }}</AlertDialogCancel>
-        
-        <AlertDialogAction 
-            :disabled="loading || disabled" 
-            @click="confirm"
-            :class="{
-                'bg-red-600 hover:bg-red-700 focus:ring-red-600': variant === 'destructive',
-                'bg-amber-600 hover:bg-amber-700 focus:ring-amber-600': variant === 'warning',
-                // [FIX COLORE] Se default, non mettiamo classi background. 
-                // Così usa lo stile base del componente (Nero/Primary).
-                '': variant === 'default'
-            }"
-        >
-          <span v-if="loading" class="flex items-center gap-2">
-             <svg class="animate-spin -ml-1 mr-2 h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-             </svg>
-             {{ loadingText }}
-          </span>
-          <span v-else>{{ confirmText }}</span>
+
+      <div :class="FILA_PULSANTI" data-pulsanti-conferma>
+        <AlertDialogAction :class="pulsante" :disabled="loading || disabled" data-azione="conferma" @click="confirm">
+          <LoaderCircle v-if="loading" :class="[ICONA, 'animate-spin']" aria-hidden="true" />
+          <component :is="icona" v-else-if="icona" :class="ICONA" aria-hidden="true" />
+          <span>{{ loading ? loadingText : confirmText }}</span>
         </AlertDialogAction>
-      </AlertDialogFooter>
+        <AlertDialogCancel :class="PULSANTE_CHIARO" data-azione="annulla-conferma" @click="cancel">
+          <X :class="ICONA" aria-hidden="true" />
+          <span>{{ cancelText }}</span>
+        </AlertDialogCancel>
+      </div>
     </AlertDialogContent>
   </AlertDialog>
 </template>

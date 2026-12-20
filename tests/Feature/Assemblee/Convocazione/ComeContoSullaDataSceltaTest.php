@@ -58,7 +58,7 @@ it('la data scelta → «Come conto» rifatto su quella data → il compito e i 
         ->and($proposta['conto']['piede'])->toBe('Conto prudente: spedire un giorno prima non costa niente.')
         ->and($proposta['righe'])->toBe([
             'Puoi scegliere un altro giorno, da oggi in poi: si salva quando lo cambi.',
-            'Il compito «Spedire la convocazione entro il 03/12» è nell\'Action inbox; il promemoria per email arriva martedì 01/12 e giovedì 03/12.',
+            'Il compito «Spedire la convocazione entro il 03/12» è in «Da fare»; il promemoria per email arriva martedì 01/12 e giovedì 03/12.',
         ])
         ->and($proposta['raccomandate'])->toMatchArray(['scelta_da_te' => false, 'torna' => null, 'passata' => null])
         ->and($proposta['segue'])->toBe([]);
@@ -73,7 +73,7 @@ it('la data scelta → «Come conto» rifatto su quella data → il compito e i 
         ->and($scelta['raccomandate'])->toMatchArray(['scelta_da_te' => true, 'entro' => '2026-12-01', 'torna' => 'Torna alla proposta (gio 03/12)'])
         ->and($scelta['righe'])->toBe(['Scelta da te il 26/11/2026; la proposta del programma resta giovedì 03/12.'])
         ->and($scelta['segue'])->toBe([
-            'Il compito nell\'Action inbox: «Spedire la convocazione entro l\'01/12».',
+            'Il compito in «Da fare»: «Spedire la convocazione entro l\'01/12».',
             'Il promemoria per email: venerdì 27/11 e martedì 01/12.',
             'Le raccomandate stampate: nella tabella dei convocati, «entro l\'01/12».',
         ]);
@@ -128,13 +128,13 @@ it('il promemoria spento o senza server: le righe lo dicono', function () {
     $impostazioni->promemoria_convocazioni = false;
     $impostazioni->save();
     expect(ccdEntro($s, $a)['righe'][1])
-        ->toBe('Il compito «Spedire la convocazione entro il 03/12» è nell\'Action inbox; il promemoria per email è spento nelle impostazioni della posta.');
+        ->toBe('Il compito «Spedire la convocazione entro il 03/12» è in «Da fare»; il promemoria per email è spento nelle impostazioni della posta.');
 
     $impostazioni->promemoria_convocazioni = true;
     $impostazioni->save();
     Config::set('mail.default', 'log');
     expect(ccdEntro($s, $a)['righe'][1])
-        ->toBe('Il compito «Spedire la convocazione entro il 03/12» è nell\'Action inbox; il promemoria per email non parte: il programma non ha un server di posta.');
+        ->toBe('Il compito «Spedire la convocazione entro il 03/12» è in «Da fare»; il promemoria per email non parte: il programma non ha un server di posta.');
 });
 
 it('il giorno come si legge, a Roma: alle 00:30 di mercoledì 02/12 il promemoria di martedì 01/12 non si dice più', function () {
@@ -143,7 +143,7 @@ it('il giorno come si legge, a Roma: alle 00:30 di mercoledì 02/12 il promemori
 
     // Le 00:30 di Roma di mercoledì 02/12 sono ancora martedì 01/12 sul server.
     ConvocazioneDiViaRoma12::oggi('2026-12-02 00:30');
-    expect(ccdEntro($s, $a)['righe'][1])->toBe('Il compito «Spedire la convocazione entro il 03/12» è nell\'Action inbox; il promemoria per email arriva giovedì 03/12.')
+    expect(ccdEntro($s, $a)['righe'][1])->toBe('Il compito «Spedire la convocazione entro il 03/12» è in «Da fare»; il promemoria per email arriva giovedì 03/12.')
         ->and(ccdEntro($s, $a)['oggi'])->toBe('2026-12-02');
 });
 

@@ -11,6 +11,7 @@ use App\Enums\EventoTipo;
 use App\Models\Gestionale\RataQuote;
 use App\Services\Gestionale\CreditoService;
 use App\Services\Gestionale\InboxService;
+use App\Support\Portale\BonificoSegnalabile;
 use App\Helpers\MoneyHelper; 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -24,6 +25,9 @@ class PaymentReportingController extends Controller
     public function __invoke(Request $request, Evento $evento)
     {
         $this->authorize('reportPayment', $evento);
+        // Con «I condòmini vedono la loro posizione» spento il bonifico non si segnala (1505), nemmeno con una richiesta scritta a mano: niente compito
+        // per lo studio. Come la ricevuta e l'estratto conto del portale, 404.
+        abort_if(BonificoSegnalabile::spento($evento), 404);
 
         $currentStatus = $evento->meta['status'] ?? 'pending';
 
@@ -35,6 +39,11 @@ class PaymentReportingController extends Controller
         // qualsiasi cosa. «Niente da versare» viene prima: quella rata non si segnala nemmeno dopo l'emissione.
         if (($rifiuto = $this->nienteDaVersare($evento->meta ?? []) ?? $this->nonEmessa($evento->meta ?? [])) !== null) {
             return back()->withErrors(['evento' => $rifiuto]);
+        }
+        // Il credito della gestione della rata la copre per intero (decisioni 1536 e 1554 (4)): la pagina non mostra «Ho fatto il bonifico», e una
+        // richiesta scritta a mano non scrive un compito per lo studio. Anche con «usa il credito»: lo studio la compensa da sé.
+        if (BonificoSegnalabile::copertaDalCredito($request, $evento)) {
+            return back()->withErrors(['evento' => 'Il credito che hai su questa gestione copre già questa rata: la compensa lo studio, non devi fare altro.']);
         }
 
         $persona = $evento->anagrafiche->first()?->id;
@@ -230,7 +239,8 @@ class PaymentReportingController extends Controller
      */
     private function nonEmessa(array $meta): ?string
     {
-        if (! array_key_exists('is_emitted', $meta) || ! in_array($meta['is_emitted'], [false, 0, '0', 'false'], true) || ($meta['status'] ?? null) === 'rejected') {
+        // La regola è quella di `segnalabile` nel portale: un posto solo (tappa 13, T-S2).
+        if (! BonificoSegnalabile::nonEmessa($meta)) {
             return null;
         }
 
@@ -245,7 +255,7 @@ class PaymentReportingController extends Controller
      */
     private function nienteDaVersare(array $meta): ?string
     {
-        if (! array_key_exists('importo_restante', $meta) || (int) $meta['importo_restante'] > 0) {
+        if (! BonificoSegnalabile::nienteDaVersare($meta)) {
             return null;
         }
 

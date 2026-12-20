@@ -7,21 +7,21 @@
  * Coda 759 (1) e (2) e Coda 646 (1.12.0-beta.14, tappa 5), con le risposte di Vincenzo a D1 e D3 (decisione 707 (2) e (4)), come la bozza
  * approvata docs/design/beta14_importazione_bozza.html con la variante di D1:
  * - il riconoscimento: «Puoi proseguire lo stesso» solo per i file che non fermano niente; quello che ferma sta sopra, con «senza, persone e saldi non entrano»;
- * - l'anteprima con lo scarto: il motivo nel riquadro dei saldi e accanto al pulsante spento, «Ricarica i file», «Importa senza i saldi» con
- *   l'elenco di ciò che non entra, che manda la conferma con `senza_saldi`;
+ * - l'anteprima con lo scarto: il motivo nel riquadro dei saldi, la barra che ci manda, «Ricarica i file», «Importa senza i saldi» con
+ *   l'elenco di ciò che non entra nella sua finestra, che manda la conferma con `senza_saldi`;
  * - l'anteprima con i saldi che tornano: «Se non tornasse, i saldi non entrerebbero», e nessun «Importa senza i saldi»;
  * - l'avviso giallo dei due esercizi aperti, sopra il pulsante.
  * Le props sono come le mandano `ImportController::riconoscimento()` e `anteprima()`; nomi e cifre inventati.
  */
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { mount, type VueWrapper } from '@vue/test-utils';
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 
 const post = vi.fn();
 vi.mock('@inertiajs/vue3', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@inertiajs/vue3')>()),
     Head: { template: '<span />' },
     Link: { props: ['href'], template: '<a :href="href"><slot /></a>' },
-    usePage: () => ({ props: { flash: {} } }),
+    usePage: () => ({ url: '/importa-dati/u-1/anteprima', props: { flash: {} } }),
     router: { post: (...a: unknown[]) => post(...a), put: vi.fn(), delete: vi.fn() },
 }));
 (globalThis as Record<string, unknown>).route = (nome: string) => `/${nome}`;
@@ -79,13 +79,16 @@ afterEach(() => {
 });
 
 const pulsante = (w: VueWrapper, testo: string) => w.findAll('button').find((b) => b.text().trim().startsWith(testo));
+const importa = (w: VueWrapper) => w.find('[data-azione="importa"]');
 
 describe('l\'anteprima con i saldi che non entrano', () => {
-    test('il pulsante principale è spento, il motivo sta accanto e nel riquadro dei saldi, e c\'è «Ricarica i file»', () => {
+    test('il pulsante principale è spento, il motivo sta nel riquadro dei saldi, la barra ci manda, e c\'è «Ricarica i file»', () => {
         pagina = mount(Anteprima, { props: anteprima({}, CON_LO_SCARTO) as never, global: { stubs: STUBS, mocks: MOCKS } });
 
-        expect(pulsante(pagina, 'Importa 14 record')?.attributes('disabled')).toBeDefined();
-        expect(pagina.find('[data-motivo-pulsante]').text()).toBe('Lo scarto è di € 10,00: la somma dei saldi letti non torna con il totale scritto nel riparto.');
+        expect(importa(pagina).attributes('disabled')).toBeDefined();
+        expect(pagina.find('[data-titolo-barra]').text()).toBe('I saldi non entrano.');
+        expect(pagina.find('[data-piede]').text()).toContain('Correggi i file e ricaricali, oppure importa il resto senza i saldi.');
+        expect(pagina.find('[data-saldi-motivo]').text()).toContain('Lo scarto è di € 10,00: la somma dei saldi letti non torna con il totale scritto nel riparto.');
         expect(pagina.find('[data-saldi-motivo]').text()).toContain('I saldi non entrano.');
         expect(pagina.find('[data-saldi-motivo]').text()).toContain('una cella cambiata, una riga in più o in meno');
         expect(pagina.text()).not.toContain('non ti farei proseguire');
@@ -95,14 +98,18 @@ describe('l\'anteprima con i saldi che non entrano', () => {
     test('«Importa senza i saldi» dice prima che cosa non entra e chi scrive i saldi, e manda la conferma senza i saldi', async () => {
         pagina = mount(Anteprima, { props: anteprima({}, CON_LO_SCARTO) as never, global: { stubs: STUBS, mocks: MOCKS } });
 
-        const avviso = pagina.find('[data-senza-saldi]').text();
-        expect(avviso).toContain('Con «Importa senza i saldi» entra tutto il resto.');
-        expect(avviso).toContain('Saldi di apertura: 6 posizioni dal riparto consuntivo');
-        expect(avviso).toContain('I saldi li scrivi tu, dopo, dalla pagina «Saldi iniziali» del condominio');
-
         const senza = pulsante(pagina, 'Importa senza i saldi');
         expect(senza?.attributes('disabled')).toBeUndefined();
         await senza!.trigger('click');
+        await flushPromises();
+        expect(post, 'prima si legge che cosa non entra').not.toHaveBeenCalled();
+
+        const finestra = document.body.querySelector('[role="alertdialog"]')!;
+        expect(finestra.textContent).toContain('Entra tutto il resto. Non entrano:');
+        expect(finestra.textContent).toContain('Saldi di apertura: 6 posizioni dal riparto consuntivo');
+        expect(finestra.textContent).toContain('I saldi li scrivi tu, dopo, dalla pagina «Saldi iniziali» del condominio');
+
+        [...finestra.querySelectorAll('button')].find((b) => b.textContent!.trim() === 'Importa senza i saldi')!.click();
         expect(post).toHaveBeenCalledWith('/import.conferma', { senza_saldi: true }, expect.anything());
     });
 
@@ -120,7 +127,7 @@ describe('l\'anteprima con i saldi che tornano', () => {
         pagina = mount(Anteprima, { props: anteprima({ scarto: '€ 0,00', quadra: true }, { confermabile: true }) as never, global: { stubs: STUBS, mocks: MOCKS } });
 
         expect(pulsante(pagina, 'Importa senza i saldi')).toBeUndefined();
-        expect(pulsante(pagina, 'Importa 14 record')?.attributes('disabled')).toBeUndefined();
+        expect(importa(pagina).attributes('disabled')).toBeUndefined();
         expect(pagina.text()).toContain('Se non tornasse, i saldi non entrerebbero.');
         expect(pagina.find('[data-saldi-motivo]').exists()).toBe(false);
     });
@@ -140,7 +147,7 @@ describe('l\'anteprima con i saldi che tornano', () => {
         const avviso = pagina.find('[data-esercizi-aperti]');
         expect(avviso.text()).toContain('Resteranno aperti due esercizi: «2025» e «2026».');
         expect(avviso.text()).toContain('vanno nel «2026»');
-        expect(pulsante(pagina, 'Importa 14 record')?.attributes('disabled')).toBeUndefined();
+        expect(importa(pagina).attributes('disabled')).toBeUndefined();
     });
 });
 

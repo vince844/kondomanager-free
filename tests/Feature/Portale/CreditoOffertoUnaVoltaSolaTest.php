@@ -38,10 +38,14 @@ use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
+require_once __DIR__ . '/../../Support/agendaDelPortale.php';
+
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
     $this->seed(RolesAndPermissionsSeeder::class);
+    // I promemoria delle rate arrivano al portale solo con le cifre del portale accese (tappa 13).
+    cifreDelPortaleAccese();
 });
 
 /**
@@ -84,13 +88,18 @@ function couAnna(int $credito = 30000, int $importoRata = 55000): array
     return ['user' => $user, 'piano' => $piano, 'rata1' => $eventi[1], 'rata2' => $eventi[2], 'quota0' => $quote[0], 'quota1' => $quote[1], 'quota2' => $quote[2]];
 }
 
-/** Il `meta` di un promemoria come lo vede il condòmino nella dashboard del portale (senza filtri) o nell'agenda. */
+/**
+ * Il `meta` di un promemoria come lo vede il condòmino: nel promemoria della rata dell'agenda del portale. Dalla 1.13.0-beta.5 (tappa 12) la Casa legge
+ * le stesse date dell'agenda, con lo stesso calcolo, e della rata mostra l'importo e lo stato: con `dashboard` la prova guarda anche che la rata ci sia.
+ */
 function couMetaServito($test, array $s, Evento $evento, string $pagina = 'dashboard'): array
 {
-    $rotta = $pagina === 'dashboard' ? 'user.dashboard' : 'user.eventi.index';
-    $eventi = collect($test->actingAs($s['user'])->get(route($rotta))->assertOk()->viewData('page')['props']['eventi']['data'])->keyBy('id');
+    if ($pagina === 'dashboard') {
+        $casa = $test->actingAs($s['user'])->get(route('user.dashboard'))->assertOk()->viewData('page')['props']['agenda'];
+        expect(collect($casa)->pluck('id')->all())->toContain('rata-' . $evento->id);
+    }
 
-    return $eventi[$evento->id]['meta'];
+    return promemoriaNellAgendaDelPortale($s['user'])[$evento->id]['meta'];
 }
 
 it('rata 1: il credito di € 300,00 si offre, e nessun arretrato', function () {

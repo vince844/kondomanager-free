@@ -5,6 +5,7 @@
 
 namespace App\Http\Controllers\Notifications;
 
+use App\Support\Notifiche\PreferenzeDegliAvvisi;
 use App\Http\Controllers\Controller;
 use App\Models\NotificationPreference;
 use App\Services\NotificationPreferenceService;
@@ -43,7 +44,7 @@ class NotificationPreferenceController extends Controller
             ->pluck('enabled', 'type')
             ->toArray();
 
-        $preferences = collect($types)->map(function ($meta, $type) use ($saved) {
+        $preferences = collect($types)->map(function ($meta, $type) use ($saved, $user) {
             $labelKey = "settings.notification_types.{$type}.label";
             $descKey = "settings.notification_types.{$type}.description";
 
@@ -51,7 +52,8 @@ class NotificationPreferenceController extends Controller
                 'type' => $type,
                 'label' => __($labelKey),
                 'description' => __($descKey),
-                'enabled' => $saved[$type] ?? false,
+                // Senza una scelta salvata, il predefinito del tipo (decisione 1479): la pagina dice ciò che parte.
+                'enabled' => $saved[$type] ?? PreferenzeDegliAvvisi::accesa($user, $type),
             ];
         })->values();
 

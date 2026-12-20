@@ -10,4 +10,8 @@ export interface Categoria {
   description?: string;
   documenti_count: number;
   documenti: Documento[];
+  /** Gli allegati (di fatture, persone, fornitori) che la usano: non stanno nell'archivio, ma ne impediscono l'eliminazione. */
+  allegati_count?: number;
+  /** «Fatture»: la usa il programma per gli allegati delle fatture, si rinomina e non si elimina. */
+  del_programma?: boolean;
 }

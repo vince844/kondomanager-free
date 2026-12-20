@@ -786,6 +786,15 @@ final class GestiDelRegistro
     }
 
     /**
+     * Un gesto dello studio sul portale dei condòmini (tappa 15, decisione 684): «Assemblea ordinaria del 15/12/2026: mostrata ai convocati nel portale», con il
+     * motivo nel perché quando si toglie. Una riga sola sull'assemblea, nella sua «Storia».
+     */
+    public static function nelPortale(\App\Models\Assemblee\Assemblea $assemblea, string $frase, ?string $perche = null): Gesto
+    {
+        return self::sullAssemblea($assemblea)->perche($perche)->riepilogo(self::nomeDellAssemblea($assemblea) . ': ' . $frase);
+    }
+
+    /**
      * Un gesto della sala che non è una riga (il voto prima della conferma, il segno del conflitto, la dichiarazione): le scritture dentro si contano nel lotto
      * e la riga non si scrive. La riga arriva con la conferma, con i voti nel lotto (decisione 518, una riga per lotto).
      */

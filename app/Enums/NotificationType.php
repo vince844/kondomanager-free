@@ -62,6 +62,17 @@ enum NotificationType: string
     // Gli errori (1.12.0-beta.14, decisione 701): un condòmino o un collaboratore ha avvisato lo studio di un errore dalla pagina d'errore.
     case ERROR_REPORTED = 'error_reported';
 
+    // Gli avvisi del portale (1.13.0-beta.5, tappa 11, decisioni 1478 e 1479), nel gruppo `portale` di `config/notifications.php`: li governa la
+    // pagina «Avvisi per email» del condòmino. «Lo studio risponde» parte da oggi (il commento nuovo di chi ha il pannello a una segnalazione); gli
+    // altri cinque sono dichiarati e li manda la tappa della loro funzione (la conferma e il bonifico la 12 e la 13, l'assemblea, la delega e il
+    // verbale la 14).
+    case NEW_COMMENT_FROM_STUDIO = 'new_comment_from_studio';
+    case COMMUNICATION_TO_CONFIRM = 'communication_to_confirm';
+    case MEETING_IN_PORTAL = 'meeting_in_portal';
+    case MEETING_PROXY = 'meeting_proxy';
+    case MEETING_MINUTES = 'meeting_minutes';
+    case TRANSFER_REVIEWED = 'transfer_reviewed';
+
     /**
      * Get a human-readable label for the notification type.
      *
@@ -107,6 +118,14 @@ enum NotificationType: string
 
             // Gli errori
             self::ERROR_REPORTED => 'Errore avvisato',
+
+            // Il portale
+            self::NEW_COMMENT_FROM_STUDIO => 'Lo studio risponde (segnalazioni)',
+            self::COMMUNICATION_TO_CONFIRM => 'Comunicazione da confermare',
+            self::MEETING_IN_PORTAL => 'Assemblea nel portale',
+            self::MEETING_PROXY => 'Delega per l\'assemblea',
+            self::MEETING_MINUTES => 'Verbale dell\'assemblea',
+            self::TRANSFER_REVIEWED => 'Bonifico rivisto dallo studio',
         };
     }
 }

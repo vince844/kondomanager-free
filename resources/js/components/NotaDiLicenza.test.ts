@@ -11,6 +11,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { ancoraVecchio } from '@/lib/cartelleAncoraVecchie';
 
 const pagina = vi.hoisted(() => ({ props: {} as Record<string, unknown> }));
 vi.mock('@inertiajs/vue3', async (importOriginal) => ({
@@ -41,7 +42,7 @@ describe('NotaDiLicenza', () => {
         const riga = mount(NotaDiLicenza);
 
         // Le parti si separano con un «·» che la riga mette fra una e l'altra (con lo spazio del contenitore, non nel testo).
-        const parti = riga.findAll('span, a, button').map((e) => e.text()).filter((t) => t !== '·');
+        const parti = riga.findAll('span, a:not([data-sito]), button').map((e) => e.text()).filter((t) => t !== '·');
 
         expect(parti.join(' · ')).toBe('© Vincenzo Vecchio — KondoManager · Licenza GNU AGPL-3.0 · Note legali · Codice sorgente');
     });
@@ -49,7 +50,15 @@ describe('NotaDiLicenza', () => {
     test('la licenza va al testo della GNU AGPL e il codice sorgente al repository giusto', () => {
         const href = mount(NotaDiLicenza).findAll('a').map((a) => a.attributes('href'));
 
-        expect(href).toEqual(['https://www.gnu.org/licenses/agpl-3.0.html', 'https://github.com/vince844/kondomanager-free']);
+        expect(href).toEqual(['https://kondomanager.com', 'https://www.gnu.org/licenses/agpl-3.0.html', 'https://github.com/vince844/kondomanager-free']);
+    });
+
+    test('«KondoManager» porta al sito, con nofollow (decisione 962 (3))', () => {
+        const sito = mount(NotaDiLicenza).get('a[data-sito]');
+
+        expect(sito.text()).toBe('KondoManager');
+        expect(sito.attributes('href')).toBe('https://kondomanager.com');
+        expect(sito.attributes('rel')!.split(' ')).toEqual(expect.arrayContaining(['nofollow', 'noopener']));
     });
 
     test('«Note legali» è un pulsante e lo stato si apre al clic', async () => {
@@ -114,10 +123,11 @@ describe('le pagine che mostrano la nota', () => {
     const file = [
         'layouts/auth/AuthCardLayout.vue',
         'pages/Welcome.vue', 'components/Footer.vue', 'layouts/app/AppSidebarLayout.vue',
-        // Le pagine dell'aggiornamento e l'esito del ripristino non hanno layout: la nota è in fondo, sotto il riquadro.
+        // La conferma del database, le novità e l'esito del ripristino non hanno layout: la nota è in fondo, sotto il riquadro.
         // `system/upgrade/Launch.vue` no: è il passaggio di un secondo e mezzo che invia da solo il modulo all'installatore, senza un piè di pagina.
-        'pages/system/upgrade/Index.vue', 'pages/system/upgrade/Confirm.vue', 'pages/system/upgrade/Changelog.vue',
-        'pages/system/upgrade/Disabled.vue', 'pages/impostazioni/RestoreResult.vue',
+        'pages/system/upgrade/Confirm.vue', 'pages/system/upgrade/Changelog.vue', 'pages/impostazioni/RestoreResult.vue',
+        // Le due pagine «Aggiornamenti» finché sono ancora nella grafica di prima (`lib/cartelleAncoraVecchie.ts`): la nota la montano da sé.
+        ...['pages/system/upgrade/Index.vue', 'pages/system/upgrade/Disabled.vue'].filter((p) => ancoraVecchio(p)),
     ];
 
     test.each(file)('%s monta NotaDiLicenza e non ha la vecchia nota', (percorso) => {
@@ -126,6 +136,21 @@ describe('le pagine che mostrano la nota', () => {
         expect(sorgente).toContain('<NotaDiLicenza');
         expect(sorgente).not.toContain('Powered by');
         expect(sorgente).not.toContain('github.com/KondoManager');
+    });
+});
+
+// Arrivano nella cornice delle impostazioni con la loro tappa della beta.5 (`lib/cartelleAncoraVecchie.ts`): fino ad allora montano la nota da sé.
+const AGGIORNAMENTI = ['pages/system/upgrade/Index.vue', 'pages/system/upgrade/Disabled.vue'].filter((p) => !ancoraVecchio(p));
+
+describe.skipIf(AGGIORNAMENTI.length === 0)('le pagine «Aggiornamenti» delle impostazioni', () => {
+    const radice = resolve(__dirname, '..');
+
+    // Sono nella cornice delle impostazioni: la nota la mostra il piè di pagina del layout, una volta sola.
+    test.each(AGGIORNAMENTI)('%s prende la nota dal layout e non la monta due volte', (percorso) => {
+        const sorgente = readFileSync(resolve(radice, percorso), 'utf8');
+
+        expect(sorgente).toContain("@/layouts/AppLayout.vue");
+        expect(sorgente).not.toContain('<NotaDiLicenza');
     });
 });
 

@@ -4,7 +4,7 @@
 // @vitest-environment jsdom
 
 /**
- * L'avviso del pianificatore in cima alla dashboard: il pulsante del rimedio porta dove si cambia, «Aggiungi la seconda riga» apre la guida
+ * L'avviso del pianificatore in cima alla dashboard: il pulsante del rimedio porta dove si cambia, «Mostra la riga da aggiungere» apre la guida
  * con la riga da copiare, e chi non gestisce le impostazioni non ha pulsanti. Che la dashboard lo mostri solo con il dato: `Dashboard.test.ts`.
  * Le frasi: `resources/js/lib/pianificatore/avvisoDelPianificatore.test.ts`; il server: `tests/Feature/Dashboard/AvvisoDelPianificatoreTest.php`.
  */
@@ -27,7 +27,7 @@ const dati = (d: Partial<Dati>): Dati => ({
 function monta(d: Partial<Dati>) {
     return mount(AvvisoPianificatore, {
         props: { avviso: dati(d) },
-        global: { stubs: { PianificatoreFermoGuide: { props: ['open', 'comando'], template: '<div data-testid="guida" :data-open="open" :data-comando="comando" />' } } },
+        global: { stubs: { PianificatoreFermoGuide: { props: ['open', 'comando', 'rimedio'], template: '<div data-testid="guida" :data-open="open" :data-comando="comando" :data-rimedio="rimedio" />' } } },
     });
 }
 
@@ -45,9 +45,19 @@ describe('il rimedio', () => {
     test('con la riga sola il pulsante apre la guida con la riga da copiare', async () => {
         const w = monta({ tipo: 'arretrato', lavori_in_attesa: 3, rimedio: 'seconda_riga', link: null, comando: '* * * * * php /srv/km/artisan queue:work' });
         expect(w.find('[data-testid="guida"]').attributes('data-open')).toBe('false');
+        expect(w.find('[data-testid="avviso-pianificatore-rimedio"]').text()).toBe('Mostra la riga da aggiungere');
+        expect(w.find('[data-testid="avviso-pianificatore"]').attributes('data-tono')).toBe('ambra');
         await w.find('[data-testid="avviso-pianificatore-rimedio"]').trigger('click');
         expect(w.find('[data-testid="guida"]').attributes('data-open')).toBe('true');
         expect(w.find('[data-testid="guida"]').attributes('data-comando')).toContain('queue:work');
+        expect(w.find('[data-testid="guida"]').attributes('data-rimedio')).toBe('seconda_riga');
+    });
+
+    test('con il pianificatore interno: grigio, «Non devi fare niente», nessun rimedio con il pulsante (decisione 1207)', () => {
+        const w = monta({ tipo: 'arretrato', lavori_in_attesa: 1, rimedio: 'alle_richieste', link: null });
+        expect(w.find('[data-testid="avviso-pianificatore"]').attributes('data-tono')).toBe('neutro');
+        expect(w.text()).toContain('Non devi fare niente');
+        expect(w.find('[data-testid="avviso-pianificatore-rimedio"]').exists()).toBe(false);
     });
 
     test('dove lo gestisce chi ospita c\'è la frase e la guida, nessun rimedio con il pulsante', () => {

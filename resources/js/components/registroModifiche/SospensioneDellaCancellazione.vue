@@ -18,14 +18,15 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
  */
 import { computed, onMounted, ref } from 'vue';
 import axios from 'axios';
-import { LoaderCircle, PauseCircle, ShieldAlert } from 'lucide-vue-next';
+import { Check, LoaderCircle, PauseCircle, ShieldAlert, X } from 'lucide-vue-next';
 import InputError from '@/components/InputError.vue';
-import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { usePermission } from '@/composables/permissions';
 import { messaggioDiErrore, testoSospesa, type StatoSospensione } from '@/lib/registroModifiche/casiSpeciali';
+import { FILA_PULSANTI, ICONA, PULSANTE_CHIARO, PULSANTE_SCURO } from '@/lib/finestre/pulsanti';
+import { CAMPO_LUNGO } from '@/lib/moduli/campi';
 
 const props = defineProps<{ condominioId: number; condominioNome?: string; senzaPulsante?: boolean }>();
 const emit = defineEmits<{ (e: 'cambiata', stato: StatoSospensione): void }>();
@@ -111,7 +112,7 @@ defineExpose({ apri, stato });
         <Dialog v-model:open="aperta">
             <DialogContent class="sm:max-w-lg">
                 <form class="space-y-4" @submit.prevent="conferma">
-                    <DialogHeader class="space-y-2">
+                    <DialogHeader class="space-y-2 text-left">
                         <DialogTitle>{{ stato.sospesa ? 'Cancellazione sospesa' : 'Sospendi la cancellazione automatica' }}</DialogTitle>
                         <DialogDescription v-if="stato.sospesa" data-testid="stato">
                             {{ testoSospesa(stato) }}<template v-if="stato.da">. Sospesa da {{ stato.da }}.</template>
@@ -130,9 +131,10 @@ defineExpose({ apri, stato });
                     </div>
 
                     <div v-if="stato.puo_cambiare" class="grid gap-2">
-                        <Label for="motivo-sospensione">{{ stato.sospesa ? 'Perché la togli' : 'Perché' }}</Label>
+                        <Label for="motivo-sospensione" class="text-xs font-semibold">{{ stato.sospesa ? 'Perché la togli' : 'Perché' }}</Label>
                         <Textarea
                             id="motivo-sospensione"
+                            :class="CAMPO_LUNGO"
                             v-model="motivo"
                             rows="3"
                             maxlength="1000"
@@ -142,13 +144,17 @@ defineExpose({ apri, stato });
                         <InputError :message="errore" />
                     </div>
 
-                    <DialogFooter class="gap-2">
-                        <Button type="button" variant="secondary" @click="aperta = false">{{ stato.puo_cambiare ? 'Annulla' : 'Chiudi' }}</Button>
-                        <Button v-if="stato.puo_cambiare" type="submit" :disabled="inCorso" data-testid="conferma">
-                            <LoaderCircle v-if="inCorso" class="h-4 w-4 animate-spin" />
-                            {{ stato.sospesa ? 'Togli la sospensione' : 'Sospendi la cancellazione' }}
-                        </Button>
-                    </DialogFooter>
+                    <div :class="FILA_PULSANTI">
+                        <button v-if="stato.puo_cambiare" type="submit" :class="PULSANTE_SCURO" :disabled="inCorso" data-testid="conferma">
+                            <LoaderCircle v-if="inCorso" :class="[ICONA, 'animate-spin']" aria-hidden="true" />
+                            <Check v-else :class="ICONA" aria-hidden="true" />
+                            <span>{{ stato.sospesa ? 'Togli la sospensione' : 'Sospendi la cancellazione' }}</span>
+                        </button>
+                        <button type="button" :class="PULSANTE_CHIARO" @click="aperta = false">
+                            <X :class="ICONA" aria-hidden="true" />
+                            <span>{{ stato.puo_cambiare ? 'Annulla' : 'Chiudi' }}</span>
+                        </button>
+                    </div>
                 </form>
             </DialogContent>
         </Dialog>

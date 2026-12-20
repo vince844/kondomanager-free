@@ -8,10 +8,13 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 import UserInfo from '@/components/UserInfo.vue';
 import { DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
 import { Link, router } from '@inertiajs/vue3';
-import { LogOut, UserRound } from 'lucide-vue-next';
+import { LogOut, Palette, UserRound } from 'lucide-vue-next';
 import { trans } from 'laravel-vue-i18n';
 import type { User } from '@/types';
+import { useMenuAmministratore } from '@/composables/useMenuAmministratore';
 import { cancellaIlLavoroSenzaRete, contaIlLavoroNonArrivato } from '@/lib/senzaRete/uscita';
+
+const { apriAspetto } = useMenuAmministratore();
 
 interface Props {
     user: User;
@@ -52,6 +55,12 @@ async function handleLogout() {
                 <UserRound class="mr-2 h-4 w-4" />
                 {{ trans('settings.layout.nav.profile') }}
             </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem :as-child="true">
+            <button type="button" data-azione="aspetto" class="flex w-full cursor-pointer items-center" @click="apriAspetto">
+                <Palette class="mr-2 h-4 w-4" />
+                Aspetto
+            </button>
         </DropdownMenuItem>
     </DropdownMenuGroup>
     <DropdownMenuSeparator />

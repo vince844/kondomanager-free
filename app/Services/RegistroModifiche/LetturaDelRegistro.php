@@ -219,12 +219,29 @@ final class LetturaDelRegistro
             'scheda' => ['tipo' => $riga->scheda_tipo ?? $riga->oggetto_tipo, 'id' => $riga->scheda_tipo !== null ? $riga->scheda_id : $riga->oggetto_id],
             'riepilogo' => $riga->riepilogo,
             'perche' => $riga->perche,
-            'campi' => array_map(fn ($c) => ['chiave' => $c['chiave'] ?? null, 'etichetta' => $c['etichetta'] ?? null, 'prima' => $c['prima'] ?? null,
+            'campi' => array_map(fn ($c) => ['chiave' => $c['chiave'] ?? null, 'etichetta' => self::etichetta($riga, $c), 'prima' => $c['prima'] ?? null,
                 'dopo' => $c['dopo'] ?? null, 'segreto' => (bool) ($c['segreto'] ?? false)], $riga->campi ?? []),
             'rimando' => $riga->rimando,
             'oscurata' => $riga->oscurata_il !== null,
             'annullata_dal_ripristino_del' => $annullata === null ? null : $annullata['avvenuta_il']->copy()->setTimezone($fuso)->format('d/m/Y'),
         ];
+    }
+
+    /**
+     * Il nome del dato come lo legge la pagina. I condomìni di una persona si leggono «Condomini collegati» (decisione 1009): «Condomini» da solo, sotto
+     * «Dato cambiato:», non diceva che erano quelli a cui la persona è collegata. La riga resta scritta com'è, perché è firmata: cambia solo la lettura,
+     * e vale per le righe di prima e per quelle nuove. I condomìni di un documento o di una comunicazione restano «Condomini».
+     *
+     * @param array<string, mixed> $campo
+     */
+    private static function etichetta(RegistroModifica $riga, array $campo): ?string
+    {
+        $etichetta = $campo['etichetta'] ?? null;
+        if ($riga->oggetto_tipo === 'anagrafica' && ($campo['chiave'] ?? null) === 'condomini' && $etichetta === 'Condomini') {
+            return 'Condomini collegati';
+        }
+
+        return $etichetta;
     }
 
     /**

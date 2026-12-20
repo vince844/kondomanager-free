@@ -5,6 +5,8 @@
 
 namespace App\Listeners\Notifiche;
 
+use App\Support\Comunicazioni\AvvisoDellaComunicazioneNuova;
+use App\Support\Notifiche\DestinatariDelPortale;
 use App\Enums\NotificationType;
 use App\Events\Notifiche\DestinatariDaAvvisare;
 use App\Models\Anagrafica;
@@ -88,10 +90,16 @@ class AvvisaIDestinatari implements ShouldQueue
 
             $aggiornamento = $event->motivo === 'aggiornato';
 
+            // La comunicazione nuova che chiede la conferma di lettura: «Comunicazione da confermare» al posto di «Nuova comunicazione», uno dei due.
+            if (! $aggiornamento && $event->oggetto instanceof Comunicazione) {
+                $prefNuovo = AvvisoDellaComunicazioneNuova::tipo($event->oggetto);
+                $classeNuovo = AvvisoDellaComunicazioneNuova::classe($event->oggetto);
+            }
+
             $anagrafiche = $this->filterByNotificationPreference(
                 Anagrafica::whereIn('id', $event->anagraficaIds),
                 $aggiornamento ? $prefAggiornato : $prefNuovo
-            )->get()->unique('email')->values();
+            )->get()->values();
 
             if ($anagrafiche->isEmpty()) {
                 return;
@@ -99,7 +107,8 @@ class AvvisaIDestinatari implements ShouldQueue
 
             $classe = $aggiornamento ? $classeAggiornato : $classeNuovo;
 
-            Notification::send($anagrafiche, new $classe($event->oggetto));
+            // All'email dell'account di chi ce l'ha, non a quella dell'anagrafica (decisione 1477, `DestinatariDelPortale`).
+            Notification::send(DestinatariDelPortale::degliAccount($anagrafiche), new $classe($event->oggetto));
 
         } catch (\Exception $e) {
             // Stesso trattamento dei listener di creazione: l'avviso non deve far fallire la

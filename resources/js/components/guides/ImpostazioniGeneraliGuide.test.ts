@@ -32,6 +32,7 @@ const sorgenti = [
     'resources/js/components/registroModifiche/StoriaDellaScheda.vue',
     'resources/js/components/GestionaleHeader.vue',
     'resources/js/layouts/gestionale/StrutturaLayout.vue',
+    'resources/js/components/impostazioni/RigaImmagineOnline.vue',
 ].map(leggi).join('\n').replace(/\\'/g, '\'').replace(/\s+/g, ' ');
 
 let w: VueWrapper | null = null;
@@ -69,7 +70,7 @@ const CAMPI: Record<string, string> = {
 describe('la guida delle impostazioni generali', () => {
     test('aperta mostra le sue parti; chiusa non c\'è', async () => {
         const t = await apri();
-        for (const parte of ['Guida: impostazioni generali', 'Questa installazione', 'Il programma', 'Chi si registra', 'Segnalazioni, comunicazioni e allegati', 'Sicurezza ed errori']) {
+        for (const parte of ['Guida: impostazioni generali', 'Questa installazione', 'Il programma', 'Il logo online', 'Chi si registra', 'Segnalazioni, comunicazioni e allegati', 'Sicurezza ed errori']) {
             expect(t).toContain(parte);
         }
         w!.unmount();

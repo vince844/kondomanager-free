@@ -83,7 +83,7 @@ return [
             'budget_description' => 'O validador de orçamento monitoriza em tempo real se as prestações geradas cobrem todas as despesas previstas.',
             'alerts_title' => 'Alertas operacionais',
             'alerts_description' => 'O sistema sinaliza anomalias fiscais ou falta de fundos antes de se tornarem problemas contabilísticos.',
-            'inbox_title' => 'Inbox condominial',
+            'inbox_title' => 'A fazer',
             'inbox_description' => 'Faça a gestão de pedidos e tarefas deste edifício com ações rápidas para responder de imediato.',
         ],
         'coverage' => [
@@ -140,9 +140,9 @@ return [
             'coming_soon' => 'Em breve',
         ],
         'inbox' => [
-            'title' => 'Inbox operacional',
+            'title' => 'A fazer',
             'activities_count' => ':count ATIVIDADES',
-            'empty' => 'Inbox vazia',
+            'empty' => 'Nada a fazer',
             'badges' => [
                 'to_verify' => 'POR VERIFICAR',
                 'expired' => 'EXPIRADO',

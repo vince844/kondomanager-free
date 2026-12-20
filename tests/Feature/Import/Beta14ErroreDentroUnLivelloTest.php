@@ -201,6 +201,11 @@ it('il rimedio dice il vero: «Riprendi», l\'anteprima mostra quello che è gi�
         ->and(Immobile::count())->toBeGreaterThan(0)
         ->and(DB::table('anagrafica_immobile')->count())->toBeGreaterThan(0)
         ->and(collect($batch->fresh()->rapporto['livelli'])->every(fn ($l) => $l['rilievi'] === []))->toBeTrue();
+
+    // L'esito: le persone entrate alla prima conferma «c'erano già», non sono «ripetute nei file», e sono contate una volta.
+    $persone = Anagrafica::count();
+    $this->actingAs($utente)->get(route('import.esito', $batch->uuid))->assertOk()
+        ->assertInertia(fn ($p) => $p->where('saltati.soggetti', ['gia' => $persone, 'ripetuti' => 0, 'fuori' => 0]));
 });
 
 it('un errore nel primo livello: il rapporto dice che non è entrato niente', function () {

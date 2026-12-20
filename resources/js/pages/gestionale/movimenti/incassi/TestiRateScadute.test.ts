@@ -20,10 +20,15 @@ describe('i testi delle guide', () => {
         expect(s).not.toContain('tracciato per i futuri solleciti');
     });
 
+    // Dalla decisione 947 i testi della pagina stanno nella sua Guida (`GuidaSchedaFornitore.vue`, variante `debiti`):
+    // la guardia legge le due.
     test('la pagina del fornitore non promette un incrocio con i condòmini, e non dice «morosità»', () => {
-        const s = sorgente('resources/js/pages/fornitori/FornitoreSituazioneDebitoria.vue');
-        expect(s).not.toContain('incrocia questi dati');
-        expect(s.toLowerCase()).not.toContain('morosit');
-        expect(s).toContain('Chi deve ancora pagare le rate è nell\\\'elenco «Rate scadute» del condominio.');
+        const pagina = sorgente('resources/js/pages/fornitori/FornitoreSituazioneDebitoria.vue');
+        const guida = sorgente('resources/js/components/fornitori/GuidaSchedaFornitore.vue');
+        for (const s of [pagina, guida]) {
+            expect(s).not.toContain('incrocia questi dati');
+            expect(s.toLowerCase()).not.toContain('morosit');
+        }
+        expect(guida).toContain('Chi deve ancora pagare le rate è nell\\\'elenco «Rate scadute» del condominio.');
     });
 });

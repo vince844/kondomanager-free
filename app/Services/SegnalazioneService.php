@@ -83,21 +83,18 @@ class SegnalazioneService
             ->when($validated['condominio_id'] ?? false, fn($q, $condominioIds) =>
                 $q->whereIn('condominio_id', (array) $condominioIds)
             )
+            // Le condizioni sono quelle delle linguette dell'elenco dello studio: le stesse dei numeri per stato (`getConteggiStato`).
             ->when($validated['visibility'] ?? false, function ($q, $visibilities) {
                 $q->where(function ($subQuery) use ($visibilities) {
                     foreach ((array) $visibilities as $vis) {
-                        if ($vis === 'published') {
-                            $subQuery->orWhere(fn ($sq) => $sq->where('is_approved', true)->where('is_published', true));
-                        } elseif ($vis === 'draft') {
-                            $subQuery->orWhere(fn ($sq) => $sq->where('is_approved', true)->where('is_published', false));
-                        } elseif ($vis === 'pending') {
-                            $subQuery->orWhere('is_approved', false);
-                        } elseif ($vis === 'private') {
-                            $subQuery->orWhere('is_private', true);
+                        $condizione = self::condizioneDellaVisibilita((string) $vis);
+                        if ($condizione !== null) {
+                            $subQuery->orWhere($condizione);
                         }
                     }
                 });
             })
+            ->when(!empty($validated['solo_private']), fn ($q) => $q->where('is_private', true))
             ->when($isAdmin && !empty($validated['assegnazione']), function ($q) use ($validated) {
                 $scelte = (array) $validated['assegnazione'];
                 $currentUser = Auth::user();
@@ -130,11 +127,21 @@ class SegnalazioneService
 
         // Altrimenti restituiamo il Paginator standard
         return $query
-            ->tap(function ($q) use ($haOrdineScelto, $validated, $colonne) {
+            ->tap(function ($q) use ($haOrdineScelto, $validated, $colonne, $isAdmin) {
                 if ($haOrdineScelto) {
                     $this->ordina($q, $validated, $colonne);
                 } else {
                     $q->reorder()->orderByDesc('created_at')->orderByDesc('id');
+                }
+
+                // Negli elenchi dello studio le segnalazioni «In evidenza» precedono sempre l'ordine scelto o predefinito.
+                if ($isAdmin) {
+                    $ordini = $q->getQuery()->orders ?? [];
+                    $q->getQuery()->orders = null;
+                    $q->orderByDesc('is_featured');
+                    foreach ($ordini as $ordine) {
+                        $q->getQuery()->orders[] = $ordine;
+                    }
                 }
             })
             // ⚠️ Il ripiego non è più la catena: `per_page` arriva **già risolto** dal controller
@@ -165,17 +172,67 @@ class SegnalazioneService
     }
 
     /**
+     * Le righe dell'elenco dello studio, prima dei filtri: oggi tutte, perché chi apre l'elenco (`view`) vede tutto
+     * (`SegnalazionePolicy::view`). Da qui partono l'elenco, i numeri per stato (`getConteggiStato`) e le azioni in
+     * blocco (`SegnalazioniInBlocco`): una restrizione futura, per esempio per condominio, vale per tutti.
+     *
+     * @return Builder<Segnalazione>
+     */
+    public function baseDellElencoStudio(): Builder
+    {
+        return Segnalazione::query();
+    }
+
+    /**
      * Build base query for admin users.
      */
     private function buildAdminBaseQuery(): Builder
     {
-        return Segnalazione::with([
+        return $this->baseDellElencoStudio()->with([
             'anagrafiche.user',
-            'createdBy',
+            'createdBy.anagrafica',
             'assignedTo.roles.permissions',
             'assignedTo.permissions',
             'condominio',
         ]);
+    }
+
+    /**
+     * Una voce del filtro «visibility»: la condizione che l'elenco applica e che i numeri contano.
+     *
+     * @return (\Closure(Builder<Segnalazione>): mixed)|null
+     */
+    private static function condizioneDellaVisibilita(string $vis): ?\Closure
+    {
+        return match ($vis) {
+            'published' => fn ($q) => $q->where('is_approved', true)->where('is_published', true),
+            'draft' => fn ($q) => $q->where('is_approved', true)->where('is_published', false),
+            'pending' => fn ($q) => $q->where('is_approved', false),
+            'private' => fn ($q) => $q->where('is_private', true),
+            default => null,
+        };
+    }
+
+    /**
+     * I numeri delle linguette dell'elenco dello studio. Contano la stessa base dell'elenco (`baseDellElencoStudio`) con
+     * le stesse condizioni dei filtri «stato» e «visibility», senza gli altri filtri: ogni numero è il totale che
+     * l'elenco mostra aprendo quella linguetta.
+     *
+     * @return array{tutte: int, aperte: int, in_lavorazione: int, chiuse: int, da_approvare: int, bozze: int}
+     */
+    public function getConteggiStato(): array
+    {
+        $stato = fn (string $stato) => $this->baseDellElencoStudio()->whereIn('stato', [$stato])->count();
+        $visibilita = fn (string $vis) => $this->baseDellElencoStudio()->where(self::condizioneDellaVisibilita($vis))->count();
+
+        return [
+            'tutte' => $this->baseDellElencoStudio()->count(),
+            'aperte' => $stato('aperta'),
+            'in_lavorazione' => $stato('in lavorazione'),
+            'chiuse' => $stato('chiusa'),
+            'da_approvare' => $visibilita('pending'),
+            'bozze' => $visibilita('draft'),
+        ];
     }
 
     /**

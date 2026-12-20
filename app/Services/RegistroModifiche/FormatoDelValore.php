@@ -6,6 +6,7 @@
 namespace App\Services\RegistroModifiche;
 
 use App\Helpers\MoneyHelper;
+use App\Support\TestoFormattato;
 use Illuminate\Support\Carbon;
 use Throwable;
 
@@ -16,6 +17,7 @@ use Throwable;
  * Un valore che non si sa scrivere **non ferma mai la modifica** (decisione 518): si ripiega sul testo grezzo.
  *
  * Formati: `testo`, `data`, `data_ora`, `euro` (centesimi), `si_no`, `percentuale`, `quota` (percentuale senza decimali inutili), `numero`, `millesimi`,
+ * `testo_formattato` (l'HTML dell'editor detto come testo, con `TestoFormattato::inTesto`: «L'acqua torna domani», non «<p>L&#039;acqua…»),
  * `ora_letta` (un'ora scritta come l'agenda la scrive, «come si legge» a Roma: «15/12/2026 alle 18:30», senza conversione del fuso),
  * `['scelta', [valore => parola]]`, `['chiave', Modello::class, colonna del nome]`; con `@nome` al posto della colonna il nome lo dà il metodo `nome()` del
  * modello (l'assemblea, che non ha una colonna del nome).
@@ -55,6 +57,7 @@ final class FormatoDelValore
             'quota' => self::numero($grezzo) . ' %',
             'numero' => self::numero($grezzo),
             'millesimi' => number_format((float) $grezzo, 2, ',', '.'),
+            'testo_formattato' => TestoFormattato::inTesto((string) $grezzo),
             default => is_scalar($grezzo) ? (string) $grezzo : (string) json_encode($grezzo, JSON_UNESCAPED_UNICODE),
         };
     }

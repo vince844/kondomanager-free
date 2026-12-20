@@ -4,327 +4,308 @@ Copyright (C) Vincenzo Vecchio — KondoManager, https://github.com/vince844/kon
 Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 -->
 <script setup lang="ts">
-
-import { Link, Head, useForm } from '@inertiajs/vue3';
+/**
+ * «Carica documento» del condòmino con i permessi in più, nella forma di «Carica documento» dello studio (decisione 1547 (3)):
+ * in alto «‹ cartella» e «Guida», i campi in riquadri, «Salva» e «Annulla» in fondo. I campi sono quelli di prima
+ * (`Documento/Utenti/CreateDocumentoRequest`): il nome, la descrizione, il PDF, i condomini, le cartelle e «Documento privato».
+ * Niente persone a cui indirizzarlo né pubblicazione: l'approvazione la decide il server dai permessi.
+ *
+ * Si arriva da una cartella (`?categoria=`): la cartella è già scelta e «‹» e «Annulla» riportano lì. Dalla pagina dei documenti («Carica
+ * documento», tappa 16) si arriva senza: la cartella si sceglie qui, e «‹» e «Annulla» tornano ai documenti.
+ */
+import { computed, ref } from 'vue';
+import { Head, useForm } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
-import { ref } from 'vue';
-import AppLayout from '@/layouts/AppLayout.vue';
-import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
-import { List, Plus, LoaderCircle, UploadCloud, Info } from 'lucide-vue-next';
-import Heading from '@/components/Heading.vue';
-import { Label } from '@/components/ui/label';
-import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
+import PortaleLayout from '@/layouts/PortaleLayout.vue';
 import InputError from '@/components/InputError.vue';
-import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
-import { Separator } from '@/components/ui/separator';
-import vSelect from "vue-select";
+import SuggerimentoDellaI from '@/components/assemblee/convocazione/SuggerimentoDellaI.vue';
+import MenuFiltroMultiSelect, { type OpzioneMultiSelect } from '@/components/MenuFiltroMultiSelect.vue';
+import FileScelto from '@/components/file/FileScelto.vue';
+import RiquadroDiCaricamento from '@/components/file/RiquadroDiCaricamento.vue';
+import AvvisoDelPortale from '@/components/portale/telaio/AvvisoDelPortale.vue';
+import BarraDelDettaglio from '@/components/portale/dettaglio/BarraDelDettaglio.vue';
+import BarreDelModulo from '@/components/portale/moduli/BarreDelModulo.vue';
+import GuidaDelModulo from '@/components/portale/moduli/GuidaDelModulo.vue';
+import SezioneDelModulo from '@/components/portale/moduli/SezioneDelModulo.vue';
+import { Input } from '@/components/ui/input';
+import { Switch } from '@/components/ui/switch';
+import { Textarea } from '@/components/ui/textarea';
 import { usePermission } from '@/composables/permissions';
-import type { Building } from '@/types/buildings';
+import { usePuliziaErrori } from '@/composables/usePuliziaErrori';
+import { CAMPO, CAMPO_ERRATO, CAMPO_LUNGO } from '@/lib/moduli/campi';
+import { scorriAlPrimoErrore } from '@/lib/scorrimentoAlPrimoErrore';
 import type { Categoria } from '@/types/categorie';
 
+defineOptions({ name: 'DocumentiNewDelCondomino' });
+
+/** Un condominio del menu: dal server arriva come `{ id, nome }` (`CondominioPortaleResource`). */
+type CondominioDelMenu = { id?: number; nome?: string | null; value?: number | string; label?: string };
+
 const props = defineProps<{
-  /** Limite di caricamento già scritto per l'utente («2 MB»), calcolato dal server: non è un numero nostro. */
-  limiteFile: string;
-  categoria: number;
-  condomini: Building[];
-  /** Tutte le categorie, per il campo qui sotto: dalla 1.11.0-beta.10 se ne può scegliere più d'una. */
-  categories: Categoria[];
-}>()
+    /** Limite di caricamento già scritto per l'utente («2 MB»), calcolato dal server: non è un numero nostro. */
+    limiteFile: string;
+    /** La cartella da cui si arriva; `null` dalla pagina dei documenti. */
+    categoria: number | null;
+    condomini: CondominioDelMenu[];
+    /** Tutte le categorie, per il campo qui sotto: dalla 1.11.0-beta.10 se ne può scegliere più d'una. */
+    categories: Categoria[];
+}>();
 
-const { generateRoute } = usePermission()
+const { generateRoute } = usePermission();
 
-const file = ref<File | null>(null)
-const progress = ref<number | null>(null)
+const riquadroRef = ref<InstanceType<typeof RiquadroDiCaricamento> | null>(null);
+const file = ref<File | null>(null);
+const progress = ref<number | null>(null);
+const guidaAperta = ref(false);
 
 const form = useForm({
-  name: '',
-  description: '',
-  is_published: true,
-  condomini_ids: [],
-  // ⚠️ Un array, con **preselezionata la categoria da cui il condòmino è arrivato**: per chi non
-  // vuole pensarci non cambia niente, e chi vuole aggiungerne altre lo fa dal campo qui sotto.
-  //
-  // ⚠️ *Il campo è stato aggiunto verificando a video, chiudendo la beta.10: fino a quel momento
-  // questo commento diceva «chi vuole aggiungerne altre può» e **non poteva**, perché il modulo del
-  // condòmino non aveva alcun campo per le categorie — la sola arrivava dall'indirizzo, invisibile.
-  // Il modulo di modifica ce l'aveva già, quindi si potevano aggiungere solo dopo aver salvato.*
-  categorie: [props.categoria] as number[],
-  is_private: false as boolean,
-  file: null as File | null,
-})
+    name: '',
+    description: '',
+    is_published: true,
+    condomini_ids: [] as number[],
+    // ⚠️ Un array, con **preselezionata la categoria da cui il condòmino è arrivato**: per chi non
+    // vuole pensarci non cambia niente, e chi vuole aggiungerne altre lo fa dal campo qui sotto.
+    //
+    // ⚠️ *Il campo è stato aggiunto verificando a video, chiudendo la beta.10: fino a quel momento
+    // questo commento diceva «chi vuole aggiungerne altre può» e **non poteva**, perché il modulo del
+    // condòmino non aveva alcun campo per le categorie — la sola arrivava dall'indirizzo, invisibile.
+    // Il modulo di modifica ce l'aveva già, quindi si potevano aggiungere solo dopo aver salvato.*
+    categorie: (props.categoria ? [props.categoria] : []) as number[],
+    is_private: false as boolean,
+    file: null as File | null,
+});
 
-function handleFileChange(event: Event) {
-  const target = event.target as HTMLInputElement
-  if (target?.files?.length) {
-    const selectedFile = target.files[0]
-    if (selectedFile.type !== 'application/pdf') {
-      alert("Solo file PDF sono ammessi.")
-      return
-    }
+/** La cartella da cui si è arrivati, o la pagina dei documenti: «‹» e «Annulla» riportano lì. */
+const cartella = computed(() =>
+    props.categoria
+        ? route(generateRoute('categorie-documenti.show'), { categoriaDocumento: props.categoria })
+        : route(generateRoute('categorie-documenti.index')),
+);
+const nomeCartella = computed(
+    () => (props.categoria ? props.categories.find((c) => Number(c.id) === Number(props.categoria))?.name : null) ?? trans('portale.documenti.azioni.torna'),
+);
 
-    file.value = selectedFile
-    form.file = selectedFile
-  }
+const opzioniCondomini = computed<OpzioneMultiSelect[]>(() =>
+    (props.condomini ?? []).map((c) => ({ value: Number(c.id ?? c.value), label: String(c.nome ?? c.label ?? '') })),
+);
+
+// Le categorie del documento. ⚠️ **Almeno una è obbligatoria**, e arrivando da una categoria quella è già dentro: chi non vuole pensarci
+// salva e basta. Niente «+ Nuova» come sul modulo dello studio: il pannello per creare una categoria nuova è stato tolto dalle pagine del
+// condòmino nella beta.62, e le categorie il condòmino le consulta, non le gestisce.
+const opzioniCategorie = computed<OpzioneMultiSelect[]>(() => (props.categories ?? []).map((c) => ({ value: Number(c.id), label: c.name })));
+
+function cambiaCondomini(valori: Array<string | number>): void {
+    form.condomini_ids = valori.map((v) => Number(v));
 }
+
+function cambiaCategorie(valori: Array<string | number>): void {
+    form.categorie = valori.map((v) => Number(v));
+}
+
+function sceltoNelRiquadro(scelti: File[], origine: 'campo' | 'trascinamento'): void {
+    const scelto = scelti[0];
+    if (!scelto) return;
+    registraFile(scelto);
+    if (origine === 'trascinamento' && form.file === scelto) riquadroRef.value?.allinea(scelto);
+}
+
+function registraFile(scelto: File): void {
+    if (scelto.type !== 'application/pdf') {
+        form.setError('file', trans('portale.moduli.documento.solo_pdf'));
+        return;
+    }
+    file.value = scelto;
+    form.file = scelto;
+    form.clearErrors('file');
+
+    // Il nome si propone dal file **solo finché nessuno l'ha scritto a mano**: riempirlo sempre sovrascriverebbe quello che uno ha appena battuto.
+    if (form.name.trim() === '') {
+        form.name = scelto.name.replace(/\.pdf$/i, '');
+    }
+}
+
+function togliFile(): void {
+    file.value = null;
+    form.file = null;
+    riquadroRef.value?.svuota();
+    form.clearErrors('file');
+}
+
+// Il messaggio se ne va quando il campo cambia, non quando riceve il cursore: il salto al primo errore ce lo porta, e lo avrebbe cancellato.
+usePuliziaErrori(form);
 
 const submit = () => {
-  form.post(route(generateRoute('documenti.store')), {
-    preserveScroll: true,
-    onStart: () => {
-      progress.value = 0
-    },
-    onProgress: (event) => {
-      if (event?.percentage) {
-        progress.value = Math.round(event.percentage)
-      }
-    },
-    onSuccess: () => {
-      progress.value = null
-      form.reset()
-      file.value = null
-    },
-    onFinish: () => {
-      progress.value = null
-    },
-  })
-}
+    form.post(route(generateRoute('documenti.store')), {
+        preserveScroll: true,
+        onStart: () => {
+            progress.value = 0;
+        },
+        onProgress: (event) => {
+            if (event?.percentage) {
+                progress.value = Math.round(event.percentage);
+            }
+        },
+        onSuccess: () => {
+            progress.value = null;
+            form.reset();
+            file.value = null;
+        },
+        onError: (errori) => {
+            scorriAlPrimoErrore(errori, { mappaCampi: { file: '#file-upload' } });
+        },
+        onFinish: () => {
+            progress.value = null;
+        },
+    });
+};
 </script>
 
-
 <template>
-  <Head title="Crea nuovo documento" />
+    <Head :title="trans('documenti.header.new_document_head')" />
 
-<!--   <AppLayout :breadcrumbs="breadcrumbs"> -->
-  <AppLayout >
-    <div class="px-4 py-6">
+    <PortaleLayout>
+        <AvvisoDelPortale />
 
-      <Heading
-        title="Crea documento archivio"
-        description="Compila il seguente modulo per la creazione di un nuovo documento per l'archivo del condominio"
-      />
+        <form class="space-y-5 pb-24 lg:pb-0" novalidate @submit.prevent="submit">
+            <h1 class="sr-only">{{ trans('documenti.header.new_document_title') }}</h1>
 
-      <form @submit.prevent="submit" class="space-y-2">
+            <BarraDelDettaglio :torna-href="cartella" :torna-testo="nomeCartella" torna-azione="cartella" @guida="guidaAperta = true" />
 
-        <!-- Action buttons -->
-        <div class="flex flex-col lg:flex-row lg:justify-end gap-2 w-full">
-          <Button :disabled="form.processing" class="h-8 w-full lg:w-auto">
-            <Plus class="w-4 h-4" v-if="!form.processing" />
-            <LoaderCircle v-if="form.processing" class="h-4 w-4 animate-spin" />
-            Salva
-          </Button>
-
-          <Link
-            as="button"
-            :href="route(generateRoute('categorie-documenti.index'))"
-            class="w-full lg:w-auto inline-flex items-center justify-center gap-2 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-          >
-            <List class="w-4 h-4" />
-            <span>Elenco</span>
-          </Link>
-        </div>
-
-        <!-- Two-column layout (3:1 ratio) -->
-        <div class="grid grid-cols-1 lg:grid-cols-4 gap-3 ">
-
-            <!-- Main Card (3/4 width) -->
-            <div class="col-span-1 lg:col-span-3 mt-3">
-                <div class="bg-white dark:bg-muted rounded shadow-sm p-3 space-y-4 border">
-                    
-                    <div class="mt-2 grid grid-cols-1 gap-y-6 gap-x-4 sm:grid-cols-6">
-                      <div class="sm:col-span-3">
-                          <Label for="nome">Nome documento</Label>
-                          <Input 
-                              id="name" 
-                              class="mt-1 block w-full"
-                              v-model="form.name" 
-                              v-on:focus="form.clearErrors('name')"
-                              placeholder="Nome documento" 
-                          />
-                          
-                          <InputError :message="form.errors.name" />
-              
-                      </div>
-                    </div> 
-
-                    <div class="mt-2 grid grid-cols-1 gap-y-6 gap-x-4 sm:grid-cols-6">
-                      <div class="sm:col-span-6">
-                          <Label for="nome">Descrizione documento</Label>
-                          <Textarea 
-                              id="description" 
-                              class="mt-1 block w-full min-h-[200px]"
-                              v-model="form.description" 
-                              v-on:focus="form.clearErrors('description')"
-                              placeholder="Descrizone documento" 
-                          />
-                          
-                          <InputError :message="form.errors.description" />
-              
-                      </div>     
-                    </div> 
-
-                    <div class="mt-2 grid grid-cols-1 gap-y-6 gap-x-4 sm:grid-cols-6">
-                      <div class="sm:col-span-6">
-                        <Label for="file-upload">Seleziona documento</Label>
-                        <label
-                          for="file-upload"
-                          class="mt-2 flex flex-col items-center justify-center w-full h-48 p-6 border-2 border-dashed rounded-lg cursor-pointer bg-white dark:bg-gray-900 hover:bg-gray-100 dark:hover:bg-gray-800 transition"
-                        >
-                          <UploadCloud class="w-10 h-10 mb-2 text-gray-400" />
-                          <span class="text-gray-500 dark:text-gray-400 text-center">
-                            <strong>Clicca qui per selezionare il documento</strong>
-                            <!-- Il limite lo dice il server: queste due schermate prima non lo
-                                 dicevano affatto, e l'utente lo scopriva solo fallendo. -->
-                            <span class="mt-1 block text-xs">Solo PDF (max {{ props.limiteFile }})</span>
-                          </span>
-                          <input
-                            id="file-upload"
-                            type="file"
-                            class="hidden"
-                            accept="application/pdf"
-                            @change="handleFileChange"
-                          />
-                        </label>
-
-                        <div v-if="file" class="mt-2 text-sm text-gray-600 dark:text-gray-300">
-                          File selezionato: <strong>{{ file.name }}</strong>
+            <div class="grid grid-cols-1 items-start gap-5 md:grid-cols-[minmax(0,2fr)_minmax(0,340px)]">
+                <div class="min-w-0 space-y-4">
+                    <SezioneDelModulo :titolo="trans('portale.moduli.documento.sezione')" :nota="trans('portale.moduli.obbligatori')">
+                        <div class="space-y-1.5">
+                            <label for="name" class="inline-flex items-center gap-1 text-xs font-semibold text-foreground">
+                                <span>{{ trans('documenti.label.name') }}</span>
+                                <span class="text-red-600 dark:text-red-400" aria-hidden="true">*</span>
+                            </label>
+                            <Input
+                                id="name"
+                                v-model="form.name"
+                                :class="[CAMPO, form.errors.name ? CAMPO_ERRATO : '']"
+                                :placeholder="trans('documenti.placeholder.name')"
+                            />
+                            <InputError :message="form.errors.name" />
                         </div>
-                        <InputError :message="form.errors.file" />
 
-                        <!-- Progress bar -->
-                        <div v-if="progress !== null" class="mt-4">
-                          <div class="w-full h-2 bg-gray-200 rounded overflow-hidden">
-                            <div
-                              class="h-full bg-blue-600 transition-all duration-300"
-                              :style="{ width: `${progress}%` }"
-                            ></div>
-                          </div>
-                          <p class="text-xs text-gray-600 mt-1">{{ progress }}%</p>
+                        <div class="space-y-1.5">
+                            <label for="description" class="inline-flex items-center gap-1 text-xs font-semibold text-foreground">
+                                <span>{{ trans('documenti.label.description') }}</span>
+                                <span class="text-red-600 dark:text-red-400" aria-hidden="true">*</span>
+                            </label>
+                            <Textarea
+                                id="description"
+                                v-model="form.description"
+                                :class="[CAMPO_LUNGO, 'min-h-[7rem]', form.errors.description ? CAMPO_ERRATO : '']"
+                                :placeholder="trans('documenti.placeholder.description')"
+                            />
+                            <InputError :message="form.errors.description" />
                         </div>
-                      </div>
-                    </div>
 
-                </div>
-            </div>
+                        <div class="space-y-2">
+                            <span class="inline-flex items-center gap-1 text-xs font-semibold text-foreground">
+                                <span>{{ trans('portale.moduli.documento.file') }}</span>
+                                <span class="text-red-600 dark:text-red-400" aria-hidden="true">*</span>
+                            </span>
 
-            <!-- Side Card (1/4 width) -->
-            <div class="col-span-1 mt-3">
-                <div class="bg-white dark:bg-muted rounded shadow-sm p-3 border">
-
-                    <div class="pt-3 grid grid-cols-1 sm:grid-cols-6">
-                        <div class="sm:col-span-6">
-                            <Label for="condomini">Condominio</Label>
-
-                            <v-select 
-                              multiple
-                              :options="condomini" 
-                              label="nome" 
-                              v-model="form.condomini_ids"
-                              placeholder="Condomini"
-                              @update:modelValue="form.clearErrors('condomini_ids')" 
-                              :reduce="(condomini: Building) => condomini.id"
+                            <RiquadroDiCaricamento
+                                id="file-upload"
+                                ref="riquadroRef"
+                                :titolo="trans('portale.moduli.documento.scegli')"
+                                :frase="trans('portale.moduli.documento.scegli_frase')"
+                                :frase-al-tocco="trans('portale.moduli.documento.scegli_tocco')"
+                                :riga="trans('portale.moduli.documento.riga', { limite: limiteFile })"
+                                accept="application/pdf"
+                                :errore="Boolean(form.errors.file)"
+                                @scegli="sceltoNelRiquadro"
                             />
 
-                            <InputError :message="form.errors.condomini_ids" />
-                
-                        </div>
-                    </div>
+                            <FileScelto
+                                v-if="file"
+                                data-file-selezionato
+                                :file="file"
+                                azione="rimuovi-file"
+                                :togli="trans('portale.moduli.documento.togli')"
+                                @togli="togliFile"
+                            />
 
-                    <Separator class="my-4" />
-
-                    <!--
-                      Le categorie del documento. ⚠️ **Almeno una è obbligatoria**, e arrivando da
-                      una categoria quella è già dentro: chi non vuole pensarci salva e basta.
-
-                      Niente pulsante «+» come sul modulo dell'amministratore: il pannello per
-                      creare una categoria nuova è stato tolto dalle pagine del condòmino nella
-                      beta.62, e le categorie il condòmino le consulta, non le gestisce.
-                    -->
-                    <div class="grid grid-cols-1 sm:grid-cols-6">
-                        <div class="sm:col-span-6">
-                            <div class="flex items-center gap-2 mb-1">
-                                <Label for="categorie">{{ trans('documenti.label.category') }}</Label>
-                                <HoverCard>
-                                    <HoverCardTrigger as-child>
-                                        <button type="button" class="cursor-pointer">
-                                            <Info class="w-4 h-4 text-muted-foreground" />
-                                        </button>
-                                    </HoverCardTrigger>
-                                    <HoverCardContent class="w-80">
-                                        <div class="space-y-1">
-                                            <h4 class="text-sm font-semibold">Categorie del documento</h4>
-                                            <p class="text-sm">
-                                                Un documento può stare in più categorie, e si trova dentro ognuna:
-                                                il verbale dell'assemblea che approva il bilancio può stare sotto
-                                                «Verbali» e sotto «Bilanci». Almeno una è obbligatoria.
-                                            </p>
-                                        </div>
-                                    </HoverCardContent>
-                                </HoverCard>
+                            <div v-if="progress !== null" data-caricamento class="space-y-1">
+                                <div class="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                                    <div class="h-full rounded-full bg-foreground transition-all duration-300" :style="{ width: `${progress}%` }" />
+                                </div>
+                                <p class="text-xs text-muted-foreground tabular-nums">{{ trans('portale.moduli.documento.caricamento', { percento: String(progress) }) }}</p>
                             </div>
 
-                            <v-select
-                              multiple
-                              :options="categories"
-                              label="name"
-                              v-model="form.categorie"
-                              :reduce="(option: Categoria) => option.id"
-                              placeholder="Seleziona categoria"
-                              @update:modelValue="form.clearErrors('categorie')"
-                            />
+                            <InputError :message="form.errors.file" />
+                        </div>
+                    </SezioneDelModulo>
+                </div>
 
+                <div class="min-w-0 space-y-4">
+                    <SezioneDelModulo :titolo="trans('portale.moduli.documento.dove')">
+                        <div class="space-y-1.5">
+                            <div class="flex min-h-[20px] items-center gap-1.5">
+                                <label for="categorie" class="inline-flex items-center gap-1 text-xs font-semibold text-foreground">
+                                    <span>{{ trans('documenti.label.category') }}</span>
+                                    <span class="text-red-600 dark:text-red-400" aria-hidden="true">*</span>
+                                </label>
+                                <SuggerimentoDellaI :testo="trans('portale.moduli.documento.cartelle_nota')" />
+                            </div>
+                            <MenuFiltroMultiSelect
+                                id="categorie"
+                                :model-value="form.categorie"
+                                :options="opzioniCategorie"
+                                :placeholder="trans('documenti.placeholder.category')"
+                                :placeholder-ricerca="trans('portale.moduli.cerca')"
+                                :testo-vuoto="trans('portale.moduli.nessun_risultato')"
+                                :etichetta-singolare="trans('portale.moduli.cartella_scelta')"
+                                :etichetta-plurale="trans('portale.moduli.cartelle_scelte')"
+                                :errore="Boolean(form.errors.categorie)"
+                                @update:model-value="cambiaCategorie"
+                            />
                             <InputError :message="form.errors.categorie" />
                         </div>
-                    </div>
 
-                    <Separator class="my-4" />
-
-                    <div class="pt-4 grid grid-cols-1 sm:grid-cols-6">
-                        <div class="flex items-center space-x-2 sm:col-span-6">
-                            <Checkbox 
-                                class="size-4" 
-                                :checked="form.is_private"
-                                v-model="form.is_private" 
-                                id="is_private" 
-                                @update:checked="(val:boolean) => form.is_private = val" 
-                                />
-                            <label
-                                for="is_private"
-                                class="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-7 flex items-center"
-                                >
-                                Crea documento privato
-
-                                <HoverCard>
-                                    <HoverCardTrigger as-child>
-                                        <Info class="w-4 h-4 text-muted-foreground cursor-pointer ml-2" />
-                                    </HoverCardTrigger>
-                                    <HoverCardContent class="w-80">
-                                    <div class="flex justify-between space-x-4">
-                                        <div class="space-y-1">
-                                            <h4 class="text-sm font-semibold">
-                                                Crea documento privato
-                                            </h4>
-                                            <p class="text-sm">
-                                                Quando viene selezionata questa opzione il documento verrà reso privato e sarà solo visibile agli amministratori e non a tutti gli altri condòmini
-                                            </p>
-                                        </div>
-                                    </div>
-                                    </HoverCardContent>
-                                </HoverCard>
-
+                        <div class="space-y-1.5">
+                            <label for="condomini_ids" class="inline-flex items-center gap-1 text-xs font-semibold text-foreground">
+                                <span>{{ trans('documenti.label.buildings') }}</span>
+                                <span class="text-red-600 dark:text-red-400" aria-hidden="true">*</span>
                             </label>
+                            <MenuFiltroMultiSelect
+                                id="condomini_ids"
+                                :model-value="form.condomini_ids"
+                                :options="opzioniCondomini"
+                                :placeholder="trans('documenti.placeholder.buildings')"
+                                :placeholder-ricerca="trans('portale.moduli.cerca')"
+                                :testo-vuoto="trans('portale.moduli.nessun_risultato')"
+                                :etichetta-singolare="trans('portale.moduli.condominio_scelto')"
+                                :etichetta-plurale="trans('portale.moduli.condomini_scelti')"
+                                :errore="Boolean(form.errors.condomini_ids)"
+                                @update:model-value="cambiaCondomini"
+                            />
+                            <InputError :message="form.errors.condomini_ids" />
                         </div>
-                    </div>
 
+                        <div class="flex items-start justify-between gap-3 border-t border-border/70 pt-3.5">
+                            <label for="is_private" class="cursor-pointer">
+                                <span class="block text-[13px] font-medium text-foreground">{{ trans('portale.moduli.documento.privato') }}</span>
+                                <span class="mt-0.5 block text-xs leading-snug text-muted-foreground">{{ trans('portale.moduli.documento.privato_testo') }}</span>
+                            </label>
+                            <Switch id="is_private" v-model="form.is_private" size="sm" class="mt-0.5 shrink-0" />
+                        </div>
+                    </SezioneDelModulo>
                 </div>
             </div>
-        
-        </div>
 
-      </form>
-    </div>
-  </AppLayout>
+            <BarreDelModulo
+                :in-corso="form.processing"
+                :errori="form.hasErrors"
+                :annulla-href="cartella"
+                :salva="trans('portale.moduli.salva')"
+                :annulla="trans('portale.moduli.annulla')"
+            />
+        </form>
+
+        <GuidaDelModulo :open="guidaAperta" famiglia="documento" @update:open="guidaAperta = $event" />
+    </PortaleLayout>
 </template>
-
-<style src="vue-select/dist/vue-select.css"></style>

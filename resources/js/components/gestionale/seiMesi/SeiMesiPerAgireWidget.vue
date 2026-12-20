@@ -182,8 +182,8 @@ const ricarica = () => router.reload({ only: ['seiMesi', 'compitiSeiMesi', 'widg
                 <h3 class="text-xs font-bold uppercase tracking-widest text-slate-500">{{ TITOLO }}</h3>
                 <TooltipProvider>
                     <Tooltip>
-                        <TooltipTrigger><Info class="w-3.5 h-3.5 text-slate-300 hover:text-primary cursor-help" /></TooltipTrigger>
-                        <TooltipContent side="bottom" class="max-w-sm">
+                        <TooltipTrigger><Info class="h-3.5 w-3.5 cursor-help text-muted-foreground transition-colors hover:text-foreground" /></TooltipTrigger>
+                        <TooltipContent side="bottom">
                             <p class="text-xs italic">{{ seiMesi.testo_norma }}</p>
                             <p class="mt-1 text-xs">{{ FRASE_SUGGERIMENTO }}</p>
                         </TooltipContent>
@@ -269,11 +269,11 @@ const ricarica = () => router.reload({ only: ['seiMesi', 'compitiSeiMesi', 'widg
                                 <TooltipProvider>
                                     <Tooltip>
                                         <TooltipTrigger as-child>
-                                            <span tabindex="0" role="img" :aria-label="FRASE_NON_VERSATO" class="inline-flex cursor-help rounded text-slate-300 hover:text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400">
-                                                <Info class="w-3.5 h-3.5" />
+                                            <span tabindex="0" role="img" :aria-label="FRASE_NON_VERSATO" class="inline-flex cursor-help rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 text-muted-foreground transition-colors hover:text-foreground">
+                                                <Info class="h-3.5 w-3.5" />
                                             </span>
                                         </TooltipTrigger>
-                                        <TooltipContent side="top" class="max-w-xs normal-case tracking-normal"><p class="text-xs font-normal">{{ FRASE_NON_VERSATO }}</p></TooltipContent>
+                                        <TooltipContent side="top"><p class="text-xs font-normal">{{ FRASE_NON_VERSATO }}</p></TooltipContent>
                                     </Tooltip>
                                 </TooltipProvider>
                             </span>
@@ -425,8 +425,8 @@ const ricarica = () => router.reload({ only: ['seiMesi', 'compitiSeiMesi', 'widg
                     <p class="text-xs font-bold uppercase tracking-widest text-slate-400">Rendiconto in assemblea</p>
                     <TooltipProvider>
                         <Tooltip>
-                            <TooltipTrigger><Info class="w-3.5 h-3.5 text-slate-300 hover:text-primary cursor-help" /></TooltipTrigger>
-                            <TooltipContent side="bottom" class="max-w-sm"><p class="text-xs">{{ FRASE_RENDICONTO }}</p></TooltipContent>
+                            <TooltipTrigger><Info class="h-3.5 w-3.5 cursor-help text-muted-foreground transition-colors hover:text-foreground" /></TooltipTrigger>
+                            <TooltipContent side="bottom"><p class="text-xs">{{ FRASE_RENDICONTO }}</p></TooltipContent>
                         </Tooltip>
                     </TooltipProvider>
                 </div>

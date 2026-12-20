@@ -84,7 +84,8 @@ test('lanciato due volte, il comando avvisa una volta sola', function () {
     cprPubblica($this);
 
     foreach ([$this->mario, $this->paolo] as $condomino) {
-        Notification::assertSentToTimes($condomino->anagrafica, CPR_MAIL_NUOVA, 1);
+        // All'account, non all'anagrafica (1.13.0-beta.5, decisione 1477).
+        Notification::assertSentToTimes($condomino, CPR_MAIL_NUOVA, 1);
     }
     expect(class_exists(CPR_MAIL_CONFERMA))->toBeTrue('Manca la notifica di conferma');
     Notification::assertSentToTimes($this->admin, CPR_MAIL_CONFERMA, 1);
@@ -102,7 +103,7 @@ test('due corse sulla stessa comunicazione: la seconda la trova già presa e non
     expect($regole::pubblica($prima))->toBeTrue()
         ->and($regole::pubblica($seconda))->toBeFalse();
 
-    Notification::assertSentToTimes($this->mario->anagrafica, CPR_MAIL_NUOVA, 1);
+    Notification::assertSentToTimes($this->mario, CPR_MAIL_NUOVA, 1);
     Notification::assertSentToTimes($this->admin, CPR_MAIL_CONFERMA, 1);
 });
 

@@ -12,7 +12,12 @@
  * carta che non c'è più) arrivano nei menu. Un rifiuto della scelta si legge sotto la riga del suo gruppo; il messaggio di una richiesta delle carte
  * esce dentro la sezione delle carte, non in cima alla pagina.
  *
- * `vue-select` si sostituisce con un menu finto, che dice le sue scelte e quella fatta, e sceglie con `update:modelValue`.
+ * `vue-select` si sostituisce con un menu finto, che dice le sue scelte e quella fatta, e sceglie con `update:modelValue`. Le finestre (la carta
+ * nuova o da cambiare, la conferma di «Elimina») si sostituiscono con finestre finte che mostrano il contenuto quando sono aperte, al loro posto
+ * nella pagina invece che in fondo al documento.
+ *
+ * La grafica nuova (decisione 1037): due riquadri, «Nuova carta» nell'intestazione delle carte, la carta in una finestra con «Annulla» e «Salva la
+ * carta» in fondo, «Elimina» con la sua finestra di conferma.
  */
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { mount, type VueWrapper } from '@vue/test-utils';
@@ -38,6 +43,18 @@ vi.mock('vue-select', () => ({
         template: '<div class="vselect-finto"><span class="vselect-scelta">{{ scelta }}</span></div>',
     },
 }));
+vi.mock('@/components/ui/dialog', () => {
+    const passa = (nome: string) => ({ name: nome, template: '<div><slot /></div>' });
+
+    return {
+        Dialog: { name: 'Dialog', props: ['open'], emits: ['update:open'], template: '<div v-if="open" class="finestra-finta"><slot /></div>' },
+        DialogContent: passa('DialogContent'),
+        DialogDescription: passa('DialogDescription'),
+        DialogFooter: passa('DialogFooter'),
+        DialogHeader: passa('DialogHeader'),
+        DialogTitle: passa('DialogTitle'),
+    };
+});
 vi.mock('@/components/Alert.vue', () => ({ default: { name: 'Alert', props: ['message', 'type'], template: '<div class="alert-finto" :data-tipo="type">{{ message }}</div>' } }));
 (globalThis as unknown as { route: unknown }).route = (nome: string, p?: Record<string, unknown>) => (p === undefined ? `/${nome}` : `/${nome}/${Object.values(p).join('/')}`);
 
@@ -131,14 +148,15 @@ describe('Le carte dello studio', () => {
         expect(put.mock.calls[1][1]).toEqual({ nome: 'Carta «rossa» & <b>', mostra_logo: false, colore: null, predefinita: false, aspetto: 'campi' });
     });
 
-    test('«Elimina» chiede la conferma con una frase sola, e poi elimina', async () => {
-        const conferma = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    test('«Elimina» chiede la conferma in una finestra, con il nome della carta, e poi elimina', async () => {
         const wrapper = monta();
         await wrapper.find('[data-testid="carta-4"] [data-testid="elimina-carta"]').trigger('click');
 
-        expect(conferma).toHaveBeenCalledWith('Eliminare la carta «Carta «rossa» & <b>»?');
+        expect(elimina).not.toHaveBeenCalled();
+        expect(wrapper.find('[data-testid="finestra-elimina-carta"]').text()).toContain('Eliminare la carta «Carta «rossa» & <b>»?');
+        await wrapper.find('[data-testid="conferma-elimina-carta"]').trigger('click');
+        expect(wrapper.find('[data-testid="finestra-elimina-carta"]').exists()).toBe(false);
         expect(elimina.mock.calls[0][0]).toBe('/impostazioni.stampe.carte.destroy/4');
-        conferma.mockRestore();
     });
 });
 
@@ -239,9 +257,9 @@ describe('Quale carta per quale documento', () => {
 
 describe('I messaggi delle carte', () => {
     test('il messaggio di «Elimina» esce dentro la sezione delle carte, e la pagina sa che la richiesta è delle carte', async () => {
-        vi.spyOn(window, 'confirm').mockReturnValue(true);
         const wrapper = monta();
         await wrapper.find('[data-testid="carta-4"] [data-testid="elimina-carta"]').trigger('click');
+        await wrapper.find('[data-testid="conferma-elimina-carta"]').trigger('click');
         const opzioni = elimina.mock.calls[0][1] as { onSuccess: (p: unknown) => void };
         const rifiuto = 'La carta «Carta «rossa» & <b>» si usa per: Lettere ai condòmini. Scegli un\'altra carta per questi documenti, poi eliminala.';
         opzioni.onSuccess({ props: { flash: { message: { type: 'error', message: rifiuto } } } });
@@ -302,7 +320,9 @@ describe('La carta intestata', () => {
         Object.defineProperty(input.element, 'files', { value: [file] });
         await input.trigger('change');
         for (const [lato, valore] of [['alto', '50'], ['basso', '30'], ['sinistro', '22'], ['destro', '15']]) {
+            // Il campo numerico scrive il valore uscendo dal campo (decisione 1462 (1)).
             await wrapper.find(`[data-testid="margine-${lato}"]`).setValue(valore);
+            await wrapper.find(`[data-testid="margine-${lato}"]`).trigger('blur');
         }
         await wrapper.find('[data-testid="salva-carta"]').trigger('click');
 
@@ -354,9 +374,23 @@ describe('La carta intestata', () => {
         const wrapper = conIntestata();
         await wrapper.find('[data-testid="carta-7"] [data-testid="modifica-carta"]').trigger('click');
         await wrapper.find('[data-testid="margine-alto"]').setValue('');
+        await wrapper.find('[data-testid="margine-alto"]').trigger('blur');
         await wrapper.find('[data-testid="salva-carta"]').trigger('click');
 
         expect(put.mock.calls[0][1]).toMatchObject({ margine_alto: null, margine_basso: 25, margine_sinistro: 20.5, margine_destro: 18 });
+    });
+
+    test('i margini hanno il massimo delle regole del server: 150 mm l\'alto e il basso, 50 mm i lati; «+» si ferma lì', async () => {
+        const wrapper = conIntestata();
+        await wrapper.find('[data-testid="carta-7"] [data-testid="modifica-carta"]').trigger('click');
+        for (const [lato, massimo] of [['alto', '150'], ['basso', '150'], ['sinistro', '50'], ['destro', '50']]) {
+            expect(wrapper.find(`[data-testid="margine-${lato}"]`).attributes('aria-valuemax'), lato).toBe(massimo);
+        }
+
+        await wrapper.find('[data-testid="margine-sinistro"]').setValue('50');
+        await wrapper.find('[data-testid="margine-sinistro"]').trigger('blur');
+        const piu = wrapper.find('[data-testid="margine-sinistro"]').element.closest('[data-slot="number-field-content"]')!.querySelector('[data-slot="increment"]')!;
+        expect(piu.hasAttribute('disabled')).toBe(true);
     });
 
     test('dopo il caricamento la carta chiede «Prova la carta»', async () => {
@@ -452,13 +486,76 @@ describe('La carta intestata: che cosa dice il modulo, e il file che si toglie',
 });
 
 describe('I menu delle carte nel tema scuro', () => {
-    test('i menu hanno il fondo del tema, come quelli delle altre pagine: bianco, e scuro nel tema scuro', () => {
+    test('i menu hanno il fondo del tema, come quelli delle altre pagine: quello dei riquadri, bianco e scuro nel tema scuro', () => {
         const wrapper = monta();
         for (const dove of ['[data-testid="stessa-per-tutti"]', '[data-testid="gruppo-lettere"]']) {
             const classi = menu(wrapper, dove).classes();
             expect(classi).toContain('carta-menu');
-            expect(classi).toContain('dark:bg-slate-950');
+            expect(classi).toContain('bg-card');
             expect(classi).not.toContain('dark:bg-transparent');
         }
+    });
+});
+
+describe('Le carte nella grafica nuova (decisione 1037)', () => {
+    test('due riquadri: le carte con «Nuova carta» nell\'intestazione, e la carta per documento con il salvataggio in fondo', () => {
+        const wrapper = monta();
+        const carteRiquadro = wrapper.find('[data-testid="carte-dello-studio"]');
+        const perDocumento = wrapper.find('[data-testid="carta-per-documento"]');
+
+        for (const r of [carteRiquadro, perDocumento]) expect(r.classes()).toEqual(expect.arrayContaining(['rounded-xl', 'border', 'bg-card']));
+        expect(carteRiquadro.find('h2').text()).toBe('Le carte dello studio');
+        expect(carteRiquadro.find('h2').element.parentElement!.parentElement!.contains(wrapper.find('[data-testid="nuova-carta"]').element)).toBe(true);
+        expect(perDocumento.find('h2').text()).toBe('Quale carta per quale documento');
+        const salva = perDocumento.find('[data-testid="salva-carte-per-documento"]');
+        expect(salva.classes()).toContain('bg-neutral-950');
+        expect(salva.classes()).toContain('h-[30px]');
+    });
+
+    test('ogni riga ha «Prova la carta», «Modifica» ed «Elimina» chiari e alti 30 pixel; «Predefinita» è un badge squadrato', () => {
+        const rossa = monta().find('[data-testid="carta-4"]');
+
+        for (const azione of ['prova-carta', 'modifica-carta', 'elimina-carta']) expect(rossa.find(`[data-testid="${azione}"]`).classes()).toContain('h-[30px]');
+        expect(rossa.find('[data-testid="elimina-carta"]').classes()).toContain('text-red-600');
+        const badge = monta().findAll('[data-testid="carta-1"] span').find((x) => x.text() === 'Predefinita')!;
+        expect(badge.classes()).toContain('rounded-md');
+        expect(badge.classes()).not.toContain('rounded-full');
+    });
+
+    test('la carta si apre in una finestra: chiusa all\'inizio, «Annulla» la chiude senza mandare niente', async () => {
+        const wrapper = monta();
+        expect(wrapper.find('[data-testid="modulo-carta"]').exists()).toBe(false);
+
+        await wrapper.find('[data-testid="nuova-carta"]').trigger('click');
+        expect(wrapper.find('[data-testid="modulo-carta"]').text()).toContain('Nuova carta');
+        await wrapper.find('[data-testid="annulla-carta"]').trigger('click');
+        expect(wrapper.find('[data-testid="modulo-carta"]').exists()).toBe(false);
+        expect(post).not.toHaveBeenCalled();
+        expect(put).not.toHaveBeenCalled();
+
+        await wrapper.find('[data-testid="carta-4"] [data-testid="modifica-carta"]').trigger('click');
+        expect(wrapper.find('[data-testid="modulo-carta"]').text()).toContain('Modifica la carta');
+    });
+
+    test('l\'aspetto è una scelta fra due riquadri affiancati, con le radio dentro: la scelta fatta ha il bordo nero', async () => {
+        const wrapper = monta();
+        await wrapper.find('[data-testid="nuova-carta"]').trigger('click');
+        const campi = wrapper.find('[data-testid="aspetto-campi"]');
+
+        expect(campi.classes()).toContain('sr-only');
+        expect(campi.element.closest('label')!.className).toContain('has-checked:border-neutral-950');
+        expect(campi.element.closest('label')!.textContent).toContain('A campi');
+        expect(wrapper.find('[data-testid="aspetto-carta"]').element.closest('label')!.textContent).toContain('Carta intestata');
+    });
+
+    test('«Annulla» della conferma chiude la finestra senza eliminare', async () => {
+        const wrapper = monta();
+        await wrapper.find('[data-testid="carta-4"] [data-testid="elimina-carta"]').trigger('click');
+        const annulla = wrapper.find('[data-testid="finestra-elimina-carta"]').findAll('button').find((b) => b.text() === 'Annulla')!;
+        await annulla.trigger('click');
+
+        expect(wrapper.find('[data-testid="finestra-elimina-carta"]').exists()).toBe(false);
+        expect(elimina).not.toHaveBeenCalled();
+        expect(wrapper.emitted('richiesta')).toBeUndefined();
     });
 });

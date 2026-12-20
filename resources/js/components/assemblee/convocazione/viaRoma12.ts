@@ -39,7 +39,7 @@ export function entroProposta(): EntroQuandoSpedire {
         },
         righe: [
             'Puoi scegliere un altro giorno, da oggi in poi: si salva quando lo cambi.',
-            'Il compito «Spedire la convocazione entro il 03/12» è nell\'Action inbox; il promemoria per email arriva martedì 01/12 e giovedì 03/12.',
+            'Il compito «Spedire la convocazione entro il 03/12» è in «Da fare»; il promemoria per email arriva martedì 01/12 e giovedì 03/12.',
         ],
         segue: [],
         giorni_di_posta: { adesso: '3 lavorativi', dove: '/impostazioni/assemblee' },
@@ -77,7 +77,7 @@ export function entroSceltaDaTe(): EntroQuandoSpedire {
         },
         righe: ['Scelta da te il 26/11/2026; la proposta del programma resta giovedì 03/12.'],
         segue: [
-            'Il compito nell\'Action inbox: «Spedire la convocazione entro il 04/12».',
+            'Il compito in «Da fare»: «Spedire la convocazione entro il 04/12».',
             'Il promemoria per email: mercoledì 02/12 e venerdì 04/12.',
             'Le raccomandate stampate: nella tabella dei convocati, «entro il 04/12».',
         ],
@@ -108,7 +108,7 @@ export function entroSceltaPrima(): EntroQuandoSpedire {
         },
         righe: ['Scelta da te il 26/11/2026; la proposta del programma resta giovedì 03/12.'],
         segue: [
-            'Il compito nell\'Action inbox: «Spedire la convocazione entro il 01/12».',
+            'Il compito in «Da fare»: «Spedire la convocazione entro il 01/12».',
             'Il promemoria per email: venerdì 27/11 e martedì 01/12.',
             'Le raccomandate stampate: nella tabella dei convocati, «entro il 01/12».',
         ],
@@ -175,7 +175,7 @@ export function schedaDellaBozza(piu: Partial<SchedaDellaConvocazione> = {}): Sc
         videoconferenza: null,
         venduti: [{
             titolo: 'Dopo l\'invio, l\'interno 7 è stato venduto.',
-            frase: 'Il passaggio da Gallo Enzo a Verdi Sara è registrato con decorrenza 10/12. Verdi non ha ricevuto la convocazione, e all\'assemblea vota lei. Un compito nell\'Action inbox ti ricorda di avvisarla; decidi tu come procedere.',
+            frase: 'Il passaggio da Gallo Enzo a Verdi Sara è registrato con decorrenza 10/12. Verdi non ha ricevuto la convocazione, e all\'assemblea vota lei. Un compito in «Da fare» ti ricorda di avvisarla; decidi tu come procedere.',
             anagrafica_id: 70,
         }],
         bacheca: { acceso: true, adesso: 'pubblicato il 03/12. Dice che non vale come convocazione; lo leggono anche gli inquilini, quindi la frase non ha dati personali.', si_puo: true, perche: null, url: '/comunicazioni/9' },

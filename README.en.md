@@ -113,7 +113,7 @@ You can view a demo of the project at the following address:
 - Attachments (JPG, PNG, WebP and PDF) to fault reports and communications, with access and approval of new files
 - Comments on communications, in the panel and in the portal, with moderation for each communication and fault report
 - Communications scheduled for a day and an hour, which go out if the server's scheduled processes are running, and «Chiedi la presa visione» (ask for confirmation of reading) (neither has legal value)
-- The firm's mail or the certified-email mailbox for the program's emails; emails for receipts, letters, portal notices and invitations left in the queue for more than 3 days no longer go out by themselves: you choose which to send from the task at the top of the «Action inbox»
+- The firm's mail or the certified-email mailbox for the program's emails; emails for receipts, letters, portal notices and invitations left in the queue for more than 3 days no longer go out by themselves: you choose which to send from the task at the top of the «Da fare» (to do) page
 - Payment receipt with the stamp status and a note, the original and then the copies, printed or sent, also in bulk from the «Ricevute» (receipts) page
 - «Altro incasso» (other receipt) for money coming in from someone who is not an owner (the rent for an antenna, the account's interest)
 

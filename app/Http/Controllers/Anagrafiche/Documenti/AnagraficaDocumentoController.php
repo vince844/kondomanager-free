@@ -20,6 +20,7 @@ use App\Support\LimiteCaricamento;
 use App\Traits\HandleFlashMessages;
 use App\Traits\OrdinaElenco;
 use App\Traits\PaginaElenco;
+use App\Traits\ScaricaEApprovaDocumento;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
@@ -69,6 +70,7 @@ class AnagraficaDocumentoController extends Controller
     use OrdinaElenco;
     use PaginaElenco;
     use HandleFlashMessages;
+    use ScaricaEApprovaDocumento;
 
     public function index(AnagraficaDocumentoIndexRequest $request, Anagrafica $anagrafica): Response
     {
@@ -258,6 +260,22 @@ class AnagraficaDocumentoController extends Controller
 
         return to_route('admin.anagrafiche.documenti.index', ['anagrafica' => $anagrafica->id])
             ->with($this->flashSuccess(__('documenti.success_delete_document')));
+    }
+
+    /**
+     * Scarica un documento della persona (decisione 1006): con la scheda della persona («Visualizza anagrafiche»,
+     * `AnagraficaPolicy::view`), come l'elenco dei suoi documenti; la rotta dell'archivio lavora solo sui documenti senza
+     * un proprietario. Un documento che non è della persona dell'indirizzo, da qui, non c'è (404).
+     *
+     * @return \Symfony\Component\HttpFoundation\StreamedResponse|\Symfony\Component\HttpFoundation\BinaryFileResponse|RedirectResponse
+     */
+    public function download(Anagrafica $anagrafica, Documento $documento)
+    {
+        Gate::authorize('view', $anagrafica);
+
+        abort_unless($this->appartiene($documento, $anagrafica), 404);
+
+        return $this->scaricaIlDocumento($documento);
     }
 
     /**

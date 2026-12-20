@@ -17,6 +17,8 @@ use App\Models\Gestionale\RispostaPromemoria;
 use App\Services\Gestionale\RispostePromemoria;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use App\Enums\CategoriaEventoEnum;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 /**
  * Il compito «Pagare» di una fattura (`pagamento_fornitore`, «Fornitori da pagare»), 1.13.0-beta.1, Coda 947 (registro, n. 1032 e 1047).
@@ -211,7 +213,7 @@ final class CompitoPagareDellaFattura
             return;
         }
         if ($compito === null) {
-            if (CategoriaEvento::where('name', 'Scadenze amministrative')->exists()) {
+            if (CategoriaEvento::cercaDiSerie(CategoriaEventoEnum::SCADENZE_AMMINISTRATIVE) !== null) {
                 $this->crea($fattura, $userId);
             }
 
@@ -246,7 +248,8 @@ final class CompitoPagareDellaFattura
     private function crea(FatturaPassiva $fattura, ?int $userId): void
     {
         $condominio = $fattura->condominio;
-        $catAdmin = CategoriaEvento::where('name', 'Scadenze amministrative')->firstOrFail();
+        $catAdmin = CategoriaEvento::cercaDiSerie(CategoriaEventoEnum::SCADENZE_AMMINISTRATIVE)
+            ?? throw (new ModelNotFoundException())->setModel(CategoriaEvento::class);
 
         $compito = Evento::updateOrCreate(
             [

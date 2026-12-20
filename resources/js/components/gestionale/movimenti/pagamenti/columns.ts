@@ -8,7 +8,7 @@ import DropdownAction from './DataTableRowActions.vue'
 import { CheckCircle, RotateCcw, Building2, Calendar, FileText } from 'lucide-vue-next'
 import { useCurrencyFormatter } from '@/composables/useCurrencyFormatter'
 import type { ColumnDef } from '@tanstack/vue-table'
-import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 
 const { euro } = useCurrencyFormatter(); 
 
@@ -146,21 +146,21 @@ export const createColumns = (condominioId: number): ColumnDef<any>[] => [
         const isStornato = pagamento.stato === 'stornato';
 
         // Righe per il tooltip strutturato
-        const rows: Array<{ label: string; value: string; bold?: boolean; textClass?: string; bgClass?: string }> = [
+        const rows: Array<{ label: string; value: string; bold?: boolean; textClass?: string }> = [
             { label: 'Totale Debito Saldato', value: euro(lordo), bold: true },
         ];
         if (ritenuta > 0) {
-            rows.push({ label: 'Ritenuta (Trattenuta)', value: `-${euro(ritenuta)}`, textClass: 'text-rose-600 dark:text-rose-400' });
+            rows.push({ label: 'Ritenuta (Trattenuta)', value: `-${euro(ritenuta)}`, textClass: 'text-rose-400' });
         }
         rows.push({ label: 'Importo Bonificato', value: euro(netto) });
         if (commissioni > 0) {
-            rows.push({ label: 'Commissioni Bancarie', value: `+${euro(commissioni)}`, textClass: 'text-amber-600 dark:text-amber-400' });
+            rows.push({ label: 'Commissioni Bancarie', value: `+${euro(commissioni)}`, textClass: 'text-amber-400' });
         }
-        rows.push({ label: 'Totale Uscita Cassa', value: euro(netto + commissioni), bold: true, bgClass: 'bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-100 dark:border-emerald-900', textClass: 'text-emerald-700 dark:text-emerald-400' });
+        rows.push({ label: 'Totale Uscita Cassa', value: euro(netto + commissioni), bold: true, textClass: 'text-emerald-400' });
 
-        return h(HoverCard, null, {
+        return h(TooltipProvider, { delayDuration: 200 }, () => h(Tooltip, null, {
             default: () => [
-                h(HoverCardTrigger, { asChild: false }, {
+                h(TooltipTrigger, { asChild: true }, {
                     default: () => h('div', { 
                         class: 'flex flex-col items-end group cursor-help'
                     }, [
@@ -170,27 +170,25 @@ export const createColumns = (condominioId: number): ColumnDef<any>[] => [
                                 isStornato ? 'text-slate-400' : 'text-slate-900 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 dark:text-slate-100'
                             }` 
                         }, euro(lordo)),
-                        
+                
                         ritenuta > 0 && !isStornato
                             ? h('span', { class: 'text-[10px] text-amber-600 dark:text-amber-400 font-bold mt-0.5' }, `Netto: ${euro(netto)}`)
                             : null
                     ])
                 }),
-                h(HoverCardContent, { class: 'w-60 p-0 shadow-xl border-gray-200 dark:border-slate-800 z-50', side: 'top', align: 'end', sideOffset: 5 }, {
-                    default: () => h('div', { class: 'flex flex-col' }, [
-                        h('div', { class: 'px-3 py-2 bg-gray-50 dark:bg-slate-900 border-b border-gray-100 dark:border-slate-800 rounded-t-md' }, [
-                            h('span', { class: 'text-[10px] font-bold text-gray-500 dark:text-slate-400 uppercase tracking-wider' }, 'Dettaglio Transazione')
-                        ]),
-                        h('div', { class: 'p-2 space-y-1' }, rows.map(r => 
-                            h('div', { class: `flex items-center justify-between text-xs px-2 py-1.5 rounded-md ${r.bgClass || 'bg-white dark:bg-slate-900'}` }, [
-                                h('span', { class: `font-medium text-slate-600 dark:text-slate-300` }, r.label),
-                                h('span', { class: `${r.bold ? 'font-bold' : ''} ${r.textClass || 'text-slate-900 dark:text-slate-100'}` }, r.value)
+                h(TooltipContent, { side: 'top', align: 'end', sideOffset: 5, class: 'space-y-1' }, {
+                    default: () => [
+                        h('p', { class: 'font-semibold' }, 'Dettaglio transazione'),
+                        ...rows.map(r =>
+                            h('div', { class: `flex items-center justify-between gap-4 ${r.bold ? 'font-semibold' : ''}` }, [
+                                h('span', { class: 'text-neutral-300' }, r.label),
+                                h('span', { class: r.textClass || '' }, r.value),
                             ])
-                        ))
-                    ])
-                })
-            ]
-        });
+                        ),
+                    ],
+                }),
+            ],
+        }));
     },
   },
   {

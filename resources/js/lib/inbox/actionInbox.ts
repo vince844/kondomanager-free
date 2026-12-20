@@ -16,7 +16,8 @@ export type Gruppo = 'da_decidere' | 'scaduti' | 'segnalazioni' | 'bonifici' | '
 export type Scheda = 'tutti' | 'scaduti' | 'in_arrivo';
 
 export interface Conteggi { all: number; scaduti: number; settimana: number; entro_30: number; bonifici: number; segnalazioni: number; da_moderare?: number; piu_vecchio: string | null }
-export interface BarraEta { chiave: Fascia; etichetta: string; valore: number; scaduti: boolean }
+/** Una barra per età: gli scaduti o quelli in arrivo (`valore`) e, nelle tre del passato, i compiti senza scadenza arrivati in quel periodo (la 982). */
+export interface BarraEta { chiave: Fascia; etichetta: string; valore: number; scaduti: boolean; senza_scadenza?: number }
 export interface BarraTipo { tipo: string; etichetta: string; valore: number }
 export interface Grafici { eta: BarraEta[]; tipi: BarraTipo[]; fuori: { da_decidere?: number; segnalazioni?: number; bonifici: number; da_moderare?: number; oltre_30: number } }
 export interface Dove { condominio_id: number | null; nome: string; valore: number }
@@ -28,6 +29,8 @@ export interface Filtri { quando: string | null; tipo: string | null; tipo_nome?
 export interface RigaCompito extends CompitoConRisposte {
     titolo: string;
     sotto: string;
+    /** La riga sotto è la prima riga della descrizione, l'incipit (per esempio di una segnalazione), e non la rata o la cifra del tipo. */
+    sotto_dalla_descrizione?: boolean;
     description?: string | null;
     date: string;
     giorno: string;
@@ -46,11 +49,10 @@ export interface RigaCompito extends CompitoConRisposte {
 export interface Assegnata { nome: string | null; te: boolean; attivo: boolean }
 export interface GruppoInAnteprima { gruppo: Gruppo; numero: number; righe: RigaCompito[] }
 
-export const SOPRATITOLO = 'Centro operativo';
-export const TITOLO = 'Action inbox';
+export const TITOLO = 'Da fare';
 
-/** «I compiti aperti di tutti i condomini.», «I compiti aperti di Via Verdi 12.». */
-export const descrizioneDellaPagina = (condominio: string | null): string => `I compiti aperti di ${condominio ?? 'tutti i condomini'}.`;
+/** L'etichetta dei precaricamenti dell'Action inbox (le schede, le card, i gruppi, le statistiche): ogni risposta a un compito li svuota. */
+export const ETICHETTA_PRECARICAMENTI = 'action-inbox';
 
 /** Le schede dell'elenco e il loro filtro per data. */
 export const SCHEDE: ReadonlyArray<{ chiave: Scheda; etichetta: string; quando: string | null }> = [
@@ -83,18 +85,29 @@ const ETICHETTE_SU_DUE_RIGHE: Record<string, [string, string]> = {
     fra_8_e_30: ['fra 8 e', '30 giorni'],
 };
 
+/**
+ * Il pezzo a righe di una barra del passato (la 982 e la 984 del registro delle decisioni): i compiti senza scadenza arrivati in quel periodo. La chiave è anche il filtro
+ * dell'elenco, come `FasceDeiCompiti::SENZA_SCADENZA`.
+ */
+export const chiaveSenzaScadenza = (fascia: string): string => `senza_scadenza_${fascia}`;
+
 /** Il nome di una barra scelta come filtro, sopra l'elenco. */
 const NOMI_DELLE_FASCE: Record<string, string> = {
     oltre_90: 'Oltre 90 giorni fa', da_31_a_90: 'Da 31 a 90 giorni', ultimi_30: 'Ultimi 30 giorni', prossimi_7: 'Prossimi 7 giorni', fra_8_e_30: 'Fra 8 e 30 giorni',
+    senza_scadenza_oltre_90: 'Senza scadenza, oltre 90 giorni fa', senza_scadenza_da_31_a_90: 'Senza scadenza, da 31 a 90 giorni',
+    senza_scadenza_ultimi_30: 'Senza scadenza, ultimi 30 giorni',
 };
 
-/** Le barre nella descrizione per chi non vede il grafico, e nel riquadro al passaggio del mouse. */
+/** Il pezzo a righe nel riquadro al passaggio del mouse e nella descrizione per chi non vede il grafico. */
+const FRASI_ARRIVATI: Record<string, string> = {
+    oltre_90: 'oltre 90 giorni fa', da_31_a_90: 'da 31 a 90 giorni fa', ultimi_30: 'negli ultimi 30 giorni',
+};
+/** «arrivato» con un compito solo, «arrivati» con più compiti. */
+const arrivati = (fascia: string, n: number): string => `${n === 1 ? 'arrivato' : 'arrivati'} ${FRASI_ARRIVATI[fascia] ?? ''}`.trim();
+
+/** Le barre nella descrizione per chi non vede il grafico. */
 const FRASI_DESCRIZIONE: Record<string, string> = {
     oltre_90: 'scaduti da oltre 90 giorni', da_31_a_90: 'da 31 a 90 giorni', ultimi_30: 'negli ultimi 30 giorni', prossimi_7: 'nei prossimi 7 giorni', fra_8_e_30: 'fra 8 e 30 giorni',
-};
-const FRASI_RIQUADRO: Record<string, string> = {
-    oltre_90: 'scaduti da oltre 90 giorni', da_31_a_90: 'scaduti da 31 a 90 giorni', ultimi_30: 'scaduti negli ultimi 30 giorni', prossimi_7: 'nei prossimi 7 giorni',
-    fra_8_e_30: 'fra 8 e 30 giorni',
 };
 
 /** Una cifra all'italiana, con il punto anche nelle quattro cifre («1.250»: `toLocaleString('it-IT')` scrive «1250»). */
@@ -102,16 +115,6 @@ export const numero = (n: number): string => new Intl.NumberFormat('it-IT', { us
 
 /** «29/12/2025». */
 export const giornoItaliano = (g: string | null): string => (g ? g.slice(0, 10).split('-').reverse().join('/') : '');
-
-/** La frase della card «Scaduti»: il giorno del più vecchio. */
-export function testoScaduti(c: Pick<Conteggi, 'scaduti' | 'piu_vecchio'>): string {
-    return c.scaduti > 0 && c.piu_vecchio ? `il più vecchio del ${giornoItaliano(c.piu_vecchio)}` : 'nessun compito scaduto';
-}
-
-/** La frase della card «Prossimi 7 giorni»: quanti poi entro 30. */
-export function testoSettimana(c: Pick<Conteggi, 'entro_30'>): string {
-    return c.entro_30 > 0 ? `poi ${numero(c.entro_30)} entro 30 giorni` : 'nessuno fra 8 e 30 giorni';
-}
 
 /** I giorni della riga: «da 322 giorni», «da ieri», «oggi», «domani», «fra 12 giorni». */
 export function testoQuando(giorni: number): string {
@@ -157,6 +160,9 @@ const ASPETTI: Record<string, { icona: string; colore: string }> = {
     // L'avviso di un errore dalla pagina d'errore (1.12.0-beta.14, la 698 del registro delle decisioni): rosso, il guasto, come l'icona della pagina d'errore.
     errore_avvisato: { icona: 'errore', colore: 'bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-300' },
     email_ferme: { icona: 'email', colore: 'bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-300' },
+    // Le richieste dal profilo del portale (1.13.0-beta.5): eliminare l'account, correggere i dati.
+    richiesta_eliminazione_account: { icona: 'email', colore: 'bg-rose-50 text-rose-600 dark:bg-rose-950/50 dark:text-rose-300' },
+    richiesta_correzione_dati: { icona: 'email', colore: 'bg-sky-50 text-sky-600 dark:bg-sky-950/50 dark:text-sky-300' },
 };
 const ASPETTO_DI_SERIE = { icona: 'scadenza', colore: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300' };
 export const aspettoDelTipo = (tipo: string): { icona: string; colore: string } => ASPETTI[tipo] ?? ASPETTO_DI_SERIE;
@@ -261,12 +267,72 @@ export function testoAssegnata(a: Assegnata): string {
 }
 export const FRASE_NON_ATTIVO = 'non ha più accesso al pannello';
 
+/** I tipi senza una scadenza (`FasceDeiCompiti::A_PARTE`): le email ferme da decidere, le segnalazioni, i bonifici segnalati e ciò che è da moderare. */
+export const TIPI_SENZA_SCADENZA: readonly string[] = ['email_ferme', 'segnalazione_guasto', 'verifica_pagamento', 'da_moderare'];
+
+/**
+ * Un filtro per data e un tipo che insieme non trovano mai niente (la 985 del registro delle decisioni): una scheda, una barra del grafico per età o la card
+ * «Prossimi 7 giorni» con un tipo senza scadenza; un pezzo a righe del grafico (i compiti senza scadenza, la 982) con un tipo che una scadenza ce l'ha. La
+ * stessa regola nel server, `FasceDeiCompiti::inContrasto()`, per un indirizzo scritto a mano.
+ */
+export function filtriInContrasto(quando: string | null | undefined, tipo: string | null | undefined): boolean {
+    if (!quando || !tipo) return false;
+    const senzaScadenza = TIPI_SENZA_SCADENZA.includes(tipo);
+
+    return quando.startsWith('senza_scadenza_') ? !senzaScadenza : senzaScadenza;
+}
+
+/**
+ * Il cambio dei filtri con la regola «vince l'ultimo clic» (la 985 del registro delle decisioni): se il filtro nuovo non può stare con quello acceso,
+ * quello acceso si spegne, invece di dare un elenco vuoto. Un tipo spegne la data, e l'elenco torna su «Tutti»; una data spegne il tipo. Le combinazioni
+ * che possono trovare compiti restano sommate, e «Le mie» resta com'è: oltre alle segnalazioni tiene i memo assegnati, che hanno una data.
+ */
+export function conLUltimoClic(attuali: Pick<Filtri, 'quando' | 'tipo'>, cambia: Partial<Filtri>): Partial<Filtri> {
+    const quando = 'quando' in cambia ? cambia.quando : attuali.quando;
+    const tipo = 'tipo' in cambia ? cambia.tipo : attuali.tipo;
+    if (!filtriInContrasto(quando, tipo)) return cambia;
+
+    return 'tipo' in cambia ? { ...cambia, quando: null } : { ...cambia, tipo: null };
+}
+
 /** La scheda di una barra del grafico: togliere la barra lascia la sua scheda. */
 export const schedaDellaFascia = (fascia: string): string | null =>
     (['oltre_90', 'da_31_a_90', 'ultimi_30'].includes(fascia) ? 'scaduti' : ['prossimi_7', 'fra_8_e_30'].includes(fascia) ? 'in_arrivo' : null);
 
 /** I colori dei grafici, letti dal tema quando si disegna. */
-export interface ColoriDeiGrafici { rosso: string; rossoChiaro: string; indaco: string; indacoChiaro: string; grigio: string; testo: string; griglia: string; cifre: string }
+/**
+ * I colori delle barre del grafico per età, «più scuro, più urgente» (la 984 del registro delle decisioni): tre rossi per il passato, dal più vecchio, e due
+ * azzurri per ciò che arriva, dal più vicino; provati con il validatore dei colori (un colore per parte, chiarezza in ordine, passi visibili). Nel tema scuro
+ * la scala si rovescia: sul fondo nero risalta il colore più chiaro. Li leggono il grafico e la sua chiave.
+ */
+export const SCALA_DELLE_FASCE: Record<'chiaro' | 'scuro', Record<string, string>> = {
+    chiaro: { oltre_90: 'rgb(153, 27, 27)', da_31_a_90: 'rgb(220, 38, 38)', ultimi_30: 'rgb(248, 113, 113)', prossimi_7: 'rgb(3, 105, 161)', fra_8_e_30: 'rgb(56, 189, 248)' },
+    scuro: { oltre_90: 'rgb(252, 165, 165)', da_31_a_90: 'rgb(239, 68, 68)', ultimi_30: 'rgb(185, 28, 28)', prossimi_7: 'rgb(125, 211, 252)', fra_8_e_30: 'rgb(2, 132, 199)' },
+};
+
+/** Le righe oblique del pezzo dei compiti senza scadenza (la 984): il fondo e la riga, grigi, in chiaro e in scuro. Le leggono il grafico e la sua chiave. */
+export const RIGHE_SENZA_SCADENZA: Record<'chiaro' | 'scuro', { fondo: string; riga: string }> = {
+    chiaro: { fondo: 'rgb(226, 232, 240)', riga: 'rgb(100, 116, 139)' },
+    scuro: { fondo: 'rgb(51, 65, 85)', riga: 'rgb(148, 163, 184)' },
+};
+
+/** Le fasce di ogni parte della chiave: tre quadratini per «scaduti», due per «in arrivo» (la 984). */
+export const FASCE_SCADUTE_DEL_GRAFICO = ['oltre_90', 'da_31_a_90', 'ultimi_30'] as const;
+export const FASCE_IN_ARRIVO_DEL_GRAFICO = ['prossimi_7', 'fra_8_e_30'] as const;
+
+export interface ColoriDeiGrafici {
+    /**
+     * Il colore di ogni barra del grafico per età, «più scuro, più urgente» (la 984 del registro delle decisioni): tre rossi per il passato, dal più vecchio, e
+     * due azzurri per ciò che arriva, dal più vicino. Nel tema scuro la scala si rovescia: sul fondo nero risalta il colore più chiaro.
+     */
+    fasce: Record<string, string>;
+    barre: string; testo: string; griglia: string; cifre: string;
+    /**
+     * Il pezzo dei compiti senza scadenza (la 982): righe grigie oblique, un disegno di Chart.js (la 984), o un grigio pieno dove il disegno non si può fare;
+     * attenuato, quando un'altra barra filtra. Il fondo della card serve allo stacco di 2 pixel fra il rosso e il pezzo sopra.
+     */
+    grigio?: string | CanvasPattern; grigioAttenuato?: string | CanvasPattern; fondo?: string;
+}
 
 /** Le scritte dei grafici: 12 pixel le cifre e l'asse, 11 le etichette delle età su due righe. */
 export const PIXEL_CIFRE = 12;
@@ -281,10 +347,22 @@ export function conAlfa(colore: string, alfa: number): string {
 
 const ATTENUATA = 0.3;
 
-/** I dati del grafico «Da quanto aspettano»: cinque barre, rosse gli scaduti e indaco quelli in arrivo; con una barra scelta le altre si attenuano. */
+/** Il grigio pieno dei compiti senza scadenza, se i colori non danno le righe. */
+const GRIGIO_DI_RISERVA = 'rgb(148, 163, 184)';
+
+/**
+ * I dati del grafico «Da quanto aspettano»: cinque barre, rosse gli scaduti e azzurre quelle in arrivo; sopra il rosso, a righe grigie, i compiti senza scadenza
+ * arrivati in quel periodo (la 982 del registro delle decisioni), staccati di 2 pixel. Gli angoli tondi stanno in cima a ogni barra. Con un pezzo scelto come
+ * filtro (una fascia per il rosso o l'azzurro, `senza_scadenza_…` per le righe) gli altri si attenuano.
+ */
 export function datiEta(g: Grafici, colori: ColoriDeiGrafici, scelta: string | null) {
     const barre = FASCE_DEL_GRAFICO.map((f) => g.eta.find((b) => b.chiave === f) ?? { chiave: f, etichetta: f, valore: 0, scaduti: false });
-    const base: Record<string, string> = { oltre_90: colori.rosso, da_31_a_90: colori.rosso, ultimi_30: colori.rossoChiaro, prossimi_7: colori.indaco, fra_8_e_30: colori.indacoChiaro };
+    const base = colori.fasce;
+    const grigi = barre.map((b) => b.senza_scadenza ?? 0);
+    const grigio = colori.grigio ?? GRIGIO_DI_RISERVA;
+    const grigioAttenuato = colori.grigioAttenuato ?? (typeof grigio === 'string' ? conAlfa(grigio, ATTENUATA) : grigio);
+    const TONDO = { topLeft: 6, topRight: 6, bottomLeft: 0, bottomRight: 0 };
+    const PIATTO = { topLeft: 0, topRight: 0, bottomLeft: 0, bottomRight: 0 };
 
     return {
         labels: barre.map((b) => ETICHETTE_SU_DUE_RIGHE[b.chiave] ?? [b.etichetta]),
@@ -292,34 +370,50 @@ export function datiEta(g: Grafici, colori: ColoriDeiGrafici, scelta: string | n
             label: 'Compiti',
             data: barre.map((b) => b.valore),
             backgroundColor: barre.map((b) => (scelta && scelta !== b.chiave ? conAlfa(base[b.chiave], ATTENUATA) : base[b.chiave])),
-            borderRadius: 6,
+            borderRadius: barre.map((_, i) => (grigi[i] > 0 ? PIATTO : TONDO)),
+            borderSkipped: false,
             maxBarThickness: 56,
+            stack: 'eta',
+        }, {
+            label: 'Senza scadenza',
+            data: grigi,
+            backgroundColor: barre.map((b) => (scelta && scelta !== chiaveSenzaScadenza(b.chiave) ? grigioAttenuato : grigio)),
+            borderRadius: TONDO,
+            borderSkipped: false,
+            borderWidth: { top: 0, right: 0, left: 0, bottom: 2 },
+            borderColor: colori.fondo ?? 'rgb(255, 255, 255)',
+            maxBarThickness: 56,
+            stack: 'eta',
         }],
     };
 }
 
-/** I dati del grafico «Per tipo»: le barre grigie, i tipi con più compiti prima (l'ordine del server); la barra scelta indaco. */
+/** I dati del grafico «Per tipo»: le barre nel colore del testo, un po' trasparenti; i tipi con più compiti prima (l'ordine del server); la barra scelta piena, le altre attenuate. */
 export function datiTipi(g: Grafici, colori: ColoriDeiGrafici, scelta: string | null) {
     return {
         labels: g.tipi.map((t) => t.etichetta),
         datasets: [{
             label: 'Compiti',
             data: g.tipi.map((t) => t.valore),
-            backgroundColor: g.tipi.map((t) => (scelta === t.tipo ? colori.indaco : scelta ? conAlfa(colori.grigio, 0.5) : colori.grigio)),
+            backgroundColor: g.tipi.map((t) => (scelta === t.tipo ? colori.cifre : scelta ? conAlfa(colori.barre, ATTENUATA) : colori.barre)),
             borderRadius: 4,
             maxBarThickness: 16,
         }],
     };
 }
 
-type ClicSulGrafico = (evento: unknown, elementi: Array<{ index: number }>) => void;
-const alClic = (scegli: (indice: number) => void): ClicSulGrafico => (_evento, elementi) => {
-    if (elementi?.length) scegli(elementi[0].index);
+type ClicSulGrafico = (evento: unknown, elementi: Array<{ index: number; datasetIndex?: number }>) => void;
+/** Il clic su una barra: il suo indice e la serie (nel grafico per età, 1 è il pezzo a righe dei compiti senza scadenza). */
+const alClic = (scegli: (indice: number, serie: number) => void): ClicSulGrafico => (_evento, elementi) => {
+    if (elementi?.length) scegli(elementi[0].index, elementi[0].datasetIndex ?? 0);
 };
 const piuCompiti = (n: number): string => `${numero(n)} ${n === 1 ? 'compito' : 'compiti'}`;
 
-/** Le opzioni del grafico «Da quanto aspettano»: nessuna legenda, le età su due righe in basso, cifre italiane, un clic sceglie la barra. */
-export function opzioniEta(g: Grafici, colori: ColoriDeiGrafici, scegli: (indice: number) => void) {
+/**
+ * Le opzioni del grafico «Da quanto aspettano»: nessuna legenda e nessun riquadro al passaggio del mouse, le età su due righe in basso, cifre italiane, le
+ * righe impilate sul rosso; un clic sceglie il pezzo della barra.
+ */
+export function opzioniEta(g: Grafici, colori: ColoriDeiGrafici, scegli: (indice: number, serie: number) => void) {
     return {
         responsive: true,
         maintainAspectRatio: false,
@@ -328,23 +422,19 @@ export function opzioniEta(g: Grafici, colori: ColoriDeiGrafici, scegli: (indice
         onClick: alClic(scegli),
         plugins: {
             legend: { display: false },
-            tooltip: {
-                displayColors: false,
-                titleFont: { size: PIXEL_CIFRE },
-                bodyFont: { size: PIXEL_CIFRE },
-                callbacks: {
-                    title: () => '',
-                    label: (v: { dataIndex: number; raw: unknown }) => `${piuCompiti(Number(v.raw))} ${FRASI_RIQUADRO[FASCE_DEL_GRAFICO[v.dataIndex]] ?? ''}`.trim(),
-                },
-            },
+            // Niente riquadro al passaggio del mouse (la 1007 del registro): copriva le barre vicine e rendeva difficile il clic. Il totale è sopra la barra, le
+            // righe le spiega la chiave sotto il grafico, e il clic dice il pezzo scelto nel filtro sopra l'elenco.
+            tooltip: { enabled: false },
         },
         scales: {
             x: {
+                stacked: true,
                 grid: { display: false },
                 border: { display: false },
                 ticks: { color: colori.testo, font: { size: PIXEL_ETICHETTE }, maxRotation: 0, autoSkip: false },
             },
             y: {
+                stacked: true,
                 beginAtZero: true,
                 grid: { color: colori.griglia },
                 border: { display: false },
@@ -354,7 +444,7 @@ export function opzioniEta(g: Grafici, colori: ColoriDeiGrafici, scegli: (indice
     };
 }
 
-/** Le opzioni del grafico «Per tipo»: barre orizzontali, la cifra accanto, nessun asse dei valori, un clic sceglie il tipo. */
+/** Le opzioni del grafico «Per tipo»: barre orizzontali, la cifra accanto, nessun asse dei valori né riquadro al passaggio del mouse, un clic sceglie il tipo. */
 export function opzioniTipi(g: Grafici, colori: ColoriDeiGrafici, scegli: (indice: number) => void) {
     return {
         indexAxis: 'y' as const,
@@ -365,12 +455,8 @@ export function opzioniTipi(g: Grafici, colori: ColoriDeiGrafici, scegli: (indic
         onClick: alClic(scegli),
         plugins: {
             legend: { display: false },
-            tooltip: {
-                displayColors: false,
-                titleFont: { size: PIXEL_CIFRE },
-                bodyFont: { size: PIXEL_CIFRE },
-                callbacks: { label: (v: { raw: unknown }) => piuCompiti(Number(v.raw)) },
-            },
+            // Niente riquadro al passaggio del mouse (la 1007 del registro): la cifra è già accanto alla barra.
+            tooltip: { enabled: false },
         },
         scales: {
             x: { display: false, beginAtZero: true },
@@ -379,7 +465,10 @@ export function opzioniTipi(g: Grafici, colori: ColoriDeiGrafici, scegli: (indic
     };
 }
 
-/** Il disegno delle cifre sulle barre: sopra le barre verticali, accanto a quelle orizzontali. */
+/**
+ * Il disegno delle cifre sulle barre: sopra le barre verticali, accanto a quelle orizzontali. Con i pezzi impilati (le righe sul rosso del grafico per età, la
+ * 982 del registro delle decisioni) la cifra è il totale della barra, sopra il pezzo più alto.
+ */
 export function pluginCifre(orizzontale: boolean, colore: string) {
     return {
         id: 'cifre',
@@ -390,12 +479,16 @@ export function pluginCifre(orizzontale: boolean, colore: string) {
             ctx.fillStyle = colore;
             ctx.textAlign = orizzontale ? 'left' : 'center';
             ctx.textBaseline = orizzontale ? 'middle' : 'bottom';
+            const serie = chart.data.datasets.map((_, s) => s);
             chart.getDatasetMeta(0).data.forEach((barra, i) => {
-                const testo = numero(chart.data.datasets[0].data[i] ?? 0);
+                const totale = serie.reduce((somma, s) => somma + (chart.data.datasets[s].data[i] ?? 0), 0);
+                const testo = numero(totale);
                 if (orizzontale) {
                     ctx.fillText(testo, barra.x + 6, barra.y);
                 } else {
-                    ctx.fillText(testo, barra.x, barra.y - 4);
+                    // La cima della barra: il pezzo più alto con qualcosa dentro; senza niente, il fondo del primo.
+                    const cime = serie.filter((s) => (chart.data.datasets[s].data[i] ?? 0) > 0).map((s) => chart.getDatasetMeta(s).data[i]?.y ?? barra.y);
+                    ctx.fillText(testo, barra.x, (cime.length ? Math.min(...cime) : barra.y) - 4);
                 }
             });
             ctx.restore();
@@ -403,15 +496,17 @@ export function pluginCifre(orizzontale: boolean, colore: string) {
     };
 }
 
-/** La descrizione del grafico per età, per chi non lo vede. */
+/** La descrizione del grafico per età, per chi non lo vede; con i compiti senza scadenza, anche il pezzo a righe (la 982 del registro delle decisioni). */
 export function descrizioneEta(g: Grafici): string {
     const parti = FASCE_DEL_GRAFICO.map((f) => {
         const n = g.eta.find((b) => b.chiave === f)?.valore ?? 0;
 
         return `${n === 0 ? 'nessuno' : numero(n)} ${FRASI_DESCRIZIONE[f]}`;
     });
+    const grigi = FASCE_DEL_GRAFICO.map((f) => [f, g.eta.find((b) => b.chiave === f)?.senza_scadenza ?? 0] as const).filter(([, n]) => n > 0);
+    const senza = grigi.length ? ` Senza scadenza: ${grigi.map(([f, n]) => `${numero(n)} ${arrivati(f, n)}`).join(', ')}.` : '';
 
-    return `Compiti per data: ${parti.join(', ')}.`;
+    return `Compiti per data: ${parti.join(', ')}.${senza}`;
 }
 
 /** La descrizione del grafico per tipo, per chi non lo vede. */
@@ -420,40 +515,59 @@ export function descrizioneTipi(g: Grafici): string {
 }
 
 /**
- * Sotto il grafico per età, ciò che non c'è: ciò che è da decidere, le segnalazioni aperte, i bonifici da verificare e ciò che è da moderare (non hanno una
- * scadenza) e i compiti fra più di 30 giorni.
- * Vuota se non manca niente.
+ * La riga sotto il grafico per età, una sola (la 982 del registro delle decisioni): che cosa è a righe (ciò che è da decidere, le segnalazioni aperte, i
+ * bonifici da verificare e ciò che è da moderare, che non hanno una scadenza), con i numeri e la parola della chiave (la 984: «Senza scadenza: 13 segnalazioni e 11 da
+ * moderare.»), e i compiti fra più di 30 giorni, che restano fuori dal grafico. Vuota se non c'è niente da dire.
  */
-export function testoFuoriDalGrafico(fuori: Grafici['fuori']): string {
+export function testoSottoIlGrafico(fuori: Grafici['fuori']): string {
     const daDecidere = fuori.da_decidere ?? 0;
     const segnalazioni = fuori.segnalazioni ?? 0;
     const daModerare = fuori.da_moderare ?? 0;
-    const parti: string[] = [];
-    if (daDecidere > 0) parti.push(`${piuCompiti(daDecidere)} da decidere`);
-    if (segnalazioni > 0) parti.push(`${numero(segnalazioni)} ${segnalazioni === 1 ? 'segnalazione aperta' : 'segnalazioni aperte'}`);
-    if (fuori.bonifici > 0) parti.push(`${numero(fuori.bonifici)} ${fuori.bonifici === 1 ? 'bonifico da verificare' : 'bonifici da verificare'}`);
-    if (daModerare > 0) parti.push(`${piuCompiti(daModerare)} da moderare`);
-    if (fuori.oltre_30 > 0) parti.push(`${piuCompiti(fuori.oltre_30)} fra più di 30 giorni`);
-    if (!parti.length) return '';
-    const verbo = daDecidere + segnalazioni + fuori.bonifici + daModerare + fuori.oltre_30 === 1 ? 'Non è' : 'Non sono';
-    const elenco = parti.length === 1 ? parti[0] : `${parti.slice(0, -1).join(', ')} e ${parti[parti.length - 1]}`;
+    const grigi: string[] = [];
+    if (daDecidere > 0) grigi.push(`${numero(daDecidere)} da decidere`);
+    if (segnalazioni > 0) grigi.push(`${numero(segnalazioni)} ${segnalazioni === 1 ? 'segnalazione' : 'segnalazioni'}`);
+    if (fuori.bonifici > 0) grigi.push(`${numero(fuori.bonifici)} ${fuori.bonifici === 1 ? 'bonifico' : 'bonifici'}`);
+    if (daModerare > 0) grigi.push(`${numero(daModerare)} da moderare`);
+    const elenco = (parti: string[]) => (parti.length === 1 ? parti[0] : `${parti.slice(0, -1).join(', ')} e ${parti[parti.length - 1]}`);
+    const inGrigio = grigi.length ? `Senza scadenza: ${elenco(grigi)}` : '';
+    const oltre = fuori.oltre_30 > 0 ? `${piuCompiti(fuori.oltre_30)} fra più di 30 giorni` : '';
+    if (inGrigio && oltre) return `${inGrigio}; fuori dal grafico, ${oltre}.`;
+    if (inGrigio) return `${inGrigio}.`;
+    if (oltre) return `${fuori.oltre_30 === 1 ? 'Non è' : 'Non sono'} nel grafico: ${oltre}.`;
 
-    return `${verbo} nel grafico: ${elenco}.`;
+    return '';
 }
 
-/** La riga sotto il titolo del grafico per età: parla dei compiti con una scadenza. */
-export const DESCRIZIONE_ETA = 'I compiti con una scadenza, per data: le segnalazioni e i bonifici da verificare non ce l\'hanno. Un clic su una barra filtra.';
+/**
+ * La riga sotto il titolo del grafico per età, su una riga sola a ogni larghezza (la 979 del registro delle decisioni), come quella di «Per tipo»: che i compiti
+ * senza una scadenza sono a righe lo dice la riga sotto il grafico (`testoSottoIlGrafico`).
+ */
+export const DESCRIZIONE_ETA = 'Un clic su una barra filtra.';
 
-/** La frase della card «Sei mesi»: mentre i condomini arrivano, a che punto è; poi le righe da seguire adesso e i rendiconti da portare in assemblea. */
-export function testoCardSeiMesi(conto: { adesso: number; rendiconti: number }, carica: { inCorso: boolean; fatti: number; totale: number }): string {
-    if (carica.inCorso) return `calcolo ${numero(carica.fatti)} su ${numero(carica.totale)}`;
-    const righe = conto.adesso === 1 ? 'riga' : 'righe';
-    const rendiconti = conto.rendiconti === 1 ? 'rendiconto' : 'rendiconti';
-    if (conto.adesso && conto.rendiconti) return `${numero(conto.adesso)} ${righe} da seguire, ${numero(conto.rendiconti)} ${rendiconti} da portare`;
-    if (conto.adesso) return `${righe} da seguire adesso`;
-    if (conto.rendiconti) return `${rendiconti} da portare`;
+/** Le prop dell'elenco che una risposta a un compito cambia subito. */
+export interface ElencoDellaPagina { tasks?: { data: RigaCompito[]; total?: number }; anteprima?: GruppoInAnteprima[]; gruppi?: Gruppi }
 
-    return 'niente entro 60 giorni';
+/**
+ * L'elenco senza un compito, mentre la sua risposta va al server (l'aggiornamento ottimistico di Inertia, che lo rimette se il server rifiuta): via dalle
+ * righe e dall'anteprima, con un numero in meno nel suo gruppo e nel totale; un gruppo dell'anteprima che resta senza compiti sparisce. Le card, le
+ * linguette e i grafici li rimette a posto la risposta del server, che arriva subito dopo.
+ */
+export function senzaIlCompito(p: ElencoDellaPagina, id: number): ElencoDellaPagina {
+    const riga = p.tasks?.data.find((r) => r.id === id) ?? p.anteprima?.flatMap((g) => g.righe).find((r) => r.id === id);
+    if (!riga) return {};
+    const fuori: ElencoDellaPagina = {};
+    if (p.tasks) {
+        fuori.tasks = { ...p.tasks, data: p.tasks.data.filter((r) => r.id !== id), ...(typeof p.tasks.total === 'number' ? { total: Math.max(0, p.tasks.total - 1) } : {}) };
+    }
+    if (p.anteprima) {
+        fuori.anteprima = p.anteprima
+            .map((g) => (g.gruppo === riga.gruppo ? { ...g, numero: Math.max(0, g.numero - 1), righe: g.righe.filter((r) => r.id !== id) } : g))
+            .filter((g) => g.numero > 0);
+    }
+    const nelGruppo = p.gruppi?.[riga.gruppo];
+    if (p.gruppi && typeof nelGruppo === 'number') fuori.gruppi = { ...p.gruppi, [riga.gruppo]: Math.max(0, nelGruppo - 1) };
+
+    return fuori;
 }
 
 /** Il compito delle email ferme non porta a una pagina: «Scegli quali mandare» apre la finestra con l'elenco, nell'Action inbox. */

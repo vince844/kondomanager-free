@@ -18,8 +18,7 @@ import PageHeaderGuide from '@/components/PageHeaderGuide.vue';
 import NuovoAddebitoDialog, { type OrigineAddebito } from '@/components/gestionale/addebiti/NuovoAddebitoDialog.vue';
 import PianoRateDettaglioGuide from '@/components/guides/PianoRateDettaglioGuide.vue';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
-import { Separator } from '@/components/ui/separator';
+import SuggerimentoDellaI from '@/components/assemblee/convocazione/SuggerimentoDellaI.vue';
 import { Checkbox } from '@/components/ui/checkbox';
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import ModalSpostaSpesa from '@/components/gestionale/pianiRate/ModalSpostaSpesa.vue';
@@ -1560,216 +1559,186 @@ const printRipartoCapitoli = () => {
                     <div class="flex items-center gap-2 overflow-x-auto w-full scrollbar-none pb-0.5 whitespace-nowrap">
 
                     <!-- SWITCH APPROVATO/BOZZA -->
-                    <HoverCard :open-delay="200">
-                        <HoverCardTrigger as-child>
-                            <div class="flex items-center space-x-2 px-1 h-8 shrink-0">
-                                <button 
-                                    type="button" 
-                                    class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:ring-offset-2"
-                                    :class="[
-                                        switchState ? 'bg-emerald-600' : 'bg-gray-200 dark:bg-neutral-700',
-                                        (isProcessingStatus || !!piano_dell_anno_fermo || (switchState && props.ratePure.some(r => r.is_emessa))) ? 'opacity-50 cursor-not-allowed' : ''
-                                    ]"
-                                    :disabled="isProcessingStatus || !!piano_dell_anno_fermo || (switchState && props.ratePure.some(r => r.is_emessa))"
-                                    @click="toggleStatoPiano(!switchState)"
-                                    role="switch"
-                                    :aria-checked="switchState"
-                                >
-                                    <span class="sr-only">Cambia stato piano</span>
-                                    <span 
-                                        aria-hidden="true" 
-                                        class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out"
-                                        :class="switchState ? 'translate-x-5' : 'translate-x-0'"
+                    <TooltipProvider :delay-duration="200">
+                        <Tooltip>
+                            <TooltipTrigger as-child>
+                                <div class="flex items-center space-x-2 px-1 h-8 shrink-0">
+                                    <button 
+                                        type="button" 
+                                        class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:ring-offset-2"
+                                        :class="[
+                                            switchState ? 'bg-emerald-600' : 'bg-gray-200 dark:bg-neutral-700',
+                                            (isProcessingStatus || !!piano_dell_anno_fermo || (switchState && props.ratePure.some(r => r.is_emessa))) ? 'opacity-50 cursor-not-allowed' : ''
+                                        ]"
+                                        :disabled="isProcessingStatus || !!piano_dell_anno_fermo || (switchState && props.ratePure.some(r => r.is_emessa))"
+                                        @click="toggleStatoPiano(!switchState)"
+                                        role="switch"
+                                        :aria-checked="switchState"
                                     >
-                                        <span class="absolute inset-0 flex h-full w-full items-center justify-center transition-opacity"
-                                            :class="switchState ? 'opacity-0 duration-100 ease-out' : 'opacity-100 duration-200 ease-in'"
+                                        <span class="sr-only">Cambia stato piano</span>
+                                        <span 
+                                            aria-hidden="true" 
+                                            class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out"
+                                            :class="switchState ? 'translate-x-5' : 'translate-x-0'"
                                         >
-                                            <svg class="h-3 w-3 text-gray-400" fill="none" viewBox="0 0 12 12"><path d="M4 8l2-2m0 0l2-2M6 6L4 4m2 2l2 2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                                            <span class="absolute inset-0 flex h-full w-full items-center justify-center transition-opacity"
+                                                :class="switchState ? 'opacity-0 duration-100 ease-out' : 'opacity-100 duration-200 ease-in'"
+                                            >
+                                                <svg class="h-3 w-3 text-gray-400" fill="none" viewBox="0 0 12 12"><path d="M4 8l2-2m0 0l2-2M6 6L4 4m2 2l2 2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                                            </span>
+                                            <span class="absolute inset-0 flex h-full w-full items-center justify-center transition-opacity"
+                                                :class="switchState ? 'opacity-100 duration-200 ease-in' : 'opacity-0 duration-100 ease-out'"
+                                            >
+                                                <svg class="h-3 w-3 text-emerald-600" fill="currentColor" viewBox="0 0 12 12"><path d="M3.707 5.293a1 1 0 00-1.414 1.414l1.414-1.414zM5 8l-.707.707a1 1 0 001.414 0L5 8zm4.707-3.293a1 1 0 00-1.414-1.414l1.414 1.414zm-7.414 2l2 2 1.414-1.414-2-2-1.414 1.414zm3.414 2l4-4-1.414-1.414-4 4 1.414 1.414z" /></svg>
+                                            </span>
                                         </span>
-                                        <span class="absolute inset-0 flex h-full w-full items-center justify-center transition-opacity"
-                                            :class="switchState ? 'opacity-100 duration-200 ease-in' : 'opacity-0 duration-100 ease-out'"
-                                        >
-                                            <svg class="h-3 w-3 text-emerald-600" fill="currentColor" viewBox="0 0 12 12"><path d="M3.707 5.293a1 1 0 00-1.414 1.414l1.414-1.414zM5 8l-.707.707a1 1 0 001.414 0L5 8zm4.707-3.293a1 1 0 00-1.414-1.414l1.414 1.414zm-7.414 2l2 2 1.414-1.414-2-2-1.414 1.414zm3.414 2l4-4-1.414-1.414-4 4 1.414 1.414z" /></svg>
-                                        </span>
-                                    </span>
-                                </button>
-                                <Label 
-                                    class="hidden 2xl:inline-block text-sm font-medium whitespace-nowrap cursor-pointer select-none"
-                                    :class="{'opacity-50 cursor-not-allowed': isProcessingStatus || !!piano_dell_anno_fermo || (switchState && props.ratePure.some(r => r.is_emessa))}"
-                                    @click="!(isProcessingStatus || !!piano_dell_anno_fermo || (switchState && props.ratePure.some(r => r.is_emessa))) && toggleStatoPiano(!switchState)"
-                                >
-                                    {{ switchState ? 'Approvato' : 'Bozza' }}
-                                </Label>
-                            </div>
-                        </HoverCardTrigger>
-                        <HoverCardContent class="w-80 z-50">
-                            <!-- La (l) della prova insieme della 1.13.0-beta.2: sul piano di un anno che non è in corso il motivo è l'anno, non le emissioni. -->
-                            <div v-if="piano_dell_anno_fermo" class="space-y-3" data-testid="interruttore-anno-fermo">
-                                <h4 class="text-sm font-semibold flex items-center gap-2 text-slate-700 dark:text-neutral-300">
-                                    <Lock class="w-4 h-4 text-slate-500" /> Lo stato non cambia
-                                </h4>
-                                <p class="text-sm text-slate-600 dark:text-neutral-300">{{ piano_dell_anno_fermo }}</p>
-                            </div>
-                            <div v-else-if="switchState && props.ratePure.some(r => r.is_emessa)" class="space-y-3">
-                                <h4 class="text-sm font-semibold flex items-center gap-2 text-amber-700 dark:text-amber-300">
-                                    <Lock class="w-4 h-4 text-amber-600 dark:text-amber-400" /> Azione bloccata
-                                </h4>
-                                <div class="text-sm space-y-2 text-slate-600 dark:text-neutral-300">
-                                    <p>Non puoi tornare in stato <strong>Bozza</strong> perché ci sono rate già emesse in contabilità.</p>
-                                    <p class="text-[11px] text-slate-500">Per sbloccare l'interruttore, annulla prima le emissioni usando il tasto con la freccia circolare nella tabella qui sotto.</p>
+                                    </button>
+                                    <Label 
+                                        class="hidden 2xl:inline-block text-sm font-medium whitespace-nowrap cursor-pointer select-none"
+                                        :class="{'opacity-50 cursor-not-allowed': isProcessingStatus || !!piano_dell_anno_fermo || (switchState && props.ratePure.some(r => r.is_emessa))}"
+                                        @click="!(isProcessingStatus || !!piano_dell_anno_fermo || (switchState && props.ratePure.some(r => r.is_emessa))) && toggleStatoPiano(!switchState)"
+                                    >
+                                        {{ switchState ? 'Approvato' : 'Bozza' }}
+                                    </Label>
                                 </div>
-                            </div>
-                            <div v-else-if="switchState" class="space-y-3">
-                                <h4 class="text-sm font-semibold flex items-center gap-2 text-emerald-700 dark:text-emerald-300">
-                                    <CheckCircle2 class="w-4 h-4 text-emerald-600 dark:text-emerald-400" /> Stato: Approvato
-                                </h4>
-                                <div class="text-sm space-y-2 text-slate-600 dark:text-neutral-300">
+                            </TooltipTrigger>
+                            <TooltipContent class="w-80 z-50">
+                                <!-- La (l) della prova insieme della 1.13.0-beta.2: sul piano di un anno che non è in corso il motivo è l'anno, non le emissioni. -->
+                                <div v-if="piano_dell_anno_fermo" class="space-y-1.5" data-testid="interruttore-anno-fermo">
+                                    <p class="font-semibold">Lo stato non cambia</p>
+                                    <p>{{ piano_dell_anno_fermo }}</p>
+                                </div>
+                                <div v-else-if="switchState && props.ratePure.some(r => r.is_emessa)" class="space-y-1.5">
+                                    <p class="font-semibold">Azione bloccata</p>
+                                    <p>Non puoi tornare in stato <strong class="font-semibold">Bozza</strong> perché ci sono rate già emesse in contabilità.</p>
+                                    <p class="text-neutral-300">Per sbloccare l'interruttore, annulla prima le emissioni usando il tasto con la freccia circolare nella tabella qui sotto.</p>
+                                </div>
+                                <div v-else-if="switchState" class="space-y-1.5">
+                                    <p class="font-semibold">Stato: Approvato</p>
                                     <p>Il piano rate è protetto da modifiche e la delibera assembleare è stata registrata a sistema.</p>
-                                    <p class="text-[11px] text-slate-500">Puoi procedere con l'emissione delle rate, oppure tornare in Bozza se devi modificare i capitoli (la delibera andrà registrata nuovamente).</p>
+                                    <p class="text-neutral-300">Puoi procedere con l'emissione delle rate, oppure tornare in Bozza se devi modificare i capitoli (la delibera andrà registrata nuovamente).</p>
                                 </div>
-                            </div>
-                            <div v-else class="space-y-3">
-                                <h4 class="text-sm font-semibold flex items-center gap-2 text-slate-700 dark:text-neutral-300">
-                                    <History class="w-4 h-4 text-slate-500" /> Stato: piano in bozza
-                                </h4>
-                                <div class="text-sm space-y-2 text-slate-600 dark:text-neutral-300">
+                                <div v-else class="space-y-1.5">
+                                    <p class="font-semibold">Stato: piano in bozza</p>
                                     <p>Il piano rate è in fase di costruzione. Le rate non sono ancora state generate nel libro giornale.</p>
-                                    <p class="text-[11px] text-slate-500 font-medium">Clicca l'interruttore per inserire i dati della delibera e passare allo stato approvato.</p>
+                                    <p class="text-neutral-300">Clicca l'interruttore per inserire i dati della delibera e passare allo stato approvato.</p>
                                 </div>
-                            </div>
-                        </HoverCardContent>
-                    </HoverCard>
+                            </TooltipContent>
+                        </Tooltip>
+                    </TooltipProvider>
 
                     <!-- BADGE DELIBERA -->
-                    <HoverCard v-if="switchState && props.pianoRate.data_delibera_assemblea">
-                        <HoverCardTrigger as-child>
-                            <div class="inline-flex items-center gap-2 px-2.5 h-8 bg-emerald-50 border border-emerald-200 text-emerald-700 rounded-md text-[11px] font-medium shadow-sm shrink-0 transition-all duration-300 cursor-help dark:bg-emerald-950/40 dark:border-emerald-800 dark:text-emerald-300">
-                                <Gavel class="w-3.5 h-3.5" />
-                                <span>Delibera <strong>{{ toItalian(props.pianoRate.data_delibera_assemblea) }}</strong></span>
-                            </div>
-                        </HoverCardTrigger>
-                        <HoverCardContent class="w-80 z-50">
-                            <div class="space-y-3">
-                                <h4 class="text-sm font-semibold flex items-center gap-2 text-emerald-800 dark:text-emerald-300">
-                                    <Gavel class="w-4 h-4 text-emerald-600 dark:text-emerald-400" /> Dettagli approvazione
-                                </h4>
-                                <div class="text-sm space-y-2 text-slate-600 dark:text-neutral-300">
-                                    <div v-if="props.pianoRate.numero_verbale" class="flex border-b border-slate-100 pb-1 gap-1 dark:border-neutral-800">
-                                        <span class="text-slate-500">N. verbale:</span>
-                                        <span class="font-bold">{{ props.pianoRate.numero_verbale }}</span>
-                                    </div>
-                                    <div class="flex border-b border-slate-100 pb-1 gap-1 dark:border-neutral-800">
-                                        <span class="text-slate-500">Data delibera:</span>
-                                        <span class="font-bold">{{ toItalian(props.pianoRate.data_delibera_assemblea) }}</span>
-                                    </div>
-                                    <div v-if="props.pianoRate.nota_approvazione" class="pt-1">
-                                        <span class="text-slate-500 block text-xs mb-1">Note o riferimenti:</span>
-                                        <p class="text-xs bg-slate-50 p-2 rounded border border-slate-100 text-slate-700 dark:bg-neutral-900 dark:border-neutral-800 dark:text-neutral-300">{{ props.pianoRate.nota_approvazione }}</p>
-                                    </div>
+                    <TooltipProvider v-if="switchState && props.pianoRate.data_delibera_assemblea">
+                        <Tooltip>
+                            <TooltipTrigger as-child>
+                                <div class="inline-flex items-center gap-2 px-2.5 h-8 bg-emerald-50 border border-emerald-200 text-emerald-700 rounded-md text-[11px] font-medium shadow-sm shrink-0 transition-all duration-300 cursor-help dark:bg-emerald-950/40 dark:border-emerald-800 dark:text-emerald-300">
+                                    <Gavel class="w-3.5 h-3.5" />
+                                    <span>Delibera <strong>{{ toItalian(props.pianoRate.data_delibera_assemblea) }}</strong></span>
                                 </div>
-                            </div>
-                        </HoverCardContent>
-                    </HoverCard>
+                            </TooltipTrigger>
+                            <TooltipContent class="w-80 z-50 space-y-1.5">
+                                <p class="font-semibold">Dettagli approvazione</p>
+                                <div v-if="props.pianoRate.numero_verbale" class="flex gap-1 border-b border-white/15 pb-1">
+                                    <span class="text-neutral-400">N. verbale:</span>
+                                    <span class="font-semibold">{{ props.pianoRate.numero_verbale }}</span>
+                                </div>
+                                <div class="flex gap-1 border-b border-white/15 pb-1">
+                                    <span class="text-neutral-400">Data delibera:</span>
+                                    <span class="font-semibold">{{ toItalian(props.pianoRate.data_delibera_assemblea) }}</span>
+                                </div>
+                                <div v-if="props.pianoRate.nota_approvazione">
+                                    <span class="block text-neutral-400">Note o riferimenti:</span>
+                                    <p class="text-neutral-300">{{ props.pianoRate.nota_approvazione }}</p>
+                                </div>
+                            </TooltipContent>
+                        </Tooltip>
+                    </TooltipProvider>
 
                     <div class="w-px h-5 bg-gray-300 shrink-0 dark:bg-neutral-700"></div>
 
                     <!-- SELEZIONA TUTTE -->
-                    <HoverCard v-if="switchState">
-                        <HoverCardTrigger as-child>
-                            <Button
-                                variant="outline"
-                                class="h-8 px-3 border-emerald-200 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800 bg-white shrink-0 dark:border-emerald-800 dark:text-emerald-300 dark:hover:bg-emerald-950/40 dark:hover:text-emerald-300 dark:bg-card"
-                                @click="toggleSelectAll(!isAllSelected)"
-                            >
-                                <CheckCircle2 v-if="!isAllSelected" class="w-4 h-4 2xl:mr-2" />
-                                <XCircle v-else class="w-4 h-4 2xl:mr-2" />
-                                <span class="hidden 2xl:inline">{{ isAllSelected ? 'Deseleziona' : 'Seleziona tutte' }}</span>
-                            </Button>
-                        </HoverCardTrigger>
-                        <HoverCardContent class="w-80 z-50">
-                            <div class="space-y-3">
-                                <h4 class="text-sm font-semibold flex items-center gap-2 text-emerald-800 dark:text-emerald-300">
-                                    <CheckCircle2 class="w-4 h-4 text-emerald-600 dark:text-emerald-400" /> Selezione rate
-                                </h4>
-                                <div class="text-sm space-y-2 text-slate-600 dark:text-neutral-300">
-                                    <p v-if="!isAllSelected">Seleziona tutte le <strong>{{ emettibili.length }}</strong> rate non ancora emesse per procedere all'emissione in blocco.</p>
-                                    <p v-else>Deseleziona tutte le rate selezionate.</p>
-                                </div>
-                            </div>
-                        </HoverCardContent>
-                    </HoverCard>
+                    <TooltipProvider v-if="switchState">
+                        <Tooltip>
+                            <TooltipTrigger as-child>
+                                <Button
+                                    variant="outline"
+                                    class="h-8 px-3 border-emerald-200 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800 bg-white shrink-0 dark:border-emerald-800 dark:text-emerald-300 dark:hover:bg-emerald-950/40 dark:hover:text-emerald-300 dark:bg-card"
+                                    @click="toggleSelectAll(!isAllSelected)"
+                                >
+                                    <CheckCircle2 v-if="!isAllSelected" class="w-4 h-4 2xl:mr-2" />
+                                    <XCircle v-else class="w-4 h-4 2xl:mr-2" />
+                                    <span class="hidden 2xl:inline">{{ isAllSelected ? 'Deseleziona' : 'Seleziona tutte' }}</span>
+                                </Button>
+                            </TooltipTrigger>
+                            <TooltipContent class="w-80 z-50 space-y-1.5">
+                                <p class="font-semibold">Selezione rate</p>
+                                <p v-if="!isAllSelected">Seleziona tutte le <strong class="font-semibold">{{ emettibili.length }}</strong> rate non ancora emesse per procedere all'emissione in blocco.</p>
+                                <p v-else>Deseleziona tutte le rate selezionate.</p>
+                            </TooltipContent>
+                        </Tooltip>
+                    </TooltipProvider>
 
                     <!-- EMETTI -->
-                    <HoverCard v-if="switchState">
-                        <HoverCardTrigger as-child>
-                            <span class="inline-block shrink-0" :tabindex="selectedRateIds.length === 0 ? 0 : -1">
-                                <Button 
-                                    :disabled="selectedRateIds.length === 0" 
-                                    variant="default" 
-                                    class="bg-emerald-600 hover:bg-emerald-700 h-8 px-3 border shadow-sm"
-                                    :class="{'pointer-events-none': selectedRateIds.length === 0}"
-                                    @click="openEmissionModal"
-                                >
-                                    <Wallet class="w-4 h-4 2xl:mr-2" />
-                                    <span class="hidden 2xl:inline">Emetti ({{ selectedRateIds.length }})</span>
-                                    <span class="2xl:hidden text-xs">{{ selectedRateIds.length }}</span>
-                                </Button>
-                            </span>
-                        </HoverCardTrigger>
-                        <HoverCardContent class="w-80 z-50">
-                            <div class="space-y-3">
-                                <h4 class="text-sm font-semibold flex items-center gap-2 text-emerald-800 dark:text-emerald-300">
-                                    <Wallet class="w-4 h-4 text-emerald-600 dark:text-emerald-400" /> Emissione rate
-                                </h4>
-                                <div class="text-sm space-y-2 text-slate-600 dark:text-neutral-300">
-                                    <p v-if="selectedRateIds.length === 0">Usa <strong>Seleziona tutte</strong> o le spunte nella tabella per selezionare le rate da emettere.</p>
-                                    <p v-else>Stai per emettere <strong>{{ selectedRateIds.length }}</strong> {{ selectedRateIds.length === 1 ? 'rata' : 'rate' }}. Per le rate che vanno a giornale vengono generate le scritture contabili in prima nota, anche per le quote a credito (la spesa della rata e il credito riportato che la paga); una rata che a giornale non ha niente da portare resta in bozza, e l'esito lo dice, come dice le quote che restano fuori. Una rata emessa ferma il ricalcolo del piano: per ricalcolarlo si annulla l'emissione, dopo aver stornato gli incassi, le compensazioni o i rimborsi che la toccano.</p>
-                                </div>
-                            </div>
-                        </HoverCardContent>
-                    </HoverCard>
+                    <TooltipProvider v-if="switchState">
+                        <Tooltip>
+                            <TooltipTrigger as-child>
+                                <span class="inline-block shrink-0" :tabindex="selectedRateIds.length === 0 ? 0 : -1">
+                                    <Button 
+                                        :disabled="selectedRateIds.length === 0" 
+                                        variant="default" 
+                                        class="bg-emerald-600 hover:bg-emerald-700 h-8 px-3 border shadow-sm"
+                                        :class="{'pointer-events-none': selectedRateIds.length === 0}"
+                                        @click="openEmissionModal"
+                                    >
+                                        <Wallet class="w-4 h-4 2xl:mr-2" />
+                                        <span class="hidden 2xl:inline">Emetti ({{ selectedRateIds.length }})</span>
+                                        <span class="2xl:hidden text-xs">{{ selectedRateIds.length }}</span>
+                                    </Button>
+                                </span>
+                            </TooltipTrigger>
+                            <TooltipContent class="w-80 z-50 space-y-1.5">
+                                <p class="font-semibold">Emissione rate</p>
+                                <p v-if="selectedRateIds.length === 0">Usa <strong class="font-semibold">Seleziona tutte</strong> o le spunte nella tabella per selezionare le rate da emettere.</p>
+                                <p v-else>Stai per emettere <strong class="font-semibold">{{ selectedRateIds.length }}</strong> {{ selectedRateIds.length === 1 ? 'rata' : 'rate' }}. Per le rate che vanno a giornale vengono generate le scritture contabili in prima nota, anche per le quote a credito (la spesa della rata e il credito riportato che la paga); una rata che a giornale non ha niente da portare resta in bozza, e l'esito lo dice, come dice le quote che restano fuori. Una rata emessa ferma il ricalcolo del piano: per ricalcolarlo si annulla l'emissione, dopo aver stornato gli incassi, le compensazioni o i rimborsi che la toccano.</p>
+                            </TooltipContent>
+                        </Tooltip>
+                    </TooltipProvider>
 
-                    <HoverCard v-else>
-                        <HoverCardTrigger as-child>
-                            <span class="inline-block shrink-0" tabindex="0">
-                                <Button disabled variant="secondary" class="h-8 px-3 opacity-70 pointer-events-none border shadow-sm">
-                                    <Lock class="w-4 h-4 sm:mr-2" />
-                                    <span class="hidden sm:inline">Approva per emettere</span>
-                                </Button>
-                            </span>
-                        </HoverCardTrigger>
-                        <HoverCardContent class="w-80 z-50">
-                            <div class="space-y-3">
-                                <h4 class="text-sm font-semibold flex items-center gap-2 text-slate-800 dark:text-neutral-100">
-                                    <Lock class="w-4 h-4 text-slate-500" /> Emissione bloccata
-                                </h4>
-                                <div class="text-sm space-y-2 text-slate-600 dark:text-neutral-300">
-                                    <p>Il piano rate è attualmente in stato <strong>Bozza</strong>.</p>
-                                    <p>Usa l'interruttore a sinistra per passare allo stato <strong>Approvato</strong> inserendo i dati dell'assemblea.</p>
-                                </div>
-                            </div>
-                        </HoverCardContent>
-                    </HoverCard>
+                    <TooltipProvider v-else>
+                        <Tooltip>
+                            <TooltipTrigger as-child>
+                                <span class="inline-block shrink-0" tabindex="0">
+                                    <Button disabled variant="secondary" class="h-8 px-3 opacity-70 pointer-events-none border shadow-sm">
+                                        <Lock class="w-4 h-4 sm:mr-2" />
+                                        <span class="hidden sm:inline">Approva per emettere</span>
+                                    </Button>
+                                </span>
+                            </TooltipTrigger>
+                            <TooltipContent class="w-80 z-50 space-y-1.5">
+                                <p class="font-semibold">Emissione bloccata</p>
+                                <p>Il piano rate è attualmente in stato <strong class="font-semibold">Bozza</strong>.</p>
+                                <p>Usa l'interruttore a sinistra per passare allo stato <strong class="font-semibold">Approvato</strong> inserendo i dati dell'assemblea.</p>
+                            </TooltipContent>
+                        </Tooltip>
+                    </TooltipProvider>
 
                     <!-- Coda 672: l'app e le notifiche push non ci sono, e la rotta del pulsante (`EmissioneRateController::publishSilent`) non manda email -->
                     <!-- PUBBLICA NASCOSTE -->
-                    <HoverCard v-if="props.has_unpublished_rates">
-                        <HoverCardTrigger as-child>
-                            <Button variant="outline" class="h-8 px-3 border-amber-300 text-amber-700 bg-amber-50 hover:bg-amber-100 hover:text-amber-800 shadow-sm transition-all shrink-0 dark:border-amber-800 dark:text-amber-300 dark:bg-amber-950/40 dark:hover:bg-amber-900/40 dark:hover:text-amber-300" @click="executePublishSilent">
-                                <BellRing class="w-4 h-4 2xl:mr-2" />
-                                <span class="hidden 2xl:inline">Pubblica nascoste</span>
-                            </Button>
-                        </HoverCardTrigger>
-                        <HoverCardContent class="w-80 z-50">
-                            <div class="space-y-3">
-                                <h4 class="text-sm font-semibold flex items-center gap-2 text-amber-700 dark:text-amber-300"><BellRing class="w-4 h-4" /> Rate in sospeso</h4>
-                                <div class="text-sm space-y-2 text-slate-600 dark:text-neutral-300">
-                                    <p>Ci sono rate emesse ma ancora <strong>nascoste</strong> ai condòmini.</p>
-                                    <p>Il pulsante le rende visibili nel portale dei condòmini.</p>
-                                </div>
-                            </div>
-                        </HoverCardContent>
-                    </HoverCard>
+                    <TooltipProvider v-if="props.has_unpublished_rates">
+                        <Tooltip>
+                            <TooltipTrigger as-child>
+                                <Button variant="outline" class="h-8 px-3 border-amber-300 text-amber-700 bg-amber-50 hover:bg-amber-100 hover:text-amber-800 shadow-sm transition-all shrink-0 dark:border-amber-800 dark:text-amber-300 dark:bg-amber-950/40 dark:hover:bg-amber-900/40 dark:hover:text-amber-300" @click="executePublishSilent">
+                                    <BellRing class="w-4 h-4 2xl:mr-2" />
+                                    <span class="hidden 2xl:inline">Pubblica nascoste</span>
+                                </Button>
+                            </TooltipTrigger>
+                            <TooltipContent class="w-80 z-50 space-y-1.5">
+                                <p class="font-semibold">Rate in sospeso</p>
+                                <p>Ci sono rate emesse ma ancora <strong class="font-semibold">nascoste</strong> ai condòmini.</p>
+                                <p>Il pulsante le rende visibili nel portale dei condòmini.</p>
+                            </TooltipContent>
+                        </Tooltip>
+                    </TooltipProvider>
 
                     <div class="w-px h-5 bg-gray-300 shrink-0 dark:bg-neutral-700"></div>
 
@@ -1842,89 +1811,78 @@ const printRipartoCapitoli = () => {
                     </DropdownMenu>
 
                     <!-- RICALCOLA / SINCRONIZZA -->
-                    <HoverCard>
-                        <HoverCardTrigger as-child>
-                            <span class="inline-block shrink-0" :tabindex="isRecalculateBlocked ? 0 : -1">
-                                <Button 
-                                    @click="confirmRecalculate"
-                                    :disabled="isRecalculateBlocked"
-                                    class="inline-flex items-center justify-center gap-2 rounded-md border bg-white h-8 px-3 text-sm font-medium transition-colors shadow-sm focus:outline-none focus:ring-2 focus:ring-primary/20 dark:bg-card"
-                                    :class="isRecalculateBlocked 
-                                        ? 'border-gray-200 opacity-60 cursor-not-allowed bg-gray-50 text-gray-500 dark:border-neutral-800 dark:bg-neutral-900' 
-                                        : 'border-gray-200 text-gray-700 hover:bg-gray-50 hover:text-primary dark:border-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-900'"
-                                >
-                                    <RotateCw class="w-4 h-4" :class="{'text-amber-600 dark:text-amber-400': (copertura?.scoperto_count ?? 0) > 0 && !isRecalculateBlocked}" />
-                                    <span class="hidden 2xl:inline" :class="{'text-amber-700 font-bold dark:text-amber-300': (copertura?.scoperto_count ?? 0) > 0 && !isRecalculateBlocked}">
-                                        {{ (copertura?.scoperto_count ?? 0) > 0 ? 'Sincronizza' : 'Ricalcola' }}
-                                    </span>
-                                </Button>
-                            </span>
-                        </HoverCardTrigger>
-                        <HoverCardContent class="z-50" :class="fermo_del_piano?.ragioni?.length ? 'w-80 sm:w-96' : 'w-80'">
-                            <div class="space-y-3">
-                                <h4 class="text-sm font-semibold flex items-center gap-2 text-slate-800 dark:text-neutral-100">
-                                    <RotateCw class="w-4 h-4" :class="isRecalculateBlocked ? 'text-slate-500' : 'text-primary'" /> 
-                                    {{ (copertura?.scoperto_count ?? 0) > 0 ? 'Sincronizza e ricalcola' : 'Ricalcolo piano rate' }}
-                                </h4>
-                                <div class="text-sm space-y-2 text-slate-600 dark:text-neutral-300">
-                                    <p v-if="(copertura?.scoperto_count ?? 0) > 0">Include le nuove voci di spesa scoperte e rigenera le quote in base ai preventivi aggiornati.</p>
-                                    <p v-else>Rigenera le quote del piano rate in base ai millesimi attuali e ai preventivi di spesa aggiornati.</p>
-                                    <div v-if="(copertura?.scoperto_count ?? 0) > 0 && !isRecalculateBlocked" class="p-2 bg-amber-50 rounded-md border border-amber-200 text-amber-800 text-xs dark:bg-amber-950/40 dark:border-amber-800 dark:text-amber-300">
-                                        <strong>Sincronizzazione necessaria:</strong> Ci sono voci di spesa scoperte che possono essere incluse in questo piano.
+                    <TooltipProvider>
+                        <Tooltip>
+                            <TooltipTrigger as-child>
+                                <span class="inline-block shrink-0" :tabindex="isRecalculateBlocked ? 0 : -1">
+                                    <Button 
+                                        @click="confirmRecalculate"
+                                        :disabled="isRecalculateBlocked"
+                                        class="inline-flex items-center justify-center gap-2 rounded-md border bg-white h-8 px-3 text-sm font-medium transition-colors shadow-sm focus:outline-none focus:ring-2 focus:ring-primary/20 dark:bg-card"
+                                        :class="isRecalculateBlocked 
+                                            ? 'border-gray-200 opacity-60 cursor-not-allowed bg-gray-50 text-gray-500 dark:border-neutral-800 dark:bg-neutral-900' 
+                                            : 'border-gray-200 text-gray-700 hover:bg-gray-50 hover:text-primary dark:border-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-900'"
+                                    >
+                                        <RotateCw class="w-4 h-4" :class="{'text-amber-600 dark:text-amber-400': (copertura?.scoperto_count ?? 0) > 0 && !isRecalculateBlocked}" />
+                                        <span class="hidden 2xl:inline" :class="{'text-amber-700 font-bold dark:text-amber-300': (copertura?.scoperto_count ?? 0) > 0 && !isRecalculateBlocked}">
+                                            {{ (copertura?.scoperto_count ?? 0) > 0 ? 'Sincronizza' : 'Ricalcola' }}
+                                        </span>
+                                    </Button>
+                                </span>
+                            </TooltipTrigger>
+                            <TooltipContent class="w-80 z-50 space-y-1.5">
+                                <p class="font-semibold">{{ (copertura?.scoperto_count ?? 0) > 0 ? 'Sincronizza e ricalcola' : 'Ricalcolo piano rate' }}</p>
+                                <p v-if="(copertura?.scoperto_count ?? 0) > 0">Include le nuove voci di spesa scoperte e rigenera le quote in base ai preventivi aggiornati.</p>
+                                <p v-else>Rigenera le quote del piano rate in base ai millesimi attuali e ai preventivi di spesa aggiornati.</p>
+                                <p v-if="(copertura?.scoperto_count ?? 0) > 0 && !isRecalculateBlocked" class="text-amber-300">
+                                    <strong class="font-semibold">Sincronizzazione necessaria:</strong> Ci sono voci di spesa scoperte che possono essere incluse in questo piano.
+                                </p>
+                                <div v-if="isRecalculateBlocked && fermo_del_piano?.ragioni?.length" class="space-y-1.5 text-red-300">
+                                    <div v-if="fermo_del_piano.ragioni.length === 1">
+                                        <p><span class="font-semibold">Disabilitato:</span> il piano {{ fermo_del_piano.ragioni[0] }}{{ fermo_del_piano.passaggi.length ? ':' : '.' }}</p>
+                                        <ul v-if="fermo_del_piano.passaggi.length" class="list-disc pl-4 mt-1 space-y-0.5">
+                                            <li v-for="(passaggio, k) in fermo_del_piano.passaggi" :key="k">{{ passaggio }}</li>
+                                        </ul>
                                     </div>
-                                    <div v-if="isRecalculateBlocked && fermo_del_piano?.ragioni?.length" class="text-xs mt-2 p-2.5 bg-red-50 dark:bg-red-950/40 border border-red-100 dark:border-red-900 rounded-md text-red-700 dark:text-red-300 space-y-2">
-                                        <div v-if="fermo_del_piano.ragioni.length === 1">
-                                            <p><span class="font-semibold">Disabilitato:</span> il piano {{ fermo_del_piano.ragioni[0] }}{{ fermo_del_piano.passaggi.length ? ':' : '.' }}</p>
-                                            <ul v-if="fermo_del_piano.passaggi.length" class="list-disc pl-4 mt-1 space-y-0.5">
-                                                <li v-for="(passaggio, k) in fermo_del_piano.passaggi" :key="k">{{ passaggio }}</li>
-                                            </ul>
-                                        </div>
-                                        <div v-else>
-                                            <p class="font-semibold">Disabilitato, perché il piano:</p>
-                                            <ul class="list-disc pl-4 mt-1 space-y-0.5">
-                                                <li v-for="(ragione, i) in fermo_del_piano.ragioni" :key="i">
-                                                    {{ ragione }}{{ i === fermo_del_piano.ragioni.length - 1 && fermo_del_piano.passaggi.length ? ':' : '' }}
-                                                    <ul v-if="i === fermo_del_piano.ragioni.length - 1 && fermo_del_piano.passaggi.length" class="list-[circle] pl-4 mt-0.5 space-y-0.5">
-                                                        <li v-for="(passaggio, k) in fermo_del_piano.passaggi" :key="k">{{ passaggio }}</li>
-                                                    </ul>
-                                                </li>
-                                            </ul>
-                                        </div>
-                                        <div v-if="fermo_del_piano.rimedi.length">
-                                            <p class="font-semibold">Per riaprirlo:</p>
-                                            <ol class="list-decimal pl-4 mt-1 space-y-1">
-                                                <li v-for="(rimedio, i) in fermo_del_piano.rimedi" :key="i">{{ rimedio.charAt(0).toUpperCase() + rimedio.slice(1) }}.</li>
-                                            </ol>
-                                        </div>
+                                    <div v-else>
+                                        <p class="font-semibold">Disabilitato, perché il piano:</p>
+                                        <ul class="list-disc pl-4 mt-1 space-y-0.5">
+                                            <li v-for="(ragione, i) in fermo_del_piano.ragioni" :key="i">
+                                                {{ ragione }}{{ i === fermo_del_piano.ragioni.length - 1 && fermo_del_piano.passaggi.length ? ':' : '' }}
+                                                <ul v-if="i === fermo_del_piano.ragioni.length - 1 && fermo_del_piano.passaggi.length" class="list-[circle] pl-4 mt-0.5 space-y-0.5">
+                                                    <li v-for="(passaggio, k) in fermo_del_piano.passaggi" :key="k">{{ passaggio }}</li>
+                                                </ul>
+                                            </li>
+                                        </ul>
                                     </div>
-                                    <p v-else-if="isRecalculateBlocked" class="text-red-500 font-medium text-xs mt-2 p-2 bg-red-50 border border-red-100 rounded-md flex items-start gap-1.5 dark:bg-red-950/40 dark:border-red-900/60">
-                                        <span>{{ recalculateBlockReason }}</span>
-                                    </p>
+                                    <div v-if="fermo_del_piano.rimedi.length">
+                                        <p class="font-semibold">Per riaprirlo:</p>
+                                        <ol class="list-decimal pl-4 mt-1 space-y-1">
+                                            <li v-for="(rimedio, i) in fermo_del_piano.rimedi" :key="i">{{ rimedio.charAt(0).toUpperCase() + rimedio.slice(1) }}.</li>
+                                        </ol>
+                                    </div>
                                 </div>
-                            </div>
-                        </HoverCardContent>
-                    </HoverCard>
+                                <p v-else-if="isRecalculateBlocked" class="text-red-300">{{ recalculateBlockReason }}</p>
+                            </TooltipContent>
+                        </Tooltip>
+                    </TooltipProvider>
 
                     <!-- SPOSTA SPESA -->
-                    <HoverCard v-if="!pianoStraordinario">
-                        <HoverCardTrigger as-child>
-                            <Button variant="outline" class="h-8 px-3 border-indigo-200 text-indigo-700 hover:bg-indigo-50 hover:text-indigo-800 bg-white shrink-0 dark:border-indigo-800 dark:text-indigo-300 dark:hover:bg-indigo-950/40 dark:hover:text-indigo-300 dark:bg-card" @click="isSpostaSpesaOpen = true">
-                                <ArrowRightLeft class="w-4 h-4 2xl:mr-2" />
-                                <span class="hidden 2xl:inline">Sposta spesa</span>
-                            </Button>
-                        </HoverCardTrigger>
-                        <HoverCardContent class="w-80 z-50">
-                            <div class="space-y-3">
-                                <h4 class="text-sm font-semibold flex items-center gap-2 text-indigo-800 dark:text-indigo-300">
-                                    <ArrowRightLeft class="w-4 h-4 text-indigo-500" /> Sposta spesa
-                                </h4>
-                                <div class="text-sm space-y-2 text-slate-600 dark:text-neutral-300">
-                                    <p>Trasferisci fondi da un capitolo di spesa all'altro all'interno di questo piano rate, o verso altri capitoli della gestione.</p>
-                                    <p class="text-xs italic text-slate-500">Utile per compensare spese impreviste senza dover ricalcolare l'intero piano o emettere nuove rate.</p>
-                                </div>
-                            </div>
-                        </HoverCardContent>
-                    </HoverCard>
+                    <TooltipProvider v-if="!pianoStraordinario">
+                        <Tooltip>
+                            <TooltipTrigger as-child>
+                                <Button variant="outline" class="h-8 px-3 border-indigo-200 text-indigo-700 hover:bg-indigo-50 hover:text-indigo-800 bg-white shrink-0 dark:border-indigo-800 dark:text-indigo-300 dark:hover:bg-indigo-950/40 dark:hover:text-indigo-300 dark:bg-card" @click="isSpostaSpesaOpen = true">
+                                    <ArrowRightLeft class="w-4 h-4 2xl:mr-2" />
+                                    <span class="hidden 2xl:inline">Sposta spesa</span>
+                                </Button>
+                            </TooltipTrigger>
+                            <TooltipContent class="w-80 z-50 space-y-1.5">
+                                <p class="font-semibold">Sposta spesa</p>
+                                <p>Trasferisci fondi da un capitolo di spesa all'altro all'interno di questo piano rate, o verso altri capitoli della gestione.</p>
+                                <p class="text-neutral-300">Utile per compensare spese impreviste senza dover ricalcolare l'intero piano o emettere nuove rate.</p>
+                            </TooltipContent>
+                        </Tooltip>
+                    </TooltipProvider>
 
 
                 </div>
@@ -1936,7 +1894,7 @@ const printRipartoCapitoli = () => {
 
             <div v-if="isReady" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
                 <Card class="bg-white shadow-sm border dark:bg-card"><CardHeader class="p-4 pb-2"><CardTitle class="text-xs uppercase text-gray-400 tracking-wider">Totale Piano</CardTitle></CardHeader><CardContent class="p-4 pt-0 text-xl font-bold text-gray-900 dark:text-neutral-100">{{ euro(aggregates.totaleTeorico) }}</CardContent></Card>
-                <Card class="bg-red-50/40 shadow-sm border-red-100 relative group dark:bg-red-950/30 dark:border-red-900/60"><CardHeader class="p-4 pb-2 flex flex-row items-center justify-between space-y-0"><CardTitle class="text-xs uppercase text-red-400 tracking-wider">Scaduto da incassare</CardTitle><TooltipProvider><Tooltip><TooltipTrigger><Info class="w-3 h-3 text-red-300 hover:text-red-500 transition-colors cursor-help" /></TooltipTrigger><TooltipContent><p class="text-xs">Le rate emesse con la scadenza passata, meno quanto già versato: anche il <strong>pregresso</strong> della rata 0, se è emessa.</p><p class="text-xs text-muted-foreground">Una rata è scaduta dal giorno dopo la sua scadenza. Le rate non ancora emesse restano fuori. Non sottrae i crediti di altre rate; dentro una rata, il credito di una persona toglie solo dal suo debito, anche su un'altra sua unità, mai da quello di un'altra persona.</p></TooltipContent></Tooltip></TooltipProvider></CardHeader><CardContent class="p-4 pt-0 text-xl font-bold text-red-600 dark:text-red-400">{{ euro(aggregates.totaleRateScadute) }}</CardContent></Card>
+                <Card class="bg-red-50/40 shadow-sm border-red-100 relative group dark:bg-red-950/30 dark:border-red-900/60"><CardHeader class="p-4 pb-2 flex flex-row items-center justify-between space-y-0"><CardTitle class="text-xs uppercase text-red-400 tracking-wider">Scaduto da incassare</CardTitle><TooltipProvider><Tooltip><TooltipTrigger><Info class="h-3.5 w-3.5 cursor-help text-muted-foreground transition-colors hover:text-foreground" /></TooltipTrigger><TooltipContent><p class="text-xs">Le rate emesse con la scadenza passata, meno quanto già versato: anche il <strong>pregresso</strong> della rata 0, se è emessa.</p><p class="text-xs text-neutral-400">Una rata è scaduta dal giorno dopo la sua scadenza. Le rate non ancora emesse restano fuori. Non sottrae i crediti di altre rate; dentro una rata, il credito di una persona toglie solo dal suo debito, anche su un'altra sua unità, mai da quello di un'altra persona.</p></TooltipContent></Tooltip></TooltipProvider></CardHeader><CardContent class="p-4 pt-0 text-xl font-bold text-red-600 dark:text-red-400">{{ euro(aggregates.totaleRateScadute) }}</CardContent></Card>
                 <Card class="bg-emerald-50/40 shadow-sm border-emerald-100 dark:bg-emerald-950/30 dark:border-emerald-900/60"><CardHeader class="p-4 pb-2"><CardTitle class="text-xs uppercase text-emerald-400 tracking-wider">Incassato</CardTitle></CardHeader><CardContent class="p-4 pt-0 text-xl font-bold text-emerald-600 dark:text-emerald-400">{{ euro(aggregates.totaleVersato) }}</CardContent></Card>
                 <Card class="bg-blue-50/40 shadow-sm border-blue-100 dark:bg-blue-950/30 dark:border-blue-900/60"><CardHeader class="p-4 pb-2"><CardTitle class="text-xs uppercase text-blue-400 tracking-wider">Crediti (Anticipi)</CardTitle></CardHeader><CardContent class="p-4 pt-0 text-xl font-bold text-blue-600 dark:text-blue-400">{{ aggregates.creditiTotali > 0 ? euro(aggregates.creditiTotali) : "—" }}</CardContent></Card>
                 <Card class="bg-gray-50 shadow-sm border dark:bg-neutral-900"><CardHeader class="p-4 pb-2"><CardTitle class="text-xs uppercase text-gray-500 tracking-wider">Saldo Netto</CardTitle></CardHeader><CardContent class="p-4 pt-0 text-xl font-bold" :class="aggregates.totaleGenerale > 0.01 ? 'text-red-600 dark:text-red-400' : (aggregates.totaleGenerale < -0.01 ? 'text-blue-600 dark:text-blue-400' : 'text-emerald-600 dark:text-emerald-400')">{{ euro(aggregates.totaleGenerale) }}<p v-if="aggregates.totaleRiportato !== 0" data-testid="riportato-nel-nuovo" class="mt-0.5 text-[11px] font-normal text-sky-700 dark:text-sky-300">{{ euro(aggregates.totaleRiportato) }} portati nel nuovo esercizio</p></CardContent></Card>
@@ -2010,7 +1968,7 @@ const printRipartoCapitoli = () => {
                                                     <PieChart class="w-3 h-3" /> Parziale
                                                 </span>
                                             </TooltipTrigger>
-                                            <TooltipContent class="bg-slate-900 text-white border-slate-800 text-xs">
+                                            <TooltipContent>
                                                 <p v-if="capitolo.is_parent">Questo gruppo è incluso parzialmente.</p>
                                                 <p v-else>Importo ridotto rispetto al preventivo originale.</p>
                                                 <p class="mt-1 opacity-80">Totale originale: {{ euro(capitolo.importo_originale) }}</p>
@@ -2100,14 +2058,14 @@ const printRipartoCapitoli = () => {
                                                         :class="col.is_published ? 'bg-emerald-500' : 'bg-amber-400 animate-pulse'"
                                                     ></Badge>
                                                 </TooltipTrigger>
-                                                <TooltipContent class="pointer-events-none z-[100] text-xs">
+                                                <TooltipContent class="pointer-events-none z-[100]">
                                                     <div v-if="col.is_published" class="flex flex-col">
-                                                        <span class="font-bold text-emerald-500 dark:text-emerald-700">Emessa e pubblicata</span>
-                                                        <span class="text-slate-400 dark:text-slate-500">Visibile ai condòmini.</span>
+                                                        <span class="font-bold text-emerald-400">Emessa e pubblicata</span>
+                                                        <span class="text-neutral-400">Visibile ai condòmini.</span>
                                                     </div>
                                                     <div v-else class="flex flex-col">
-                                                        <span class="font-bold text-amber-500 dark:text-amber-700">Emessa ma nascosta</span>
-                                                        <span class="text-slate-400 dark:text-slate-500">Non visibile ai condòmini. Usa il tasto "Pubblica".</span>
+                                                        <span class="font-bold text-amber-400">Emessa ma nascosta</span>
+                                                        <span class="text-neutral-400">Non visibile ai condòmini. Usa il tasto "Pubblica".</span>
                                                     </div>
                                                 </TooltipContent>
                                             </Tooltip>
@@ -2126,7 +2084,7 @@ const printRipartoCapitoli = () => {
                                             <RotateCcw class="w-3 h-3" />
                                           </button>
                                       </TooltipTrigger>
-                                      <TooltipContent side="top" class="bg-slate-900 text-white text-xs border-slate-800">
+                                      <TooltipContent side="top">
                                           Annulla emissione
                                       </TooltipContent>
                                   </Tooltip>
@@ -2207,7 +2165,7 @@ const printRipartoCapitoli = () => {
                                             </div>
                                         </div>
                                     </TooltipTrigger>
-                                    <TooltipContent side="top" class="bg-slate-900 text-white border-slate-800 shadow-xl">
+                                    <TooltipContent side="top">
                                         <div class="text-xs text-center">
                                             <p class="font-bold mb-1">{{ getRataStyle(item.rateMap[col.numero]).label }}</p>
                                             <div v-if="item.rateMap[col.numero].dettaglio_quote && item.rateMap[col.numero].dettaglio_quote.length > 0" class="mb-2 pb-1.5 border-b border-white/20 text-left space-y-1">
@@ -2454,26 +2412,11 @@ const printRipartoCapitoli = () => {
                 <div class="grid gap-1.5 leading-none flex-1">
                     <label for="invia-notifiche" class="text-sm font-semibold leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer flex items-center gap-2">
                         Rendi visibili ai condòmini
-                        <HoverCard>
-                            <HoverCardTrigger as-child>
-                                <button type="button" class="cursor-pointer flex items-center" @click.stop>
-                                    <Info class="w-3.5 h-3.5 text-slate-400 hover:text-indigo-500 transition-colors" />
-                                </button>
-                            </HoverCardTrigger>
-                            <HoverCardContent class="w-80 z-[100]">
-                                <div class="space-y-3">
-                                    <h4 class="text-sm font-semibold flex items-center gap-2 text-slate-800 dark:text-neutral-100">
-                                        <Info class="w-4 h-4 text-indigo-500" /> Emissione silenziosa
-                                    </h4>
-                                    <div class="text-sm space-y-2 text-slate-600 dark:text-neutral-300">
-                                        <p>Disabilita questa opzione se devi prima <strong>caricare manualmente dei pagamenti pregressi</strong> (es. allineamento da Excel).</p>
-                                        <p>Le rate verranno generate contabilmente, ma i condòmini <strong>non le vedranno nel portale</strong> finché non le pubblichi.</p>
-                                        <Separator class="my-2"/>
-                                        <div class="text-xs text-amber-600 italic font-medium dark:text-amber-400">Ricordati di pubblicarle successivamente usando il tasto "Pubblica" in tabella.</div>
-                                    </div>
-                                </div>
-                            </HoverCardContent>
-                        </HoverCard>
+                        <SuggerimentoDellaI titolo="Emissione silenziosa" testo="Disabilita questa opzione se devi prima caricare manualmente dei pagamenti pregressi (es. allineamento da Excel). Le rate verranno generate contabilmente, ma i condòmini non le vedranno nel portale finché non le pubblichi.">
+                            <p>Disabilita questa opzione se devi prima <strong class="font-semibold">caricare manualmente dei pagamenti pregressi</strong> (es. allineamento da Excel).</p>
+                            <p>Le rate verranno generate contabilmente, ma i condòmini <strong class="font-semibold">non le vedranno nel portale</strong> finché non le pubblichi.</p>
+                            <p class="text-amber-300">Ricordati di pubblicarle successivamente usando il tasto "Pubblica" in tabella.</p>
+                        </SuggerimentoDellaI>
                     </label>
                     <p class="text-xs text-muted-foreground">Se disattivato, i condòmini non vedranno la scadenza finché non la pubblichi manualmente.</p>
                 </div>

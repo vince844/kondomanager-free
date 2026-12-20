@@ -38,8 +38,7 @@ final class AgendaDellAssemblea
             $dati = ['title' => $titolo, 'start_time' => $inizio, 'end_time' => $inizio->copy()->addHours(self::ORE),
                 'description' => trim(($seduta->luogo ?: $assemblea->luogo) ?? '')];
             if ($voce === null) {
-                $categoria ??= CategoriaEvento::firstOrCreate(['name' => CategoriaEventoEnum::ASSEMBLEA->value],
-                    ['description' => CategoriaEventoEnum::ASSEMBLEA->description()]);
+                $categoria ??= CategoriaEvento::diSerie(CategoriaEventoEnum::ASSEMBLEA);
                 $voce = Evento::create($dati + [
                     'created_by' => null, 'category_id' => $categoria->id, 'visibility' => VisibilityStatus::HIDDEN->value, 'is_approved' => true,
                     'meta' => ['seduta_id' => (int) $seduta->id, 'requires_action' => false, 'assemblea_id' => (int) $assemblea->id],

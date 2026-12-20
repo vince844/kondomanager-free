@@ -6,8 +6,9 @@
 /**
  * Il modulo «completa i tuoi dati» del portale crea l'anagrafica di chi non ce l'ha, una volta sola.
  *
- * Chi ha già un'anagrafica riceve il rifiuto (403) e la tabella resta con una riga sola per lui: niente seconda anagrafica, niente
- * condomini dell'invito ricollegati. Chi non ce l'ha la crea, come sempre.
+ * Chi ha già un'anagrafica collegata a un condominio riceve il rifiuto (403) e la tabella resta con una riga sola per lui: niente
+ * seconda anagrafica, niente condomini dell'invito ricollegati. Chi non ce l'ha la crea, come sempre. Chi ce l'ha e non è ancora
+ * collegato ne corregge i campi da «Benvenuto» (decisione 987): lo provano `PortaleCondomini/PortaleBenvenutoTest.php`.
  */
 
 use App\Enums\Role as RoleEnum;

@@ -5,6 +5,7 @@
 
 namespace App\Http\Controllers\Impostazioni;
 
+use App\Helpers\DateHelper;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\LogsIndexRequest;
 use App\Models\Errori\Errore;
@@ -13,7 +14,6 @@ use App\Models\MailLog;
 use App\Models\User;
 use App\Support\CodiceDellErrore;
 use App\Support\Errori\RapportoDellErrore;
-use Carbon\Carbon;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -77,12 +77,12 @@ class LogsController extends Controller
                 })
                 ->when($dateFrom, function ($query, $from) {
                     try {
-                        $query->whereDate('sent_at', '>=', Carbon::parse($from)->startOfDay());
+                        $query->where('sent_at', '>=', DateHelper::inizioDelGiorno($from));
                     } catch (\Throwable) {}
                 })
                 ->when($dateTo, function ($query, $to) {
                     try {
-                        $query->whereDate('sent_at', '<=', Carbon::parse($to)->endOfDay());
+                        $query->where('sent_at', '<', DateHelper::inizioDelGiorno($to, 1));
                     } catch (\Throwable) {}
                 })
                 ->latest('sent_at')
@@ -170,12 +170,12 @@ class LogsController extends Controller
             ->when($stato !== 'tutti', fn ($q) => $q->where('errori.stato', $stato))
             ->when($dal, function ($q, $dal) {
                 try {
-                    $q->where('errori.ultima_volta_il', '>=', Carbon::parse($dal)->startOfDay());
+                    $q->where('errori.ultima_volta_il', '>=', DateHelper::inizioDelGiorno($dal));
                 } catch (\Throwable) {}
             })
             ->when($al, function ($q, $al) {
                 try {
-                    $q->where('errori.ultima_volta_il', '<=', Carbon::parse($al)->endOfDay());
+                    $q->where('errori.ultima_volta_il', '<', DateHelper::inizioDelGiorno($al, 1));
                 } catch (\Throwable) {}
             })
             ->orderByDesc('errori.ultima_volta_il')

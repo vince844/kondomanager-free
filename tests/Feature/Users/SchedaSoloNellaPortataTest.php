@@ -23,7 +23,7 @@
  * ## Cosa questo file NON copre
  *
  * Le altre porte della portata (`ChiPuoToccareChiTest.php`, `PorteLateraliTest.php`); il menù della riga e la
- * pagina della scheda (`resources/js/components/users/DataTableRowActions.test.ts`,
+ * pagina della scheda (`resources/js/components/utenti/CardUtente.test.ts`,
  * `resources/js/pages/utenti/ModificaUtente.test.ts`).
  */
 

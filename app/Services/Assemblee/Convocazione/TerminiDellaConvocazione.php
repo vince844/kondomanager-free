@@ -323,7 +323,7 @@ class TerminiDellaConvocazione
                 . $assemblea->updated_at->copy()->setTimezone(config('app.user_timezone', 'Europe/Rome'))->format('d/m/Y') : '')
                 . '; la proposta del programma resta ' . ($proposta !== null ? $this->conIlGiorno($proposta) : 'vuota') . '.';
             if ($compito !== null) {
-                $segue[] = 'Il compito nell\'Action inbox: «' . $compito->title . '».';
+                $segue[] = 'Il compito in «Da fare»: «' . $compito->title . '».';
             }
             if ($promemoria !== null) {
                 $segue[] = 'Il promemoria per email: ' . match ($promemoria) {
@@ -338,7 +338,7 @@ class TerminiDellaConvocazione
                 $righe[] = 'Puoi scegliere un altro giorno, da oggi in poi: si salva quando lo cambi.';
             }
             if ($compito !== null) {
-                $righe[] = 'Il compito «' . $compito->title . '» è nell\'Action inbox' . match ($promemoria) {
+                $righe[] = 'Il compito «' . $compito->title . '» è in «Da fare»' . match ($promemoria) {
                     null => '',
                     'spento' => '; il promemoria per email è spento nelle impostazioni della posta',
                     'senza_server' => '; il promemoria per email non parte: il programma non ha un server di posta',

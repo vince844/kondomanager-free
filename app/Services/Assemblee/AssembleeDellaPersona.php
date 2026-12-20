@@ -31,7 +31,8 @@ use Illuminate\Support\Carbon;
  * - «Può impugnare fino al …» dove ha votato contro, si è astenuta o era assente (dalla trasmissione del verbale); dove ha votato a favore no;
  * - le delibere sulle sue cose: il suo accordo di rientro autorizzato.
  *
- * **Solo lo studio** (le delibere nel portale dei condòmini sono del CRM, decisione 586), con «Vede le assemblee». La Coda 669 ridisegnerà la scheda.
+ * **Solo lo studio**, con «Vede le assemblee». La Coda 669 ridisegnerà la scheda. Il portale dei condòmini (tappa 15) legge lo stesso verbale con {@see votiPerPunto()},
+ * che guarda solo i verbali pubblicati nel portale (`nel_portale_dal`); lo studio le vede tutte.
  * Si legge e basta.
  */
 final class AssembleeDellaPersona
@@ -105,6 +106,29 @@ final class AssembleeDellaPersona
     }
 
     /**
+     * Il voto della persona **per punto**, dal verbale registrato che lo studio ha pubblicato nel portale (1.13.0-beta.5, tappa 15): la lettura è quella della
+     * scheda della persona, senza il suo cancello (decide il portale, con la sua regola di chi vede). Un punto con due votazioni dal voto diverso (il rendiconto e
+     * il riparto) dà quello della prima. `assente` vince sul voto.
+     *
+     * @return array<int, array{voto: ?string, assente: bool}> per numero del punto; `voto` è favorevole, contrario o astenuto
+     */
+    public static function votiPerPunto(Assemblea $a, Anagrafica $persona): array
+    {
+        $per = [];
+        foreach (self::leggiIVoti($a, $persona, true)['voti'] as $x) {
+            $per[$x['punto']][] = $x;
+        }
+
+        return collect($per)->map(function (array $righe) {
+            usort($righe, fn (array $x, array $y) => ($x['oggetto'] === 'riparto' ? 1 : 0) <=> ($y['oggetto'] === 'riparto' ? 1 : 0));
+            $prima = $righe[0];
+            $assente = $prima['voto'] === 'assente';
+
+            return ['voto' => $assente || ! in_array($prima['voto'], ['favorevole', 'contrario', 'astenuto'], true) ? null : (string) $prima['voto'], 'assente' => $assente];
+        })->all();
+    }
+
+    /**
      * «Per lei», il badge della riga: «Può impugnare» (ambra) finché il termine corre, poi «Presente» (verde), «Per delega» o «Assente» (grigio); niente se
      * l'assemblea non si è ancora tenuta.
      *
@@ -134,44 +158,7 @@ final class AssembleeDellaPersona
     private static function inUnAssemblea(Assemblea $a, Anagrafica $persona, ?ConvocatoDellAssemblea $convocato): array
     {
         $giorno = fn ($d) => $d === null ? null : Carbon::parse($d)->format('d/m/Y');
-        $verbali = [];
-        /** @var array<int, array{punto: int, oggetto: ?string, voto: string}> $voti votazione => il voto */
-        $voti = [];
-        $punti = [];
-        $termini = [];
-        $senzaData = false;
-        foreach ($a->sedute()->orderBy('id')->get() as $seduta) {
-            $verbale = VerbaliDellAssemblea::registratoDellaSeduta((int) $seduta->id);
-            if ($verbale === null) {
-                continue;
-            }
-            $verbali[] = (string) $verbale->numero;
-            $d = app(DestinatariDelVerbale::class)->per($verbale);
-            foreach ($d['punti'] as $p) {
-                $punti[(int) $p['numero']] = ['id' => (int) $p['punto_id'], 'testo' => (string) $p['testo']];
-            }
-            $suo = collect($d['persone'])->firstWhere('anagrafica_id', (int) $persona->id);
-            if ($suo === null) {
-                continue;
-            }
-            // Le votazioni per cui riceve il verbale come assente (o per cui è stata tolta dalla lista): «Assente», anche se aggiunta a mano fra chi c'era.
-            $assente = collect((array) $suo['termini'])->whereIn('perche', ['assente', 'tolto'])->flatMap(fn ($t) => (array) ($t['voci'] ?? []))
-                ->keyBy(fn ($x) => (int) $x['votazione_id']);
-            foreach ((array) ($suo['voti_per_votazione'] ?? []) as $x) {
-                $voti[(int) $x['votazione_id']] = ['punto' => (int) $x['numero'], 'oggetto' => $x['oggetto'] ?? null,
-                    'voto' => $assente->has((int) $x['votazione_id']) || $x['voto'] === null ? 'assente' : (string) $x['voto']];
-            }
-            foreach ($assente as $id => $x) {
-                $voti[(int) $id] = ['punto' => (int) $x['numero'], 'oggetto' => $x['oggetto'] ?? null, 'voto' => 'assente'];
-            }
-            foreach ((array) $suo['termini'] as $t) {
-                if (($t['fino_al'] ?? null) !== null) {
-                    $termini[] = (string) $t['fino_al'];
-                } else {
-                    $senzaData = true;
-                }
-            }
-        }
+        ['verbali' => $verbali, 'voti' => $voti, 'punti' => $punti, 'termini' => $termini, 'senza_data' => $senzaData] = self::leggiIVoti($a, $persona);
         uasort($voti, fn ($x, $y) => [$x['punto'], $x['oggetto'] === 'riparto' ? 1 : 0] <=> [$y['punto'], $y['oggetto'] === 'riparto' ? 1 : 0]);
         $dichiarazioni = DichiarazioneAVerbale::query()->where('anagrafica_id', $persona->id)
             ->whereIn('punto_id', array_column($punti, 'id'))->orderBy('id')->get()->groupBy(fn ($x) => (int) $x->punto_id);
@@ -237,6 +224,58 @@ final class AssembleeDellaPersona
         $riga['per_lei'] = self::perLei($riga['in_sala'], $riga['puo_impugnare_fino_al'], $riga['impugnare_dopo_la_consegna']);
 
         return $riga;
+    }
+
+    /**
+     * I voti della persona dal verbale **registrato** di ogni seduta (quelli di `DestinatariDelVerbale`), senza il cancello dello studio: lo usano la scheda
+     * della persona ({@see inUnAssemblea()}, già dietro «Vede le assemblee») e il portale ({@see votiPerPunto()}, che decide lui chi guarda). Con
+     * `$soloPubblicati` si leggono solo i verbali che lo studio ha pubblicato nel portale (`nel_portale_dal`).
+     *
+     * @return array{verbali: list<string>, voti: array<int, array{punto: int, oggetto: ?string, voto: string}>, punti: array<int, array{id: int, testo: string}>,
+     *     termini: list<string>, senza_data: bool} `voti` per votazione
+     */
+    private static function leggiIVoti(Assemblea $a, Anagrafica $persona, bool $soloPubblicati = false): array
+    {
+        $verbali = [];
+        /** @var array<int, array{punto: int, oggetto: ?string, voto: string}> $voti votazione => il voto */
+        $voti = [];
+        $punti = [];
+        $termini = [];
+        $senzaData = false;
+        foreach ($a->sedute()->orderBy('id')->get() as $seduta) {
+            $verbale = VerbaliDellAssemblea::registratoDellaSeduta((int) $seduta->id);
+            if ($verbale === null || ($soloPubblicati && $verbale->nel_portale_dal === null)) {
+                continue;
+            }
+            $verbali[] = (string) $verbale->numero;
+            $d = app(DestinatariDelVerbale::class)->per($verbale);
+            foreach ($d['punti'] as $p) {
+                $punti[(int) $p['numero']] = ['id' => (int) $p['punto_id'], 'testo' => (string) $p['testo']];
+            }
+            $suo = collect($d['persone'])->firstWhere('anagrafica_id', (int) $persona->id);
+            if ($suo === null) {
+                continue;
+            }
+            // Le votazioni per cui riceve il verbale come assente (o per cui è stata tolta dalla lista): «Assente», anche se aggiunta a mano fra chi c'era.
+            $assente = collect((array) $suo['termini'])->whereIn('perche', ['assente', 'tolto'])->flatMap(fn ($t) => (array) ($t['voci'] ?? []))
+                ->keyBy(fn ($x) => (int) $x['votazione_id']);
+            foreach ((array) ($suo['voti_per_votazione'] ?? []) as $x) {
+                $voti[(int) $x['votazione_id']] = ['punto' => (int) $x['numero'], 'oggetto' => $x['oggetto'] ?? null,
+                    'voto' => $assente->has((int) $x['votazione_id']) || $x['voto'] === null ? 'assente' : (string) $x['voto']];
+            }
+            foreach ($assente as $id => $x) {
+                $voti[(int) $id] = ['punto' => (int) $x['numero'], 'oggetto' => $x['oggetto'] ?? null, 'voto' => 'assente'];
+            }
+            foreach ((array) $suo['termini'] as $t) {
+                if (($t['fino_al'] ?? null) !== null) {
+                    $termini[] = (string) $t['fino_al'];
+                } else {
+                    $senzaData = true;
+                }
+            }
+        }
+
+        return ['verbali' => $verbali, 'voti' => $voti, 'punti' => $punti, 'termini' => $termini, 'senza_data' => $senzaData];
     }
 
     /** «Per PEC · Consegnata il 05/12/2026», o il mezzo soltanto se l'avviso non è ancora partito. */

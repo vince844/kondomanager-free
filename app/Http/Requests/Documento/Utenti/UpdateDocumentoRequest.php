@@ -34,7 +34,10 @@ class UpdateDocumentoRequest extends FormRequest
             'description'     => ['sometimes', 'nullable', 'string'],
             // Coda 303: niente `created_by`, `is_approved`, `is_published`. Sono dati della
             // creazione: chi modifica il documento di un altro con un ruolo su misura non ne
-            // diventa l'autore, e la modifica non lo approva né lo ritira (decisione 127.2).
+            // diventa l'autore, e la modifica non lo approva (decisione 127.2). Dal 19/12/2026 un
+            // file nuovo cambiato senza il permesso di pubblicare lo riporta da approvare: lo
+            // decide il controller (`Documenti\Utenti\DocumentoController::update()`), mai il corpo
+            // della richiesta.
             // ⚠️ **Almeno una, dalla 1.11.0-beta.10.** Un documento d'archivio senza categoria non
             // compare in nessuna vista per categoria e si trova solo cercandolo per nome: è il modo
             // in cui i documenti si perdono. L'obbligo vive **qui**, nei moduli dell'archivio, e non

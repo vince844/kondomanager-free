@@ -73,3 +73,20 @@ export interface AnagraficaWithPivot extends Anagrafica {
 export interface AnagraficaFornitore extends Anagrafica {
   pivot: AnagraficaFornitorePivot
 }
+
+/**
+ * Un'unità di una persona nell'elenco delle anagrafiche (`UnitaDellePersone::perLElenco()`, decisione 1544): la riga della card «Unità
+ * immobiliari» della scheda, con il condominio e `in_corso` (attiva, senza fine o con la fine da oggi in poi).
+ */
+export interface UnitaDellaPersona {
+  id: number
+  etichetta: string
+  condominio_id: number | null
+  condominio: string | null
+  tipologia: string | null
+  quota: number | string | null
+  attivo: boolean
+  in_corso: boolean
+  data_inizio: string | null
+  data_fine: string | null
+}

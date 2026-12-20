@@ -67,7 +67,7 @@ it('un compito di una segnalazione che non c\'è più non conta e non si mostra,
     expect(cnpCompito($sparita)->is_completed)->toBeFalse();
     Cache::flush();
 
-    $p = $this->actingAs($this->admin)->get(route('admin.inbox'))->viewData('page')['props'];
+    $p = inboxConIRiquadri($this->actingAs($this->admin));
     expect(collect($p['tasks']['data'])->pluck('title')->sort()->values()->all())->toBe(['Citofono muto', 'Verifica incassi - Rata 3'])
         ->and($p['counts'])->toMatchArray(['all' => 2, 'segnalazioni' => 1])
         ->and(collect($p['dove'])->sum('valore'))->toBe(2)

@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Assemblee\Convocazione;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Assemblee\Convocazione\FoglioFirmatoRequest;
+use App\Http\Requests\Assemblee\PortaleDelloStudioRequest;
 use App\Http\Requests\Assemblee\Convocazione\MezzoDelConvocatoRequest;
 use App\Http\Requests\Assemblee\Convocazione\PersoneDellaConvocazioneRequest;
 use App\Http\Requests\Assemblee\Convocazione\RaccomandateEntroRequest;
@@ -20,6 +21,7 @@ use App\Services\Assemblee\Convocazione\EmissioneDelleConvocazioni;
 use App\Services\Assemblee\Convocazione\MezziScelti;
 use App\Services\Assemblee\Convocazione\ProvaDellaConvocazione;
 use App\Services\Assemblee\Convocazione\TerminiDellaConvocazione;
+use App\Services\Assemblee\PortaleDelleAssemblee;
 use App\Services\Assemblee\SchedaDelCondominio;
 use App\Services\Assemblee\StatiDellAssemblea;
 use App\Services\PDF\PdfService;
@@ -170,6 +172,37 @@ class ConvocazioneController extends Controller
         abort_unless($assemblea->condominio_id === $condominio->id, 404);
         Gate::allowIf(AccessoAlleAssemblee::gestisce($request->user()), __('errors.403_message'));
         $this->termini->scegli($assemblea, $request->validated('giorno'), $request->user());
+
+        return back();
+    }
+
+    /** «Mostra l'assemblea ai convocati» nel portale dei condòmini (decisione 684 (2)): di serie spento; spegnere chiede il motivo, e resta nel registro. */
+    public function nelPortale(PortaleDelloStudioRequest $request, Condominio $condominio, Assemblea $assemblea): RedirectResponse
+    {
+        abort_unless($assemblea->condominio_id === $condominio->id, 404);
+        Gate::allowIf(AccessoAlleAssemblee::gestisce($request->user()), __('errors.403_message'));
+        PortaleDelleAssemblee::mostra($assemblea, $request->boolean('acceso'), $request->input('motivo'), $request->user());
+
+        return back();
+    }
+
+    /** «Deleghe dal portale»: di serie acceso; spento, la delega si dà solo con il modulo di carta, e quelle già date restano. */
+    public function delegheDalPortale(PortaleDelloStudioRequest $request, Condominio $condominio, Assemblea $assemblea): RedirectResponse
+    {
+        abort_unless($assemblea->condominio_id === $condominio->id, 404);
+        Gate::allowIf(AccessoAlleAssemblee::gestisce($request->user()), __('errors.403_message'));
+        PortaleDelleAssemblee::deleghe($assemblea, $request->boolean('acceso'), $request->input('motivo'), $request->user());
+
+        return back();
+    }
+
+    /** «Come si firmano» le deleghe dal portale (decisione 1541): `solo_a_mano` vero o falso. */
+    public function firmaDelleDeleghe(Request $request, Condominio $condominio, Assemblea $assemblea): RedirectResponse
+    {
+        abort_unless($assemblea->condominio_id === $condominio->id, 404);
+        Gate::allowIf(AccessoAlleAssemblee::gestisce($request->user()), __('errors.403_message'));
+        $dati = $request->validate(['solo_a_mano' => ['required', 'boolean']], ['solo_a_mano.*' => 'Scegli come si firmano le deleghe dal portale.']);
+        PortaleDelleAssemblee::firmaDelleDeleghe($assemblea, (bool) $dati['solo_a_mano'], $request->user());
 
         return back();
     }

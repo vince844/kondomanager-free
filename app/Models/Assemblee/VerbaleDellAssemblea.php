@@ -30,7 +30,7 @@ class VerbaleDellAssemblea extends Model
     protected $fillable = [
         'assemblea_id', 'condominio_id', 'registro', 'seduta_id', 'stato', 'modello_id', 'modello_nome', 'impronta_sala', 'generato_il', 'stampata', 'numero',
         'sottoscritto_il', 'documento_id', 'registrato_il', 'registrato_da', 'annullato_il', 'annullato_motivo', 'annullato_da', 'sostituisce_id',
-        'nel_libro_il', 'trasmissione', 'created_by',
+        'nel_libro_il', 'trasmissione', 'nel_portale_dal', 'created_by',
     ];
 
     protected $casts = [
@@ -51,6 +51,7 @@ class VerbaleDellAssemblea extends Model
         'sostituisce_id' => 'integer',
         'nel_libro_il' => 'date:Y-m-d',
         'trasmissione' => 'array',
+        'nel_portale_dal' => 'datetime',
     ];
 
     public function assemblea(): BelongsTo

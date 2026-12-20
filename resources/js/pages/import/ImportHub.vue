@@ -21,15 +21,16 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 import { ref, computed } from 'vue';
 import { Head, useForm, Link, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/layouts/AppLayout.vue';
-import PageHeaderGuide from '@/components/PageHeaderGuide.vue';
 import ImportGuide from '@/components/guides/ImportGuide.vue';
-import { guideImport } from '@/pages/import/intestazione';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
+import BarraImportazione from '@/components/import/BarraImportazione.vue';
+import TestaImportazione from '@/components/import/TestaImportazione.vue';
+import StradaImportazione from '@/components/import/StradaImportazione.vue';
 import Alert from '@/components/Alert.vue';
-import InputError from '@/components/InputError.vue';
-import { UploadCloud, FileSpreadsheet, PencilRuler, Sparkles, LoaderCircle, Info, ShieldCheck, Building2 } from 'lucide-vue-next';
+import { PULSANTE_CHIARO, PULSANTE_NERO, RIQUADRO, TESTA_RIQUADRO } from '@/components/impostazioni/caselle/classi';
+import { formatBytes } from '@/utils/formatBytes';
+import {
+  ArrowRight, Building2, Download, FileSpreadsheet, ListChecks, LoaderCircle, Lock, PencilRuler, Plus, Sparkles, UploadCloud, X,
+} from 'lucide-vue-next';
 import type { Flash } from '@/types/flash';
 
 const props = defineProps<{
@@ -49,6 +50,13 @@ const props = defineProps<{
   /** Limite già scritto per l'utente («2 MB»), calcolato dal server: non è più il nostro tetto. */
   dimensione_massima: string;
 }>();
+
+const STAMPE = [
+  { nome: 'Elenco unità', porta: 'Persone, unità e chi possiede cosa' },
+  { nome: 'Anagrafica + millesimi', porta: 'Le tabelle millesimali' },
+  { nome: 'Consuntivo ripartizioni per unità', porta: 'I saldi di apertura e il totale su cui verificarli' },
+  { nome: 'Bilancio consuntivo per conto', porta: 'I capitoli di spesa' },
+];
 
 // Lo scarto chiede conferma in linea invece di un dialogo: la domanda è breve, la risposta è
 // una sola riga di testo, e un modale per due parole è un ostacolo in più su una cosa che
@@ -103,17 +111,40 @@ const flashMessage = computed(() => page.props.flash.message);
 
 const mostraGuida = ref(false);
 
-const headerBreadcrumbs = [{ title: 'Importa dati' }];
-
 const form = useForm<{ file: File[] }>({ file: [] });
 const trascinando = ref(false);
 const inputFile = ref<HTMLInputElement | null>(null);
 
-const nomiFile = computed(() => form.file.map((f) => f.name));
+const conFile = computed(() => form.file.length > 0);
+const testoCarica = computed(() => {
+  if (form.processing) {
+    return form.progress?.percentage != null
+      ? `Carico i file… ${form.progress.percentage}%`
+      : 'Carico i file…';
+  }
+
+  return conFile.value ? `Carica ${form.file.length} file` : 'Carica i file';
+});
+
+function erroreDelFile(indice: number): string | undefined {
+  return (form.errors as Record<string, string | undefined>)[`file.${indice}`];
+}
 
 function raccogli(lista: FileList | null) {
   if (!lista) return;
   form.file = [...form.file, ...Array.from(lista)];
+}
+
+function suSceltaFile(e: Event) {
+  const campo = e.target as HTMLInputElement;
+  raccogli(campo.files);
+  // Il campo va svuotato dopo la lettura, così un file tolto dall'elenco si può riscegliere.
+  campo.value = '';
+}
+
+/** Apre la scelta dei file: la zona intera fa da pulsante (decisione 1467). */
+function apriLaScelta() {
+  inputFile.value?.click();
 }
 
 function suDrop(e: DragEvent) {
@@ -123,6 +154,30 @@ function suDrop(e: DragEvent) {
 
 function togli(indice: number) {
   form.file = form.file.filter((_, i) => i !== indice);
+
+  // Gli errori per riga arrivano indicizzati (file.0, file.1…): togliendo un file vanno scalati insieme ai file rimasti.
+  const precedenti = { ...(form.errors as Record<string, string>) };
+  const chiaviDaPulire: string[] = [];
+  const aggiornati: Record<string, string> = {};
+
+  for (const [chiave, messaggio] of Object.entries(precedenti)) {
+    const corrispondenza = /^file\.(\d+)$/.exec(chiave);
+    if (!corrispondenza || !messaggio) continue;
+    chiaviDaPulire.push(chiave);
+    const posizione = Number(corrispondenza[1]);
+    if (posizione < indice) {
+      aggiornati[chiave] = messaggio;
+    } else if (posizione > indice) {
+      aggiornati[`file.${posizione - 1}`] = messaggio;
+    }
+  }
+
+  if (chiaviDaPulire.length > 0) {
+    form.clearErrors(...(chiaviDaPulire as Array<keyof typeof form.errors>));
+    if (Object.keys(aggiornati).length > 0) {
+      form.setError(aggiornati as Partial<Record<keyof typeof form.errors, string>>);
+    }
+  }
 }
 
 function invia() {
@@ -143,298 +198,204 @@ const etichettaLivello = (chiave: string | null) => ({
 <template>
   <Head title="Importa dati" />
 
-  <AppLayout :breadcrumbs="[]">
-    <div class="space-y-6 px-4 py-6">
-      <PageHeaderGuide
-        page-title="Importa dati"
-        page-subtitle="Porta in Kondomanager un condominio che gestisci già altrove."
-        :guides="guideImport"
-        :breadcrumbs="headerBreadcrumbs"
-        has-text-guide
-        text-guide-title="Guida"
-        @open-text-guide="mostraGuida = true"
-      />
+  <AppLayout :breadcrumbs="[]" sfondo="grigio">
+    <div class="mx-auto w-full max-w-7xl space-y-5 px-4 pt-4 pb-8 sm:px-6 md:pt-6">
+      <TestaImportazione titolo="Importa dati" @guida="mostraGuida = true" />
 
       <Alert v-if="flashMessage" :message="flashMessage.message" :type="flashMessage.type" />
 
       <!-- Il lavoro a metà viene per primo: è l'unica cosa che nessun altro gli ricorderà -->
-      <Card
-        v-for="b in props.interrotte"
-        :key="b.uuid"
-        class="border-amber-300 bg-amber-50 dark:border-amber-900/60 dark:bg-amber-950/30"
-      >
-        <CardContent class="flex flex-wrap items-start justify-between gap-4 pt-6">
-          <div>
-            <h2 class="font-semibold">
-              {{ props.interrotte.length > 1 ? 'Importazione ferma a metà' : 'Hai un\'importazione ferma a metà' }}
-            </h2>
-            <p class="mt-1 text-sm font-medium text-foreground">{{ comeSiRiconosce(b) }}</p>
-            <p class="mt-0.5 text-sm text-muted-foreground">
-              <template v-if="b.iniziata_il">iniziata il {{ b.iniziata_il }} · </template>
-              {{ b.file }} file caricat{{ b.file === 1 ? 'o' : 'i' }}<template v-if="b.livello_corrente">,
-                arrivata a <strong>{{ etichettaLivello(b.livello_corrente) }}</strong><template
-                  v-if="b.posizione"
-                > ({{ b.posizione }} livelli su {{ b.livelli_totali }})</template></template>
+      <section v-if="props.interrotte.length > 0" :class="RIQUADRO" data-testid="importazioni-a-meta">
+        <div :class="TESTA_RIQUADRO">
+          <h2 class="text-sm font-semibold text-foreground">Importazioni ferme a metà</h2>
+          <p class="text-xs text-muted-foreground">Riprendi da dove eri, o scartale.</p>
+        </div>
+        <div
+          v-for="b in props.interrotte"
+          :key="b.uuid"
+          class="flex flex-col gap-3 border-t border-border px-4 py-3 sm:flex-row sm:items-center md:px-5"
+          :data-importazione="b.uuid"
+        >
+          <div class="min-w-0 flex-1">
+            <p class="text-[13px] font-semibold break-words text-foreground">{{ comeSiRiconosce(b) }}</p>
+            <p class="text-xs leading-snug text-muted-foreground">
+              <template v-if="b.iniziata_il">Iniziata il {{ b.iniziata_il }} · </template>{{ b.file }} file<template v-if="b.livello_corrente"> · arrivata a «{{ etichettaLivello(b.livello_corrente) }}»<template v-if="b.posizione">, {{ b.posizione }} livelli su {{ b.livelli_totali }}</template></template>
             </p>
 
             <!--
               Chi ha già scritto qualcosa deve saperlo prima di premere «Scarta», non dopo: qui
               si chiude la sessione, non si disfa l'importazione.
             -->
-            <p v-if="scartando === b.uuid" class="mt-2 text-sm">
+            <p v-if="scartando === b.uuid" class="mt-1.5 max-w-2xl text-[13px] leading-snug text-rose-700 dark:text-rose-300">
               <template v-if="b.ha_scritto">
-                Scartandola chiudi questa sessione e cancelli i file caricati.
-                <strong>Quello che è già entrato in archivio resta</strong> — per toglierlo, oggi,
-                si va nelle schermate del condominio.
+                Scartandola chiudi questa sessione e cancelli i file caricati. Quello che è già entrato in archivio resta: per toglierlo si va nelle schermate del condominio.
               </template>
               <template v-else>
-                Scartandola cancelli i file caricati. Niente è ancora entrato in archivio, quindi
-                non si perde altro.
+                Scartandola cancelli i file caricati. Niente è ancora entrato in archivio, quindi non si perde altro.
               </template>
             </p>
           </div>
-
-          <div class="flex flex-wrap items-center gap-2">
-            <!-- La distruttiva è la più smorzata delle due, ma c'è -->
+          <div class="flex shrink-0 gap-2">
             <template v-if="scartando === b.uuid">
-              <!--
-                ⚠️ **Il gemello di quello dell'esito, corretto insieme.** Era `ghost` da prima
-                dell'annullamento, e non se n'era accorto nessuno finché la stessa coppia non è
-                comparsa una seconda volta. Correggerne uno solo è la forma che questo progetto ha
-                pagato tre volte — le rotte morte in un file su cinque, il download senza estensione
-                su uno dei due controller: si chiudono i due insieme.
-              -->
-              <Button variant="outline" size="sm" @click="scartando = null">Lascia stare</Button>
-              <Button variant="destructive" size="sm" :disabled="scarto.processing" @click="scarta(b.uuid)">
+              <button type="button" :class="PULSANTE_CHIARO" @click="scartando = null">Lascia stare</button>
+              <button
+                type="button"
+                :class="[PULSANTE_CHIARO, 'border-rose-300 text-rose-700 hover:bg-rose-50 dark:border-rose-900 dark:text-rose-300 dark:hover:bg-rose-950/40']"
+                :disabled="scarto.processing"
+                @click="scarta(b.uuid)"
+              >
                 Sì, scartala
-              </Button>
+              </button>
             </template>
             <template v-else>
-              <!--
-                Terza occorrenza della stessa forma, nella stessa card: `ghost` accanto al pulsante
-                pieno «Riprendi» faceva leggere l'azione distruttiva come un'etichetta. Resta
-                secondaria — `outline` contro il primario — ma si vede che è premibile.
-              -->
-              <Button variant="outline" @click="scartando = b.uuid">Scarta</Button>
-              <Link :href="route('import.riconoscimento', b.uuid)">
-                <Button>Riprendi</Button>
+              <button type="button" :class="PULSANTE_CHIARO" @click="scartando = b.uuid">Scarta</button>
+              <Link :href="route('import.riconoscimento', b.uuid)" :class="PULSANTE_NERO">
+                Riprendi <ArrowRight class="size-3.5 shrink-0" aria-hidden="true" />
               </Link>
             </template>
           </div>
-        </CardContent>
-      </Card>
+        </div>
+      </section>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Da dove arrivi?</CardTitle>
-          <CardDescription>Scegli una strada. Puoi cambiarla in qualsiasi momento.</CardDescription>
-        </CardHeader>
+      <section :class="RIQUADRO" data-testid="i-file">
+        <StradaImportazione :passo="0" />
 
-        <CardContent class="space-y-4">
-          <!--
-            **Il criterio è generale, Danea è solo l'esempio più frequente.**
-
-            La prima versione di questo riquadro parlava di «stampe» e di «Import/Export tramite
-            Excel» come se fossero categorie universali: sono due voci di menù **di Danea**. Ma
-            l'importatore non è il lettore di un gestionale solo — i modelli Excel nostri arrivano,
-            e altri export arriveranno — e la domanda che conta non cambia mai: **il file dice a
-            quale condominio appartiene?** Da quella discende tutto il resto.
-
-            **Sta sopra la zona di trascinamento, non sotto.** Fino alla 1.11.0-beta.3 la
-            differenza si scopriva alla **terza** schermata, con i file ormai caricati e
-            l'esportazione da rifare; messa sotto il riquadro di caricamento sarebbe arrivata
-            comunque dopo il gesto che informa. Una spiegazione che si legge dopo aver agito non
-            è una spiegazione.
-
-            Restano invece **in fondo** «Parto da zero» e «In arrivo»: la prima è l'uscita
-            dall'importatore, la seconda descrive due cose che non esistono ancora. Aprire con
-            loro una pagina che si chiama «Importa dati» vorrebbe dire cominciare da ciò che non
-            si può fare.
-          -->
-          <div class="rounded-md border bg-muted/40 p-4 text-sm">
-            <p class="flex items-center gap-2 font-medium">
-              <Info class="h-4 w-4 shrink-0 text-muted-foreground" />
-              Il file dice a quale condominio appartiene?
-            </p>
-            <p class="mt-2 text-muted-foreground">
-              È l'unica cosa che cambia il modo di lavorare. Alcuni file lo <strong>dichiarano in
-              testa</strong> — nome del condominio, codice fiscale e periodo dell'esercizio: da
-              quelli creo tutto io, con le date esatte, anche quando l'anno non è solare.
-              <span class="text-foreground/70">In Danea sono le <strong>stampe</strong> esportate in
-              Excel, e la più completa è il «Consuntivo ripartizioni per unità», che porta anche i
-              saldi.</span>
-            </p>
-            <p class="mt-2 text-muted-foreground">
-              Altri sono <strong>elenchi puri</strong>, che cominciano dalle intestazioni di colonna:
-              vanno benissimo, ma non dicono di chi sono i dati. In quel caso il condominio deve
-              <strong>essere già in archivio con un esercizio aperto</strong>, e te lo chiederò nella
-              schermata di verifica.
-              <span class="text-foreground/70">In Danea è l'export «Import/Export tramite Excel».</span>
-            </p>
-            <!--
-              Il modello va nominato qui e non solo nella card più in basso: questo riquadro
-              risponde a «di quale condominio sono questi dati?», ed è la domanda su cui il
-              modello si comporta come il primo dei due casi — non come il secondo, che è quello
-              che costringe a scegliere la destinazione a mano.
-            -->
-            <p class="mt-2 text-muted-foreground">
-              <strong>Il modello Kondomanager sta nel primo gruppo</strong>: la sua copertina porta
-              il nome del condominio e le date dell'esercizio, quindi da lì creo tutto io. Se lasci
-              vuoto il nome, ricadi nel secondo — e ti chiederò dove metterli.
-            </p>
-          </div>
-
-          <div
-            class="rounded-lg border-2 border-dashed bg-muted/40 p-8 text-center transition-colors"
-            :class="trascinando ? 'border-primary bg-muted' : 'border-input'"
-            @dragover.prevent="trascinando = true"
-            @dragleave.prevent="trascinando = false"
-            @drop.prevent="suDrop"
-          >
-            <UploadCloud class="mx-auto h-8 w-8 text-muted-foreground" />
-            <!--
-              ⚠️ Diceva «i file del tuo vecchio gestionale», ed era vero finché l'unica strada era
-              Danea. Da questa beta si carica **qui** anche il modello compilato a mano, che dal
-              vecchio gestionale non esce affatto: chi lo ha appena riempito si fermerebbe a
-              chiedersi se è il posto giusto.
-            -->
-            <p class="mt-3 font-medium">Trascina qui i file da importare</p>
-            <p class="mt-1 text-sm text-muted-foreground">
-              Gli export del vecchio gestionale, o il modello che hai compilato a mano. Tutti
-              insieme — ci pensiamo noi a capire cos'è ciascuno.
-            </p>
-            <p class="mt-1 text-xs text-muted-foreground">
-              {{ props.formati.join(', ').toUpperCase() }} · massimo {{ props.dimensione_massima }} per file
-            </p>
-
+        <div class="grid gap-4 border-t border-border px-4 pt-4 pb-5 md:px-5 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-5">
+          <div class="min-w-0 space-y-3">
+            <!-- Decisione 1467: la zona intera apre la scelta dei file, senza il pulsante «Scegli i file»: con un clic o un tocco, e con la tastiera (Tab, poi
+                 Invio o Spazio). Il campo file sta fuori dalla zona (prima, nascosto, così non aggiunge spazio), e il suo clic non torna alla zona. -->
             <input
               ref="inputFile"
               type="file"
               multiple
               class="hidden"
               :accept="props.formati.map((f) => '.' + f).join(',')"
-              @change="raccogli(($event.target as HTMLInputElement).files)"
+              data-testid="campo-dei-file"
+              @change="suSceltaFile"
             />
-
-            <Button type="button" variant="outline" class="mt-4" @click="inputFile?.click()">
-              Scegli i file
-            </Button>
-          </div>
-
-
-          <div v-if="nomiFile.length" class="space-y-2">
             <div
-              v-for="(nome, i) in nomiFile"
-              :key="nome + i"
-              class="flex items-center justify-between rounded-md border px-3 py-2 text-sm"
+              class="flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-5 text-center transition-colors focus-visible:border-neutral-950 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none dark:focus-visible:border-white"
+              :class="[
+                conFile ? 'py-5' : 'h-full min-h-[240px] py-8',
+                trascinando ? 'border-neutral-950 bg-muted dark:border-white' : 'border-neutral-300 bg-muted/30 hover:border-neutral-400 hover:bg-muted/50 dark:border-neutral-700 dark:hover:border-neutral-600',
+              ]"
+              data-testid="zona-dei-file"
+              role="button"
+              tabindex="0"
+              :aria-label="conFile ? 'Scegli altri file da caricare' : 'Scegli i file da caricare'"
+              aria-describedby="formati-dei-file"
+              @click="apriLaScelta"
+              @keydown.enter.prevent="apriLaScelta"
+              @keydown.space.prevent="apriLaScelta"
+              @dragover.prevent="trascinando = true"
+              @dragleave.prevent="trascinando = false"
+              @drop.prevent="suDrop"
             >
-              <span class="flex items-center gap-2">
-                <FileSpreadsheet class="h-4 w-4 text-muted-foreground" />
-                {{ nome }}
+              <span v-if="!conFile" class="mb-3 flex size-11 items-center justify-center rounded-xl border border-border bg-card text-foreground shadow-2xs">
+                <UploadCloud class="size-5" aria-hidden="true" />
               </span>
-              <!--
-                Quarta e ultima della famiglia in questo percorso. Qui è meno vistoso — la riga ha
-                già un bordo suo — ma la regola è la stessa: un'azione che toglie qualcosa non si
-                scrive come un'etichetta.
-              -->
-              <Button type="button" variant="outline" size="sm" @click="togli(i)">Togli</Button>
+              <p class="text-sm font-semibold text-foreground">{{ conFile ? 'Trascina qui altri file' : 'Trascina qui i file del vecchio gestionale' }}</p>
+              <p v-if="!conFile" class="mt-0.5 text-[13px] leading-snug text-balance text-muted-foreground">Tutti insieme, in qualsiasi ordine: che cosa c'è in ognuno lo capisco io.</p>
+              <p id="formati-dei-file" class="text-xs text-muted-foreground" :class="conFile ? 'mt-0.5' : 'order-last mt-2.5'">{{ props.formati.join(', ').toUpperCase() }} · massimo {{ props.dimensione_massima }} per file</p>
             </div>
 
-            <InputError :message="form.errors['file.0'] ?? form.errors.file" />
+            <ul v-if="conFile" class="divide-y divide-border rounded-lg border border-border" data-testid="file-scelti">
+              <li v-for="(file, i) in form.file" :key="`${file.name}-${file.size}-${i}`" class="flex items-start gap-2.5 px-3 py-2">
+                <FileSpreadsheet
+                  class="mt-0.5 size-4 shrink-0"
+                  :class="erroreDelFile(i) ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'"
+                  aria-hidden="true"
+                />
+                <div class="min-w-0 flex-1">
+                  <p class="text-[13px] font-medium break-words text-foreground">{{ file.name }}<span class="font-normal text-muted-foreground"> · <span class="whitespace-nowrap tabular-nums">{{ formatBytes(file.size, 0, true) }}</span></span></p>
+                  <p v-if="erroreDelFile(i)" class="mt-0.5 text-xs leading-snug text-rose-700 dark:text-rose-300">{{ erroreDelFile(i) }}</p>
+                </div>
+                <button
+                  type="button"
+                  class="-my-0.5 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                  :aria-label="`Togli ${file.name}`"
+                  title="Togli"
+                  @click="togli(i)"
+                >
+                  <X class="size-3.5" aria-hidden="true" />
+                </button>
+              </li>
+            </ul>
 
-            <Button class="w-full" :disabled="form.processing" @click="invia">
-              <LoaderCircle v-if="form.processing" class="mr-2 h-4 w-4 animate-spin" />
-              Carica {{ nomiFile.length }} file
-            </Button>
+            <p v-if="form.errors.file" class="text-xs leading-snug text-rose-700 dark:text-rose-300">{{ form.errors.file }}</p>
           </div>
-        </CardContent>
-      </Card>
 
-      <div class="grid gap-4 md:grid-cols-2">
-        <Card>
-          <CardContent class="space-y-2 pt-6">
-            <h3 class="flex items-center gap-2 font-medium">
-              <Sparkles class="h-5 w-5 shrink-0 text-muted-foreground" />
-              Parto da zero
-            </h3>
-            <p class="text-sm text-muted-foreground">
-              Nessun dato da importare, o troppo pochi perché valga la pena: creo il condominio a
-              mano e ci aggiungo unità e persone dalle sue schede.
-            </p>
-            <Link :href="route('condomini.create')">
-              <Button variant="outline" size="sm" class="mt-1">
-                <Building2 class="mr-2 h-4 w-4" />
-                Crea un condominio
-              </Button>
-            </Link>
-          </CardContent>
-        </Card>
+          <aside class="min-w-0 self-start rounded-lg border border-border" data-testid="le-stampe-di-danea">
+            <p class="flex items-center gap-1.5 border-b border-border px-3 py-2 text-xs font-semibold text-foreground"><ListChecks class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" /> Da Danea Domustudio: quattro stampe in Excel</p>
+            <ol class="divide-y divide-border">
+              <li v-for="(s, i) in STAMPE" :key="s.nome" class="flex gap-2.5 px-3 py-2">
+                <span class="mt-px w-3 shrink-0 text-xs font-medium text-muted-foreground tabular-nums">{{ i + 1 }}</span>
+                <span class="min-w-0">
+                  <span class="block text-[13px] font-medium text-foreground">{{ s.nome }}</span>
+                  <span class="block text-xs leading-snug text-muted-foreground">{{ s.porta }}</span>
+                </span>
+              </li>
+            </ol>
+          </aside>
+        </div>
+      </section>
 
+      <section :class="[RIQUADRO, 'px-4 py-4 md:px-5']" data-testid="quale-condominio">
+        <div class="grid gap-x-13.5 gap-y-4 md:grid-cols-2">
+          <div class="flex items-start gap-3">
+            <span class="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-muted/40 text-foreground"><Plus class="size-4" aria-hidden="true" /></span>
+            <div class="min-w-0 flex-1">
+              <h2 class="text-sm font-semibold text-foreground">Un condominio nuovo</h2>
+              <p class="mt-0.5 text-[13px] leading-snug text-muted-foreground">Con le stampe di Danea in Excel o il modello compilato a mano: lo creo io, con il suo esercizio e le date esatte. Se c'è già, te lo chiedo.</p>
+            </div>
+          </div>
+          <div class="flex items-start gap-3">
+            <span class="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-muted/40 text-foreground"><Building2 class="size-4" aria-hidden="true" /></span>
+            <div class="min-w-0 flex-1">
+              <h2 class="text-sm font-semibold text-foreground">Un condominio che hai già</h2>
+              <p class="mt-0.5 text-[13px] leading-snug text-muted-foreground">Con l'export «Import/Export tramite Excel» di Danea: il nome non c'è, quindi lo scegli tu nella verifica. Deve avere un esercizio aperto.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <BarraImportazione>
+        <!-- Verificato: `ImportUploadService` salva i file sul disco privato e `scarta` li cancella. -->
+        <div class="flex min-w-0 flex-1 items-start gap-2 text-xs leading-snug text-muted-foreground" data-rassicurazioni>
+          <Lock class="mt-px size-3.5 shrink-0 text-foreground" aria-hidden="true" />
+          <div class="min-w-0 space-y-0.5">
+            <p class="font-medium text-foreground">Caricarli non scrive niente: in archivio entra solo ciò che confermi alla fine.</p>
+            <p>I file restano su questo server, in una cartella privata, e non vanno da nessun'altra parte. Se scarti un'importazione a metà, vengono cancellati.</p>
+          </div>
+        </div>
+        <button type="button" :class="PULSANTE_NERO" :disabled="!conFile || form.processing" @click="invia">
+          <LoaderCircle v-if="form.processing" class="size-3.5 shrink-0 animate-spin" aria-hidden="true" />
+          <UploadCloud v-else class="size-3.5 shrink-0" aria-hidden="true" />
+          <span class="tabular-nums">{{ testoCarica }}</span>
+        </button>
+      </BarraImportazione>
+
+      <div class="grid gap-3 md:grid-cols-2" data-testid="altre-strade">
         <!--
-          ⚠️ **Questa carta è nata dentro «In arrivo», e ci è rimasta finché non c'è stato il
-          parser.** Il commento che la sostituisce diceva: «lasciarle con l'aria di un'azione
-          sarebbe la versione piccola del difetto che questo importatore esiste per non
-          commettere — qualcosa che sembra cliccabile e non fa niente». Vale ancora, al
-          contrario: il pulsante si accende **insieme** alla strada di ritorno, non prima. Un
-          modello che si scarica e non si può ricaricare sarebbe la stessa promessa mancata,
-          scoperta però dopo aver compilato quattro fogli.
-
-          Il file non è un allegato statico: `import.modello` lo **genera** a ogni richiesta con
+          Il file non è un allegato statico: `import.modello` lo genera a ogni richiesta con
           lo stesso servizio che il parser sa rileggere.
         -->
-        <Card>
-          <CardContent class="space-y-2 pt-6">
-            <h3 class="flex items-center gap-2 font-medium">
-              <PencilRuler class="h-5 w-5 shrink-0 text-muted-foreground" />
-              Compilo a mano
-            </h3>
-            <p class="text-sm text-muted-foreground">
-              Dal vecchio gestionale non esce un export usabile: scarico il modello, lo compilo e
-              lo ricarico qui sopra.
-            </p>
-            <a :href="route('import.modello')" download>
-              <Button variant="outline" size="sm" class="mt-1">
-                <FileSpreadsheet class="mr-2 h-4 w-4" />
-                Scarica il modello
-              </Button>
-            </a>
-          </CardContent>
-        </Card>
-
-        <!--
-          ⚠️ **Qui c'era «In arrivo», con dentro la migrazione assistita. È stata tolta il
-          30/08/2026, e non per ragioni di spazio.**
-
-          Quella carta annunciava un servizio — «ci mandi i file e te li consegniamo verificati» —
-          di cui non è ancora deciso nemmeno se sarà gratuito o a pagamento. Annunciarlo in
-          prodotto significa deciderlo: chi lo legge lo dà per compreso, e cambiare idea dopo
-          diventa una promessa ritirata invece di una scelta mai fatta.
-
-          Torna quando la decisione c'è, e allora dirà anche a che condizioni.
-        -->
-      </div>
-
-      <!--
-        ⚠️ **Qui c'era «Niente viene scritto finché non confermi. Puoi ricaricare i file quante
-        volte vuoi»: la stessa frase della prima card dell'intestazione, parola per parola.**
-
-        Ripetere la promessa su ogni schermata è voluto (`intestazione.ts`), ma ripeterla **due
-        volte nella stessa** la svaluta: la seconda non si legge più, e le due insieme fanno
-        sembrare che si stia insistendo.
-
-        Al suo posto va la rassicurazione che manca, ed è quella che conta davvero quando si sta
-        per caricare l'anagrafe di un condominio intero: **dove finiscono quei file**.
-        Verificato: `ImportUploadService` li salva sul disco **privato** e `scarta` li cancella —
-        due test lo presidiano, «conserva i file nel disco privato, non fra quelli pubblici» e
-        «cancella i file caricati, che sono dati altrui su un disco privato».
-      -->
-      <div class="flex items-start gap-3 rounded-lg border bg-muted/40 p-4">
-        <ShieldCheck class="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-        <p class="text-sm text-muted-foreground">
-          I file restano su <strong>questo</strong> server, in una cartella privata: contengono i
-          dati personali dei tuoi condòmini — nomi, codici fiscali, indirizzi — e non vanno da
-          nessun'altra parte. Se chiudi un'importazione a metà, vengono cancellati.
-        </p>
+        <div :class="[RIQUADRO, 'flex items-start gap-3 px-4 py-3.5 md:px-5']" data-card="modello">
+          <span class="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-muted/40 text-foreground"><PencilRuler class="size-4" aria-hidden="true" /></span>
+          <div class="min-w-0 flex-1">
+            <h2 class="text-sm font-semibold text-foreground">Compilo a mano</h2>
+            <p class="mt-0.5 text-[13px] leading-snug text-muted-foreground">Il vecchio gestionale non esporta: scarichi il modello, lo compili e lo carichi qui sopra.</p>
+            <a :href="route('import.modello')" download :class="[PULSANTE_CHIARO, 'mt-2.5']"><Download class="size-3.5 shrink-0" aria-hidden="true" /> Scarica il modello</a>
+          </div>
+        </div>
+        <div :class="[RIQUADRO, 'flex items-start gap-3 px-4 py-3.5 md:px-5']" data-card="da-zero">
+          <span class="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-muted/40 text-foreground"><Sparkles class="size-4" aria-hidden="true" /></span>
+          <div class="min-w-0 flex-1">
+            <h2 class="text-sm font-semibold text-foreground">Parto da zero</h2>
+            <p class="mt-0.5 text-[13px] leading-snug text-muted-foreground">Niente da importare: crei il condominio e aggiungi unità e persone dalle sue pagine.</p>
+            <Link :href="route('condomini.create')" :class="[PULSANTE_CHIARO, 'mt-2.5']"><Building2 class="size-3.5 shrink-0" aria-hidden="true" /> Crea un condominio</Link>
+          </div>
+        </div>
       </div>
     </div>
 

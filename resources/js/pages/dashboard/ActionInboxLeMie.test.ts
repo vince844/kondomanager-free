@@ -7,9 +7,11 @@
  * L'Action inbox sa a chi è assegnata una segnalazione (decisioni 486 e 487).
  *
  * - Sotto il titolo del compito di una segnalazione: «assegnata a te», «assegnata a Anna Neri», o in grigio «non assegnata»; chi non può più
- *   riceverla lo dice («non ha più accesso al pannello»). Le righe degli altri compiti non dicono niente.
- * - Accanto alle schede «Tutti / Scaduti / In arrivo» il pulsante «Le mie» con il numero del server (la prop `le_mie`), anche 0. Un clic rilegge solo l'elenco
- *   con `mie=1` nell'indirizzo, con una visita parziale (`only`, `preserveState`, `preserveScroll`); acceso, sta fra i filtri attivi e si
+ *   riceverla lo dice («non ha più accesso al pannello»). Le righe degli altri compiti non dicono niente. L'incipit (l'inizio della descrizione, di una segnalazione
+ *   o di un altro compito) sta su una riga sua, subito sotto il titolo e prima del condominio (le 978 e 981 del registro delle decisioni); la rata resta accanto al
+ *   condominio.
+ * - In fondo alle linguette «Tutti / Scaduti / In arrivo», dopo una riga, «Le mie» con il numero del server (la prop `le_mie`), anche 0. Un clic rilegge solo l'elenco
+ *   con `mie=1` nell'indirizzo, con una visita parziale (`only`, `preserveState`, `preserveScroll`); accesa, vale insieme alla linguetta scelta, sta fra i filtri attivi e si
  *   toglie da sé.
  *
  * Che cosa non copre: quali compiti restano con «Le mie» e i numeri (li prova il Pest `tests/Feature/Dashboard/ActionInboxLeMieTest.php`),
@@ -31,6 +33,16 @@ vi.mock('@inertiajs/vue3', async (importOriginal) => ({
     Head: { render: () => null },
     Link: { props: ['href'], template: '<a :href="href"><slot /></a>' },
     InfiniteScroll: { template: '<div><slot /><slot name="next" :fetch="fetch" :has-more="true" :loading="false" /></div>', setup: () => ({ fetch: inertia.altri }) },
+    usePoll: () => ({ stop: () => undefined, start: () => undefined }),
+    // I sei mesi passano da `useHttp` di Inertia: qui vanno al finto axios della prova; fermare la fila ferma la richiesta.
+    useHttp: () => ({
+        get: async (url: string, o?: { onCancelToken?: (g: { cancel: () => void }) => void }) => {
+            const ferma = new AbortController();
+            o?.onCancelToken?.({ cancel: () => ferma.abort() });
+
+            return (await (await import('axios')).default.get(url, { signal: ferma.signal })).data;
+        },
+    }),
     router: { patch: inertia.patch, get: inertia.get, post: inertia.post, visit: vi.fn(), on: () => () => undefined },
     usePage: () => ({
         url: '/admin/inbox',
@@ -163,7 +175,7 @@ afterEach(() => {
 
 
 const segnalazione = (id: number, assegnata: Record<string, unknown> | null) => riga(id, {
-    title: `Segnalazione ${id}`, titolo: `Segnalazione ${id}`, sotto: 'Il cancello non chiude', gruppo: 'segnalazioni', fascia: 'segnalazioni',
+    title: `Segnalazione ${id}`, titolo: `Segnalazione ${id}`, sotto: 'Il cancello non chiude', sotto_dalla_descrizione: true, gruppo: 'segnalazioni', fascia: 'segnalazioni',
     type: 'segnalazione_guasto', azione: { testo: 'Apri la segnalazione', url: `/admin/segnalazioni/${id}` }, assegnata,
 });
 
@@ -187,35 +199,70 @@ describe('la riga del compito di una segnalazione dice chi la segue', () => {
         expect(rigaDi(p, 'Segnalazione 22').get('[data-testid="assegnata"]').text()).toBe('assegnata a Anna Neri');
         const nessuno = rigaDi(p, 'Segnalazione 23').get('[data-testid="assegnata"]');
         expect(nessuno.text()).toBe('non assegnata');
-        expect(nessuno.classes()).toContain('text-slate-400');
+        expect(nessuno.classes()).toContain('text-muted-foreground');
         expect(rigaDi(p, 'Segnalazione 24').get('[data-testid="assegnata-non-attiva"]').text()).toContain('non ha più accesso al pannello');
         expect(rigaDi(p, 'Segnalazione 22').find('[data-testid="assegnata-non-attiva"]').exists()).toBe(false);
-        // Dopo chi la segue, la riga di sempre.
-        expect(testo(rigaDi(p, 'Segnalazione 22'))).toContain('assegnata a Anna Neri · Il cancello non chiude');
+        // Sul telefono il titolo e chi la segue vanno a capo: su una riga sola «(non ha più accesso al pannello)» usciva dalla card.
+        const riga = rigaDi(p, 'Segnalazione 24');
+        expect(riga.get('[data-testid="sotto"]').classes()).toContain('max-md:flex-wrap');
+        expect(riga.get('[data-testid="assegnata"]').element.parentElement?.classList.contains('max-md:whitespace-normal')).toBe(true);
+        expect(riga.get('a, p').classes()).toContain('max-md:whitespace-normal');
         expect(rigaDi(p, 'Emettere rata 1').find('[data-testid="assegnata"]').exists()).toBe(false);
+    });
+
+    test('l\'incipit sta su una riga sua, subito sotto il titolo e prima del condominio, intero nel suggerimento, per ogni compito che ne ha uno; la rata come prima', async () => {
+        const promemoria = riga(31, { title: 'Chiamare l\'idraulico', titolo: 'Chiamare l\'idraulico', sotto: 'Per la perdita in cantina', sotto_dalla_descrizione: true,
+            type: 'scadenza' });
+        const righe = [segnalazione(22, { nome: 'Anna Neri', te: false, attivo: true }), promemoria, compiti[0]];
+        const p = monta({ modo: 'elenco', tasks: { data: righe, total: righe.length }, anteprima: [] });
+        await caricata();
+
+        // Le 978 e 981 del registro delle decisioni: accanto al condominio e a chi la segue dell'incipit restavano poche parole.
+        const r = rigaDi(p, 'Segnalazione 22');
+        const sotto = r.get('[data-testid="sotto"]');
+        expect(testo(sotto)).not.toContain('Il cancello non chiude');
+        expect(sotto.text()).not.toContain('·');
+        const incipit = r.get('[data-testid="incipit"]');
+        expect(incipit.text()).toBe('Il cancello non chiude');
+        expect(incipit.attributes('title')).toBe('Il cancello non chiude');
+        expect(incipit.classes()).toContain('truncate');
+        expect(incipit.element.nextElementSibling).toBe(sotto.element);
+        expect(incipit.element.previousElementSibling?.textContent).toContain('Segnalazione 22');
+        // Anche un compito che non è una segnalazione, quando la riga sotto è l'inizio della sua descrizione.
+        const altro = rigaDi(p, 'Chiamare l\'idraulico');
+        expect(altro.get('[data-testid="incipit"]').text()).toBe('Per la perdita in cantina');
+        expect(altro.get('[data-testid="incipit"]').element.nextElementSibling).toBe(altro.get('[data-testid="sotto"]').element);
+        expect(testo(altro.get('[data-testid="sotto"]'))).not.toContain('Per la perdita in cantina');
+        // Una rata resta accanto al condominio.
+        const rata = rigaDi(p, 'Emettere rata 1');
+        expect(rata.find('[data-testid="incipit"]').exists()).toBe(false);
+        expect(testo(rata.get('[data-testid="sotto"]'))).toContain('Rata 1 · € 100,01');
     });
 });
 
-describe('il pulsante «Le mie»', () => {
-    test('sta accanto alle schede con il numero del server, anche 0', async () => {
+describe('la linguetta «Le mie»', () => {
+    const etichetta = (w: { findAll: (s: string) => Array<{ text: () => string }> }) => w.findAll('span').map((x) => x.text()).join(' ');
+
+    test('sta in fondo alle linguette, dopo una riga, con il numero del server, anche 0', async () => {
         const p = monta({ schede: { tutti: 113, scaduti: 107, in_arrivo: 6 }, le_mie: 0 });
         await caricata();
 
-        const pulsante = p.get('[data-testid="filtro-le-mie"]');
-        expect(testo(pulsante)).toBe('Le mie 0');
+        const pulsante = p.get('[data-stato="mie"]');
+        expect(etichetta(pulsante)).toBe('Le mie 0');
         expect(pulsante.attributes('aria-pressed')).toBe('false');
-        // Nella stessa fila delle schede, dopo il loro gruppo.
-        expect(pulsante.element.previousElementSibling?.getAttribute('role')).toBe('group');
+        // Nella stessa fila delle linguette, dopo «In arrivo» e la riga che la separa.
+        expect(pulsante.element.previousElementSibling?.hasAttribute('data-separatore-stati')).toBe(true);
+        expect(pulsante.element.previousElementSibling?.previousElementSibling?.getAttribute('data-stato')).toBe('in_arrivo');
 
         await p.setProps({ schede: { tutti: 113, scaduti: 107, in_arrivo: 6 }, le_mie: 3 } as never);
-        expect(testo(p.get('[data-testid="filtro-le-mie"]'))).toBe('Le mie 3');
+        expect(etichetta(p.get('[data-stato="mie"]'))).toBe('Le mie 3');
     });
 
     test('un clic rilegge solo l\'elenco con «mie=1» nell\'indirizzo, con una visita parziale', async () => {
         const p = monta({ schede: { tutti: 113, scaduti: 107, in_arrivo: 6 }, le_mie: 3 });
         await caricata();
 
-        await p.get('[data-testid="filtro-le-mie"]').trigger('click');
+        await p.get('[data-stato="mie"]').trigger('click');
 
         const [indirizzo, dati, opzioni] = inertia.get.mock.calls.at(-1)!;
         expect(indirizzo).toBe('/admin.inbox');
@@ -225,18 +272,19 @@ describe('il pulsante «Le mie»', () => {
         expect(opzioni.preserveScroll).toBe(true);
     });
 
-    test('acceso è premuto, sta fra i filtri attivi e si toglie da sé; «Togli i filtri» lo toglie', async () => {
+    test('accesa è premuta insieme alla linguetta scelta, sta fra i filtri attivi e si toglie da sé; «Azzera filtri» la toglie', async () => {
         const p = monta({ schede: { tutti: 3, scaduti: 0, in_arrivo: 0 }, le_mie: 3, filtri: { quando: null, tipo: null, cerca: null, ordine: 'vecchi', condominio_id: null, mie: true, scheda: 'tutti' } });
         await caricata();
 
-        expect(p.get('[data-testid="filtro-le-mie"]').attributes('aria-pressed')).toBe('true');
+        expect(p.get('[data-stato="mie"]').attributes('aria-pressed')).toBe('true');
+        expect(p.get('[data-stato="tutti"]').attributes('aria-pressed')).toBe('true');
         const chip = p.findAll('[data-testid="filtro-attivo"]').find((b) => b.text().includes('Le mie'));
         expect(chip, 'manca «Le mie» fra i filtri attivi').toBeDefined();
 
         await chip!.trigger('click');
         expect(inertia.get.mock.calls.at(-1)![1]).toEqual({});
 
-        await p.get('[data-testid="filtro-le-mie"]').trigger('click');
+        await p.get('[data-stato="mie"]').trigger('click');
         expect(inertia.get.mock.calls.at(-1)![1]).toEqual({});
 
         await p.get('[data-testid="togli-filtri"]').trigger('click');

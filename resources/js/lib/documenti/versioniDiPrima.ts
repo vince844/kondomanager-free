@@ -23,7 +23,9 @@ export interface VersioneDiPrima {
 
 export const TITOLO_VERSIONI = 'Versioni di prima';
 export const DESCRIZIONE_VERSIONI = 'Quando sostituisci il file, quello di prima resta qui in sola lettura, con la sua impronta. Occupa spazio come gli altri file.';
-export const VUOTO_VERSIONI = 'Il file non è mai stato sostituito.';
+// «Il file non è mai stato sostituito», fino al 03/12/2026: da quando le versioni si eliminano (Coda 921) un blocco
+// vuoto può avere un file sostituito più volte, e la frase diventava falsa proprio dopo «Elimina tutte».
+export const VUOTO_VERSIONI = 'Nessuna versione di prima.';
 
 /** La grandezza all'italiana, come la riga del registro: «820 byte», «3 KB», «1,2 MB». */
 export function grandezza(byte: number): string {

@@ -28,6 +28,7 @@ import ConfirmDialog from '@/components/ConfirmDialog.vue';
 import { apriPdfInUnaScheda, fraseDaErroreConFile } from '@/lib/gestionale/incassi/ricevute';
 import AnnullaERiconvoca from './AnnullaERiconvoca.vue';
 import AvvisoInBacheca from './AvvisoInBacheca.vue';
+import PortaleDelleAssemblee from '../portale/PortaleDelleAssemblee.vue';
 import EntroQuandoSpedire from './EntroQuandoSpedire.vue';
 import FoglioDelleConsegne from './FoglioDelleConsegne.vue';
 import RegistraLaConsegna from './RegistraLaConsegna.vue';
@@ -310,6 +311,7 @@ function provaScelta(e: Event) {
                     <div class="min-w-0"><b>{{ v.titolo }}</b><p class="mt-0.5 text-xs">{{ v.frase }}</p></div>
                 </div>
             </div>
+            <PortaleDelleAssemblee v-if="c.portale" :portale="c.portale" />
             <div class="grid items-stretch gap-3.5 lg:grid-cols-2" data-testid="due-card">
                 <AvvisoInBacheca :bacheca="c.bacheca" :rotta="c.rotte.bacheca" :gestisce="c.gestisce" />
                 <div class="flex min-w-0 flex-col rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950" data-testid="card-prova">

@@ -20,7 +20,9 @@ class CategoriaEventoResource extends JsonResource
         return [
             'id'           => $this->id,
             'name'         => $this->name,
-            'description'  => $this->description
+            'description'  => $this->description,
+            'colore'       => $this->colore,
+            'di_serie'     => $this->resource->eDiSerie(),
         ];
     }
 }

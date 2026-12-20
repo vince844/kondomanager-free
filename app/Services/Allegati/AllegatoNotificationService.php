@@ -10,7 +10,6 @@ use App\Enums\Permission;
 use App\Models\Commento;
 use App\Models\Comunicazione;
 use App\Models\Documento;
-use App\Models\NotificationPreference;
 use App\Models\Segnalazione;
 use App\Models\User;
 use App\Notifications\Allegati\AllegatiComunicazioneNotification;
@@ -311,10 +310,7 @@ final class AllegatoNotificationService
 
     private function preferenzaAttiva(User $user, string $tipo): bool
     {
-        return NotificationPreference::query()
-            ->where('user_id', $user->id)
-            ->where('type', $tipo)
-            ->where('enabled', true)
-            ->exists();
+        // La riga salvata, o il predefinito del tipo senza riga (decisione 1479).
+        return \App\Support\Notifiche\PreferenzeDegliAvvisi::accesa($user, $tipo);
     }
 }

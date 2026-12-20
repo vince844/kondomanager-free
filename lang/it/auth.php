@@ -28,6 +28,8 @@ return [
     'two_factor_expired'        => 'La verifica del codice è scaduta: inserisci di nuovo email e password.',
     'two_factor_restart'        => 'Troppi codici sbagliati: inserisci di nuovo email e password.',
     'two_factor_key_changed'    => 'La chiave di questa installazione è cambiata: il codice non si può controllare. Chi gestisce l\'installazione deve rimettere la chiave di prima.',
+    // Il codice sbagliato alla conferma dei due passaggi, nello studio e nel portale (1.13.0-beta.5, tappa 11).
+    'two_factor_code_wrong'     => 'Il codice non è giusto, o è scaduto.',
     'two_factor_key_restart'    => 'La chiave di questa installazione è cambiata: inserisci di nuovo email e password.',
     
     /* ------------------------------------------------------------------
@@ -35,7 +37,7 @@ return [
      | ------------------------------------------------------------------ */
     'header' => [
         'login' => [
-            'head'        => 'Login',
+            'head'        => 'Accesso',
             'title'       => 'Accedi al tuo account',
             'description' => 'Inserisci la tua email e password per accedere',
         ],
@@ -55,12 +57,12 @@ return [
             'description' => 'Inserisci i tuoi dettagli per creare un nuovo account',
         ],
         'reset_password' => [
-            'head'        => 'Reset password',
+            'head'        => 'Nuova password',
             'title'       => 'Reimposta password',
             'description' => 'Per favore inserisci la tua nuova password',
         ],
         'two_factor_challenge' => [
-            'head'                         => 'Autenticazione a Due Fattori',
+            'head'                         => 'Verifica in due passaggi',
             'title_authentication_code'    => 'Codice di Autenticazione',
             'title_recovery_code'          => 'Codice di Recupero',
             'description_authentication_code' => 'Inserisci il codice di autenticazione fornito dalla tua applicazione di autenticazione.',
@@ -134,7 +136,7 @@ return [
         'reset_password'      => 'Reimposta password',
         'two_factor_challenge' => 'Continua',
         'verification_notice' => 'Reinvia email di verifica',
-        'logout'              => 'Log out',
+        'logout'              => 'Esci',
         'invitation_register' => 'Crea account',
         'set_password'        => 'Salva password',
     ],
@@ -145,10 +147,10 @@ return [
     'placeholder' => [
         'login' => [
             'email'    => 'esempio@email.com',
-            'password' => 'Inserisci la tua password',
+            'password' => 'La tua password',
         ],
         'confirm_password' => [
-            'password' => 'Inserisci la tua password',
+            'password' => 'La tua password',
         ],
         'register' => [
             'name'                  => 'Nome e cognome',
@@ -181,11 +183,11 @@ return [
         'forgot_password' => 'Password dimenticata?',
         'register'        => 'Registrati',
         'no_account'      => 'Non hai ancora un account?',
-        'back_to_login'   => 'log in',
-        'or_back_to_login' => 'Oppure, ritorna al',
+        'back_to_login'   => 'Torna all\'accesso',
+        'or_back_to_login' => 'Ricordi la password?',
         'have_account'    => 'Hai già creato un account?',
         'login'           => 'Accedi',
-        'logout'          => 'Log out',
+        'logout'          => 'Esci',
         'two_factor_challenge' => [
             'toggle_authentication_code' => 'accedere usando un codice di autenticazione',
             'toggle_recovery_code'       => 'accedere usando un codice di recupero',
@@ -223,5 +225,24 @@ return [
         'verification_link_sent' => 'Un nuovo link di verifica è stato inviato all\'indirizzo email usato per la registrazione sul portale.',
         'verification_required'  => 'Verifica il tuo indirizzo email per continuare.',
         'already_verified'       => 'Il tuo indirizzo email è già stato verificato.',
+    ],
+
+    /* ------------------------------------------------------------------
+     | La pagina del codice all'accesso (verifica in due passaggi)
+     | ------------------------------------------------------------------ */
+    'codice' => [
+        'titolo'              => 'Il codice dell\'app',
+        'testo'               => 'Apri l\'app dei codici e scrivi le sei cifre accanto a KondoManager.',
+        'entra'               => 'Entra',
+        'usa_recupero'        => 'Non hai il telefono? Usa un codice di recupero',
+        'sbagliato'           => 'Hai sbagliato account?',
+        'torna'               => 'Torna all\'accesso',
+        'recupero_titolo'     => 'Un codice di recupero',
+        'recupero_testo'      => 'Uno degli otto che hai salvato quando hai attivato i due passaggi.',
+        'recupero_campo'      => 'Il codice di recupero',
+        'recupero_segnaposto' => 'es. k7p2-m9xq',
+        'usa_app'             => 'Ho il telefono: uso il codice dell\'app',
+        'recupero_dopo'       => 'Dopo l\'accesso, fai «Nuovi codici di recupero».',
+        'cifra'               => 'Cifra :numero di 6',
     ],
 ];

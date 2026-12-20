@@ -4,157 +4,134 @@ Copyright (C) Vincenzo Vecchio — KondoManager, https://github.com/vince844/kon
 Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 -->
 <script setup lang="ts">
-
-import { ref, computed, watch, nextTick } from 'vue';
-import { Head, useForm } from '@inertiajs/vue3';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import InputError from '@/components/InputError.vue';
-import AuthLayout from '@/layouts/AuthLayout.vue';
-import { PinInputRoot, PinInputInput } from 'reka-ui';
+/**
+ * La pagina del codice all'accesso, quella del portale (compito 8, scena 5) nella cornice nuova delle pagine d'ingresso
+ * (decisione 961 (2)). La richiesta non cambia: `code`, `recovery_code` e `recovery` a `route('two-factor.challenge')`.
+ *
+ * - Con l'app dei codici: sei caselle che con l'ultima cifra mandano da sole.
+ * - Con uno dei codici di recupero: un campo solo, senza etichetta visibile (il nome per chi legge con lo schermo).
+ */
+import { computed, nextTick, onMounted, ref } from 'vue';
+import { Head, Link, useForm } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
+import CifreDelCodice from '@/components/accesso/CifreDelCodice.vue';
+import AuthLayout from '@/layouts/AuthLayout.vue';
+import { CAMPO, COLLEGAMENTO, PULSANTE } from '@/lib/accesso/stile';
 
 const recovery = ref(false);
-const pinValue = ref<string[]>([]);
-const pinInputContainerRef = ref<HTMLElement | null>(null);
-const recoveryInputRef = ref<HTMLInputElement | null>(null);
+const cifreRef = ref<InstanceType<typeof CifreDelCodice> | null>(null);
+const recuperoInputRef = ref<HTMLInputElement | null>(null);
 
 const form = useForm<{
-  code: string;
-  recovery_code: string;
-  recovery: boolean;
+    code: string;
+    recovery_code: string;
+    recovery: boolean;
 }>({
-  code: '',
-  recovery_code: '',
-  recovery: false,
+    code: '',
+    recovery_code: '',
+    recovery: false,
 });
 
-// Handle completion of pin input
-const pinComplete = (value: string[]) => {
-  form.code = value.join('');
-  if (form.code.length === 6) {
-    submitForm();
-  }
-};
+const titolo = computed(() => (recovery.value ? trans('auth.codice.recupero_titolo') : trans('auth.codice.titolo')));
 
-const submitForm = () => {
-  form.recovery = recovery.value;
-  form.post(route('two-factor.challenge'));
-};
+const testo = computed(() => (recovery.value ? trans('auth.codice.recupero_testo') : trans('auth.codice.testo')));
 
-// handle focus states for the pin input and recovery input
-watch(recovery, (value) => {
-  if (value) {
+const disabilitato = computed(() => {
+    if (form.processing) {
+        return true;
+    }
+
+    return recovery.value ? form.recovery_code.trim() === '' : form.code.length !== 6;
+});
+
+function invia(): void {
+    if (disabilitato.value) {
+        return;
+    }
+
+    form.recovery = recovery.value;
+    form.post(route('two-factor.challenge'));
+}
+
+function suCodiceCompleto(codice: string): void {
+    form.code = codice;
+    invia();
+}
+
+function cambiaModo(usaRecupero: boolean): void {
+    recovery.value = usaRecupero;
+    form.code = '';
+    form.recovery_code = '';
+    form.clearErrors?.();
+
     nextTick(() => {
-      if (recoveryInputRef.value) {
-        recoveryInputRef.value.focus();
-      }
+        if (usaRecupero) {
+            recuperoInputRef.value?.focus();
+        } else {
+            cifreRef.value?.mettiFuoco();
+        }
     });
-  } else {
-    nextTick(() => {
-      if (pinInputContainerRef.value) {
-        const firstInput = pinInputContainerRef.value.querySelector('input');
-        if (firstInput) firstInput.focus();
-      }
-    });
-  }
-})
+}
 
-const toggleRecovery = () => {
-  recovery.value = !recovery.value;
-  form.code = '';
-  form.recovery_code = '';
-  form.clearErrors();
-  pinValue.value = [];
-};
-
-const isDisabled = computed(() => {
-  return form.processing || 
-    (recovery.value ? !form.recovery_code : !form.code || form.code.length !== 6);
+onMounted(() => {
+    cifreRef.value?.mettiFuoco();
 });
-
-// Computed properties for dynamic titles and descriptions
-const pageTitle = computed(() => {
-  return recovery.value 
-    ? trans('auth.header.two_factor_challenge.title_recovery_code')
-    : trans('auth.header.two_factor_challenge.title_authentication_code');
-});
-
-const pageDescription = computed(() => {
-  return recovery.value 
-    ? trans('auth.header.two_factor_challenge.description_recovery_code')
-    : trans('auth.header.two_factor_challenge.description_authentication_code');
-});
-
 </script>
 
 <template>
-  <AuthLayout
-    :title="pageTitle"
-    :description="pageDescription"
-  >
     <Head :title="trans('auth.header.two_factor_challenge.head')" />
 
-    <div class="relative space-y-2">
-      <template v-if="!recovery">
-        <form @submit.prevent="submitForm" class="space-y-4">
-          <div class="flex flex-col items-center justify-center space-y-3 text-center">
-            <div ref="pinInputContainerRef" class="w-full flex items-center justify-center">
-              <PinInputRoot
-                id="otp"
-                v-model="pinValue"
-                placeholder="○"
-                class="flex gap-2 items-center mt-1"
-                @complete="pinComplete"
-              >
-                <PinInputInput
-                  v-for="(id, index) in 6"
-                  :key="id"
-                  :index="index"
-                  :autofocus="index === 0"
-                  class="w-10 h-10 bg-white rounded-lg text-center shadow-sm border text-green10 placeholder:text-mauve8 focus:shadow-[0_0_0_2px] focus:shadow-stone-800 outline-none"
-                />
-              </PinInputRoot>
+    <AuthLayout :title="titolo" :description="testo">
+        <form v-if="!recovery" data-modo="app" class="flex flex-col items-center gap-3.5" @submit.prevent="invia">
+            <div class="flex w-full flex-col items-center gap-2">
+                <CifreDelCodice ref="cifreRef" v-model="form.code" :disabled="form.processing" @completo="suCodiceCompleto" />
+                <p v-if="form.errors.code" data-errore="code" class="text-center text-[13px] text-destructive">
+                    {{ form.errors.code }}
+                </p>
             </div>
-            <InputError :message="form.errors.code" />
-          </div>
-          <Button type="submit" class="w-full" :disabled="isDisabled">
-            {{ trans('auth.button.two_factor_challenge') }}
-          </Button>
-        </form>
-      </template>
-      
-      <template v-else>
-        <form @submit.prevent="submitForm" class="space-y-4">
-          <Input
-            ref="recoveryInputRef"
-            v-model="form.recovery_code"
-            type="text"
-            class="block w-full"
-            autocomplete="one-time-code"
-            :placeholder="trans('auth.placeholder.two_factor_challenge.recovery_code')"
-            autofocus
-            required
-          />
-          <InputError :message="form.errors.recovery_code" />
-          <Button type="submit" class="w-full" :disabled="isDisabled">
-            {{ trans('auth.button.two_factor_challenge') }}
-          </Button>
-        </form>
-      </template>
 
-      <div class="space-x-0.5 text-center text-sm leading-5 text-muted-foreground mt-4">
-        <span class="opacity-80">{{ trans('auth.link.two_factor_challenge.or') }} </span>
-        <button
-          type="button"
-          class="font-medium underline opacity-80 cursor-pointer bg-transparent border-0 p-0"
-          @click="toggleRecovery"
-        >
-          {{ recovery
-            ? trans('auth.link.two_factor_challenge.toggle_authentication_code')
-            : trans('auth.link.two_factor_challenge.toggle_recovery_code') }}
-        </button>
-      </div>
-    </div>
-  </AuthLayout>
+            <button type="submit" data-azione="entra" :disabled="disabilitato" :class="PULSANTE">
+                {{ trans('auth.codice.entra') }}
+            </button>
+
+            <button type="button" data-azione="usa-recupero" class="text-center text-[13px]" :class="COLLEGAMENTO" @click="cambiaModo(true)">
+                {{ trans('auth.codice.usa_recupero') }}
+            </button>
+        </form>
+
+        <form v-else data-modo="recupero" class="flex flex-col gap-3" @submit.prevent="invia">
+            <div class="flex flex-col gap-1.5">
+                <input
+                    ref="recuperoInputRef"
+                    v-model="form.recovery_code"
+                    type="text"
+                    autocomplete="one-time-code"
+                    data-campo="codice-di-recupero"
+                    :aria-label="trans('auth.codice.recupero_campo')"
+                    :placeholder="trans('auth.codice.recupero_segnaposto')"
+                    class="w-full border text-foreground outline-none"
+                    :class="CAMPO"
+                />
+                <p v-if="form.errors.recovery_code" data-errore="recovery_code" class="text-[13px] text-destructive">
+                    {{ form.errors.recovery_code }}
+                </p>
+            </div>
+
+            <button type="submit" data-azione="entra" :disabled="disabilitato" :class="PULSANTE">
+                {{ trans('auth.codice.entra') }}
+            </button>
+
+            <button type="button" data-azione="usa-app" class="self-center text-center text-[13px]" :class="COLLEGAMENTO" @click="cambiaModo(false)">
+                {{ trans('auth.codice.usa_app') }}
+            </button>
+        </form>
+
+        <template #piede>
+            <template v-if="!recovery">
+                <span>{{ trans('auth.codice.sbagliato') }}</span>
+                <Link :href="route('login')" data-azione="torna" :class="COLLEGAMENTO">{{ trans('auth.codice.torna') }}</Link>
+            </template>
+            <span v-else>{{ trans('auth.codice.recupero_dopo') }}</span>
+        </template>
+    </AuthLayout>
 </template>

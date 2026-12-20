@@ -4,716 +4,632 @@ Copyright (C) Vincenzo Vecchio — KondoManager, https://github.com/vince844/kon
 Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 -->
 <script setup lang="ts">
-
-import { ref, computed, watch } from 'vue';
-import { Link, Head, router, useForm, usePage } from '@inertiajs/vue3';
-import Alert from '@/components/Alert.vue';
-import { Badge } from '@/components/ui/badge';
-import AppLayout from '@/layouts/AppLayout.vue';
-import PageHeaderGuide from '@/components/PageHeaderGuide.vue';
-import { Button } from '@/components/ui/button';
-import { Label } from '@/components/ui/label';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
-import InputError from '@/components/InputError.vue';
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
-import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
-import { Sheet, SheetTrigger, SheetContent, SheetHeader, SheetTitle, SheetDescription, SheetClose } from "@/components/ui/sheet";
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
-import { Item } from "@/components/ui/item";
-import { useToast } from '@/components/ui/toast';
-import { Pencil, Plus, LoaderCircle, UploadCloud, Info, FileText, X, FileUp, FolderTree, Building2, RefreshCw, AlertTriangle, Check } from 'lucide-vue-next';
+/**
+ * La modifica di un documento dell'archivio dello studio (decisioni 927 e 933), sul modello della modifica dalla scheda della persona.
+ *
+ * - In alto: «‹ Documenti» a sinistra; «Storia» e «Guida», ultima, a destra. «Salva» e «Annulla» solo in basso (decisione 924).
+ *   Su un documento non approvato, prima di «Storia», «Da approvare» e, a chi approva, «Approva» (Coda 593 della 1.12.0).
+ * - A sinistra: il contenuto (nome, descrizione, il file attuale e quello nuovo) e i destinatari (condomini, persone, l'avviso via mail).
+ * - A destra: le impostazioni (visibilità con la riga dell'approvazione, categorie con «+ Nuova») e le versioni di prima, che l'amministratore
+ *   può eliminare (Coda 921).
+ *
+ * ⚠️ Il modulo è quello di prima, campo per campo: `DocumentiEdit.test.ts` guarda il corpo che parte (Coda 307, `anagrafiche_nel_modulo`) e che
+ * la pagina non lo riscriva quando il server la rimanda.
+ */
+import { computed, ref, watch } from 'vue';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import axios from 'axios';
-import vSelect from "vue-select";
-import { usePermission } from '@/composables/permissions';
-import { publishedConstants } from '@/lib/documenti/constants';
-import { rigaServeApprovazione } from '@/lib/pubblicazione';
-import { Permission } from '@/enums/Permission';
-import { formatBytes } from '@/utils/formatBytes'; 
 import { trans } from 'laravel-vue-i18n';
+import { BookOpen, Check, ChevronLeft, Clock, Download, FileText, LoaderCircle, Plus, X } from 'lucide-vue-next';
+import Alert from '@/components/Alert.vue';
+import AvvisoNonSalvato from '@/components/AvvisoNonSalvato.vue';
+import BadgeElenco from '@/components/BadgeElenco.vue';
+import InputError from '@/components/InputError.vue';
+import FileScelto from '@/components/file/FileScelto.vue';
+import RiquadroDiCaricamento from '@/components/file/RiquadroDiCaricamento.vue';
+import MenuFiltroMultiSelect, { type OpzioneMultiSelect } from '@/components/MenuFiltroMultiSelect.vue';
+import MenuFiltroSelect, { type OpzioneFiltroSelect } from '@/components/MenuFiltroSelect.vue';
+import FinestraCategoriaDocumento from '@/components/documenti/FinestraCategoriaDocumento.vue';
+import GuidaDocumentiStudio from '@/components/documenti/GuidaDocumentiStudio.vue';
+import VersioniDiPrima from '@/components/documenti/VersioniDiPrima.vue';
+import StoriaDellaScheda from '@/components/registroModifiche/StoriaDellaScheda.vue';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
+import { Textarea } from '@/components/ui/textarea';
+import { usePermission } from '@/composables/permissions';
+import { useFormat } from '@/composables/useFormat';
+import { Permission } from '@/enums/Permission';
+import AppLayout from '@/layouts/AppLayout.vue';
+import type { VersioneDiPrima } from '@/lib/documenti/versioniDiPrima';
+import { rigaServeApprovazione } from '@/lib/pubblicazione';
+import { scorriAlPrimoErrore } from '@/lib/scorrimentoAlPrimoErrore';
 import type { BreadcrumbItem } from '@/types';
-import type { PublishedType } from '@/types/documenti';
-import type { Building } from '@/types/buildings';
 import type { Anagrafica } from '@/types/anagrafiche';
+import type { Building } from '@/types/buildings';
 import type { Categoria } from '@/types/categorie';
 import type { Documento } from '@/types/documenti';
 import type { Flash } from '@/types/flash';
-import VersioniDiPrima from '@/components/documenti/VersioniDiPrima.vue';
-import type { VersioneDiPrima } from '@/lib/documenti/versioniDiPrima';
 
 const props = defineProps<{
-  /** Limite di caricamento già scritto per l'utente («2 MB»), calcolato dal server: non è un numero nostro. */
-  limiteFile: string;
-  documento: Documento | any; 
-  condomini: Building[];
-  categories: Categoria[];
-  anagrafiche: Anagrafica[];
-  /** Le versioni di prima del file (1.12.0-beta.13, §9 del registro delle modifiche): in sola lettura. */
-  versioni?: VersioneDiPrima[];
-}>()
+    /** Limite di caricamento già scritto per l'utente («20 MB»), calcolato dal server: non è un numero nostro. */
+    limiteFile: string;
+    documento: Documento | any;
+    condomini: Building[];
+    categories: Categoria[];
+    anagrafiche: Anagrafica[];
+    /** Le versioni di prima del file (1.12.0-beta.13, §9 del registro delle modifiche). */
+    versioni?: VersioneDiPrima[];
+}>();
 
 const { generatePath, generateRoute, hasPermission } = usePermission();
-const { toast } = useToast();
+const { formatFileSize } = useFormat();
 
+const breadcrumbs: BreadcrumbItem[] = [];
+const guidaAperta = ref(false);
+const nuovaCategoriaAperta = ref(false);
+const file = ref<File | null>(null);
+const riquadroRef = ref<InstanceType<typeof RiquadroDiCaricamento> | null>(null);
 const anagraficheOptions = ref<Anagrafica[]>(props.anagrafiche);
-const localCategories = ref<Categoria[]>([...props.categories]);
-const newCategoryName = ref('')
-const newCategoryDescription = ref('')
-const file = ref<File | null>(null)
-const fileInputRef = ref<HTMLInputElement | null>(null)
-const showFileInput = ref(false)
 
-const breadcrumbs = computed<BreadcrumbItem[]>(() => [
-  {
-      title: trans('documenti.breadcrumbs.list'), 
-      href: route(generateRoute('documenti.index'))
-  },
-  {
-      title: trans('documenti.breadcrumbs.edit'),
-      href: '#',
-  }
-]);
-
-const pageGuides = computed(() => [
-  {
-    title: trans('documenti.guides.upload_title'),
-    description: trans('documenti.guides.upload_desc'),
-    icon: FileUp,
-    colorVariant: 'blue' as const
-  },
-  {
-    title: trans('documenti.guides.category_title'),
-    description: trans('documenti.guides.category_desc'),
-    icon: FolderTree,
-    colorVariant: 'emerald' as const
-  },
-  {
-    title: trans('documenti.guides.audience_title'),
-    description: trans('documenti.guides.audience_desc'),
-    icon: Building2,
-    colorVariant: 'amber' as const
-  }
-]);
-
-// Computed per determinare se mostrare il file esistente o l'input
-const hasExistingFile = computed(() => {
-  return !!(props.documento.path || props.documento.mime_type);
-})
-
-const showExistingFile = computed(() => {
-  return hasExistingFile.value && !file.value && !showFileInput.value;
-})
+const ritorno = computed(() => route(generateRoute('documenti.index')));
+const urlScarica = computed(() => route(generateRoute('documenti.download'), { documento: props.documento.id }));
 
 const form = useForm({
-  name: props.documento?.name ?? '',
-  description: props.documento?.description ?? '',
-  condomini_ids: props.documento?.condomini?.options?.map((c: any) => c.value) ?? [],
-  is_published: props.documento?.is_published !== undefined ? Boolean(props.documento.is_published) : true,
-  anagrafiche: (props.documento?.anagrafiche ?? []).map((anagrafica: Anagrafica) => anagrafica.id),
-  // ⚠️ Le categorie **che il documento ha già**: mandarne una sola cancellerebbe le altre.
-  categorie: (props.documento?.categorie ?? []).map((c: Categoria) => c.id),
-  file: null as File | null,
-  // Parte sempre spenta — vedi la nota gemella in `comunicazioni/ComunicazioniEdit.vue`.
-  avvisa_destinatari: false,
-  // ⚠️ Il segno che questo modulo ha il campo dei destinatari (Coda 307). Con un file nuovo il
-  // modulo parte come FormData, e lì un elenco vuoto non si scrive affatto: senza questo segno il
-  // server non distinguerebbe «tolti tutti» da «campo non mandato», e terrebbe i destinatari.
-  anagrafiche_nel_modulo: true,
+    name: props.documento?.name ?? '',
+    description: props.documento?.description ?? '',
+    condomini_ids: props.documento?.condomini?.options?.map((c: any) => c.value) ?? [],
+    is_published: props.documento?.is_published !== undefined ? Boolean(props.documento.is_published) : true,
+    anagrafiche: (props.documento?.anagrafiche ?? []).map((anagrafica: Anagrafica) => anagrafica.id),
+    // ⚠️ Le categorie **che il documento ha già**: mandarne una sola cancellerebbe le altre.
+    categorie: (props.documento?.categorie ?? []).map((c: Categoria) => c.id),
+    file: null as File | null,
+    // Parte sempre spenta — vedi la nota gemella in `comunicazioni/ComunicazioniEdit.vue`.
+    avvisa_destinatari: false,
+    // ⚠️ Il segno che questo modulo ha il campo dei destinatari (Coda 307). Con un file nuovo il
+    // modulo parte come FormData, e lì un elenco vuoto non si scrive affatto: senza questo segno il
+    // server non distinguerebbe «tolti tutti» da «campo non mandato», e terrebbe i destinatari.
+    anagrafiche_nel_modulo: true,
 });
 
-// Salvare il modulo non approva (decisione 127.2): su un documento non approvato la riga sotto la
-// tendina dice che «Pubblicato» da solo non lo mostra ai condòmini; a chi approva i documenti dice dove
-// si approva («Approva» in alto), agli altri chi lo approva.
-const rigaApprovazione = computed(() => rigaServeApprovazione('documenti', props.documento?.is_approved, hasPermission([Permission.APPROVE_ARCHIVE_DOCUMENTS])));
+// Salvare il modulo non approva (decisione 127.2): su un documento non approvato la riga sotto la visibilità dice che «Pubblicato» da solo non
+// lo mostra ai condòmini; a chi approva i documenti dice dove si approva («Approva» in alto), agli altri chi lo approva.
+const rigaApprovazione = computed(() =>
+    rigaServeApprovazione('documenti', props.documento?.is_approved, hasPermission([Permission.APPROVE_ARCHIVE_DOCUMENTS])),
+);
 
-// «Da approvare» accanto al titolo e «Approva» in alto: la stessa approvazione dello scudo dell'elenco, che qui approva soltanto.
+// «Da approvare» e «Approva» in alto (Coda 593): la stessa approvazione di «Approva» nell'elenco, che qui approva soltanto.
 const page = usePage<{ flash?: { message?: Flash } }>();
 const flashMessage = computed(() => page.props.flash?.message);
 const daApprovare = computed(() => !props.documento?.is_approved);
 const puoApprovare = computed(() => hasPermission([Permission.APPROVE_ARCHIVE_DOCUMENTS]));
 const inApprovazione = ref(false);
 
-const approva = (): void => {
-  router.put(route(generateRoute('documenti.toggle-approval'), { id: props.documento.id }), { solo_approva: true }, {
-    preserveScroll: true,
-    onStart: () => { inApprovazione.value = true; },
-    onFinish: () => { inApprovazione.value = false; },
-    // Il modulo resta aperto: senza questo, «Salva» rimanderebbe «Bozza» e toglierebbe ai condòmini il documento appena approvato.
-    onSuccess: (pagina) => {
-      const approvato = (pagina.props as { documento?: { is_approved?: unknown; is_published?: unknown } }).documento;
-      if (approvato?.is_approved) form.is_published = Boolean(approvato.is_published);
-    },
-  });
+function approva(): void {
+    router.put(route(generateRoute('documenti.toggle-approval'), { id: props.documento.id }), { solo_approva: true }, {
+        preserveScroll: true,
+        onStart: () => {
+            inApprovazione.value = true;
+        },
+        onFinish: () => {
+            inApprovazione.value = false;
+        },
+        // Il modulo resta aperto: senza questo, «Salva» rimanderebbe «Bozza» e toglierebbe ai condòmini il documento appena approvato.
+        onSuccess: (pagina) => {
+            const approvato = (pagina.props as { documento?: { is_approved?: unknown; is_published?: unknown } }).documento;
+            if (approvato?.is_approved) form.is_published = Boolean(approvato.is_published);
+        },
+    });
+}
+
+// ── Le scelte dei menu ───────────────────────────────────────────────────────────────────────────────────────────
+// Coda 306: la visibilità dice pubblicazione («Pubblicato» / «Bozza»), mai «Privato».
+const opzioniVisibilita = computed<OpzioneFiltroSelect[]>(() => [
+    { value: 'true', label: trans('documenti.publication.published'), dot: 'bg-emerald-500 dark:bg-emerald-400' },
+    { value: 'false', label: trans('documenti.publication.draft'), dot: 'bg-neutral-400 dark:bg-zinc-500' },
+]);
+
+const visibilitaSelezionata = computed(() => (form.is_published ? 'true' : 'false'));
+
+function impostaVisibilita(valore: string | null): void {
+    form.is_published = valore !== 'false';
+    form.clearErrors('is_published');
+}
+
+const opzioniCondomini = computed<OpzioneMultiSelect[]>(() =>
+    (props.condomini ?? []).map((c: any) => ({ value: Number(c.value ?? c.id), label: String(c.label ?? c.nome ?? '') })),
+);
+
+const opzioniAnagrafiche = computed<OpzioneMultiSelect[]>(() => anagraficheOptions.value.map((a) => ({ value: a.id, label: a.nome })));
+
+const opzioniCategorie = computed<OpzioneMultiSelect[]>(() => (props.categories ?? []).map((c) => ({ value: c.id, label: c.name })));
+
+function cambiaCondomini(valori: Array<string | number>): void {
+    form.condomini_ids = valori.map((v) => Number(v));
+    form.clearErrors('condomini_ids');
+}
+
+function cambiaAnagrafiche(valori: Array<string | number>): void {
+    form.anagrafiche = valori.map((v) => Number(v));
+    form.clearErrors('anagrafiche');
+}
+
+function cambiaCategorie(valori: Array<string | number>): void {
+    form.categorie = valori.map((v) => Number(v));
+    form.clearErrors('categorie');
+}
+
+/**
+ * «+ Nuova» ha appena creato una categoria: la tendina è già stata ricaricata (`only: ['categories', 'errors']`), qui la si aggiunge a quelle
+ * scelte. Si cerca per nome, che il server non tiene unico: fra due uguali, la più recente.
+ */
+function categoriaCreata(nome: string): void {
+    const trovata = [...(props.categories ?? [])].filter((c) => c.name === nome).sort((a, b) => b.id - a.id)[0];
+    if (trovata && !form.categorie.includes(trovata.id)) {
+        form.categorie = [...form.categorie, trovata.id];
+        form.clearErrors('categorie');
+    }
+}
+
+// ── Il file ──────────────────────────────────────────────────────────────────────────────────────────────────────
+// ⚠️ Il controllo sulla **dimensione** non si fa qui: il limite è uno solo ed è quello del server. E i formati: la regola a server è
+// `mimes:pdf`, quindi offrire JPEG e PNG voleva dire far scegliere un file e respingerlo dopo il caricamento.
+const validateFile = (selectedFile: File): boolean => {
+    if (selectedFile.type !== 'application/pdf') {
+        form.setError('file', trans('documenti.dialogs.document_supported_types'));
+        return false;
+    }
+    return true;
 };
 
-// Validazione file
-//
-// ⚠️ Il controllo sulla **dimensione** non si fa più qui: era un secondo limite scritto in un posto
-// dove nessuno lo cercava, e rifiutava file che il server avrebbe accettato mentre ne lasciava
-// partire altri che il server rifiutava. Il limite è uno solo ed è quello del server.
-//
-// ⚠️ E i formati: la regola a server è `mimes:pdf`, quindi JPEG e PNG non sono mai passati. Offrirli
-// qui voleva dire far scegliere un file e respingerlo dopo il caricamento.
-const validateFile = (selectedFile: File): boolean => {
-  const allowedTypes = ['application/pdf'];
-
-  if (!allowedTypes.includes(selectedFile.type)) {
-    form.setError('file', trans('documenti.dialogs.document_supported_types'));
-    return false;
-  }
-
-  return true;
+/** Il file scelto o trascinato nel riquadro (decisione 1462 (2)). Trascinare non riempie il campo nascosto: se la pagina accetta il file, lo si
+ * allinea a mano, come prima. */
+function sceltoNelRiquadro(scelti: File[], origine: 'campo' | 'trascinamento'): void {
+    const scelto = scelti[0];
+    if (!scelto) return;
+    registraFile(scelto);
+    if (origine === 'trascinamento' && form.file === scelto) riquadroRef.value?.allinea(scelto);
 }
 
-// Gestione file
-const handleFileChange = (event: Event): void => {
-  const target = event.target as HTMLInputElement
-  const selectedFile = target.files?.[0] || null
-  
-  if (selectedFile && validateFile(selectedFile)) {
-    file.value = selectedFile
-    form.file = selectedFile
-    showFileInput.value = false
-    form.clearErrors('file')
-  }
-}
-
-const onDrop = (event: DragEvent): void => {
-  event.preventDefault()
-  const droppedFile = event.dataTransfer?.files[0] || null
-  
-  if (droppedFile && validateFile(droppedFile)) {
-    file.value = droppedFile
-    form.file = droppedFile
-    showFileInput.value = false
-    
-    if (fileInputRef.value) {
-      const dataTransfer = new DataTransfer()
-      dataTransfer.items.add(droppedFile)
-      fileInputRef.value.files = dataTransfer.files
-    }
-    form.clearErrors('file')
-  }
+function registraFile(scelto: File): void {
+    if (!validateFile(scelto)) return;
+    file.value = scelto;
+    form.file = scelto;
+    form.clearErrors('file');
+    // ⚠️ Qui il nome **non** si propone dal file: in modifica c'è già, e sovrascriverlo cancellerebbe una scelta fatta apposta.
 }
 
 const removeFile = (): void => {
-  file.value = null
-  form.file = null
-  
-  if (fileInputRef.value) {
-    fileInputRef.value.value = ''
-  }
-  
-  if (hasExistingFile.value) {
-    showFileInput.value = true
-  }
-  
-  form.clearErrors('file')
-}
-
-const showFileUpload = (): void => {
-  showFileInput.value = true
-}
-
-const cancelFileUpload = (): void => {
-  showFileInput.value = false
-  file.value = null
-  form.file = null
-  if (fileInputRef.value) {
-    fileInputRef.value.value = ''
-  }
-  form.clearErrors('file')
-}
-
-const getFileName = (): string => {
-  if (props.documento.path) {
-    const pathParts = props.documento.path.split('/');
-    return pathParts[pathParts.length - 1] || props.documento.name;
-  }
-  return props.documento.name;
-}
-
-const createCategory = async (): Promise<void> => {
-  if (!newCategoryName.value) return
-
-  try {
-    const response = await axios.post(route(generateRoute('categorie.store')), {
-      name: newCategoryName.value,
-      description: newCategoryDescription.value
-    })
-
-    const newCat = response.data
-    localCategories.value.push(newCat)
-    form.categorie = [...form.categorie, newCat.id]
-
-    newCategoryName.value = ''
-    newCategoryDescription.value = ''
-    
-    toast({
-      title: trans('documenti.toast.success_title'),
-      description: trans('documenti.toast.success_message'),
-      variant: 'default',
-    })
-  } catch (error: any) {
-    const backendMessage = error.response?.data?.error || trans('documenti.toast.error_message')
-
-    toast({
-      title: trans('documenti.toast.error_title'),
-      description: backendMessage,
-      variant: 'destructive',
-    })
-  }
-}
-
-const fetchAnagrafiche = async (condomini_ids: number[]): Promise<void> => {
-  try {
-    const response = await axios.get(generatePath('fetch-anagrafiche'), {
-      params: { condomini_ids },
-    });
-
-    form.anagrafiche = []; 
-    anagraficheOptions.value = response.data.map((item: { id: number, nome: string }) => ({
-      id: item.id,
-      nome: item.nome,
-    }));
-  } catch (error) {
-    console.error('Error fetching anagrafiche:', error);
-  }
+    file.value = null;
+    form.file = null;
+    riquadroRef.value?.svuota();
+    form.clearErrors('file');
 };
 
-watch(() => form.condomini_ids, (newIds: number[]) => {
-  if (newIds.length > 0) {
-    fetchAnagrafiche(newIds);
-  } else {
-    anagraficheOptions.value = [];
-    form.anagrafiche = [];
-  }
-});
+// ── Le persone dei condomini scelti ──────────────────────────────────────────────────────────────────────────────
+const fetchAnagrafiche = async (condomini_ids: number[]): Promise<void> => {
+    try {
+        const response = await axios.get(generatePath('fetch-anagrafiche'), { params: { condomini_ids } });
+        form.anagrafiche = [];
+        anagraficheOptions.value = response.data.map((item: { id: number; nome: string }) => ({ id: item.id, nome: item.nome }));
+    } catch (error) {
+        console.error('Error fetching anagrafiche:', error);
+    }
+};
+
+watch(
+    () => form.condomini_ids,
+    (newIds: number[]) => {
+        if (newIds.length > 0) {
+            fetchAnagrafiche(newIds);
+        } else {
+            anagraficheOptions.value = [];
+            form.anagrafiche = [];
+        }
+    },
+);
 
 const submit = (): void => {
-  form.put(route(generateRoute('documenti.update'), { id: props.documento.id }), {
-    preserveScroll: true,
-    onSuccess: () => {
-      form.reset()
-      file.value = null
-      showFileInput.value = false
-    }
-  });
+    form.put(route(generateRoute('documenti.update'), { id: props.documento.id }), {
+        preserveScroll: true,
+        onSuccess: () => {
+            form.reset();
+            file.value = null;
+        },
+        onError: (errors) => {
+            scorriAlPrimoErrore(errors, {
+                mappaCampi: { file: '#file-upload', condomini_ids: '#condomini_ids', categorie: '#categorie', is_published: '#is_published' },
+            });
+        },
+    });
 };
 </script>
 
 <template>
-  <Head :title="trans('documenti.header.edit_document_head')" />
+    <Head :title="trans('documenti.header.edit_document_head')" />
 
-  <AppLayout>
-    <div class="px-6 py-8 space-y-6">
+    <AppLayout :breadcrumbs="breadcrumbs" sfondo="grigio">
+        <div class="min-h-full">
+            <form class="mx-auto w-full max-w-7xl space-y-5 px-4 pt-4 pb-24 sm:px-6 md:pt-6 md:pb-0" novalidate @submit.prevent="submit">
+                <h1 class="sr-only">{{ trans('documenti.header.edit_document_title') }}</h1>
 
-      <PageHeaderGuide
-          :storia="{ tipo: 'documento', id: props.documento.id }"
-          :page-title="trans('documenti.header.edit_document_title')"
-          :page-subtitle="trans('documenti.header.edit_document_description')"
-          :guides="pageGuides"
-          :breadcrumbs="breadcrumbs"
-          :video-url="null"
-          :back-url="route(generateRoute('documenti.index'))"
-          :back-text="trans('documenti.actions.back')"
-      >
-        <template v-if="daApprovare" #accanto-al-titolo>
-          <Badge variant="outline" class="rounded-md border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300">
-            {{ trans('documenti.publication.pending') }}
-          </Badge>
-        </template>
-        <template v-if="daApprovare && puoApprovare" #actions>
-          <Button type="button" size="sm" class="h-8 gap-1.5 px-3 text-xs" :disabled="inApprovazione" data-approva @click="approva">
-            <LoaderCircle v-if="inApprovazione" class="h-3.5 w-3.5 animate-spin" />
-            <Check v-else class="h-3.5 w-3.5" />
-            {{ trans('documenti.actions.approve') }}
-          </Button>
-        </template>
-      </PageHeaderGuide>
-
-      <Alert v-if="flashMessage" :message="flashMessage.message" :type="flashMessage.type" />
-
-      <form @submit.prevent="submit" class="space-y-6">
-
-        <Card class="border-dashed shadow-sm bg-slate-50/50 dark:bg-slate-900/20">
-            <CardHeader class="pb-3 border-b border-dashed mb-4">
-                <CardTitle class="text-base font-semibold">{{ trans('documenti.section.content_title') }}</CardTitle>
-                <CardDescription>{{ trans('documenti.section.content_desc') }}</CardDescription>
-            </CardHeader>
-            <CardContent class="space-y-2">
-                
-                <div class="grid grid-cols-1 gap-x-4 gap-y-4 sm:grid-cols-6">
-                    <div class="sm:col-span-6">
-                        <Label for="name">{{ trans('documenti.label.name') }}</Label>
-                        <Input 
-                            id="name" 
-                            class="mt-1 block w-full bg-white dark:bg-slate-950"
-                            v-model="form.name" 
-                            v-on:focus="form.clearErrors('name')"
-                            :placeholder="trans('documenti.placeholder.name')" 
-                        />
-                        <InputError :message="form.errors.name" />
-                    </div>
-
-                    <div class="sm:col-span-6">
-                        <Label for="description">{{ trans('documenti.label.description') }}</Label>
-                        <Textarea 
-                            id="description" 
-                            class="mt-1 block w-full min-h-[160px] bg-white dark:bg-slate-950"
-                            v-model="form.description" 
-                            v-on:focus="form.clearErrors('description')"
-                            :placeholder="trans('documenti.placeholder.description')" 
-                        />
-                        <InputError :message="form.errors.description" />
-                    </div>  
-                </div> 
-
-                <div class="grid grid-cols-1 sm:grid-cols-6">
-                    <div class="sm:col-span-6">
-                        <!-- <Label for="file-upload" class="mb-2 block">{{ trans('documenti.label.document') }}</Label> -->
-
-                        <div v-if="showExistingFile" class="mt-2">
-                            <Item class="flex items-center justify-between border rounded-lg p-3 shadow-sm bg-white dark:bg-slate-950">
-                                <div class="flex items-center gap-3">
-                                    <div class="w-10 h-10 flex items-center justify-center rounded-lg bg-accent/20">
-                                        <FileText class="w-5 h-5 text-muted-foreground" />
-                                    </div>
-                                    <div class="flex flex-col">
-                                        <div class="text-sm font-medium truncate max-w-[250px]">{{ getFileName() }}</div>
-                                        <div class="text-xs text-muted-foreground">
-                                            {{ props.documento.mime_type_label || 'PDF' }}
-                                            <template v-if="props.documento.file_size">
-                                                • {{ formatBytes(props.documento.file_size, undefined, true) }}
-                                            </template>
-                                        </div>
-                                    </div>
-                                </div>
-                                <Button 
-                                    type="button"
-                                    variant="ghost" 
-                                    size="icon" 
-                                    @click="showFileUpload"
-                                    :title="trans('documenti.label.replace_document')"
-                                >
-                                    <RefreshCw class="w-4 h-4 text-primary hover:text-primary/80" />
-                                </Button>
-                            </Item>
-                        </div>
-
-                        <div v-if="showFileInput || !hasExistingFile" class="mt-2">
-                            <label
-                                for="file-upload"
-                                @dragover.prevent
-                                @drop="onDrop"
-                                class="block cursor-pointer"
-                            >
-                                <Empty class="border border-dashed bg-white dark:bg-slate-950 hover:bg-accent/10 transition">
-                                    <EmptyHeader>
-                                        <EmptyMedia variant="icon">
-                                            <UploadCloud class="w-8 h-8 text-muted-foreground" />
-                                        </EmptyMedia>
-                                        <EmptyTitle>{{ trans('documenti.dialogs.select_document_title') }}</EmptyTitle>
-                                        <EmptyDescription>
-                                            {{ trans('documenti.dialogs.select_document_description') }}
-                                            <div class="text-xs text-muted-foreground mt-1">
-                                                {{ trans('documenti.dialogs.document_supported_types') }} (max {{ props.limiteFile }})
-                                            </div>
-                                        </EmptyDescription>
-                                    </EmptyHeader>
-                                </Empty>
-
-                                <input
-                                    id="file-upload"
-                                    type="file"
-                                    class="hidden"
-                                    accept="application/pdf"
-                                    @change="handleFileChange"
-                                    ref="fileInputRef"
-                                />
-                            </label>
-
-                            <div v-if="showFileInput && hasExistingFile" class="mt-3 flex justify-end">
-                                <Button 
-                                    type="button" 
-                                    variant="outline" 
-                                    size="sm"
-                                    @click="cancelFileUpload"
-                                    class="gap-2 shadow-sm"
-                                >
-                                    <X class="w-3 h-3" />
-                                    {{ trans('documenti.actions.cancel') }}
-                                </Button>
-                            </div>
-                        </div>
-
-                        <div v-if="file" class="mt-2">
-                            <div class="border rounded-lg p-3 shadow-sm bg-white dark:bg-slate-950">
-                                <div class="flex items-center justify-between">
-                                    <div class="flex items-center gap-3">
-                                        <div class="w-10 h-10 flex items-center justify-center rounded-lg bg-accent/20">
-                                            <FileText class="w-5 h-5 text-muted-foreground" />
-                                        </div>
-                                        <div class="flex flex-col">
-                                            <span class="text-sm font-medium truncate max-w-[250px]">{{ file.name }}</span>
-                                            <span class="text-xs text-muted-foreground">{{ formatBytes(file.size, undefined, true) }}</span>
-                                        </div>
-                                    </div>
-                                    <Button 
-                                        type="button"
-                                        variant="ghost" 
-                                        size="icon" 
-                                        @click="removeFile"
-                                        :title="trans('documenti.label.remove_document')"
-                                    >
-                                        <X class="w-4 h-4 text-red-500 hover:text-red-600" />
-                                    </Button>
-                                </div>
-                                <div v-if="hasExistingFile" class="text-[11px] font-semibold text-amber-600 dark:text-amber-500 mt-3 pt-3 border-t border-dashed">
-                                    <AlertTriangle class="w-3 h-3 inline mr-1 -mt-0.5" />
-                                    {{ trans('documenti.label.replace_existing_document') }}
-                                </div>
-                            </div>
-                        </div>
-
-                        <InputError :message="form.errors.file" class="mt-2" />
-                    </div>
+                <!-- L'esito di «Approva» (Coda 593): il modulo resta aperto. -->
+                <div v-if="flashMessage">
+                    <Alert :message="flashMessage.message" :type="flashMessage.type" />
                 </div>
 
-            </CardContent>
-        </Card>
+                <!-- Barra superiore (decisione 924: ‹ Documenti | Storia, Guida; Salva e Annulla solo in basso) -->
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <Link
+                        :href="ritorno"
+                        data-azione="torna-documenti"
+                        class="inline-flex h-[30px] shrink-0 items-center gap-1.5 rounded-lg border border-neutral-300 dark:border-neutral-700 dark:bg-neutral-800 dark:hover:bg-neutral-700 bg-card px-2.5 text-xs font-semibold text-foreground shadow-2xs transition-colors hover:bg-muted/70"
+                    >
+                        <ChevronLeft class="size-3.5 shrink-0" aria-hidden="true" />
+                        <span>Documenti</span>
+                    </Link>
 
-        <!-- Le versioni di prima del file (§9 del registro delle modifiche): sola lettura, con lo scaricamento. -->
-        <VersioniDiPrima :versioni="props.versioni ?? []" :documento-id="props.documento.id" />
+                    <div
+                        class="flex flex-wrap items-center gap-2 [&_button[data-testid='pulsante-storia']]:h-[30px] [&_button[data-testid='pulsante-storia']]:rounded-lg [&_button[data-testid='pulsante-storia']]:border-neutral-300 [&_button[data-testid='pulsante-storia']]:dark:border-neutral-700 [&_button[data-testid='pulsante-storia']]:dark:bg-neutral-800 [&_button[data-testid='pulsante-storia']]:dark:hover:bg-neutral-700 [&_button[data-testid='pulsante-storia']]:bg-card [&_button[data-testid='pulsante-storia']]:px-2.5 [&_button[data-testid='pulsante-storia']]:text-xs [&_button[data-testid='pulsante-storia']]:font-medium [&_button[data-testid='pulsante-storia']]:text-foreground [&_button[data-testid='pulsante-storia']]:shadow-2xs [&_button[data-testid='pulsante-storia']]:hover:bg-muted/70"
+                    >
+                        <!-- «Da approvare» e «Approva» solo finché il documento non è approvato; «Approva» solo a chi approva (Coda 593).
+                             Sul telefono stanno nel riquadro ambra qui sotto: nella barra andava a capo (11/12/2026). -->
+                        <BadgeElenco v-if="daApprovare" tono="ambra" class="max-md:hidden" data-badge-da-approvare>
+                            {{ trans('documenti.publication.pending') }}
+                        </BadgeElenco>
 
-        <Card class="border-dashed shadow-sm bg-slate-50/50 dark:bg-slate-900/20">
-            <CardHeader class="pb-3 border-b border-dashed mb-4">
-                <CardTitle class="text-base font-semibold">{{ trans('documenti.section.settings_title') }}</CardTitle>
-                <CardDescription>{{ trans('documenti.section.settings_desc') }}</CardDescription>
-            </CardHeader>
-            <CardContent class="space-y-6">
-                <div class="grid grid-cols-1 gap-x-4 gap-y-4 sm:grid-cols-6">
-                    
-                    <div class="sm:col-span-3">
-                        <div class="flex items-center gap-x-2 text-sm font-medium mb-1 min-h-[24px]">
-                            <Label for="category">{{ trans('documenti.label.category') }}</Label>
-                            <HoverCard>
-                                <HoverCardTrigger as-child>
-                                    <button type="button" class="text-slate-400 hover:text-primary outline-none">
-                                        <Info class="w-4 h-4" />
-                                    </button>
-                                </HoverCardTrigger>
-                                <HoverCardContent class="w-80 p-4 bg-white dark:bg-slate-900 border-slate-200 shadow-xl">
-                                    <h4 class="text-sm font-bold mb-2">{{ trans('documenti.label.category') }}</h4>
-                                    <p class="text-xs text-slate-500 leading-relaxed">{{ trans('documenti.tooltip.category') }}</p>
-                                </HoverCardContent>
-                            </HoverCard>
-                        </div>
-                        <div class="flex items-center gap-2 mt-1">
-                            <v-select
-                                class="w-full premium-select bg-white dark:bg-slate-950 flex-1"
-                                :options="localCategories"
-                                label="name"
-                                multiple
-                                v-model="form.categorie"
-                                :reduce="(option: Categoria) => option.id"
-                                :placeholder="trans('documenti.placeholder.category')"
-                                @update:modelValue="form.clearErrors('categorie')"
-                            />
-                            <!-- Il «+» crea una categoria: chiede «Crea documenti archivio» (CategoriaDocumentoPolicy). -->
-                            <Sheet v-if="hasPermission([Permission.CREATE_ARCHIVE_DOCUMENTS])">
-                                <SheetTrigger as-child>
-                                    <button type="button" class="p-2 rounded-md border bg-white dark:bg-slate-950 hover:bg-slate-50 transition shadow-sm h-8">
-                                        <Plus class="w-4 h-4 text-slate-500 hover:text-primary" />
-                                    </button>
-                                </SheetTrigger>
-                                <SheetContent side="right" class="p-6 sm:max-w-md">
-                                    <SheetHeader class="mt-4 p-0">
-                                        <SheetTitle>{{ trans('documenti.header.categories.new_category_title') }}</SheetTitle>
-                                        <SheetDescription>
-                                            {{ trans('documenti.header.categories.new_category_description') }}
-                                        </SheetDescription>
-                                    </SheetHeader>
-
-                                    <form @submit.prevent="createCategory" class="mt-6 space-y-4">
-                                        <div>
-                                            <Label for="new-category-name">{{ trans('documenti.label.categories.category_name') }}</Label>
-                                            <Input
-                                                id="new-category-name"
-                                                v-model="newCategoryName"
-                                                :placeholder="trans('documenti.placeholder.categories.category_name')"
-                                                class="w-full mt-1 bg-white dark:bg-slate-950"
-                                            />
-                                        </div>
-                                        <div>
-                                            <Label for="new-category-description">{{ trans('documenti.label.categories.category_description') }}</Label>
-                                            <Textarea
-                                                id="new-category-description"
-                                                v-model="newCategoryDescription"
-                                                :placeholder="trans('documenti.placeholder.categories.category_description')"
-                                                class="w-full mt-1 min-h-[160px] bg-white dark:bg-slate-950"
-                                            />
-                                        </div>
-                                        <div class="flex justify-end pt-4">
-                                            <SheetClose as-child>
-                                                <Button type="submit" class="w-full sm:w-auto">
-                                                    {{ trans('documenti.actions.categories.save_category') }}
-                                                </Button>
-                                            </SheetClose>
-                                        </div>
-                                    </form>
-                                </SheetContent>
-                            </Sheet>
-                        </div>
-                        <InputError :message="form.errors.categorie" />
-                    </div>
-
-                    <div class="sm:col-span-3">
-                        <div class="flex items-center gap-2 min-h-[24px] mb-1">
-                            <Label for="is_published">{{ trans('documenti.label.visibility') }}</Label>
-                            <HoverCard>
-                                <HoverCardTrigger as-child>
-                                    <button type="button" class="text-slate-400 hover:text-primary outline-none">
-                                        <Info class="w-4 h-4" />
-                                    </button>
-                                </HoverCardTrigger>
-                                <HoverCardContent class="w-80 p-4 bg-white dark:bg-slate-900 border-slate-200 shadow-xl">
-                                    <h4 class="text-sm font-bold mb-2">{{ trans('documenti.label.visibility') }}</h4>
-                                    <p class="text-xs text-slate-500 leading-relaxed">{{ trans('documenti.tooltip.visibility') }}</p>
-                                </HoverCardContent>
-                            </HoverCard>
-                        </div>
-                        <v-select 
-                            id="is_published"
-                            class="w-full premium-select bg-white dark:bg-slate-950 mt-1"
-                            :options="publishedConstants" 
-                            label="label" 
-                            v-model="form.is_published"
-                            :placeholder="trans('documenti.placeholder.visibility')"
-                            @update:modelValue="form.clearErrors('is_published')" 
-                            :reduce="(is_published: PublishedType) => is_published.value"
+                        <button
+                            v-if="daApprovare && puoApprovare"
+                            type="button"
+                            data-approva
+                            data-azione="approva"
+                            :disabled="inApprovazione"
+                            class="inline-flex h-[30px] cursor-pointer max-md:hidden items-center justify-center gap-1.5 rounded-lg border border-neutral-300 dark:border-neutral-700 dark:bg-neutral-800 dark:hover:bg-neutral-700 bg-card px-2.5 text-xs font-semibold whitespace-nowrap text-foreground shadow-2xs transition-colors hover:bg-muted/70 disabled:cursor-not-allowed disabled:opacity-50"
+                            @click="approva"
                         >
-                            <template #option="{ label, icon }">
-                                <div class="flex items-center gap-2">
-                                    <component :is="icon" class="w-4 h-4 text-muted-foreground" />
-                                    <span>{{ trans(label) }}</span> 
-                                </div>
-                            </template>
-                            <template #selected-option="{ label, icon }">
-                                <div v-if="label" class="flex items-center gap-2">
-                                    <component :is="icon" class="w-4 h-4 text-muted-foreground" />
-                                    <span>{{ trans(label) }}</span>
-                                </div>
-                            </template>
-                        </v-select>
-                        <InputError :message="form.errors.is_published" />
-                        <p v-if="rigaApprovazione" class="mt-1.5 text-xs text-amber-700 dark:text-amber-400 leading-relaxed">{{ trans(rigaApprovazione) }}</p>
-                    </div>
+                            <LoaderCircle v-if="inApprovazione" class="size-3.5 shrink-0 animate-spin" aria-hidden="true" />
+                            <Check v-else class="size-3.5 shrink-0" aria-hidden="true" />
+                            <span>{{ trans('documenti.actions.approve') }}</span>
+                        </button>
 
+                        <StoriaDellaScheda tipo="documento" :id="props.documento.id" />
+
+                        <button
+                            type="button"
+                            data-azione="guida"
+                            class="inline-flex h-[30px] cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-neutral-950 px-2.5 text-xs font-semibold whitespace-nowrap text-white shadow-2xs transition-colors hover:bg-neutral-800 dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200"
+                            @click="guidaAperta = true"
+                        >
+                            <BookOpen class="size-3.5 shrink-0" aria-hidden="true" />
+                            <span>Guida</span>
+                        </button>
+                    </div>
                 </div>
-            </CardContent>
-        </Card>
 
-        <Card class="border-dashed shadow-sm bg-slate-50/50 dark:bg-slate-900/20">
-            <CardHeader class="pb-3 border-b border-dashed mb-4">
-                <CardTitle class="text-base font-semibold">{{ trans('documenti.section.recipients_title') }}</CardTitle>
-                <CardDescription>{{ trans('documenti.section.recipients_desc') }}</CardDescription>
-            </CardHeader>
-            <CardContent class="space-y-6">
-                <div class="grid grid-cols-1 gap-x-4 gap-y-4 sm:grid-cols-6">
-                    
-                    <div class="sm:col-span-3">
-                        <Label for="condomini">{{ trans('documenti.label.buildings') }}</Label>
-                        <v-select 
-                            multiple
-                            class="w-full premium-select bg-white dark:bg-slate-950 mt-1"
-                            :options="condomini" 
-                            label="label" 
-                            v-model="form.condomini_ids"
-                            :placeholder="trans('documenti.placeholder.buildings')"
-                            @update:modelValue="form.clearErrors('condomini_ids')" 
-                            :reduce="(condominio: any) => condominio.value"
-                        />
-                        <InputError :message="form.errors.condomini_ids" />
+                <!-- Sul telefono «Da approvare» e «Approva» qui, come nelle schede di segnalazioni e comunicazioni: la barra in alto resta su una riga -->
+                <div
+                    v-if="daApprovare"
+                    data-banner-approvazione
+                    class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/90 px-3.5 py-2.5 text-xs text-amber-900 md:hidden dark:border-amber-800/70 dark:bg-amber-950/35 dark:text-amber-200"
+                >
+                    <div class="flex items-center gap-2">
+                        <Clock class="size-3.5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+                        <span>
+                            <strong>In attesa di approvazione.</strong>
+                            I condòmini lo vedranno quando sarà approvato.
+                        </span>
                     </div>
+                    <button
+                        v-if="puoApprovare"
+                        type="button"
+                        data-approva-telefono
+                        :disabled="inApprovazione"
+                        class="inline-flex h-[30px] cursor-pointer items-center gap-1.5 rounded-lg bg-neutral-950 px-2.5 text-xs font-semibold whitespace-nowrap text-white shadow-2xs transition-colors hover:bg-neutral-800 disabled:opacity-50 dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200"
+                        @click="approva"
+                    >
+                        <LoaderCircle v-if="inApprovazione" class="size-3.5 shrink-0 animate-spin" aria-hidden="true" />
+                        <Check v-else class="size-3.5 shrink-0" aria-hidden="true" />
+                        <span>{{ trans('documenti.actions.approve') }}</span>
+                    </button>
+                </div>
 
-                    <div class="sm:col-span-3">
-                        <Label for="anagrafiche">{{ trans('documenti.label.residents') }}</Label>
-                        <v-select
-                            multiple
-                            id="anagrafiche"
-                            class="w-full premium-select bg-white dark:bg-slate-950 mt-1"
-                            :options="anagraficheOptions"
-                            label="nome"
-                            v-model="form.anagrafiche"
-                            :placeholder="trans('documenti.placeholder.residents')"
-                            @update:modelValue="form.clearErrors('anagrafiche')"
-                            :reduce="(anagrafica: Anagrafica) => anagrafica.id"
-                            :disabled="form.condomini_ids.length === 0"
-                        />
-                        <InputError :message="form.errors.anagrafiche" />
-                    </div>
-
-                    <!--
-                      La casella sta **in fondo alla scheda dei destinatari**, e non fra le opzioni
-                      del documento, perché è di questa scheda che parla: decide chi riceve una mail
-                      fra quelli elencati qui sopra. Non è una proprietà del documento — vedi la
-                      nota per esteso in `comunicazioni/ComunicazioniEdit.vue`.
-                    -->
-                    <div class="sm:col-span-6">
-                        <div class="flex items-center justify-between p-3 bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/50 rounded-lg">
-                            <div class="flex items-center space-x-3">
-                                <Checkbox
-                                    id="avvisa_destinatari"
-                                    :checked="form.avvisa_destinatari"
-                                    v-model="form.avvisa_destinatari"
-                                    @update:checked="(val: boolean) => form.avvisa_destinatari = val"
-                                />
-                                <Label for="avvisa_destinatari" class="cursor-pointer font-medium text-sm text-amber-900 dark:text-amber-200">
-                                    {{ trans('documenti.label.notify_update') }}
-                                </Label>
+                <div class="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
+                    <!-- COLONNA SINISTRA: contenuto e destinatari -->
+                    <div class="min-w-0 space-y-4">
+                        <section class="rounded-xl border border-border bg-card shadow-2xs">
+                            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 px-4 py-3 md:px-5">
+                                <h2 class="text-sm font-semibold text-foreground">Contenuto documento</h2>
+                                <span class="text-xs text-muted-foreground">Campi obbligatori *</span>
                             </div>
-                            <HoverCard>
-                                <HoverCardTrigger as-child>
-                                    <button type="button" class="text-amber-500 hover:text-amber-700 outline-none">
-                                        <Info class="w-4 h-4" />
-                                    </button>
-                                </HoverCardTrigger>
-                                <HoverCardContent class="w-80 p-4 bg-white dark:bg-slate-900 border-slate-200 shadow-xl">
-                                    <h4 class="text-sm font-bold mb-2">{{ trans('documenti.label.notify_update') }}</h4>
-                                    <p class="text-xs text-slate-500 leading-relaxed">{{ trans('documenti.tooltip.notify_update') }}</p>
-                                </HoverCardContent>
-                            </HoverCard>
-                        </div>
+
+                            <div class="space-y-4 p-4 md:p-5">
+                                <div class="space-y-1.5">
+                                    <Label for="name" class="text-xs font-semibold text-foreground">
+                                        Nome documento <span class="text-red-600 dark:text-red-400" aria-hidden="true">*</span>
+                                    </Label>
+                                    <Input
+                                        id="name"
+                                        v-model="form.name"
+                                        class="h-9 rounded-lg border-border bg-card shadow-none"
+                                        :class="form.errors.name ? 'border-red-500 dark:border-red-400' : ''"
+                                        placeholder="Es. verbale dell'assemblea del 14/05/2026"
+                                        @input="form.clearErrors('name')"
+                                    />
+                                    <InputError :message="form.errors.name" />
+                                </div>
+
+                                <div class="space-y-1.5">
+                                    <Label for="description" class="text-xs font-semibold text-foreground">
+                                        Descrizione <span class="text-red-600 dark:text-red-400" aria-hidden="true">*</span>
+                                    </Label>
+                                    <Textarea
+                                        id="description"
+                                        v-model="form.description"
+                                        class="min-h-[7rem] rounded-lg border-border bg-card shadow-none"
+                                        :class="form.errors.description ? 'border-red-500 dark:border-red-400' : ''"
+                                        placeholder="Che cosa contiene, in una riga: la leggono anche i condòmini nel portale"
+                                        @input="form.clearErrors('description')"
+                                    />
+                                    <InputError :message="form.errors.description" />
+                                </div>
+
+                                <div class="space-y-2">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span class="text-xs font-semibold text-foreground">File PDF</span>
+                                        <span class="text-xs text-muted-foreground">Facoltativo</span>
+                                    </div>
+
+                                    <!-- Il file di adesso: resta finché non se ne sceglie un altro. -->
+                                    <div
+                                        data-file-attuale
+                                        class="flex items-center justify-between gap-3 rounded-[10px] border border-border bg-muted/35 px-3 py-2.5"
+                                    >
+                                        <div class="flex min-w-0 items-center gap-2.5">
+                                            <div
+                                                class="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-foreground"
+                                                aria-hidden="true"
+                                            >
+                                                <FileText class="size-4" />
+                                            </div>
+                                            <div class="min-w-0">
+                                                <p class="truncate text-[13px] font-semibold text-foreground">{{ documento.name }}</p>
+                                                <p class="text-xs text-muted-foreground tabular-nums">
+                                                    File attuale<template v-if="documento.file_size"> · {{ formatFileSize(Number(documento.file_size)) }}</template><template v-if="documento.created_at_data"> · caricato il {{ documento.created_at_data }}</template>
+                                                </p>
+                                            </div>
+                                        </div>
+                                        <a
+                                            :href="urlScarica"
+                                            data-azione="scarica-file-attuale"
+                                            class="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-xs font-semibold text-foreground shadow-2xs transition-colors hover:bg-muted/70"
+                                        >
+                                            <Download class="size-3.5 shrink-0" aria-hidden="true" />
+                                            <span>Scarica</span>
+                                        </a>
+                                    </div>
+
+                                    <RiquadroDiCaricamento
+                                        ref="riquadroRef"
+                                        id="file-upload"
+                                        titolo="Sostituisci il file"
+                                        frase="Trascina qui il file nuovo oppure clicca per selezionarlo: quello di adesso passa fra le «Versioni di prima»."
+                                        :riga="`Lascia vuoto per tenere quello attuale · solo PDF (max ${limiteFile})`"
+                                        accept="application/pdf"
+                                        :errore="Boolean(form.errors.file)"
+                                        @scegli="sceltoNelRiquadro"
+                                    />
+
+                                    <FileScelto
+                                        v-if="file"
+                                        data-file-selezionato
+                                        :file="file"
+                                        azione="rimuovi-file"
+                                        togli="Togli"
+                                        dettaglio="prende il posto del file attuale quando salvi"
+                                        @togli="removeFile"
+                                    />
+
+                                    <InputError :message="form.errors.file" />
+                                </div>
+                            </div>
+                        </section>
+
+                        <section class="rounded-xl border border-border bg-card shadow-2xs">
+                            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 px-4 py-3 md:px-5">
+                                <h2 class="text-sm font-semibold text-foreground">Destinatari</h2>
+                                <span class="text-xs text-muted-foreground">Chi lo vede nel portale</span>
+                            </div>
+
+                            <div class="space-y-4 p-4 md:p-5">
+                                <div class="space-y-1.5">
+                                    <Label for="condomini_ids" class="text-xs font-semibold text-foreground">
+                                        Condomini <span class="text-red-600 dark:text-red-400" aria-hidden="true">*</span>
+                                    </Label>
+                                    <MenuFiltroMultiSelect
+                                        id="condomini_ids"
+                                        :model-value="form.condomini_ids"
+                                        :options="opzioniCondomini"
+                                        placeholder="Scegli uno o più condomini"
+                                        placeholder-ricerca="Cerca condominio…"
+                                        testo-vuoto="Nessun condominio trovato"
+                                        etichetta-singolare="condominio scelto"
+                                        etichetta-plurale="condomini scelti"
+                                        :errore="Boolean(form.errors.condomini_ids)"
+                                        @update:model-value="cambiaCondomini"
+                                    />
+                                    <InputError :message="form.errors.condomini_ids" />
+                                </div>
+
+                                <div class="space-y-1.5">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <Label for="anagrafiche" class="text-xs font-semibold text-foreground">Persone</Label>
+                                        <span class="text-xs text-muted-foreground">Facoltativo</span>
+                                    </div>
+                                    <MenuFiltroMultiSelect
+                                        id="anagrafiche"
+                                        :model-value="form.anagrafiche"
+                                        :options="opzioniAnagrafiche"
+                                        :disabled="form.condomini_ids.length === 0"
+                                        :placeholder="form.condomini_ids.length === 0 ? 'Scegli prima un condominio' : 'Tutti i condòmini dei condomini scelti'"
+                                        placeholder-ricerca="Cerca persona…"
+                                        testo-vuoto="Nessuna persona trovata"
+                                        etichetta-singolare="persona scelta"
+                                        etichetta-plurale="persone scelte"
+                                        :errore="Boolean(form.errors.anagrafiche)"
+                                        @update:model-value="cambiaAnagrafiche"
+                                    />
+                                    <p class="text-xs leading-relaxed text-muted-foreground">
+                                        Solo se il documento è soltanto per loro. Cambiando i condomini, la scelta si azzera.
+                                    </p>
+                                    <InputError :message="form.errors.anagrafiche" />
+                                </div>
+
+                                <!--
+                                  L'avviso sta in fondo ai destinatari, e non fra le impostazioni del documento, perché è di questa scheda che parla:
+                                  decide chi riceve una mail fra quelli elencati qui sopra (nota per esteso in `comunicazioni/ComunicazioniEdit.vue`).
+                                -->
+                                <div class="flex items-start justify-between gap-3 border-t border-border/70 pt-4">
+                                    <label for="avvisa_destinatari" class="cursor-pointer">
+                                        <span class="block text-[13px] font-medium text-foreground">Avvisa via mail chi ha già ricevuto questo documento</span>
+                                        <span class="mt-0.5 block text-xs leading-snug text-muted-foreground">
+                                            Lasciala spenta se correggi un refuso. Chi aggiungi adesso lo riceve comunque, perché per lui è nuovo.
+                                        </span>
+                                    </label>
+                                    <Switch id="avvisa_destinatari" v-model="form.avvisa_destinatari" size="sm" class="mt-0.5 shrink-0" />
+                                </div>
+                            </div>
+                        </section>
                     </div>
 
+                    <!-- COLONNA DESTRA: impostazioni e versioni di prima -->
+                    <div data-colonna-destra class="min-w-0 space-y-4">
+                        <section data-card-impostazioni class="rounded-xl border border-border bg-card shadow-2xs">
+                            <div class="border-b border-border/70 px-4 py-3 md:px-5">
+                                <h2 class="text-sm font-semibold text-foreground">Impostazioni</h2>
+                            </div>
+
+                            <div class="space-y-4 p-4 md:p-5">
+                                <div class="space-y-1.5">
+                                    <Label for="is_published" class="text-xs font-semibold text-foreground">
+                                        Visibilità <span class="text-red-600 dark:text-red-400" aria-hidden="true">*</span>
+                                    </Label>
+                                    <MenuFiltroSelect
+                                        id="is_published"
+                                        :model-value="visibilitaSelezionata"
+                                        :options="opzioniVisibilita"
+                                        :searchable="false"
+                                        :clearable="false"
+                                        altezza-media
+                                        :errore="Boolean(form.errors.is_published)"
+                                        aria-label="Visibilità"
+                                        @update:model-value="impostaVisibilita"
+                                    />
+                                    <p class="text-xs leading-relaxed text-muted-foreground">
+                                        «Pubblicato»: lo vedono nel portale i condòmini dei condomini scelti. «Bozza»: resta allo studio.
+                                    </p>
+                                    <p
+                                        v-if="rigaApprovazione"
+                                        data-riga-approvazione
+                                        class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-900 dark:border-amber-800/50 dark:bg-amber-500/15 dark:text-amber-200"
+                                    >
+                                        {{ trans(rigaApprovazione) }}
+                                    </p>
+                                    <InputError :message="form.errors.is_published" />
+                                </div>
+
+                                <div class="space-y-1.5">
+                                    <Label for="categorie" class="text-xs font-semibold text-foreground">
+                                        Categorie <span class="text-red-600 dark:text-red-400" aria-hidden="true">*</span>
+                                    </Label>
+                                    <div class="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2">
+                                        <MenuFiltroMultiSelect
+                                            id="categorie"
+                                            :model-value="form.categorie"
+                                            :options="opzioniCategorie"
+                                            placeholder="Scegli una o più categorie"
+                                            placeholder-ricerca="Cerca categoria…"
+                                            testo-vuoto="Nessuna categoria trovata"
+                                            etichetta-singolare="categoria scelta"
+                                            etichetta-plurale="categorie scelte"
+                                            :errore="Boolean(form.errors.categorie)"
+                                            @update:model-value="cambiaCategorie"
+                                        />
+                                        <!-- «+ Nuova» crea una categoria: chiede «Crea documenti archivio» (CategoriaDocumentoPolicy). -->
+                                        <button
+                                            v-if="hasPermission([Permission.CREATE_ARCHIVE_DOCUMENTS])"
+                                            type="button"
+                                            data-azione="nuova-categoria"
+                                            class="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-xs font-semibold text-foreground shadow-2xs transition-colors hover:bg-muted/70"
+                                            @click="nuovaCategoriaAperta = true"
+                                        >
+                                            <Plus class="size-3.5 shrink-0" aria-hidden="true" />
+                                            <span>Nuova</span>
+                                        </button>
+                                    </div>
+                                    <p class="text-xs leading-relaxed text-muted-foreground">Sono le cartelle dell’archivio, anche nel portale.</p>
+                                    <InputError :message="form.errors.categorie" />
+                                </div>
+                            </div>
+                        </section>
+
+                        <!-- Le versioni di prima del file (decisioni 559 e 922; l'amministratore le elimina, Coda 921). -->
+                        <VersioniDiPrima :versioni="props.versioni ?? []" :documento-id="props.documento.id" aspetto="scheda" />
+                    </div>
                 </div>
-            </CardContent>
-        </Card>
 
-        <div class="flex items-center justify-end gap-3">
-            <Link
-                :href="route(generateRoute('documenti.index'))"
-                class="inline-flex items-center justify-center h-9 px-6 rounded-md border border-input bg-background text-sm font-semibold hover:bg-accent hover:text-accent-foreground transition-all shadow-sm"
-            >
-                {{ trans('documenti.actions.cancel') }}
-            </Link>
+                <!-- Azioni in basso (desktop: sticky, Salva poi Annulla) -->
+                <div class="sticky bottom-0 z-20 hidden items-center justify-end gap-2 border-t border-border bg-slate-50 py-3 md:flex dark:bg-zinc-950">
+                    <AvvisoNonSalvato :visibile="form.hasErrors" class="mr-1" />
+                    <button
+                        type="submit"
+                        :disabled="form.processing"
+                        data-azione="salva-basso"
+                        class="inline-flex h-[30px] cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-neutral-950 px-3 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200"
+                    >
+                        <LoaderCircle v-if="form.processing" class="size-3.5 shrink-0 animate-spin" aria-hidden="true" />
+                        <Check v-else class="size-3.5 shrink-0" aria-hidden="true" />
+                        <span>Salva</span>
+                    </button>
 
-            <Button 
-                type="submit"
-                :disabled="form.processing" 
-                class="h-9 px-8 text-sm font-semibold shadow-md gap-2"
-            >
-                <LoaderCircle v-if="form.processing" class="h-4 w-4 animate-spin" />
-                <Pencil v-else class="h-4 w-4" />
-                {{ trans('documenti.actions.save_document') }}
-            </Button>
+                    <Link
+                        :href="ritorno"
+                        data-azione="annulla-basso"
+                        class="inline-flex h-[30px] items-center justify-center gap-1.5 rounded-lg border border-neutral-300 dark:border-neutral-700 dark:bg-neutral-800 dark:hover:bg-neutral-700 bg-card px-3 text-xs font-semibold text-foreground shadow-2xs transition-colors hover:bg-muted/70"
+                    >
+                        <X class="size-3.5 shrink-0" aria-hidden="true" />
+                        <span>Annulla</span>
+                    </Link>
+                </div>
+
+                <!-- Barra fissa al telefono (Salva poi Annulla) -->
+                <div
+                    class="fixed inset-x-0 bottom-0 z-40 flex flex-wrap items-center gap-2 border-t border-border bg-card/95 px-4 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] backdrop-blur md:hidden"
+                >
+                    <AvvisoNonSalvato :visibile="form.hasErrors" class="w-full" />
+                    <button
+                        type="submit"
+                        :disabled="form.processing"
+                        data-azione="salva-mobile"
+                        class="inline-flex h-[34px] flex-[1.6] cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-neutral-950 px-3 text-xs font-semibold text-white transition-colors hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200"
+                    >
+                        <LoaderCircle v-if="form.processing" class="size-3.5 shrink-0 animate-spin" aria-hidden="true" />
+                        <Check v-else class="size-3.5 shrink-0" aria-hidden="true" />
+                        <span>Salva</span>
+                    </button>
+
+                    <Link
+                        :href="ritorno"
+                        class="inline-flex h-[34px] flex-1 items-center justify-center gap-1.5 rounded-lg border border-border bg-card px-3 text-xs font-semibold text-foreground transition-colors hover:bg-muted/70"
+                    >
+                        <X class="size-3.5 shrink-0" aria-hidden="true" />
+                        <span>Annulla</span>
+                    </Link>
+                </div>
+            </form>
         </div>
 
-      </form>
-    </div>
-  </AppLayout>
-</template>
+        <FinestraCategoriaDocumento v-model:open="nuovaCategoriaAperta" :ricarica="['categories', 'errors']" @salvata="categoriaCreata" />
 
-<style src="vue-select/dist/vue-select.css"></style>
+        <GuidaDocumentiStudio v-model:open="guidaAperta" variante="modifica" :limite-file="limiteFile" />
+    </AppLayout>
+</template>

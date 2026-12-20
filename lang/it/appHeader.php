@@ -6,11 +6,16 @@
 return [
     'dashboard'     => "Dashboard",
     'condomini'     => "Condomini",
-    'elencoCondomini' => "Elenco condomìni",
+    'elencoCondomini' => "Elenco condomini",
     'importaDati'   => "Importa dati",
     'rubrica'       => "Rubrica",
     'anagrafiche'   => "Anagrafiche",
     'fornitori'     => "Fornitori",
+    // Le frasi sotto le voci delle tendine «Condomini» e «Rubrica» del menu in alto (decisione 1444).
+    'elencoCondominiFrase' => "Tutti i condomini dello studio",
+    'importaDatiFrase' => "Da un altro programma",
+    'anagraficheFrase' => "Persone, condòmini e collaboratori",
+    'fornitoriFrase' => "Ditte e professionisti",
     'bacheca'       => "Bacheca",
     'segnalazioni'  => "Segnalazioni",
     'documenti'     => "Documenti",

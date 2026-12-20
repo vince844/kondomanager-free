@@ -243,6 +243,9 @@ final class StatiDellaSala
         RegistroModifiche::durante(GestiDelRegistro::dellaSala($a, $frase, $g->segnatoIl, $dalFoglio, $perche, array_filter([$presidente['anagrafica_id'],
             $segretario['anagrafica_id']])), function () use ($a, $seduta, $g, $presidente, $segretario, $fotografia, $controllo, $scelta, $motivo, $dalFoglio,
                 $rifiutate) {
+                // La riga dell'assemblea bloccata prima di ricontare le deleghe: una delega che arriva intanto dal portale aspetta l'apertura (e la trova
+                // aperta), o è già scritta e si riconta qui.
+                Assemblea::query()->whereKey($a->id)->lockForUpdate()->first();
                 $deleghe = $this->deleghe->allApertura($a, $fotografia, $g->segnatoIl);
                 $seduta->update([
                     'aperta_il' => $g->segnatoIl, 'presidente' => $presidente, 'segretario' => $segretario, 'dal_foglio' => $dalFoglio,

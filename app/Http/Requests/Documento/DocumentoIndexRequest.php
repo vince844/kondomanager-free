@@ -5,6 +5,7 @@
 
 namespace App\Http\Requests\Documento;
 
+use App\Services\Documenti\CardElencoDocumenti;
 use App\Traits\OrdinaElenco;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -27,6 +28,9 @@ class DocumentoIndexRequest extends FormRequest
     {
         return [
             'name' => 'name',
+            // «Più recenti prima», l'ordine di serie della pagina nuova (decisione 933): l'archivio si consulta per gli
+            // ultimi documenti caricati. La data di caricamento, una sola per documento, ha sempre una risposta.
+            'created_at' => 'created_at',
             // ⚠️ **«Stato» non è più ordinabile, dalla 1.11.0-beta.10.** Ordinare per due soli
             // valori non serve a niente — mette in cima tutti i pubblici o tutti i privati, che è
             // quello che un **filtro** fa meglio e senza far scomparire il resto. Il filtro c'è,
@@ -101,6 +105,12 @@ class DocumentoIndexRequest extends FormRequest
             'condominio_id'     => ['nullable', 'array'], 
             'condominio_id.*'   => ['integer'],           
             'search'            => ['nullable', 'string'],
+            // Le linguette, le card e il menu «Filtri» della pagina nuova (decisioni 927, 933 e 965): le regole sono in
+            // `CardElencoDocumenti`.
+            'stato'             => ['sometimes', 'nullable', 'string', 'in:'.implode(',', CardElencoDocumenti::STATI)],
+            'card'              => ['sometimes', 'nullable', 'string', 'in:'.implode(',', CardElencoDocumenti::CARD)],
+            'filtri'            => ['sometimes', 'nullable', 'array'],
+            'filtri.*'          => ['string', 'in:'.implode(',', CardElencoDocumenti::filtri())],
 
         ], self::regoleOrdinamento(array_keys(self::colonneOrdinabili())));
     }

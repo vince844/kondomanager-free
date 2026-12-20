@@ -397,13 +397,15 @@ class IncassoRateController extends Controller
                 $rimesso = $ordineDate->esegui($condominio, (int) $validated['pagante_id'], $validated, null, $validated['impronta_ordine'] ?? null);
                 $scrittura = $rimesso['incasso'];
             } else {
-                if (\App\Services\Gestionale\Debiti\Scadenza::giorno((string) $validated['data_pagamento']) < DateHelper::oggiUtente() && $ordineDate->oltreIlResiduoDiOggi($validated)) {
-                    $proposta = $ordineDate->proposta((int) $condominio->id, (int) $validated['pagante_id'], $ordineDate->nuovoDallaRichiesta($validated));
-                    if ($proposta['spostati'] !== []) {
-                        return back()->withInput()->withErrors(['rimetti_in_ordine' => \App\Services\Gestionale\Incassi\OrdineDelleDate::fraseDellaScelta($proposta)]);
-                    }
+                if (($proposta = $ordineDate->propostaDelModulo((int) $condominio->id, $validated)) !== null) {
+                    return back()->withInput()->withErrors(['rimetti_in_ordine' => \App\Services\Gestionale\Incassi\OrdineDelleDate::fraseDellaScelta($proposta)]);
                 }
-                $scrittura = $action->execute($validated, $condominio);
+                try {
+                    $scrittura = $action->execute($validated, $condominio);
+                } catch (\App\Exceptions\Gestionale\IncassoOltreLaQuotaException $e) {
+                    // Coda 1120: qui il modulo non ha proposto «Rimetti in ordine» (la regola qui sopra), e la frase del rifiuto può dirlo.
+                    throw $e->eIlModuloNonLoPropone();
+                }
             }
         } catch (\DomainException $e) {
             // La proposta è cambiata fra la finestra e il clic (un altro incasso della persona nel frattempo): niente è scritto.
@@ -443,15 +445,17 @@ class IncassoRateController extends Controller
                 ->find((int) $relatedTaskId);
 
             if ($task && \App\Services\Gestionale\RispostePromemoria::eUnBonificoSegnalato($task)) {
-                if (! $task->is_completed) {
+                $eraAperto = ! $task->is_completed;
+                if ($eraAperto) {
                     $task->update([
                         'is_completed' => true,
                         'completed_at' => now(),
                     ]);
                 }
                 // La segnalazione del bonifico non resta «in verifica»: la rata segnalata si riallinea alle quote (pagata, in parte, o di nuovo da versare
-                // se l'incasso è andato su altre rate), e il portale dice dove è andato il versamento.
-                app(\App\Services\Gestionale\SegnalazioneDelBonifico::class)->chiusa($task, $scrittura);
+                // se l'incasso è andato su altre rate), e il portale dice dove è andato il versamento. «Bonifico rivisto» parte solo se il compito si
+                // chiude adesso: un secondo incasso dallo stesso collegamento non lo rimanda.
+                app(\App\Services\Gestionale\SegnalazioneDelBonifico::class)->chiusa($task, $scrittura, avvisa: $eraAperto);
             }
         }
 

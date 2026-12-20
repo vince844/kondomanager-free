@@ -37,6 +37,9 @@ final class StatoDelPianificatore
     /** L'ora dell'ultimo battito, senza scadenza: dice da quando il pianificatore è fermo, dopo che il battito vero è scaduto. */
     public const CHIAVE_ULTIMO_BATTITO = 'system_cron_ultimo_battito';
 
+    /** La sorgente dell'ultimo battito, senza scadenza: la scheda «Pianificatore» della dashboard dice con che cosa ha girato l'ultima volta. */
+    public const CHIAVE_ULTIMA_SORGENTE = 'system_cron_ultima_sorgente';
+
     /** Il minuto dell'ultimo `schedule:run` lanciato dentro una richiesta (webhook o pianificatore alle richieste): un segno solo per le due vie. */
     public const CHIAVE_MINUTO = 'pianificatore_ultimo_minuto';
 
@@ -90,9 +93,20 @@ final class StatoDelPianificatore
         Cache::put(self::CHIAVE_BATTITO, now()->timestamp, now()->addMinutes(self::MINUTI_PER_VIVO));
         Cache::put(self::CHIAVE_SORGENTE, $sorgente, now()->addMinutes(self::MINUTI_PER_VIVO));
         Cache::forever(self::CHIAVE_ULTIMO_BATTITO, now()->timestamp);
+        Cache::forever(self::CHIAVE_ULTIMA_SORGENTE, $sorgente);
         if ($sorgente !== 'richiesta') {
             Cache::put(self::CHIAVE_DA_FUORI, ['quando' => now()->timestamp, 'sorgente' => $sorgente], now()->addMinutes(self::MINUTI_PER_VIVO));
         }
+        // Il segno dell'ora nel registro dei giri (decisione 1053): dentro `rescue`, non ferma mai il battito.
+        RegistroDeiGiri::segnaIlMinuto();
+    }
+
+    /** Con che cosa ha girato l'ultima volta, anche giorni fa; `null` se non si sa. */
+    public static function ultimaSorgente(): ?string
+    {
+        $valore = rescue(fn () => Cache::get(self::CHIAVE_ULTIMA_SORGENTE), null, false);
+
+        return is_string($valore) ? $valore : null;
     }
 
     /** L'ultimo giro del pianificatore, anche di giorni fa; `null` se non ha mai girato (o la cache è stata svuotata). */

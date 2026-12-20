@@ -125,6 +125,45 @@ export function valore(v: string | null): string {
     return v === null || v === '' ? 'vuoto' : v;
 }
 
+const MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
+
+/** Il giorno di oggi come lo scrive il server nelle righe («04/12/2026»), sull'ora italiana: il gestionale è solo italiano. */
+export function oggiInItalia(adesso: Date = new Date()): string {
+    return new Intl.DateTimeFormat('it-IT', { timeZone: 'Europe/Rome', day: '2-digit', month: '2-digit', year: 'numeric' }).format(adesso);
+}
+
+/** La fascia di un giorno della «Storia» (decisione 1008): «Oggi, 4 dicembre 2026», «Ieri, 3 dicembre 2026», poi «2 dicembre 2026». */
+export function giornoDellaStoria(data: string, oggi: string): string {
+    const [g, m, a] = data.split('/').map(Number);
+    const testo = `${g} ${MESI[m - 1] ?? ''} ${a}`;
+    if (data === oggi) {
+        return `Oggi, ${testo}`;
+    }
+    const [go, mo, ao] = oggi.split('/').map(Number);
+    const ieri = new Date(Date.UTC(ao, mo - 1, go - 1));
+    if (ieri.getUTCDate() === g && ieri.getUTCMonth() === m - 1 && ieri.getUTCFullYear() === a) {
+        return `Ieri, ${testo}`;
+    }
+
+    return testo;
+}
+
+/** Le righe divise per giorno, nell'ordine in cui arrivano (dalla più recente); di ogni riga resta l'ora sola. */
+export function righePerGiorno<T extends { avvenuta_il: string }>(righe: T[]): { giorno: string; righe: (T & { ora: string })[] }[] {
+    const gruppi: { giorno: string; righe: (T & { ora: string })[] }[] = [];
+    for (const r of righe) {
+        const [giorno, ora = ''] = r.avvenuta_il.split(' ');
+        const ultimo = gruppi[gruppi.length - 1];
+        if (ultimo && ultimo.giorno === giorno) {
+            ultimo.righe.push({ ...r, ora });
+        } else {
+            gruppi.push({ giorno, righe: [{ ...r, ora }] });
+        }
+    }
+
+    return gruppi;
+}
+
 /** «e altre 304 righe · Mostra altre» (la bozza). */
 export function testoAltre(altre: number): string {
     if (altre <= 0) {

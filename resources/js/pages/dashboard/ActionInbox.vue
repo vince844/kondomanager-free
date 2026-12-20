@@ -5,60 +5,73 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 -->
 <script setup lang="ts">
 /**
- * L'Action inbox: i compiti aperti dello studio, di tutti i condomini o di quello scelto (tutta la pagina segue il condominio scelto).
+ * L'Action inbox: i compiti aperti dello studio, di tutti i condomini o di quello scelto (tutta la pagina segue il condominio scelto). Nella grafica nuova
+ * (la 976 del registro delle decisioni), come l'agenda e i documenti.
  *
- * In alto l'intestazione («Guida» con il cassetto, il selettore dei condomini con la ricerca, «Dashboard», alti uguali) e le sei card filtro. Sotto, a due
- * terzi, l'elenco dei compiti: le schede «Tutti / Scaduti / In arrivo» con il loro numero, «Le mie» (le segnalazioni assegnate a chi guarda,
- * la 487 del registro delle decisioni), la ricerca e l'ordine; con «Tutti» l'anteprima di ogni gruppo
- * (fino a 8 righe tutte, oltre le prime 5 e «e altri N», che apre la scheda), nelle schede 15 alla volta con «Mostra altri 15» e «Mostrati N di M». A destra,
- * dall'alto: «Da quanto aspettano», «Per tipo», «Sei mesi per agire» (con il cassetto, chiuso di serie), «Dove si accumulano».
+ * In alto le linguette «Tutti / Scaduti / In arrivo» con il loro numero e «Le mie» (le segnalazioni assegnate a chi guarda, la 487 del registro delle
+ * decisioni), che vale insieme alle altre; a destra «Statistiche» (il cassetto con i numeri degli ultimi 3 o 12 mesi), «Dashboard» e «Guida» (ultima).
+ * Sotto, quattro card filtro: «Prossimi 7 giorni»,
+ * «Segnalazioni» (con quante sono urgenti), «Bonifici segnalati», «Da moderare». Poi la ricerca, il condominio, l'ordine e i filtri accesi.
+ *
+ * A due terzi l'elenco: con «Tutti» ogni gruppo nella sua card, fino a 5 righe e «E altri N», che apre la scheda; nelle schede 15 alla volta con «Mostra
+ * altri 15» e «Mostrati N di M». Gli scaduti non hanno il titolo: lo dice la linguetta. A destra, dall'alto: «Sei mesi per agire» (con il cassetto),
+ * «Da quanto aspettano», «Per tipo», «Dove si accumulano»; quando il primo gruppo ha il titolo, la colonna scende della sua altezza, e le due prime card
+ * partono alla stessa altezza.
  *
  * Tutti i numeri arrivano dal server (`ActionInboxController`): le card, i grafici, le schede e i gruppi, con la regola di «scaduto» di `FasceDeiCompiti`.
- * Ogni filtro (una card, una barra, una scheda, la ricerca, l'ordine, il condominio) è nell'indirizzo. Un filtro dell'elenco rilegge solo l'elenco (le
- * schede, i gruppi, l'anteprima), con la pagina dov'è e un segno di caricamento accanto a «Compiti»; il condominio rilegge la pagina. La casella si legge con
- * «Visualizza scadenze in agenda»; le risposte a un compito chiedono «Modifica scadenza in agenda»: senza, né il menu «⋯» né «Segna come fatto».
+ * Ogni filtro (una card, una barra, una linguetta, la ricerca, l'ordine, il condominio) è nell'indirizzo. Un filtro dell'elenco rilegge solo l'elenco (le
+ * schede, i gruppi, l'anteprima), con la pagina dov'è e un segno di caricamento accanto al numero dei compiti; il condominio rilegge la pagina. La casella si
+ * legge con «Visualizza scadenze in agenda»; le risposte a un compito chiedono «Modifica scadenza in agenda»: senza, né il menu «⋯» né «Segna come fatto».
+ *
+ * Con Inertia (la 976 del registro delle decisioni): una risposta a un compito lo toglie subito dall'elenco, e se il server rifiuta l'elenco si rilegge;
+ * passando su una linguetta, una card o «E altri N» la scheda si precarica; le card, le linguette e «Le mie» si rileggono da sole ogni minuto, e un filtro
+ * annulla la lettura del minuto ancora in viaggio; i sei mesi passano dal client di Inertia. I riquadri arrivano con la pagina (la 983).
  */
 import AppLayout from '@/layouts/AppLayout.vue';
-import { Head, InfiniteScroll, Link, router, usePage } from '@inertiajs/vue3';
-import { computed, defineAsyncComponent, onMounted, reactive, ref, watch } from 'vue';
-import vSelect from 'vue-select';
-import 'vue-select/dist/vue-select.css';
-import {
-    ArrowLeft, Banknote, Building2, CalendarClock, ChevronsUpDown, ClipboardCheck, Hourglass, Inbox, Loader, Search, TriangleAlert, UserCheck, Wrench, X,
-} from 'lucide-vue-next';
+import { Head, InfiniteScroll, Link, router, usePage, usePoll } from '@inertiajs/vue3';
+import { computed, defineAsyncComponent, nextTick, onMounted, reactive, ref, watch } from 'vue';
+import { portaInVista } from '@/lib/scorrimento';
+import { Banknote, BookOpen, CalendarClock, ChartColumn, ChevronDown, ChevronLeft, ClipboardCheck, Inbox, Loader, Search, Wrench, X } from 'lucide-vue-next';
 import { usePermission } from '@/composables/permissions';
 import { Permission } from '@/enums/Permission';
 import { useGiroFlashDelleVisiteIntere } from '@/composables/useGiroFlash';
 import { useSeiMesiDelloStudio } from '@/composables/useSeiMesiDelloStudio';
 import Alert from '@/components/Alert.vue';
+import MenuFiltroSelect from '@/components/MenuFiltroSelect.vue';
+import LinguetteStatoElenco, { type Linguetta } from '@/components/LinguetteStatoElenco.vue';
+import CardNumeriElenco, { type CardNumero } from '@/components/moderazione/CardNumeriElenco.vue';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import PulsanteGuida from '@/components/PulsanteGuida.vue';
 import SceltaCondominio from '@/components/SceltaCondominio.vue';
 import ActionInboxGuide from '@/components/guides/ActionInboxGuide.vue';
-import CardDellInbox from '@/components/inbox/CardDellInbox.vue';
-import RigaDelCompito from '@/components/inbox/RigaDelCompito.vue';
+import GruppoDellInbox from '@/components/inbox/GruppoDellInbox.vue';
 import RisposteDelCompito from '@/components/inbox/RisposteDelCompito.vue';
 import SeiMesiCassetto from '@/components/gestionale/seiMesi/SeiMesiCassetto.vue';
 import SeiMesiColonna from '@/components/gestionale/seiMesi/SeiMesiColonna.vue';
 import type { VoceDelCompito } from '@/lib/inbox/risposteDelCompito';
 import {
-    DESCRIZIONE_ETA, ETICHETTA_RICERCA, LE_MIE, ORDINI, SCHEDE, SEGNAPOSTO_RICERCA, SOPRATITOLO, TITOLO, descrizioneDellaPagina, descrizioneEta, descrizioneTipi, filtriAttivi, parametri, righeConIGruppi,
-    numero, schedaDellaFascia, testoAltriTipi, testoCardSeiMesi, testoEAltri, testoFuoriDalGrafico, testoMostraAltri, testoMostrati, testoScaduti, testoSettimana, titoloDelGruppo,
-    type Conteggi, type Dove, type Filtri, type FiltroAttivo, type Grafici, type Gruppi, type Gruppo, type GruppoInAnteprima, type RigaCompito, type Schede,
+    DESCRIZIONE_ETA, ETICHETTA_PRECARICAMENTI, ETICHETTA_RICERCA, FASCE_IN_ARRIVO_DEL_GRAFICO, FASCE_SCADUTE_DEL_GRAFICO, LE_MIE, ORDINI, RIGHE_SENZA_SCADENZA,
+    SCALA_DELLE_FASCE, SCHEDE, SEGNAPOSTO_RICERCA, TITOLO, conLUltimoClic, descrizioneEta, descrizioneTipi, filtriAttivi, parametri, righeConIGruppi,
+    numero, schedaDellaFascia, senzaIlCompito, testoAltriTipi, testoSottoIlGrafico, testoMostraAltri, testoMostrati, titoloDelGruppo,
+    type Conteggi, type Dove, type ElencoDellaPagina, type Filtri, type FiltroAttivo, type Grafici, type Gruppi, type Gruppo, type GruppoInAnteprima, type RigaCompito, type Schede,
 } from '@/lib/inbox/actionInbox';
-import { FRASE_NORMA_CARD, contoSeiMesi, type CondominioBreve } from '@/lib/gestionale/debiti/seiMesiDelloStudio';
+import type { CondominioBreve } from '@/lib/gestionale/debiti/seiMesiDelloStudio';
+import type { Periodo, StatisticheDellInbox as Statistiche } from '@/lib/inbox/statisticheDellInbox';
+import type { CancelToken } from '@inertiajs/core';
 import type { Flash } from '@/types/flash';
 import EmailFermeDialog from '@/components/coda/EmailFermeDialog.vue';
 import { richiestaDalCompito, richiestaDallIndirizzo, type RichiestaFerme } from '@/lib/coda/emailFerme';
+import { CROCETTA } from '@/lib/finestre/pulsanti';
 
-// I grafici con Chart.js si caricano solo qui, a parte.
+// I grafici con Chart.js si caricano solo qui, a parte; il cassetto «Statistiche» pure, e solo quando lo si apre.
 const GraficoDellInbox = defineAsyncComponent(() => import('@/components/inbox/GraficoDellInbox.vue'));
+const StatisticheDellInbox = defineAsyncComponent(() => import('@/components/inbox/StatisticheDellInbox.vue'));
 
 const props = defineProps<{
     tasks: { data: RigaCompito[]; total?: number };
     counts: Conteggi & { segnalazioni_urgenti?: number };
-    grafici: Grafici;
-    dove: Dove[];
+    /** I riquadri «Da quanto aspettano», «Per tipo» e «Dove si accumulano»: arrivano con la pagina (la 983 del registro delle decisioni). */
+    grafici?: Grafici;
+    dove?: Dove[];
     schede: Schede;
     gruppi: Gruppi;
     modo: 'anteprima' | 'elenco';
@@ -70,6 +83,8 @@ const props = defineProps<{
     le_mie?: number;
     /** Il giorno dell'amministratore, per «Ricordamelo» (da domani). */
     oggi?: string;
+    /** I numeri del cassetto «Statistiche»: il server li manda solo quando li si chiede (`only: ['statistiche']`). */
+    statistiche?: Statistiche | null;
 }>();
 
 const { hasPermission } = usePermission();
@@ -77,6 +92,13 @@ const puoChiudere = computed(() => hasPermission([Permission.EDIT_EVENTS]));
 // Le finestre delle risposte, una sola per la pagina: le aprono il menu «⋯» e «Segna come fatto» di ogni riga.
 const risposte = ref<InstanceType<typeof RisposteDelCompito> | null>(null);
 const rispondi = (voce: VoceDelCompito, riga: RigaCompito) => risposte.value?.apri(voce, riga);
+/** Mentre una risposta va al server, il compito non è più nell'elenco (l'aggiornamento ottimistico): se il server rifiuta, torna. */
+const toglieIlCompito = (id: number) => (p: Record<string, unknown>) => senzaIlCompito(p as ElencoDellaPagina, id) as Record<string, unknown>;
+/**
+ * Se il server rifiuta la risposta, l'elenco si rilegge (la 983 del registro delle decisioni): Inertia rimette le prop di prima della risposta, ma una lettura
+ * arrivata nel frattempo (i numeri del minuto) le ha già prese senza il compito, che resterebbe sparito.
+ */
+const rileggiLElenco = () => router.reload({ only: PROP_DELL_ELENCO, reset: ['tasks'] });
 // Il messaggio dopo una risposta, in alto, una volta: «Mostra altri 15» non lo rimette.
 const page = usePage<{ flash: { message?: Flash } }>();
 const flashMessage = computed(() => page.props.flash?.message);
@@ -84,20 +106,72 @@ const giroFlash = useGiroFlashDelleVisiteIntere();
 
 const mostraGuida = ref(false);
 const cassettoAperto = ref(false);
+
+/**
+ * Il cassetto «Statistiche» (la 976 del registro delle decisioni). I numeri sono una prop facoltativa del server: si chiedono solo loro (`only`), per il
+ * periodo, e l'indirizzo resta quello della pagina (`preserveUrl`). Passando sul pulsante si precaricano (30 secondi); all'apertura si rileggono sempre,
+ * perché una risposta a un compito li cambia; aperto il cassetto, si precarica anche l'altro periodo, così la linguetta risponde subito.
+ */
+const statisticheAperte = ref(false);
+const statisticheMontate = ref(false);
+const periodo = ref<Periodo>('3m');
+const altroPeriodo = (p: Periodo): Periodo => (p === '3m' ? '12m' : '3m');
+const richiestaStatistiche = (p: Periodo) => ({ method: 'get' as const, data: { periodo: p }, only: ['statistiche'], preserveUrl: true });
+function precaricaStatistiche(p: Periodo) {
+    router.prefetch?.(window.location.href, richiestaStatistiche(p), { cacheFor: '30s', cacheTags: [ETICHETTA_PRECARICAMENTI] });
+}
+/**
+ * Le letture che una nuova rende vecchie (la 983 del registro delle decisioni): il cassetto di un altro periodo, e i numeri del minuto partiti prima di un
+ * filtro. Inertia annulla da sé le letture in viaggio solo quando cambia il percorso, e un filtro cambia solo l'indirizzo.
+ */
+function annullabile(prendi: (t: CancelToken | null) => void, attuale: () => CancelToken | null) {
+    let questa: CancelToken | null = null;
+
+    return {
+        onCancelToken: (t: CancelToken) => { questa = t; prendi(t); },
+        onFinish: () => { if (attuale() === questa) prendi(null); },
+    };
+}
+let statisticheInViaggio: CancelToken | null = null;
+let minutoInViaggio: CancelToken | null = null;
+function leggiStatistiche(p: Periodo) {
+    statisticheInViaggio?.cancel();
+    router.visit(window.location.href, { ...richiestaStatistiche(p), preserveState: true, preserveScroll: true, showProgress: false, async: true,
+        ...annullabile((t) => { statisticheInViaggio = t; }, () => statisticheInViaggio) });
+}
+function apriStatistiche() {
+    statisticheMontate.value = true;
+    statisticheAperte.value = true;
+    leggiStatistiche(periodo.value);
+    precaricaStatistiche(altroPeriodo(periodo.value));
+}
+function scegliPeriodo(p: Periodo) {
+    periodo.value = p;
+    leggiStatistiche(p);
+}
 // «Per tipo»: al più 8 barre nel riquadro (la regola delle 8); oltre, «e altri N tipi» apre una finestra con tutti i tipi, e un clic su un tipo filtra.
 const BARRE_DEI_TIPI = 8;
-const graficiNelRiquadro = computed<Grafici>(() => (props.grafici.tipi.length > BARRE_DEI_TIPI
+const graficiNelRiquadro = computed<Grafici | null>(() => (!props.grafici ? null : props.grafici.tipi.length > BARRE_DEI_TIPI
     ? { ...props.grafici, tipi: props.grafici.tipi.slice(0, BARRE_DEI_TIPI) } : props.grafici));
-const altriTipi = computed(() => Math.max(0, props.grafici.tipi.length - BARRE_DEI_TIPI));
+const altriTipi = computed(() => Math.max(0, (props.grafici?.tipi.length ?? 0) - BARRE_DEI_TIPI));
+// I compiti senza scadenza nel grafico per età, a righe (la 982 e la 984 del registro delle decisioni): la chiave lo dice solo se ce ne sono.
+const conSenzaScadenza = computed(() => (props.grafici?.eta ?? []).some((b) => (b.senza_scadenza ?? 0) > 0));
+// La chiave del grafico per età con la sua scala (la 984): un quadratino per fascia, con gli angoli appena tondi come nel riquadro del mouse, nel colore
+// della barra, in chiaro e in scuro; le righe del pezzo senza scadenza come nel grafico. I colori sono quelli del grafico, da `actionInbox.ts`.
+const quadratino = (fascia: string) => ({ '--chiaro': SCALA_DELLE_FASCE.chiaro[fascia], '--scuro': SCALA_DELLE_FASCE.scuro[fascia] });
+const QUADRATINO_A_RIGHE = {
+    '--riga-chiaro': RIGHE_SENZA_SCADENZA.chiaro.riga, '--fondo-chiaro': RIGHE_SENZA_SCADENZA.chiaro.fondo,
+    '--riga-scuro': RIGHE_SENZA_SCADENZA.scuro.riga, '--fondo-scuro': RIGHE_SENZA_SCADENZA.scuro.fondo,
+    backgroundImage: 'repeating-linear-gradient(135deg, var(--riga) 0 1.5px, var(--fondo) 1.5px 3.5px)',
+};
 const finestraTipi = ref(false);
 function scegliTipo(tipo: string) {
     finestraTipi.value = false;
     alterna('tipo', tipo);
 }
 
-// I sei mesi per agire: una fila sola per la colonna, la card e il cassetto.
+// I sei mesi per agire: una fila sola per la colonna e il cassetto.
 const seiMesi = reactive(useSeiMesiDelloStudio(() => props.seiMesiCondomini));
-const contoDeiSeiMesi = computed(() => contoSeiMesi(seiMesi.esiti));
 
 const nomeDelCondominio = computed(() => (props.filtri.condominio_id ? props.condomini.find((c) => c.id === props.filtri.condominio_id)?.nome ?? null : null));
 const scheda = computed(() => props.filtri.scheda ?? 'tutti');
@@ -105,34 +179,83 @@ const attivi = computed(() => filtriAttivi(props.filtri, props.grafici));
 const aperti = computed(() => props.schede?.tutti ?? props.counts.all);
 
 /**
- * Le prop dell'elenco. Le card, i grafici, «Dove si accumulano» e i sei mesi seguono solo il condominio: una scheda, una barra, una card filtro, la ricerca o
- * l'ordine rileggono solo queste, e l'elenco da capo.
+ * Le prop dell'elenco. Le card, i grafici, «Dove si accumulano» e i sei mesi seguono solo il condominio: una linguetta, una barra, una card filtro, la
+ * ricerca o l'ordine rileggono solo queste, e l'elenco da capo.
  */
 const PROP_DELL_ELENCO = ['tasks', 'schede', 'gruppi', 'modo', 'anteprima', 'filtri'];
-/** L'elenco che si sta rileggendo: il segno di caricamento accanto a «Compiti». */
+/** L'elenco che si sta rileggendo: il segno di caricamento accanto al numero dei compiti. */
 const elencoInArrivo = ref(false);
+/**
+ * La visita di un filtro cambiato: i filtri nell'indirizzo; se il condominio non cambia, solo le prop dell'elenco, da capo. Un filtro che non può stare con
+ * quello acceso lo spegne (la 985 del registro delle decisioni): vale per le linguette, le card, le barre dei due grafici e «E altri N», e per i precaricamenti.
+ */
+function visita(cambia: Partial<Filtri>) {
+    const nuovi = { ...props.filtri, ...conLUltimoClic(props.filtri, cambia) };
+    const soloLElenco = (nuovi.condominio_id ?? null) === (props.filtri.condominio_id ?? null);
+
+    return { dati: parametri(nuovi), soloLElenco, parti: soloLElenco ? { only: PROP_DELL_ELENCO, reset: ['tasks'] } : {} };
+}
 /**
  * Rilegge con i filtri cambiati: tutti i filtri sono nell'indirizzo. La pagina resta dov'è (`preserveScroll`, `preserveState`), senza la barra di avanzamento in
  * cima; se il condominio non cambia, solo l'elenco.
  */
-function vai(cambia: Partial<Filtri>) {
-    const nuovi = { ...props.filtri, ...cambia };
-    const soloLElenco = (nuovi.condominio_id ?? null) === (props.filtri.condominio_id ?? null);
-    router.get(route('admin.inbox'), parametri(nuovi), {
+function vai(cambia: Partial<Filtri>, dopo?: () => void) {
+    const { dati, parti } = visita(cambia);
+    minutoInViaggio?.cancel();
+    router.get(route('admin.inbox'), dati, {
         preserveState: true,
         preserveScroll: true,
         showProgress: false,
-        ...(soloLElenco ? { only: PROP_DELL_ELENCO, reset: ['tasks'] } : {}),
+        ...parti,
         onStart: () => { elencoInArrivo.value = true; },
+        onSuccess: () => { if (dopo) nextTick(dopo); },
         onFinish: () => { elencoInArrivo.value = false; },
     });
 }
-const alterna = <K extends 'quando' | 'tipo'>(chiave: K, valore: string) => vai({ [chiave]: props.filtri[chiave] === valore ? null : valore } as Partial<Filtri>);
+/**
+ * Precarica la visita che un clic farebbe (30 secondi, svuotati da ogni risposta a un compito): il clic trova la scheda già pronta. Solo l'elenco: un
+ * altro condominio rilegge la pagina, e non si precarica; la scheda che si sta guardando nemmeno.
+ */
+let precaricata = '';
+watch(() => props.filtri, () => { precaricata = ''; });
+function precarica(cambia: Partial<Filtri>) {
+    const { dati, soloLElenco, parti } = visita(cambia);
+    const chiave = JSON.stringify(dati);
+    if (!soloLElenco || chiave === precaricata || chiave === JSON.stringify(parametri(props.filtri))) return;
+    precaricata = chiave;
+    router.prefetch?.(route('admin.inbox'), { method: 'get', data: dati, ...parti }, { cacheFor: '30s', cacheTags: [ETICHETTA_PRECARICAMENTI] });
+}
+const cambioAlterno = <K extends 'quando' | 'tipo'>(chiave: K, valore: string) => ({ [chiave]: props.filtri[chiave] === valore ? null : valore }) as Partial<Filtri>;
+const alterna = <K extends 'quando' | 'tipo'>(chiave: K, valore: string) => vai(cambioAlterno(chiave, valore));
 /** Una barra del grafico per età: scelta, restringe la sua scheda; scelta di nuovo, torna alla scheda. */
 const scegliFascia = (fascia: string) => vai({ quando: props.filtri.quando === fascia ? schedaDellaFascia(fascia) : fascia });
 const togliFiltro = (chiave: FiltroAttivo) => vai(chiave === 'quando' ? { quando: schedaDellaFascia(props.filtri.quando ?? '') } : chiave === 'mie' ? { mie: false } : { tipo: null });
-/** «Le mie» (la 487 del registro delle decisioni): un clic lascia solo i compiti delle segnalazioni assegnate a chi guarda, un altro lo toglie. Rilegge solo l'elenco. */
-const alternaLeMie = () => vai({ mie: !props.filtri.mie });
+
+// Le linguette: le tre schede, e «Le mie», che si accende e si spegne da sé e vale con la scheda scelta.
+const linguette = computed<Linguetta[]>(() => [
+    ...SCHEDE.map((s) => ({ chiave: s.chiave, etichetta: s.etichetta, numero: props.schede[s.chiave], evidenzia: s.chiave === 'scaduti' && props.schede.scaduti > 0 })),
+    { chiave: 'mie', etichetta: LE_MIE, numero: props.le_mie ?? 0, separata: true, alterna: true, accesa: !!props.filtri.mie, titolo: 'Le segnalazioni assegnate a te' },
+]);
+/** «Le mie» (la 487 del registro delle decisioni): un clic lascia solo i compiti delle segnalazioni assegnate a chi guarda, un altro lo toglie. */
+const cambioDellaLinguetta = (chiave: string): Partial<Filtri> => (chiave === 'mie' ? { mie: !props.filtri.mie }
+    : { quando: SCHEDE.find((s) => s.chiave === chiave)?.quando ?? null });
+const scegliLinguetta = (chiave: string) => vai(cambioDellaLinguetta(chiave));
+
+// Le quattro card: un clic filtra l'elenco, un altro toglie il filtro. Gli scaduti sono nella linguetta, i sei mesi nel loro riquadro.
+const TIPO_DELLA_CARD: Record<string, string> = { segnalazioni: 'segnalazione_guasto', bonifici: 'verifica_pagamento', da_moderare: 'da_moderare' };
+const card = computed<CardNumero[]>(() => {
+    const urgenti = props.counts.segnalazioni_urgenti ?? 0;
+
+    return [
+        { chiave: 'settimana', etichetta: 'Prossimi 7 giorni', numero: props.counts.settimana, attiva: props.filtri.quando === 'prossimi_7', icona: CalendarClock },
+        { chiave: 'segnalazioni', etichetta: 'Segnalazioni', numero: props.counts.segnalazioni, attiva: props.filtri.tipo === 'segnalazione_guasto', icona: Wrench,
+            nota: urgenti > 0 ? `${numero(urgenti)} ${urgenti === 1 ? 'urgente' : 'urgenti'}` : undefined },
+        { chiave: 'bonifici', etichetta: 'Bonifici segnalati', numero: props.counts.bonifici, attiva: props.filtri.tipo === 'verifica_pagamento', icona: Banknote },
+        { chiave: 'da_moderare', etichetta: 'Da moderare', numero: props.counts.da_moderare ?? 0, attiva: props.filtri.tipo === 'da_moderare', icona: ClipboardCheck },
+    ];
+});
+const cambioDellaCard = (chiave: string) => (chiave === 'settimana' ? cambioAlterno('quando', 'prossimi_7') : cambioAlterno('tipo', TIPO_DELLA_CARD[chiave]));
+const scegliCard = (chiave: string) => vai(cambioDellaCard(chiave));
 
 // La ricerca: si manda dopo una pausa nella scrittura, o subito con Invio.
 const cerca = ref(props.filtri.cerca ?? '');
@@ -147,27 +270,66 @@ function cercaDopo() {
     if (attesa) clearTimeout(attesa);
     attesa = setTimeout(cercaSubito, 400);
 }
+function azzeraRicerca() {
+    cerca.value = '';
+    cercaSubito();
+}
 
-/** «e altri N»: la scheda del gruppo; i gruppi senza una scheda (da decidere, le segnalazioni, i bonifici, da moderare) il loro tipo. */
-const apriGruppo = (g: Gruppo) => vai(g === 'scaduti' ? { quando: 'scaduti' } : g === 'avanti' ? { quando: 'in_arrivo' }
+/** «E altri N»: la scheda del gruppo; i gruppi senza una scheda (da decidere, le segnalazioni, i bonifici, da moderare) il loro tipo. */
+const cambioDelGruppo = (g: Gruppo): Partial<Filtri> => (g === 'scaduti' ? { quando: 'scaduti' } : g === 'avanti' ? { quando: 'in_arrivo' }
     : { tipo: g === 'da_decidere' ? 'email_ferme' : g === 'segnalazioni' ? 'segnalazione_guasto' : g === 'da_moderare' ? 'da_moderare' : 'verifica_pagamento' });
-/** Il pallino del gruppo: viola ciò che è da decidere, rosso gli scaduti, arancio le segnalazioni, azzurro i bonifici, ambra da moderare, indaco gli altri. */
-const PALLINI: Record<Gruppo, string> = { da_decidere: 'bg-violet-500', scaduti: 'bg-red-500', segnalazioni: 'bg-orange-500', bonifici: 'bg-sky-500', da_moderare: 'bg-amber-500', avanti: 'bg-indigo-500' };
+/**
+ * «E altri N» sta in fondo alla card del gruppo, spesso molto sotto: quando la scheda arriva, la pagina torna alla riga delle linguette, dove l'elenco
+ * comincia (scelta 1463), ma solo se si era più in basso. Le linguette, le card e gli altri filtri restano dove sono.
+ */
+const rigaDelleLinguette = ref<HTMLElement | null>(null);
+const apriGruppo = (g: Gruppo) => vai(cambioDelGruppo(g), () => portaInVista(rigaDelleLinguette.value));
 
-const vociDellElenco = computed(() => righeConIGruppi(props.tasks?.data ?? [], props.gruppi));
+/** Il precaricamento al passaggio del puntatore o della tastiera: la linguetta, la card filtro o «E altri N» sotto di esso. */
+const sotto = (e: Event, selettore: string) => (e.target instanceof Element ? e.target.closest<HTMLElement>(selettore) : null);
+function precaricaLinguetta(e: Event) {
+    const chiave = sotto(e, '[data-stato]')?.dataset.stato;
+    if (chiave) precarica(cambioDellaLinguetta(chiave));
+}
+function precaricaCard(e: Event) {
+    const chiave = sotto(e, '[data-card-filtro]')?.dataset.cardFiltro;
+    if (chiave) precarica(cambioDellaCard(chiave));
+}
+function precaricaGruppo(e: Event) {
+    const gruppo = sotto(e, '[data-testid="e-altri"]')?.closest<HTMLElement>('[data-gruppo]')?.dataset.gruppo as Gruppo | undefined;
+    if (gruppo) precarica(cambioDelGruppo(gruppo));
+}
+
+/**
+ * Le card, le linguette e «Le mie» si rileggono da sole ogni minuto: un compito chiuso da un collega, una segnalazione arrivata dal portale. Solo i numeri:
+ * l'elenco resta com'è finché non lo si tocca. Con la scheda del browser nascosta Inertia le rilegge più di rado.
+ */
+usePoll(60_000, () => ({ only: ['counts', 'schede', 'le_mie'], showProgress: false, ...annullabile((t) => { minutoInViaggio = t; }, () => minutoInViaggio) }));
+
+/** Nelle schede, le righe caricate divise nei loro gruppi: ogni gruppo nella sua card, con il numero del server. */
+const gruppiDellElenco = computed(() => {
+    const gruppi: Array<{ gruppo: Gruppo; titolo: string; numero: number; righe: RigaCompito[] }> = [];
+    for (const v of righeConIGruppi(props.tasks?.data ?? [], props.gruppi)) {
+        if (v.tipo === 'gruppo') gruppi.push({ gruppo: v.gruppo, titolo: v.titolo, numero: v.numero, righe: [] });
+        else gruppi.at(-1)?.righe.push(v.riga);
+    }
+
+    return gruppi;
+});
 const mostrateInAnteprima = computed(() => props.anteprima.reduce((n, g) => n + g.righe.length, 0));
 const totaleElenco = computed(() => props.tasks?.total ?? (props.gruppi.da_decidere ?? 0) + props.gruppi.scaduti + (props.gruppi.segnalazioni ?? 0) + props.gruppi.bonifici + (props.gruppi.da_moderare ?? 0) + props.gruppi.avanti);
 const vuoto = computed(() => (props.modo === 'anteprima' ? props.anteprima.length === 0 : (props.tasks?.data ?? []).length === 0));
-const massimoDove = computed(() => Math.max(1, ...props.dove.map((d) => d.valore)));
+/** Il primo gruppo a video: quando ha il titolo (non è degli scaduti), la colonna di destra scende della sua altezza. */
+const primoGruppo = computed<Gruppo | null>(() => (vuoto.value ? null : props.modo === 'anteprima' ? props.anteprima[0]?.gruppo ?? null : gruppiDellElenco.value[0]?.gruppo ?? null));
+const massimoDove = computed(() => Math.max(1, ...(props.dove ?? []).map((d) => d.valore)));
 
-const fraseSegnalazioni = computed(() => {
-    const urgenti = props.counts.segnalazioni_urgenti ?? 0;
+/** Le voci del menu dell'ordine: il valore nell'indirizzo e il nome. */
+const OPZIONI_ORDINE = ORDINI.map((o) => ({ value: o.valore, label: o.etichetta }));
 
-    return urgenti > 0 ? `di cui ${urgenti} ${urgenti === 1 ? 'urgente' : 'urgenti'}` : 'guasti aperti';
-});
-
-/** Il valore di una voce del menu dell'ordine, per l'indirizzo. */
-const valoreDellOrdine = (o: { valore: string }) => o.valore;
+/** I pulsanti con il bordo della prima riga, come nei documenti; «Guida» è nera, ultima. Nel tema scuro grigi, come quelli delle righe. */
+const BORDO = 'inline-flex h-[30px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-neutral-300 bg-card px-3 text-xs font-semibold whitespace-nowrap text-foreground shadow-2xs transition-colors hover:bg-muted/70 dark:border-neutral-700 dark:bg-neutral-800 dark:hover:bg-neutral-700';
+/** Un riquadro della colonna di destra: il titolo e la descrizione in una fascia, sotto il contenuto. */
+const RIQUADRO = 'overflow-hidden rounded-xl border border-border bg-card shadow-2xs';
 
 /**
  * Le email ferme: «Scegli quali mandare» del compito apre la finestra con l'elenco del suo condominio (o dello studio); la apre anche l'indirizzo con
@@ -198,17 +360,15 @@ function decisoSulleFerme(frase: string) {
     esitoFerme.value = frase;
     router.reload({ preserveScroll: true });
 }
-
-// Le colonne fisse dell'elenco da xl: le stesse in `RigaDelCompito.vue`.
-const COLONNE = 'xl:grid-cols-[2.25rem_minmax(0,1fr)_10rem_7.5rem_11.5rem_2rem]';
-const PULSANTE = 'inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 shadow-sm dark:border-slate-700 dark:bg-slate-900';
 </script>
 
 <template>
     <Head :title="TITOLO" />
 
-    <AppLayout>
-        <div class="mx-auto max-w-[1440px] space-y-5 px-4 py-7 sm:px-6">
+    <AppLayout sfondo="grigio">
+        <div class="mx-auto w-full max-w-7xl space-y-5 px-4 py-6 sm:px-6">
+            <h1 class="sr-only">{{ TITOLO }}</h1>
+
             <div v-if="flashMessage">
                 <Alert :key="giroFlash" :message="flashMessage.message" :type="flashMessage.type" />
             </div>
@@ -216,213 +376,189 @@ const PULSANTE = 'inline-flex h-8 items-center gap-1.5 rounded-lg border border-
                 <Alert :message="esitoFerme" type="success" />
             </div>
 
-            <!-- L'intestazione: il titolo con il numero dei compiti aperti, la descrizione; «Guida», il condominio, «Dashboard», alti uguali. -->
-            <div class="flex flex-col justify-between gap-3 md:flex-row md:items-end">
-                <div class="min-w-0">
-                    <p class="text-[11px] font-bold uppercase tracking-widest text-slate-400">{{ SOPRATITOLO }}</p>
-                    <div class="mt-0.5 flex items-center gap-2.5">
-                        <h1 class="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">{{ TITOLO }}</h1>
-                        <span data-testid="numero-aperti" class="rounded-md border px-1.5 py-0.5 text-xs font-bold tabular-nums"
-                            :class="counts.all > 0 ? 'border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300'
-                                : 'border-slate-200 bg-slate-50 text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400'">{{ numero(counts.all) }}</span>
-                    </div>
-                    <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">{{ descrizioneDellaPagina(nomeDelCondominio) }}</p>
-                </div>
-                <div class="flex flex-wrap items-center gap-2 sm:flex-nowrap">
-                    <PulsanteGuida data-testid="pulsante-guida" @click="mostraGuida = true" />
-                    <SceltaCondominio :condomini="condomini" :scelto="filtri.condominio_id" tutti="Tutti i condomini"
-                        @scegli="(id) => vai({ condominio_id: id === null ? null : Number(id) })">
-                        <template #default>
-                            <button type="button" data-testid="filtro-condominio" :class="PULSANTE"
-                                class="min-w-[15rem] max-w-full text-sm font-medium text-slate-700 hover:border-slate-300 dark:text-slate-200">
-                                <Search class="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                                <span class="truncate">{{ nomeDelCondominio ?? 'Tutti i condomini' }}</span>
-                                <ChevronsUpDown class="ml-auto h-3.5 w-3.5 shrink-0 text-slate-400" />
-                            </button>
-                        </template>
-                    </SceltaCondominio>
-                    <Link :href="route('admin.dashboard')" data-testid="torna-dashboard" :class="PULSANTE"
-                        class="text-xs font-bold text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800">
-                        <ArrowLeft class="h-3.5 w-3.5" /> Dashboard
-                    </Link>
+            <!-- RIGA 1: «‹ Dashboard» a sinistra, come nelle altre pagine, con le linguette; a destra «Statistiche» e la Guida (ultima). Al telefono le linguette sotto.
+                 Alta almeno 38 pixel come nelle altre pagine dello studio: «Guida» sta alla stessa altezza. -->
+            <div ref="rigaDelleLinguette" data-riga-linguette class="flex flex-wrap items-center gap-2.5 sm:min-h-[38px]">
+                <Link :href="route('admin.dashboard')" data-testid="torna-dashboard" :class="BORDO">
+                    <ChevronLeft class="size-3.5 shrink-0" aria-hidden="true" /><span>Dashboard</span>
+                </Link>
+                <LinguetteStatoElenco class="order-last basis-full md:order-none md:basis-auto" :linguette="linguette" :attiva="scheda"
+                    aria-label="Le schede dell'elenco" @scegli="scegliLinguetta" @mouseover="precaricaLinguetta" @focusin="precaricaLinguetta" />
+                <div class="ml-auto flex shrink-0 items-center gap-2">
+                    <button type="button" data-testid="apri-statistiche" :class="BORDO" aria-haspopup="dialog" :aria-expanded="statisticheAperte ? 'true' : 'false'"
+                        @click="apriStatistiche" @mouseenter="precaricaStatistiche(periodo)" @focus="precaricaStatistiche(periodo)">
+                        <ChartColumn class="size-3.5 shrink-0" aria-hidden="true" /><span>Statistiche</span>
+                    </button>
+                    <button type="button" data-testid="pulsante-guida"
+                        class="inline-flex h-[30px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-neutral-950 px-2.5 text-xs font-semibold whitespace-nowrap text-white shadow-2xs transition-colors hover:bg-neutral-800 dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200"
+                        @click="mostraGuida = true">
+                        <BookOpen class="size-3.5 shrink-0" aria-hidden="true" /><span>Guida</span>
+                    </button>
                 </div>
             </div>
 
-            <!-- Le sei card: un clic filtra l'elenco; «Sei mesi» apre il cassetto. Su una riga sola dai grandi schermi. -->
-            <div class="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
-                <CardDellInbox data-testid="card-scaduti" etichetta="Scaduti" :icona="TriangleAlert" :numero="counts.scaduti" :frase="testoScaduti(counts)"
-                    piede="Azione richiesta" rossa :scelta="filtri.quando === 'scaduti'" @scegli="alterna('quando', 'scaduti')" />
-                <CardDellInbox data-testid="card-settimana" etichetta="Prossimi 7 giorni" :icona="CalendarClock" :numero="counts.settimana" :frase="testoSettimana(counts)"
-                    piede="Questa settimana" :scelta="filtri.quando === 'prossimi_7'" @scegli="alterna('quando', 'prossimi_7')" />
-                <CardDellInbox data-testid="card-bonifici" etichetta="Bonifici segnalati" :icona="Banknote" :numero="counts.bonifici" frase="dai condòmini, da verificare"
-                    piede="Dal portale" :scelta="filtri.tipo === 'verifica_pagamento'" @scegli="alterna('tipo', 'verifica_pagamento')" />
-                <CardDellInbox data-testid="card-segnalazioni" etichetta="Segnalazioni" :icona="Wrench" :numero="counts.segnalazioni" :frase="fraseSegnalazioni"
-                    piede="Dal portale" :scelta="filtri.tipo === 'segnalazione_guasto'" @scegli="alterna('tipo', 'segnalazione_guasto')" />
-                <CardDellInbox data-testid="card-sei-mesi" etichetta="Sei mesi" :icona="Hourglass" :numero="contoDeiSeiMesi.adesso + contoDeiSeiMesi.rendiconti"
-                    :frase="testoCardSeiMesi(contoDeiSeiMesi, seiMesi)" :piede="FRASE_NORMA_CARD" rossa @scegli="cassettoAperto = true" />
-                <CardDellInbox data-testid="card-da-moderare" etichetta="Da moderare" :icona="ClipboardCheck" :numero="counts.da_moderare ?? 0" frase="da approvare"
-                    piede="Dal portale e dallo studio" ambra :scelta="filtri.tipo === 'da_moderare'" @scegli="alterna('tipo', 'da_moderare')" />
-            </div>
+            <!-- RIGA 2: le quattro card filtro. -->
+            <CardNumeriElenco :card="card" nome="action-inbox" aria-label="I compiti da guardare" @scegli="scegliCard" @mouseover="precaricaCard" @focusin="precaricaCard" />
 
-            <div class="grid grid-cols-1 items-start gap-3 lg:grid-cols-3">
-                <!-- L'elenco dei compiti, a due terzi. -->
-                <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900 lg:col-span-2"
-                    :aria-busy="elencoInArrivo ? 'true' : 'false'" data-testid="sezione-elenco">
-                    <div class="flex items-center justify-between gap-3 px-5 pt-4">
-                        <h2 class="flex items-center gap-2 text-base font-bold text-slate-900 dark:text-white">Compiti
-                            <Loader v-if="elencoInArrivo" class="h-4 w-4 animate-spin text-slate-400" data-testid="elenco-in-caricamento" aria-label="Carico l'elenco" /></h2>
-                        <span data-testid="aperti-elenco" class="text-xs font-semibold tabular-nums text-slate-600 dark:text-slate-300">{{ numero(aperti) }} aperti</span>
-                    </div>
-
-                    <!-- Le schede, la ricerca, l'ordine. -->
-                    <div class="flex flex-wrap items-center gap-2 border-b border-slate-100 px-5 py-3 dark:border-slate-800">
-                        <div class="inline-flex rounded-lg bg-slate-100 p-1 text-xs dark:bg-slate-800" role="group" aria-label="Le schede dell'elenco">
-                            <button v-for="s in SCHEDE" :key="s.chiave" type="button" :data-testid="`scheda-${s.chiave}`" :aria-pressed="scheda === s.chiave ? 'true' : 'false'"
-                                class="rounded-md px-3 py-1.5 whitespace-nowrap"
-                                :class="scheda === s.chiave ? 'bg-white font-bold text-slate-900 shadow-sm dark:bg-slate-900 dark:text-white' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'"
-                                @click="vai({ quando: s.quando })">
-                                {{ s.etichetta }}
-                                <span class="tabular-nums" :class="s.chiave === 'scaduti' && schede.scaduti > 0 ? 'font-semibold text-red-600 dark:text-red-400' : 'text-slate-500 dark:text-slate-400'">
-                                    {{ numero(schede[s.chiave]) }}
-                                </span>
-                            </button>
-                        </div>
-                        <!-- «Le mie» (la 487 del registro delle decisioni): solo i compiti delle segnalazioni assegnate a chi guarda; il numero dal server, anche 0. -->
-                        <button type="button" data-testid="filtro-le-mie" :aria-pressed="filtri.mie ? 'true' : 'false'" @click="alternaLeMie"
-                            class="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-xs"
-                            :class="filtri.mie ? 'border-indigo-300 bg-indigo-50 font-bold text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950/40 dark:text-indigo-300'
-                                : 'border-slate-200 bg-white text-slate-600 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:text-white'">
-                            <UserCheck class="h-3.5 w-3.5" aria-hidden="true" />
-                            {{ LE_MIE }}
-                            <span class="tabular-nums" :class="filtri.mie ? '' : 'text-slate-500 dark:text-slate-400'">{{ numero(le_mie ?? 0) }}</span>
-                        </button>
-                        <label class="flex h-9 min-w-[12rem] flex-1 items-center gap-2 rounded-md border border-slate-200 bg-white px-3 text-sm dark:border-slate-700 dark:bg-slate-900">
-                            <Search class="h-4 w-4 shrink-0 text-slate-400" />
-                            <input v-model="cerca" type="search" data-testid="cerca" :placeholder="SEGNAPOSTO_RICERCA" :aria-label="ETICHETTA_RICERCA"
-                                class="h-full min-w-0 flex-1 border-0 bg-transparent p-0 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-0 dark:text-slate-100"
+            <!-- RIGA 3: la ricerca, il condominio, l'ordine, il numero dei compiti; sotto, i filtri accesi. -->
+            <div data-card-ricerca class="space-y-2.5 rounded-xl border border-border bg-card px-3.5 py-2.5 shadow-2xs">
+                <div class="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+                    <div class="flex flex-1 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+                        <div class="relative w-full min-w-0 sm:max-w-[290px] sm:flex-1">
+                            <Search class="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                            <input v-model="cerca" type="text" autocomplete="off" data-testid="cerca" :placeholder="SEGNAPOSTO_RICERCA" :aria-label="ETICHETTA_RICERCA"
+                                class="h-8 w-full rounded-md border border-border bg-card pr-8 pl-8 text-[13px] text-foreground placeholder:text-muted-foreground focus:border-foreground focus:outline-none"
                                 @input="cercaDopo" @keydown.enter.prevent="cercaSubito" />
-                        </label>
-                        <div class="menu-inbox w-full sm:w-48" data-testid="ordine">
-                            <v-select :model-value="filtri.ordine" :options="ORDINI" label="etichetta" :reduce="valoreDellOrdine" :searchable="false"
-                                :clearable="false" @update:model-value="(v: string) => vai({ ordine: v })" />
+                            <button v-if="cerca" type="button" data-testid="azzera-ricerca" title="Azzera ricerca" aria-label="Azzera ricerca"
+                                class="absolute top-1/2 right-1.5 inline-flex size-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                @click="azzeraRicerca">
+                                <X class="size-3.5" aria-hidden="true" />
+                            </button>
+                        </div>
+                        <SceltaCondominio :condomini="condomini" :scelto="filtri.condominio_id" tutti="Tutti i condomini"
+                            @scegli="(id) => vai({ condominio_id: id === null ? null : Number(id) })">
+                            <template #default>
+                                <button type="button" data-testid="filtro-condominio"
+                                    class="flex h-8 w-full cursor-pointer items-center justify-between gap-1.5 rounded-md border border-border bg-card px-2.5 text-left text-[13px] transition-colors hover:border-foreground/40 focus:border-foreground focus:outline-none sm:w-[190px]">
+                                    <span class="min-w-0 truncate" :class="nomeDelCondominio ? 'font-medium text-foreground' : 'text-muted-foreground'">{{ nomeDelCondominio ?? 'Tutti i condomini' }}</span>
+                                    <ChevronDown class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                                </button>
+                            </template>
+                        </SceltaCondominio>
+                        <div class="w-full sm:w-[190px]" data-testid="ordine">
+                            <MenuFiltroSelect :model-value="filtri.ordine" :options="OPZIONI_ORDINE" aria-label="L'ordine dell'elenco" :searchable="false" :clearable="false"
+                                @update:model-value="(v) => v && vai({ ordine: v })" />
                         </div>
                     </div>
+                    <span data-testid="aperti-elenco" class="inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap text-muted-foreground tabular-nums">
+                        <Loader v-if="elencoInArrivo" class="size-3.5 animate-spin" data-testid="elenco-in-caricamento" aria-label="Carico l'elenco" />
+                        {{ numero(aperti) }} {{ aperti === 1 ? 'compito' : 'compiti' }}
+                    </span>
+                </div>
 
-                    <!-- I filtri attivi dentro la scheda: la barra scelta e il tipo, ognuno si toglie da sé. -->
-                    <div v-if="attivi.length" class="flex flex-wrap items-center gap-2 border-b border-slate-100 px-5 py-2 dark:border-slate-800">
-                        <span class="text-xs text-slate-500 dark:text-slate-400">Filtrati per</span>
-                        <button v-for="f in attivi" :key="f.chiave" type="button" data-testid="filtro-attivo"
-                            class="inline-flex items-center gap-1 rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-900 dark:bg-indigo-950/40 dark:text-indigo-300"
-                            :aria-label="`Togli il filtro ${f.testo}`" @click="togliFiltro(f.chiave)">
-                            {{ f.testo }} <X class="h-3 w-3" />
-                        </button>
-                        <button type="button" data-testid="togli-filtri" class="text-xs font-bold text-slate-500 hover:underline dark:text-slate-400"
-                            @click="vai({ quando: null, tipo: null, cerca: null, mie: false })">Togli i filtri</button>
+                <!-- I filtri accesi: la barra scelta, il tipo, «Le mie»; ognuno si toglie da sé, o tutti insieme. -->
+                <div v-if="attivi.length" data-chip-filtri class="flex flex-wrap items-center gap-1.5 border-t border-border/70 pt-2">
+                    <button v-for="f in attivi" :key="f.chiave" type="button" data-testid="filtro-attivo" :aria-label="`Togli il filtro ${f.testo}`"
+                        class="inline-flex cursor-pointer items-center gap-1 rounded-md border border-border bg-muted/60 px-2 py-0.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+                        @click="togliFiltro(f.chiave)">
+                        <span>{{ f.testo }}</span><X class="size-3 text-muted-foreground" aria-hidden="true" />
+                    </button>
+                    <button type="button" data-testid="togli-filtri" class="cursor-pointer px-1 text-xs font-medium text-muted-foreground hover:text-foreground hover:underline"
+                        @click="vai({ quando: null, tipo: null, cerca: null, mie: false })">Azzera filtri</button>
+                </div>
+            </div>
+
+            <!-- RIGA 4: l'elenco a due terzi, i riquadri a destra. -->
+            <div class="grid grid-cols-1 items-start gap-5 lg:grid-cols-3">
+                <section class="min-w-0 space-y-5 transition-opacity lg:col-span-2" :class="elencoInArrivo ? 'opacity-60' : ''"
+                    :aria-busy="elencoInArrivo ? 'true' : 'false'" data-testid="sezione-elenco" @mouseover="precaricaGruppo" @focusin="precaricaGruppo">
+                    <h2 class="sr-only">Compiti</h2>
+
+                    <div v-if="vuoto" class="flex flex-col items-center rounded-xl border border-border bg-card px-8 py-14 text-center shadow-2xs">
+                        <Inbox class="mb-3 size-8 text-muted-foreground" aria-hidden="true" />
+                        <p class="text-sm font-semibold text-foreground">Nessun compito qui.</p>
+                        <p class="mt-1 text-xs text-muted-foreground">{{ attivi.length || filtri.cerca ? 'Togli un filtro o cambia la ricerca.' : 'Niente da fare, per adesso.' }}</p>
                     </div>
 
-                    <div data-testid="intestazione-elenco"
-                        class="hidden gap-3 whitespace-nowrap border-b border-slate-100 bg-slate-50/60 px-5 py-2 text-[11px] font-bold uppercase tracking-widest text-slate-400 dark:border-slate-800 dark:bg-slate-800/40 xl:grid"
-                        :class="COLONNE">
-                        <span></span><span>Compito</span><span>Condominio</span><span>Scadenza</span><span>Prossima azione</span><span></span>
-                    </div>
-
-                    <div v-if="vuoto" class="flex flex-col items-center px-8 py-14 text-center">
-                        <Inbox class="mb-3 h-8 w-8 text-slate-300 dark:text-slate-600" />
-                        <p class="text-sm font-semibold text-slate-800 dark:text-slate-100">Nessun compito qui.</p>
-                        <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{{ attivi.length || filtri.cerca ? 'Togli un filtro o cambia la ricerca.' : 'Niente da fare, per adesso.' }}</p>
-                    </div>
-
-                    <!-- «Tutti» con più gruppi: l'anteprima di ogni gruppo, con «e altri N» che apre la sua scheda. -->
+                    <!-- «Tutti» con più gruppi: l'anteprima di ogni gruppo, con «E altri N» che apre la sua scheda. -->
                     <template v-else-if="modo === 'anteprima'">
-                        <template v-for="g in anteprima" :key="g.gruppo">
-                            <div data-testid="gruppo" class="flex items-center gap-2 border-b border-slate-100 px-5 py-2 dark:border-slate-800"
-                                :class="g.gruppo === 'scaduti' ? 'bg-red-50/50 dark:bg-red-950/20' : 'bg-slate-50/60 dark:bg-slate-800/40'">
-                                <span class="h-1.5 w-1.5 rounded-full" :class="PALLINI[g.gruppo]"></span>
-                                <p class="text-[11px] font-bold uppercase tracking-widest" :class="g.gruppo === 'scaduti' ? 'text-red-700 dark:text-red-400' : 'text-slate-500 dark:text-slate-400'">{{ titoloDelGruppo(g.gruppo) }}</p> <span class="text-xs font-bold tabular-nums" :class="g.gruppo === 'scaduti' ? 'text-red-600 dark:text-red-400' : 'text-slate-500'">{{ numero(g.numero) }}</span>
-                            </div>
-                            <RigaDelCompito v-for="r in g.righe" :key="r.id" :riga="r" :puo-chiudere="puoChiudere" @rispondi="(v) => rispondi(v, r)" @apri-finestra="apriLeFerme(r)" />
-                            <button v-if="g.numero > g.righe.length" type="button" data-testid="e-altri"
-                                class="flex w-full items-center gap-2 border-b border-slate-100 px-5 py-2.5 text-left text-xs text-slate-500 hover:bg-slate-50 hover:text-indigo-700 dark:border-slate-800 dark:text-slate-400 dark:hover:bg-slate-800/40 dark:hover:text-indigo-300"
-                                @click="apriGruppo(g.gruppo)">
-                                <Loader class="h-3.5 w-3.5" /> {{ testoEAltri(g.gruppo, g.numero - g.righe.length) }}
-                            </button>
-                        </template>
-                        <div class="px-5 py-3.5 text-xs text-slate-500 dark:text-slate-400" data-testid="mostrati">{{ testoMostrati(mostrateInAnteprima, totaleElenco) }}</div>
+                        <GruppoDellInbox v-for="g in anteprima" :key="g.gruppo" :gruppo="g.gruppo" :titolo="titoloDelGruppo(g.gruppo)" :totale="g.numero" :righe="g.righe"
+                            :altri="g.numero - g.righe.length" :puo-chiudere="puoChiudere" :senza-condominio="filtri.condominio_id != null" @rispondi="rispondi" @apri="apriGruppo(g.gruppo)"
+                            @apri-finestra="apriLeFerme" />
+                        <p class="px-1 text-xs text-muted-foreground tabular-nums" data-testid="mostrati">{{ testoMostrati(mostrateInAnteprima, totaleElenco) }}</p>
                     </template>
 
-                    <!-- Le schede, e «Tutti» con un gruppo solo: 15 alla volta, con «Mostra altri 15». -->
-                    <InfiniteScroll v-else data="tasks" manual preserve-url>
-                        <template v-for="v in vociDellElenco" :key="v.tipo === 'gruppo' ? `g-${v.gruppo}` : v.riga.id">
-                            <div v-if="v.tipo === 'gruppo'" data-testid="gruppo" class="flex items-center gap-2 border-b border-slate-100 px-5 py-2 dark:border-slate-800"
-                                :class="v.gruppo === 'scaduti' ? 'bg-red-50/50 dark:bg-red-950/20' : 'bg-slate-50/60 dark:bg-slate-800/40'">
-                                <span class="h-1.5 w-1.5 rounded-full" :class="PALLINI[v.gruppo]"></span>
-                                <p class="text-[11px] font-bold uppercase tracking-widest" :class="v.gruppo === 'scaduti' ? 'text-red-700 dark:text-red-400' : 'text-slate-500 dark:text-slate-400'">{{ v.titolo }}</p> <span class="text-xs font-bold tabular-nums" :class="v.gruppo === 'scaduti' ? 'text-red-600 dark:text-red-400' : 'text-slate-500'">{{ numero(v.numero) }}</span>
-                            </div>
-                            <RigaDelCompito v-else :riga="v.riga" :puo-chiudere="puoChiudere" @rispondi="(voce) => rispondi(voce, v.riga)" @apri-finestra="apriLeFerme(v.riga)" />
-                        </template>
+                    <!-- Le schede, e «Tutti» con un gruppo solo: 15 alla volta, con «Mostra altri 15». Il contenitore serve all'allineamento con la
+                         colonna di destra: lo scorrimento infinito mette davanti un elemento vuoto, che dentro la sezione prenderebbe il suo margine. -->
+                    <div v-else>
+                    <InfiniteScroll data="tasks" manual preserve-url class="space-y-5">
+                        <GruppoDellInbox v-for="g in gruppiDellElenco" :key="g.gruppo" :gruppo="g.gruppo" :titolo="g.titolo" :totale="g.numero" :righe="g.righe"
+                            :altri="0" :puo-chiudere="puoChiudere" :senza-condominio="filtri.condominio_id != null" @rispondi="rispondi" @apri-finestra="apriLeFerme" />
                         <template #next="{ fetch, hasMore, loading }">
-                            <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
-                                <span class="text-xs text-slate-500 dark:text-slate-400" data-testid="mostrati">{{ testoMostrati(tasks.data.length, totaleElenco) }}</span>
+                            <div class="mt-5 flex flex-wrap items-center justify-between gap-3 px-1">
+                                <span class="text-xs text-muted-foreground tabular-nums" data-testid="mostrati">{{ testoMostrati(tasks.data.length, totaleElenco) }}</span>
                                 <button v-if="hasMore" type="button" data-testid="mostra-altri" :disabled="loading"
-                                    class="h-9 rounded-md border border-indigo-200 bg-indigo-50 px-4 text-xs font-bold text-indigo-700 hover:bg-indigo-100 disabled:opacity-60 dark:border-indigo-900 dark:bg-indigo-950/40 dark:text-indigo-300"
+                                    class="inline-flex h-8 cursor-pointer items-center justify-center rounded-lg border border-border bg-card px-4 text-xs font-semibold text-foreground shadow-2xs transition-colors hover:bg-muted/70 disabled:cursor-wait disabled:opacity-60 dark:border-neutral-700 dark:bg-neutral-800 dark:hover:bg-neutral-700"
                                     @click="fetch">
                                     {{ loading ? 'Arrivano…' : testoMostraAltri(tasks.data.length, totaleElenco) }}
                                 </button>
-                                <span class="hidden w-24 sm:block"></span>
                             </div>
                         </template>
                     </InfiniteScroll>
+                    </div>
                 </section>
 
-                <!-- La colonna di destra: i due grafici, i sei mesi, dove si accumulano. -->
-                <div class="space-y-3">
-                    <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-                        <div class="flex items-start justify-between gap-3">
-                            <div>
-                                <h2 class="text-sm font-bold text-slate-900 dark:text-white">Da quanto aspettano</h2>
-                                <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{{ DESCRIZIONE_ETA }}</p>
-                            </div>
-                            <div data-testid="chiave-eta" class="flex items-center gap-3 whitespace-nowrap text-xs text-slate-500 dark:text-slate-400">
-                                <span class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-sm bg-red-500"></span>scaduti</span> <span class="flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-sm bg-indigo-500"></span>in arrivo</span>
-                            </div>
-                        </div>
-                        <div class="relative mt-3 h-48" role="img" :aria-label="descrizioneEta(grafici)" data-testid="grafico-eta">
-                            <GraficoDellInbox grafico="eta" :grafici="grafici" :scelta="filtri.quando" @scegli="scegliFascia" />
-                        </div>
-                        <p v-if="testoFuoriDalGrafico(grafici.fuori)" class="mt-2 text-xs text-slate-500 dark:text-slate-400">{{ testoFuoriDalGrafico(grafici.fuori) }}</p>
-                    </section>
-
-                    <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-                        <h2 class="text-sm font-bold text-slate-900 dark:text-white">Per tipo</h2>
-                        <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Un clic su un tipo filtra.</p>
-                        <div class="relative mt-3" :style="{ height: `${Math.max(3, graficiNelRiquadro.tipi.length) * 1.75 + 1}rem` }" role="img"
-                            :aria-label="descrizioneTipi(grafici)" data-testid="grafico-tipi">
-                            <GraficoDellInbox grafico="tipi" :grafici="graficiNelRiquadro" :scelta="filtri.tipo" @scegli="(t) => alterna('tipo', t)" />
-                        </div>
-                        <button v-if="altriTipi" type="button" data-testid="altri-tipi" class="mt-2 text-xs font-bold text-indigo-600 hover:underline dark:text-indigo-400"
-                            @click="finestraTipi = true">{{ testoAltriTipi(altriTipi) }}</button>
-                    </section>
-
+                <!-- La colonna di destra: i sei mesi, i due grafici, dove si accumulano. Scende quanto il titolo del primo gruppo. -->
+                <div class="min-w-0 space-y-3" :class="primoGruppo && primoGruppo !== 'scaduti' ? 'lg:mt-[1.875rem]' : ''" data-testid="colonna-destra">
                     <SeiMesiColonna :stato="seiMesi" :condominio="nomeDelCondominio" @apri-elenco="cassettoAperto = true" />
 
-                    <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-                        <h2 class="text-sm font-bold text-slate-900 dark:text-white">Dove si accumulano</h2>
-                        <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">I condomini con più compiti aperti. Un clic filtra.</p>
-                        <div class="mt-3 space-y-1">
+                    <section :class="RIQUADRO">
+                        <div class="border-b border-border/60 px-5 py-3.5">
+                            <h2 class="text-sm font-semibold text-foreground">Da quanto aspettano</h2>
+                            <p class="mt-0.5 truncate text-xs text-muted-foreground" data-testid="descrizione-eta" :title="DESCRIZIONE_ETA">{{ DESCRIZIONE_ETA }}</p>
+                        </div>
+                        <!-- I riquadri arrivano con la pagina; se mancassero, il titolo e un segnaposto della loro altezza. -->
+                        <div v-if="!grafici" class="px-5 py-4" data-testid="riquadro-in-arrivo" aria-busy="true">
+                            <div class="h-[15.5rem] animate-pulse rounded-lg bg-muted/60"></div>
+                        </div>
+                        <div v-else class="px-5 py-4">
+                            <!-- La chiave su una riga (la 984 del registro delle decisioni): la scala dei rossi e degli azzurri, dal più urgente, e le righe. -->
+                            <div data-testid="chiave-eta" class="mb-3 flex items-center gap-3 whitespace-nowrap text-xs text-muted-foreground">
+                                <span class="inline-flex items-center gap-1.5"><span class="inline-flex gap-0.5"><span v-for="f in FASCE_SCADUTE_DEL_GRAFICO" :key="f"
+                                    data-testid="quadratino-scaduti" :style="quadratino(f)" class="size-2.5 rounded-[2px] bg-(--chiaro) dark:bg-(--scuro)"></span></span>scaduti</span> <span
+                                    class="inline-flex items-center gap-1.5"><span class="inline-flex gap-0.5"><span v-for="f in FASCE_IN_ARRIVO_DEL_GRAFICO" :key="f"
+                                    data-testid="quadratino-in-arrivo" :style="quadratino(f)" class="size-2.5 rounded-[2px] bg-(--chiaro) dark:bg-(--scuro)"></span></span>in arrivo</span> <span
+                                    v-if="conSenzaScadenza" class="inline-flex items-center gap-1.5"><span data-testid="quadratino-a-righe" :style="QUADRATINO_A_RIGHE"
+                                    class="size-2.5 rounded-[2px] [--fondo:var(--fondo-chiaro)] [--riga:var(--riga-chiaro)] dark:[--fondo:var(--fondo-scuro)] dark:[--riga:var(--riga-scuro)]"></span>senza scadenza</span>
+                            </div>
+                            <div class="relative h-44" role="img" :aria-label="descrizioneEta(grafici)" data-testid="grafico-eta">
+                                <GraficoDellInbox grafico="eta" :grafici="grafici" :scelta="filtri.quando" @scegli="scegliFascia" />
+                            </div>
+                            <!-- Che cosa è a righe, su una riga sola (la 982 e la 984 del registro delle decisioni); intera nel suggerimento. -->
+                            <p v-if="testoSottoIlGrafico(grafici.fuori)" data-testid="sotto-il-grafico" class="mt-3 truncate max-md:whitespace-normal text-xs text-muted-foreground"
+                                :title="testoSottoIlGrafico(grafici.fuori)">{{ testoSottoIlGrafico(grafici.fuori) }}</p>
+                        </div>
+                    </section>
+
+                    <section :class="RIQUADRO">
+                        <div class="border-b border-border/60 px-5 py-3.5">
+                            <h2 class="text-sm font-semibold text-foreground">Per tipo</h2>
+                            <p class="mt-0.5 text-xs text-muted-foreground">Un clic su un tipo filtra.</p>
+                        </div>
+                        <div v-if="!grafici || !graficiNelRiquadro" class="px-5 py-4" data-testid="riquadro-in-arrivo" aria-busy="true">
+                            <div class="h-24 animate-pulse rounded-lg bg-muted/60"></div>
+                        </div>
+                        <div v-else class="px-5 py-4">
+                            <div class="relative" :style="{ height: `${Math.max(3, graficiNelRiquadro.tipi.length) * 1.75 + 1}rem` }" role="img"
+                                :aria-label="descrizioneTipi(grafici)" data-testid="grafico-tipi">
+                                <GraficoDellInbox grafico="tipi" :grafici="graficiNelRiquadro" :scelta="filtri.tipo" @scegli="(t) => alterna('tipo', t)" />
+                            </div>
+                            <button v-if="altriTipi" type="button" data-testid="altri-tipi" class="mt-2 cursor-pointer text-xs font-semibold text-foreground underline-offset-4 hover:underline"
+                                @click="finestraTipi = true">{{ testoAltriTipi(altriTipi) }}</button>
+                        </div>
+                    </section>
+
+                    <section :class="RIQUADRO">
+                        <div class="border-b border-border/60 px-5 py-3.5">
+                            <h2 class="text-sm font-semibold text-foreground">Dove si accumulano</h2>
+                            <p class="mt-0.5 text-xs text-muted-foreground">I condomini con più compiti aperti. Un clic filtra.</p>
+                        </div>
+                        <div v-if="!dove" class="space-y-2 px-5 py-4" data-testid="riquadro-in-arrivo" aria-busy="true">
+                            <div v-for="n in 3" :key="n" class="h-5 animate-pulse rounded-md bg-muted/60"></div>
+                        </div>
+                        <div v-else class="space-y-0.5 px-3.5 py-3">
                             <component :is="d.condominio_id ? 'button' : 'div'" v-for="d in dove" :key="d.condominio_id ?? 'generale'" data-testid="dove"
                                 :type="d.condominio_id ? 'button' : undefined"
-                                class="grid w-full grid-cols-[minmax(0,1fr)_6rem_2rem] items-center gap-3 rounded-md px-1 py-1 text-left text-sm"
-                                :class="d.condominio_id ? 'hover:bg-slate-50 dark:hover:bg-slate-800/50' : ''"
+                                class="grid w-full grid-cols-[minmax(0,1fr)_6rem_2rem] items-center gap-3 rounded-md px-1.5 py-1 text-left text-[13px]"
+                                :class="d.condominio_id ? 'cursor-pointer hover:bg-muted/50' : ''"
                                 :title="d.condominio_id ? undefined : 'I compiti senza un condominio'"
                                 @click="d.condominio_id && vai({ condominio_id: d.condominio_id })">
-                                <span class="flex min-w-0 items-center gap-1.5 truncate text-slate-700 dark:text-slate-200">
-                                    <Building2 v-if="d.condominio_id" class="h-3.5 w-3.5 shrink-0 text-slate-400" />{{ d.nome }}
-                                </span> <span class="h-2 overflow-hidden rounded-sm bg-slate-100 dark:bg-slate-800">
-                                    <span class="block h-full rounded-sm bg-indigo-400 dark:bg-indigo-500" :style="{ width: `${Math.round((d.valore / massimoDove) * 100)}%` }"></span>
-                                </span> <span class="text-right font-semibold tabular-nums text-slate-900 dark:text-white">{{ numero(d.valore) }}</span>
+                                <span class="min-w-0 truncate text-foreground">{{ d.nome }}</span> <span class="h-1.5 overflow-hidden rounded-sm bg-muted">
+                                    <span class="block h-full rounded-sm bg-foreground/70" :style="{ width: `${Math.round((d.valore / massimoDove) * 100)}%` }"></span>
+                                </span> <span class="text-right text-xs font-semibold tabular-nums text-foreground">{{ numero(d.valore) }}</span>
                             </component>
-                            <p v-if="!dove.length" class="text-xs text-slate-500 dark:text-slate-400">Nessun compito aperto.</p>
-                            <button v-if="filtri.condominio_id" type="button" class="pt-1 text-xs font-bold text-indigo-600 hover:underline dark:text-indigo-400"
+                            <p v-if="!dove.length" class="px-1.5 text-xs text-muted-foreground">Nessun compito aperto.</p>
+                            <button v-if="filtri.condominio_id" type="button" class="cursor-pointer px-1.5 pt-1 text-xs font-semibold text-foreground underline-offset-4 hover:underline"
                                 @click="vai({ condominio_id: null })">Tutti i condomini</button>
                         </div>
                     </section>
@@ -431,76 +567,32 @@ const PULSANTE = 'inline-flex h-8 items-center gap-1.5 rounded-lg border border-
         </div>
 
         <SeiMesiCassetto v-model:open="cassettoAperto" :stato="seiMesi" :condominio="nomeDelCondominio" @riprova="seiMesi.riprova" />
+        <!-- Il cassetto «Statistiche» si monta la prima volta che lo si apre: Chart.js e i suoi grafici arrivano solo allora. -->
+        <StatisticheDellInbox v-if="statisticheMontate" v-model:open="statisticheAperte" :statistiche="statistiche ?? null" :periodo="periodo"
+            :condominio="nomeDelCondominio" @periodo="scegliPeriodo" />
         <ActionInboxGuide v-model:open="mostraGuida" />
 
         <!-- Tutti i tipi aperti, quando sono più delle 8 barre del riquadro «Per tipo»: un clic su un tipo filtra l'elenco, come una barra. -->
         <Dialog v-model:open="finestraTipi">
             <DialogContent :show-close-button="false" class="max-h-[92dvh] gap-0 overflow-y-auto p-0 sm:max-w-[480px]" data-testid="finestra-tipi">
-                <DialogHeader class="space-y-0 border-b border-slate-100 px-5 py-4 text-left dark:border-slate-800">
+                <DialogHeader class="space-y-0 border-b border-border/60 px-5 py-4 text-left">
                     <div class="flex items-start justify-between gap-3">
-                        <DialogTitle class="text-lg font-bold text-slate-900 dark:text-white">Per tipo</DialogTitle>
-                        <DialogClose class="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-bold text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200">
-                            <X class="h-4 w-4" /> Chiudi
-                        </DialogClose>
+                        <DialogTitle>Per tipo</DialogTitle>
+                        <DialogClose :class="CROCETTA"><X class="size-4" aria-hidden="true" /><span class="sr-only">Chiudi</span></DialogClose>
                     </div>
-                    <DialogDescription class="mt-2 text-sm text-slate-600 dark:text-slate-300">Tutti i tipi dei compiti aperti, dal più numeroso. Un clic su un tipo filtra l'elenco.</DialogDescription>
+                    <DialogDescription class="mt-1 text-xs text-muted-foreground">Tutti i tipi dei compiti aperti, dal più numeroso. Un clic su un tipo filtra l'elenco.</DialogDescription>
                 </DialogHeader>
-                <div class="grid gap-1 px-3 py-3">
-                    <button v-for="t in grafici.tipi" :key="t.tipo" type="button" data-testid="voce-tipo" :aria-pressed="filtri.tipo === t.tipo"
-                        class="grid grid-cols-[minmax(0,1fr)_5rem] items-center gap-3 rounded-md px-2 py-1.5 text-left text-sm hover:bg-slate-50 dark:hover:bg-slate-800"
-                        :class="filtri.tipo === t.tipo ? 'bg-indigo-50 font-semibold text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300' : 'text-slate-700 dark:text-slate-200'"
+                <div class="grid gap-0.5 px-3 py-3">
+                    <button v-for="t in grafici?.tipi ?? []" :key="t.tipo" type="button" data-testid="voce-tipo" :aria-pressed="filtri.tipo === t.tipo"
+                        class="grid cursor-pointer grid-cols-[minmax(0,1fr)_5rem] items-center gap-3 rounded-md px-2 py-1.5 text-left text-[13px] text-foreground hover:bg-muted/50"
+                        :class="filtri.tipo === t.tipo ? 'bg-muted font-semibold' : ''"
                         @click="scegliTipo(t.tipo)">
-                        <span class="truncate">{{ t.etichetta }}</span> <span class="text-right font-semibold tabular-nums">{{ numero(t.valore) }}</span>
+                        <span class="truncate">{{ t.etichetta }}</span> <span class="text-right text-xs font-semibold tabular-nums">{{ numero(t.valore) }}</span>
                     </button>
                 </div>
             </DialogContent>
         </Dialog>
-        <RisposteDelCompito ref="risposte" :oggi="oggi ?? ''" />
+        <RisposteDelCompito ref="risposte" :oggi="oggi ?? ''" :ottimista="toglieIlCompito" :se-rifiutata="rileggiLElenco" />
         <EmailFermeDialog v-model:open="fermeAperta" :richiesta="ferme" @deciso="decisoSulleFerme" />
     </AppLayout>
 </template>
-
-<style>
-/* Il menu dell'ordine: alto come la ricerca accanto, con il testo del riquadro, e leggibile nel tema scuro. Solo qui. */
-.menu-inbox .v-select {
-    --vs-font-size: 0.875rem;
-    --vs-line-height: 1.25;
-    --vs-border-radius: 0.375rem;
-    --vs-border-color: var(--input);
-    --vs-controls-color: rgb(100 116 139);
-    background: transparent;
-}
-.menu-inbox .vs__dropdown-toggle {
-    min-height: 2.25rem;
-    padding: 0;
-    align-items: center;
-}
-.menu-inbox .vs__selected-options {
-    align-items: center;
-    padding-left: 6px;
-}
-.menu-inbox .vs__selected,
-.menu-inbox .vs__search {
-    margin: 0 !important;
-    padding-top: 0 !important;
-    padding-bottom: 0 !important;
-}
-.menu-inbox .vs__actions {
-    padding: 0 8px 0 4px;
-}
-.menu-inbox .vs__open-indicator {
-    transform: scale(0.75);
-}
-.menu-inbox .vs--open .vs__open-indicator {
-    transform: rotate(180deg) scale(0.75);
-}
-.dark .menu-inbox .v-select {
-    --vs-dropdown-bg: rgb(15 23 42);
-    --vs-dropdown-color: rgb(226 232 240);
-    --vs-dropdown-option-color: rgb(226 232 240);
-    --vs-selected-color: rgb(226 232 240);
-    --vs-search-input-color: rgb(226 232 240);
-    --vs-controls-color: rgb(148 163 184);
-    --vs-border-color: rgb(51 65 85);
-}
-</style>

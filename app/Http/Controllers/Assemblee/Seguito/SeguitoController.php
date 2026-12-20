@@ -103,7 +103,7 @@ class SeguitoController extends Controller
         CoseDaFare::crea($delibera, \App\Enums\Assemblee\TipoCosaDaFare::FUORI_DAL_PROGRAMMA, $dati['testo'], $dati['entro_il'] ?? null, $dati['a_chi'] ?? null,
             isset($dati['assegnato_a']) ? (int) $dati['assegnato_a'] : null, $request->user());
 
-        return back()->with($this->flashSuccess(isset($dati['entro_il']) ? 'Cosa da fare aggiunta, con il compito nell\'Action inbox.' : 'Cosa da fare aggiunta.'));
+        return back()->with($this->flashSuccess(isset($dati['entro_il']) ? 'Cosa da fare aggiunta, con il compito in «Da fare».' : 'Cosa da fare aggiunta.'));
     }
 
     /** «Segna eseguita»: il giorno, la nota, il documento facoltativo. */

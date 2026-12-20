@@ -67,7 +67,7 @@ describe('i modelli del verbale', () => {
         w = mount(ModelliDelVerbale, { attachTo: document.body, props: { verbale: sezione, condomini: [], puoModificare: true, filtroCondominio: null } });
         expect(testo()).toContain('Testo del programma');
         expect(testo()).toContain('Non si modifica');
-        expect(testo()).toContain('cambiato da Andrea Costa il 20/10/2026');
+        expect(testo()).toContain('Cambiato da Andrea Costa il 20/10/2026');
         await w.find('[data-testid="duplica-programma-verbale"]').trigger('click');
         await flushPromises();
         expect(testo()).toContain('Prima dei punti');
@@ -81,9 +81,9 @@ describe('i modelli del verbale', () => {
             prima: sezione.testo_del_programma.prima }), expect.anything());
     });
 
-    test('la pagina dei modelli ha la sezione del verbale, e il filtro per tipo la sceglie', () => {
+    test('la pagina dei modelli ha la sezione del verbale, nella sua scheda', () => {
         const s = readFileSync(resolve(process.cwd(), 'resources/js/pages/impostazioni/ModelliLettere.vue'), 'utf8');
-        expect(s).toContain('<option v-if="verbale" value="verbale">Il verbale dell\'assemblea</option>');
-        expect(s).toMatch(/<ModelliDelVerbale v-if="verbale && \(filtroTipo === '' \|\| filtroTipo === 'verbale'\)"/);
+        expect(s).toContain('...(props.verbale ? [{ chiave: \'verbale\' as Scheda, nome: \'Il verbale dell\\\'assemblea\'');
+        expect(s).toMatch(/<ModelliDelVerbale v-if="verbale && scheda === 'verbale'"/);
     });
 });

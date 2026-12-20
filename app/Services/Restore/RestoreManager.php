@@ -13,6 +13,7 @@ use App\Events\Restore\RestoreStarted;
 use App\Models\Backup;
 use App\Models\User;
 use App\Services\Backup\BackupManager;
+use App\Services\Backup\FileSelector;
 use App\Services\Backup\Support\StepBudget;
 use App\Services\RegistroModifiche\Autore;
 use App\Services\Restore\Exceptions\ImportInterruptedException;
@@ -909,7 +910,7 @@ class RestoreManager
         $oldRoot = $this->tmpRoot($state).'/old/storage-app';
         File::ensureDirectoryExists($oldRoot);
 
-        $backupsDirName = basename(config('filesystems.disks.'.config('backup.disk', 'backups').'.root', 'backups'));
+        $backupsDirName = $this->nomeDellaCartellaDeiBackup();
 
         foreach (File::directories($liveRoot) as $directory) {
             $name = basename($directory);
@@ -929,11 +930,20 @@ class RestoreManager
     }
 
     /**
+     * I file estratti da copiare sopra storage/app, senza la cartella dei backup.
+     *
+     * storage/app/backups non si tocca MAI, come in setCurrentFilesAside(). L'esclusione protegge da un archivio con i nomi giusti che
+     * contiene la cartella dei backup: per esempio quando il disco dei backup ha una cartella diversa da storage/app/backups, che
+     * `config('backup.exclude')` non toglie dal backup. Gli archivi di prima, `tmp` e la password salvata finirebbero sopra quelli vivi a
+     * ripristino in corso. I backup vecchi fatti su Windows, con `\` nei nomi, non arrivano fin qui: li ferma già
+     * `ArchiveReader::assertSafeEntryName()`.
+     *
      * @return array<int, string> percorsi relativi a files/storage/app
      */
     private function extractedFileList(string $extractedRoot): array
     {
         $files = [];
+        $cartellaDeiBackup = $this->nomeDellaCartellaDeiBackup();
 
         $iterator = new \RecursiveIteratorIterator(
             new \RecursiveDirectoryIterator($extractedRoot, \RecursiveDirectoryIterator::SKIP_DOTS),
@@ -944,13 +954,33 @@ class RestoreManager
 
         foreach ($iterator as $item) {
             if ($item->isFile()) {
-                $files[] = substr($item->getPathname(), $prefix);
+                $relativo = substr($item->getPathname(), $prefix);
+
+                if (self::nellaCartellaDeiBackup($relativo, $cartellaDeiBackup)) {
+                    continue;
+                }
+
+                $files[] = $relativo;
             }
         }
 
         sort($files); // ordine stabile: la ripresa per indice è deterministica
 
         return $files;
+    }
+
+    /** Il nome della cartella dei backup dentro storage/app (di serie `backups`). */
+    private function nomeDellaCartellaDeiBackup(): string
+    {
+        return basename(config('filesystems.disks.'.config('backup.disk', 'backups').'.root', 'backups'));
+    }
+
+    /** Se un percorso relativo a storage/app sta nella cartella dei backup; su Windows le cartelle sono unite da `\`. */
+    private static function nellaCartellaDeiBackup(string $relativo, string $cartella): bool
+    {
+        $relativo = FileSelector::percorsoNellArchivio($relativo);
+
+        return $relativo === $cartella || str_starts_with($relativo, $cartella.'/');
     }
 
     /* ------------------------------------------------------------------

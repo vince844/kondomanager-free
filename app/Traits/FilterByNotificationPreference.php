@@ -5,8 +5,8 @@
 
 namespace App\Traits;
 
+use App\Support\Notifiche\PreferenzeDegliAvvisi;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Facades\Config;
 
 trait FilterByNotificationPreference
 {
@@ -29,10 +29,8 @@ trait FilterByNotificationPreference
             return $query
                 ->with(['user.notificationPreferences', 'user.roles.permissions', 'user.permissions'])
                 ->whereHas('user', function ($userQuery) use ($type, $permissionNames) {
-                    // User has enabled the notification type
-                    $userQuery->whereHas('notificationPreferences', function ($prefQuery) use ($type) {
-                        $prefQuery->where('type', $type)->where('enabled', true);
-                    });
+                    // L'avviso è acceso: la riga salvata, o il predefinito del tipo senza riga (decisione 1479, `PreferenzeDegliAvvisi`).
+                    PreferenzeDegliAvvisi::soloAccesi($userQuery, $type);
 
                     // User has the required permission (direct or via roles)
                     if ($permissionNames !== []) {
@@ -51,9 +49,7 @@ trait FilterByNotificationPreference
         // For User model itself
         return $query
             ->with(['notificationPreferences', 'roles.permissions', 'permissions'])
-            ->whereHas('notificationPreferences', function ($prefQuery) use ($type) {
-                $prefQuery->where('type', $type)->where('enabled', true);
-            })
+            ->where(fn ($utenti) => PreferenzeDegliAvvisi::soloAccesi($utenti, $type))
             ->when($permissionNames !== [], function ($query) use ($permissionNames) {
                 $query->where(function ($query) use ($permissionNames) {
                     $query->whereHas('permissions', function ($permQuery) use ($permissionNames) {
@@ -74,8 +70,7 @@ trait FilterByNotificationPreference
      */
     protected function getRequiredPermissionsForNotification(string $type): array
     {
-        $types = collect(Config::get('notifications.types.common', []))
-            ->merge(Config::get('notifications.types.admin', []));
+        $types = PreferenzeDegliAvvisi::tipi();
 
         $permesso = $types[$type]['permission'] ?? null;
 

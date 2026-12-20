@@ -45,7 +45,10 @@ return [
         'take_photo' => 'Take a photo',
         'preparing' => 'Preparing photos…',
         'photo_hint' => 'Photos are resized and stripped of location data.',
-        'photo_short' => 'Photo',
+        // The «Select files» box of the «zona» form (decision 1461 (4)).
+        'zona_titolo' => 'Select files',
+        'zona_frase' => 'Drag the files here or click to select them.',
+        'zona_frase_tocco' => 'Tap to choose the files.',
         'selected_files' => 'Selected files',
         'remove_file' => 'Remove',
     ],

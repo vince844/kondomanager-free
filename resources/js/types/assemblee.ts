@@ -485,8 +485,12 @@ export interface DelegaDellaSala {
   /** Oltre il quinto con «Decide il presidente»: la decide all'apertura (gesto `delega_decidi`). */
   da_decidere: boolean;
   documento_id: number | null;
-  /** L'indirizzo per aprire la scansione (`admin.gestionale.assemblee.deleghe.scansione`), o null senza scansione. */
+  /** L'indirizzo per aprire la scansione (`admin.gestionale.assemblee.deleghe.scansione`), o null senza scansione; per quella data dal portale con l'accesso, il suo PDF. */
   scansione?: string | null;
+  /** Dal portale: come è firmata (decisione 1541); null per le altre. */
+  firma?: 'accesso' | 'mano' | null;
+  /** Dal portale: quando è arrivata, `AAAA-MM-GG HH:MM` (ora di Roma); null per le altre. */
+  mandata_il?: string | null;
 }
 
 export interface ChiPortaLaTesta {
@@ -1012,4 +1016,18 @@ export interface ConfermaDelSeguito {
   altre?: { delibera_id: number; testo: string; entro_il?: string | null; a_chi?: AChiMemo; assegnato_a?: number | null }[];
   /** Per delibera approvata con modifiche: «che cosa ha cambiato l'assemblea». */
   modifiche?: Record<number, string>;
+}
+
+/** Una riga del portale dei condòmini nelle pagine dello studio (tappa 15, decisione 684): l'interruttore, «Adesso: …» e il gesto PATCH (`acceso`, e `motivo` se si toglie). */
+export interface StatoDelPortale {
+  acceso: boolean;
+  /** Si legge dopo «Adesso: »: «i convocati la vedono nel portale dal 19/12/2026.» */
+  adesso: string;
+  si_puo: boolean;
+  perche: string | null;
+  rotta: string;
+  /** Solo per «Deleghe dal portale» (decisione 1541): «Come si firmano», solo a mano o anche con l'accesso, con la sua frase e la rotta (PATCH `solo_a_mano`). */
+  solo_a_mano?: boolean;
+  firma_adesso?: string;
+  firma_rotta?: string;
 }

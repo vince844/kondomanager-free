@@ -38,7 +38,8 @@ test('ogni valore del menu apre la pagina con quelle righe e tiene i filtri', fu
         $props = $risposta->viewData('page')['props'];
 
         expect($props['allegati']['per_page'])->toBe($righe, "{$righe} righe per pagina")
-            ->and($props['filtri']['tipo'])->toBe('segnalazioni')
+            // Nella pagina nuova (decisione 940) il tipo senza un elemento diventa la voce del menu dei filtri.
+            ->and($props['filtri']['filtri'])->toBe(['segnalazioni'])
             ->and($props['filtri']['condominio_id'])->toBe($this->aurora->id)
             ->and(collect($props['allegati']['data'])->pluck('nome')->all())->toBe(['foto-cancello.jpg']);
     }

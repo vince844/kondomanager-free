@@ -30,6 +30,8 @@ interface NavItemBase {
 export interface LinkItem extends NavItemBase {
     type: 'link';
     href: string;
+    /** La frase sotto il nome, nella tendina del menu in alto (decisione 1444). */
+    frase?: string;
 }
 
 // NavItem parent con children

@@ -27,7 +27,7 @@
  * pagina e il salvataggio rispondono 403, prima degli errori sui campi (`SchedaSoloNellaPortataTest.php`).
  *
  * Ogni richiesta è mandata come la manda la sua pagina: la scheda intera (`ModificaUtente.vue`), i comandi
- * dell'elenco (`DataTableRowActions.vue`), la revoca dal collegamento della scheda, le pagine dei ruoli,
+ * dell'elenco (il menu «…» di `components/utenti/CardUtente.vue`), la revoca diretta (`users.permissions.destroy`: dalla decisione 950 la scheda toglie un permesso dalla tendina), le pagine dei ruoli,
  * il modulo delle impostazioni generali.
  *
  * ## Cosa questo file NON copre

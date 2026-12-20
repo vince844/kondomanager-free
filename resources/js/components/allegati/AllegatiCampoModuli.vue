@@ -7,9 +7,10 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 import { computed, ref } from 'vue';
 import { Button } from '@/components/ui/button';
 import InputError from '@/components/InputError.vue';
-import { Camera, Files, Info, X } from 'lucide-vue-next';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { Camera, Files, X } from 'lucide-vue-next';
 import { trans, transChoice } from 'laravel-vue-i18n';
+import FileScelti from '@/components/file/FileScelti.vue';
+import RiquadroDiCaricamento from '@/components/file/RiquadroDiCaricamento.vue';
 import { preparaImmagine } from '@/lib/allegati/preparaImmagine';
 
 interface Props {
@@ -19,8 +20,8 @@ interface Props {
     limiteFile?: string;
     formati?: string[];
     error?: string;
-    // «zona»: nel riquadro della scheda il caricamento chiude come «Scrivi un commento…» del riquadro accanto (decisione 464); i moduli
-    // «Nuova segnalazione» e «Nuova comunicazione» restano con l'etichetta e il pulsante («campo», di serie).
+    // «zona»: il riquadro comune «Seleziona i file» con i file scelti in riquadri (decisioni 1461 (4) e 1462 (2)), nei moduli «Nuova segnalazione»
+    // e «Nuova comunicazione» dello studio e nel riquadro «Allegati» della scheda; «campo», di serie, è la forma dei moduli del portale.
     aspetto?: 'campo' | 'zona';
 }
 
@@ -71,8 +72,8 @@ const formatiEtichetta = computed(() =>
     props.formati.map((ext) => ext.toUpperCase()).join(', ')
 );
 
-// I formati e i posti della zona del riquadro: nel suggerimento della «i» e, per chi non vede, nella descrizione del pulsante (decisione 464).
-const idSuggerimento = `allegati-suggerimento-${Math.random().toString(36).slice(2, 9)}`;
+// L'id del campo file della zona: il riquadro lo usa per l'etichetta, la descrizione e lo scorrimento al primo errore.
+const idCampo = `allegati-file-${Math.random().toString(36).slice(2, 9)}`;
 
 const postiDisponibili = computed(() =>
     Math.max(0, props.rimasti - props.modelValue.length)
@@ -98,7 +99,7 @@ function formattaDimensione(bytes: number): string {
 }
 
 async function elaboraFile(
-    fileList: FileList | null,
+    fileList: FileList | File[] | null,
     opzioni: { scattata?: boolean } = {},
 ) {
     if (!fileList || fileList.length === 0) {
@@ -167,78 +168,58 @@ function rimuoviFile(indice: number) {
 
 <template>
     <div class="space-y-3">
+        <!-- La forma «zona» (decisioni 1461 (4) e 1462 (2)): il riquadro comune «Seleziona i file», che apre la scelta dei file con un clic, un tocco o
+             la tastiera e prende i file trascinati; sotto, i formati e i posti rimasti, e la frase delle foto. Dove lo schermo si tocca, «Scatta una foto»
+             sta dentro il riquadro (decisione 484: la foto si prepara come prima, rimpicciolita e senza la posizione). -->
         <div v-if="aspetto === 'zona'">
-            <input
-                ref="inputRef"
-                type="file"
-                multiple
+            <RiquadroDiCaricamento
+                :id="idCampo"
+                data-zona-allegati
+                :titolo="trans('allegati.upload.zona_titolo')"
+                :frase="trans('allegati.upload.zona_frase')"
+                :frase-al-tocco="trans('allegati.upload.zona_frase_tocco')"
+                :riga="suggerimento"
+                :nota="haImmagini ? trans('allegati.upload.photo_hint') : undefined"
                 :accept="acceptAttr"
-                class="hidden"
-                :disabled="postiDisponibili <= 0 || inPreparazione"
-                @change="onSelezionaFile"
-            />
-            <input
-                v-if="mostraScattaFoto"
-                ref="cameraRef"
-                type="file"
-                accept="image/*"
-                capture="environment"
-                data-campo="fotocamera"
-                class="hidden"
-                :disabled="postiDisponibili <= 0 || inPreparazione"
-                @change="onScattaFoto"
-            />
-            <!-- Decisione 484: dove lo schermo si tocca, accanto alla barra un tasto «Foto», alto quanto lei e con lo stesso tratteggio. La barra
-                 resta un pulsante a sé: una riga con la barra larga e il tasto stretto. Al computer la barra resta sola, com'era.
-                 1.12.0-beta.12 (H4): con il tasto «Foto» la barra e il tasto hanno margini e spazi più stretti, così a 375 px «Aggiungi allegati» si legge
-                 intero (prima «Aggiungi all…»); al computer, senza il tasto, la barra resta com'era. -->
-            <div class="flex items-stretch gap-2">
-                <button
-                    type="button"
-                    data-zona-allegati
-                    :aria-describedby="idSuggerimento"
-                    :disabled="postiDisponibili <= 0 || inPreparazione"
-                    @click="inputRef?.click()"
-                    :class="mostraScattaFoto ? 'gap-2 px-3' : 'gap-3 px-4'"
-                    class="min-h-10 min-w-0 flex-1 flex items-center py-3 rounded-lg border border-dashed border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-400 dark:text-slate-500 hover:border-slate-300 dark:hover:border-slate-600 hover:text-slate-600 dark:hover:text-slate-300 transition-all disabled:opacity-50 disabled:pointer-events-none"
-                >
-                    <Files class="w-4 h-4 shrink-0" />
-                    <span class="truncate">{{ trans('allegati.upload.label') }}</span>
-                    <TooltipProvider>
-                        <Tooltip :delay-duration="200">
-                            <TooltipTrigger as-child>
-                                <span data-info-allegati class="ml-auto inline-flex text-slate-400 hover:text-slate-600 dark:hover:text-slate-300">
-                                    <Info class="w-4 h-4" />
-                                </span>
-                            </TooltipTrigger>
-                            <TooltipContent side="top" :side-offset="5" class="max-w-xs space-y-1">
-                                <p class="text-xs tabular-nums">{{ suggerimento }}</p>
-                                <p v-if="haImmagini" class="text-xs">{{ trans('allegati.upload.photo_hint') }}</p>
-                            </TooltipContent>
-                        </Tooltip>
-                    </TooltipProvider>
-                </button>
-                <button
-                    v-if="mostraScattaFoto"
-                    type="button"
-                    data-azione="foto-zona"
-                    :aria-label="trans('allegati.upload.take_photo')"
-                    :disabled="postiDisponibili <= 0 || inPreparazione"
-                    @click="cameraRef?.click()"
-                    class="min-h-10 shrink-0 inline-flex items-center gap-2 px-3 rounded-lg border border-dashed border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-500 dark:text-slate-400 hover:border-slate-300 dark:hover:border-slate-600 hover:text-slate-700 dark:hover:text-slate-200 transition-all disabled:opacity-50 disabled:pointer-events-none"
-                >
-                    <Camera class="w-4 h-4 shrink-0" />
-                    <span>{{ trans('allegati.upload.photo_short') }}</span>
-                </button>
-            </div>
-            <!-- P2 della Fase 1-bis della beta.12: al tocco il suggerimento della «i» non si apre, e la «i» sta dentro la barra (il tocco apre la scelta dei
-                 file). Dove c'è il tasto «Foto» i formati, i posti rimasti e la frase della foto si scrivono qui sotto, come nella forma «campo». -->
-            <p v-if="mostraScattaFoto" data-riga="suggerimento-al-tocco" class="mt-1.5 text-xs text-muted-foreground tabular-nums">
-                {{ suggerimento }} {{ trans('allegati.upload.photo_hint') }}
-            </p>
-            <span :id="idSuggerimento" class="sr-only">{{ suggerimento }}</span>
+                multiplo
+                :disabilitato="postiDisponibili <= 0 || inPreparazione"
+                :errore="Boolean(error)"
+                @scegli="(scelti: File[]) => elaboraFile(scelti, { scattata: false })"
+            >
+                <template v-if="mostraScattaFoto" #default>
+                    <input
+                        ref="cameraRef"
+                        type="file"
+                        accept="image/*"
+                        capture="environment"
+                        data-campo="fotocamera"
+                        class="hidden"
+                        :disabled="postiDisponibili <= 0 || inPreparazione"
+                        @change="onScattaFoto"
+                    />
+                    <!-- Decisione 296 (F2): dove il puntatore è un dito il pulsante è alto 40 px; al computer non c'è. -->
+                    <button
+                        type="button"
+                        data-azione="foto-zona"
+                        :disabled="postiDisponibili <= 0 || inPreparazione"
+                        class="inline-flex h-[30px] cursor-pointer items-center gap-1.5 rounded-lg border border-neutral-300 bg-card px-2.5 text-xs font-semibold text-foreground shadow-2xs transition-colors hover:bg-muted/70 disabled:pointer-events-none disabled:opacity-50 pointer-coarse:h-10 pointer-coarse:px-3 dark:border-neutral-700 dark:bg-neutral-800 dark:hover:bg-neutral-700"
+                        @click="cameraRef?.click()"
+                    >
+                        <Camera class="size-3.5 shrink-0" aria-hidden="true" />
+                        <span>{{ trans('allegati.upload.take_photo') }}</span>
+                    </button>
+                </template>
+            </RiquadroDiCaricamento>
             <!-- Decisione 296 (F3): la regione c'è sempre, così il lettore di schermo annuncia la frase quando compare. -->
             <p role="status" class="text-xs text-muted-foreground" :class="inPreparazione ? 'mt-1.5' : ''"><span v-if="inPreparazione" data-stato="preparazione">{{ trans('allegati.upload.preparing') }}</span></p>
+            <FileScelti
+                :file="modelValue"
+                :disabilitato="inPreparazione"
+                :togli="trans('allegati.upload.remove_file')"
+                :etichetta="trans('allegati.upload.selected_files')"
+                class="mt-3"
+                @togli="rimuoviFile"
+            />
         </div>
 
         <div v-else class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -315,7 +296,7 @@ function rimuoviFile(indice: number) {
             </div>
         </div>
 
-        <ul v-if="modelValue.length > 0" class="divide-y rounded-md border bg-muted/20">
+        <ul v-if="aspetto !== 'zona' && modelValue.length > 0" class="divide-y rounded-md border bg-muted/20">
             <li
                 v-for="(file, index) in modelValue"
                 :key="`${file.name}-${index}`"
@@ -341,6 +322,6 @@ function rimuoviFile(indice: number) {
             </li>
         </ul>
 
-        <InputError v-if="error" :message="error" />
+        <InputError v-if="error" data-errore="allegati" :message="error" />
     </div>
 </template>

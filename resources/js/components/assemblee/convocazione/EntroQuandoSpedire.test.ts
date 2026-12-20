@@ -84,7 +84,7 @@ describe('la data proposta: «Entro quando spedire» e «Come conto» affiancati
         expect(giornoMostrato(w!.get('#raccomandate-entro'))).toBe('03/12/2026');
         const righe = w!.get('[data-testid="righe-aiuto"]');
         expect(righe.text().replace(/\s+/g, ' ')).toContain('Puoi scegliere un altro giorno, da oggi in poi: si salva quando lo cambi.');
-        expect(righe.text().replace(/\s+/g, ' ')).toContain('Il compito «Spedire la convocazione entro il 03/12» è nell\'Action inbox; il promemoria per email arriva martedì 01/12 e giovedì 03/12.');
+        expect(righe.text().replace(/\s+/g, ' ')).toContain('Il compito «Spedire la convocazione entro il 03/12» è in «Da fare»; il promemoria per email arriva martedì 01/12 e giovedì 03/12.');
         // Righe leggere, non più riquadri grigi.
         expect(righe.findAll('p').every((p) => !p.classes().includes('border'))).toBe(true);
         expect(w!.get('[data-testid="giorni-di-posta"]').text().replace(/\s+/g, ' ')).toBe('Giorni di posta dello studio: 3 lavorativi · Cambia');
@@ -158,7 +158,7 @@ describe('una data scelta: «Come conto» segue la data', () => {
         expect(conto).toContain('Come conto martedì 01/12');
         expect(w!.get('[data-testid="esito-conto"]').text().replace(/\s+/g, ' ')).toBe('Arriva in tempo, con 5 giorni di margine sul 09/12.');
         expect(conto).toContain('Che cosa segue la data che scegli');
-        expect(conto).toContain('Il compito nell\'Action inbox: «Spedire la convocazione entro il 01/12».');
+        expect(conto).toContain('Il compito in «Da fare»: «Spedire la convocazione entro il 01/12».');
         expect(conto).toContain('Il promemoria per email: venerdì 27/11 e martedì 01/12.');
         expect(conto).toContain('Le raccomandate stampate: nella tabella dei convocati, «entro il 01/12».');
         expect(conto).not.toContain('Conto prudente');

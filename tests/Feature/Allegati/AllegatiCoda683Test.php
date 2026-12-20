@@ -52,6 +52,16 @@ test('1. i quattro moduli di creazione ricevono il limite vero di un file e i fo
             continue; // il portale delle comunicazioni può non avere il modulo per chi non ha il permesso: qui conta chi lo apre
         }
         $props = $risposta->assertOk()->viewData('page')['props'];
+        if ($rotta === 'user.segnalazioni.create') {
+            // Dalla 1.13.0-beta.5 la nuova segnalazione del portale è la finestra dell'elenco (`nuova`, contratto `NuovaSegnalazione`): il numero
+            // di file è `massimo_foto`; il limite di un file e i formati sono quelli della richiesta che riceve la finestra, gli stessi della scheda.
+            $regole = (new \App\Http\Requests\Portale\MandaSegnalazioneDalPortaleRequest)->rules();
+            expect(in_array('max:' . LimiteCaricamento::regolaMax(), $regole['allegati.*'], true))->toBeTrue("{$rotta}: il limite")
+                ->and(in_array('extensions:' . implode(',', RegoleAllegati::FORMATI), $regole['allegati.*'], true))->toBeTrue("{$rotta}: i formati")
+                ->and($props['nuova']['massimo_foto'])->toBe(RegoleAllegati::massimoPerElemento());
+
+            continue;
+        }
         expect($props['allegati_limite_file'] ?? null)->toBe(LimiteCaricamento::etichetta(), "{$rotta}: il limite")
             ->and($props['allegati_formati'] ?? null)->toBe(RegoleAllegati::FORMATI, "{$rotta}: i formati")
             ->and($props['allegati_massimo'])->toBe(RegoleAllegati::massimoPerElemento());
@@ -115,10 +125,13 @@ test('4. la scheda dice quanti file ha l\'elemento in tutto: «N / massimo» e i
     algAllegatoSalvato($s, $this->admin, 'riservato-1.pdf', false);
     algAllegatoSalvato($s, $this->admin, 'riservato-2.pdf', false);
 
+    // Dalla 1.13.0-beta.5 la scheda del portale ha le foto in `segnalazione.foto` e i posti rimasti in `segnalazione.aggiungi_foto.rimaste`
+    // (contratto `AggiungiFoto`), contati su tutti i file: il totale di 3 è dentro i rimasti, con il limite di un file accanto.
     $delCondomino = algScheda($this, $this->mario, $s);
-    expect($delCondomino['allegati'])->toHaveCount(1)
-        ->and($delCondomino['allegati_config']['totale'] ?? null)->toBe(3)
-        ->and($delCondomino['allegati_config']['rimasti'])->toBe(RegoleAllegati::massimoPerElemento() - 3);
+    expect($delCondomino['segnalazione']['foto'])->toHaveCount(1)
+        ->and(RegoleAllegati::massimoPerElemento() - $delCondomino['segnalazione']['aggiungi_foto']['rimaste'])->toBe(3)
+        ->and($delCondomino['segnalazione']['aggiungi_foto']['rimaste'])->toBe(RegoleAllegati::massimoPerElemento() - 3)
+        ->and($delCondomino['segnalazione']['aggiungi_foto']['limite'])->toBe(LimiteCaricamento::etichetta());
     // Nessun nome né id dei file che non vede.
     expect(json_encode($delCondomino))->not->toContain('riservato-1')->not->toContain('riservato-2');
 

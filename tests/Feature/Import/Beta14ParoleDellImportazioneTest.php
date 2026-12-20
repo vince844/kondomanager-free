@@ -114,7 +114,7 @@ it('(4) il PDF dice «fermato» solo per un livello che si è fermato davvero, e
 
     expect($testo)->toContain('fermato')
         ->and($testo)->toContain('non nei tuoi file')
-        ->and($testo)->toContain('era già a posto')
+        ->and($testo)->toContain('già in archivio')->not->toContain('era già a posto')
         ->and($testo)->toContain('completo');
 });
 
@@ -127,9 +127,34 @@ it('Coda 1103 (1): il PDF dice «cifre diverse, da controllare» sui saldi con u
 
     $testo = paroleTestoDelRapporto($this, $lotto);
 
-    expect($testo)->toContain('Saldi di apertura 3 0 0 cifre diverse, da controllare')
-        ->and($testo)->toContain('Unità 0 4 0 era già a posto');
+    expect($testo)->toContain('Saldi di apertura 3 0 0 0 0 cifre diverse, da controllare')
+        ->and($testo)->toContain('Unità 0 4 0 0 0 già in archivio');
 })->with(['saldi.posto_gia_occupato', 'saldi.posto_occupato_nell_in_corso']);
+
+it('Coda 1128 (b, c): il PDF divide i saltati come la pagina dell\'esito, nelle stesse colonne, e dice «già in archivio»', function () {
+    // Gli stessi file caricati di nuovo: dei 4 saldi, 3 c'erano già con la stessa cifra e 1 ha un'altra cifra e non è entrato; le unità c'erano tutte.
+    $avviso = ['codice' => 'saldi.posto_gia_occupato', 'severita' => 'avviso',
+        'messaggio' => '1 posizione ha già un saldo con una cifra diversa, e il saldo del file non è entrato: Mario Rossi su Interno 4: € 120,00 in archivio, € 150,00 nel file.'];
+    $lotto = paroleLottoConcluso([ReportType::RipartoConsuntivo->value], [
+        paroleRigaLivello('unita', 'Unità', ['gia_a_posto' => true, 'saltati' => 4]),
+        paroleRigaLivello('saldi', 'Saldi di apertura', ['gia_a_posto' => true, 'saltati' => 4, 'avvisi' => [$avviso]]),
+    ]);
+
+    // La pagina dell'esito li conta così (`SaltatiDelLotto`): il PDF deve dire gli stessi numeri.
+    expect(\App\Services\Import\SaltatiDelLotto::perLivello($lotto))->toBe([
+        'unita' => ['gia' => 4, 'ripetuti' => 0, 'fuori' => 0],
+        'saldi' => ['gia' => 3, 'ripetuti' => 0, 'fuori' => 1],
+    ]);
+
+    $testo = paroleTestoDelRapporto($this, $lotto);
+
+    // Le colonne: Nuovi, Aggiornati, C'erano già, Ripetuti nei file, Non entrati.
+    expect($testo)->toContain('Nuovi')->toContain('Aggiornati')->toContain('C\'erano già')->toContain('Ripetuti nei file')->toContain('Non entrati')
+        ->not->toContain('Saltati')->not->toContain('Creati')->not->toContain('Uniti')
+        ->and($testo)->toContain('Unità 0 0 4 0 0 già in archivio')
+        ->and($testo)->toContain('Saldi di apertura 0 0 3 0 1 cifre diverse, da controllare')
+        ->and($testo)->not->toContain('era già a posto');
+});
 
 it('(4) il PDF dice l\'origine dal tipo dei file del lotto: il modello di KondoManager non è «danea»', function () {
     $modello = paroleLottoConcluso([ReportType::ModelloManuale->value], [paroleRigaLivello('unita', 'Unità', ['creati' => 1])]);

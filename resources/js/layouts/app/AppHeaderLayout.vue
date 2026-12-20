@@ -12,6 +12,7 @@ import Footer from '@/components/Footer.vue';
 
 interface Props {
     breadcrumbs?: BreadcrumbItemType[];
+    sfondo?: 'grigio';
 }
 
 withDefaults(defineProps<Props>(), {
@@ -22,9 +23,11 @@ withDefaults(defineProps<Props>(), {
 <template>
     <AppShell class="flex-col">
         <AppHeader :breadcrumbs="breadcrumbs" />
-        <AppContent>
-            <slot />
-        </AppContent>
+        <div data-area-contenuto class="flex w-full flex-1 flex-col" :class="sfondo === 'grigio' ? 'bg-slate-50 dark:bg-zinc-950' : ''">
+            <AppContent>
+                <slot />
+            </AppContent>
+        </div>
         <Footer />
     </AppShell>
 </template>

@@ -8,7 +8,7 @@
  * posto, e si può toccare anche con la finestra modale (che spegne i tocchi fuori da sé).
  */
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { menuFuoriDallaFinestra } from './finestra';
+import { menuFuoriDallaFinestra, PICCOLO, PRINCIPALE, PULSANTE } from './finestra';
 
 const campo = (rettangolo: Partial<DOMRect>) => {
     const el = document.createElement('div');
@@ -61,5 +61,18 @@ describe('il menu di una tendina dentro una finestra', () => {
         el.getBoundingClientRect = () => ({ ...rettangolo, top: 100, bottom: 132, right: 240, width: 200, height: 32, x: 40, y: 100, toJSON: () => ({}) }) as DOMRect;
         window.dispatchEvent(new Event('scroll'));
         expect(ul.style.top).toBe('282px');
+    });
+});
+
+describe('i pulsanti delle finestre sono piccoli (decisione 1050 (6))', () => {
+    test('«PULSANTE» e «PRINCIPALE» sono alti 30 pixel, «PICCOLO» 28; nessuno da 36 o 40', () => {
+        for (const classi of [PULSANTE, PRINCIPALE]) {
+            expect(classi.split(' ')).toContain('h-[30px]');
+            expect(classi.split(' ')).toContain('text-xs');
+        }
+        expect(PICCOLO.split(' ')).toContain('h-7');
+        for (const classi of [PULSANTE, PRINCIPALE, PICCOLO]) {
+            expect(classi).not.toMatch(/(^|\s)h-(9|10)(\s|$)/);
+        }
     });
 });

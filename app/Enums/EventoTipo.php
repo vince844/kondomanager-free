@@ -94,4 +94,11 @@ enum EventoTipo: string
      * chiude `App\Services\Coda\EmailFerme`.
      */
     case EMAIL_FERME = 'email_ferme';
+
+    /**
+     * Le richieste del condòmino dal suo profilo nel portale (1.13.0-beta.5, tappa 11; decisioni 709 e 1480): eliminare l'account, correggere i dati. Un
+     * compito per richiesta, con la richiesta come `eventable`; lo leggono solo quelli che la decidono. Lo scrive `CompitoDellaRichiestaDelPortale`.
+     */
+    case RICHIESTA_ELIMINAZIONE_ACCOUNT = 'richiesta_eliminazione_account';
+    case RICHIESTA_CORREZIONE_DATI = 'richiesta_correzione_dati';
 }

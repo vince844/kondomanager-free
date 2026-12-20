@@ -47,11 +47,15 @@ final class MessaggiDelRipristino
      *
      * Serve per gli errori del sistema (un avviso di PHP su un file, la finalizzazione): quelli del ripristino stesso
      * hanno già un messaggio senza percorsi (`RestoreFileException`).
+     *
+     * Su Windows (Coda 1140) un separatore della cartella vale come «\» e come «/»: un percorso composto con «/» dopo
+     * `storage_path()` li ha tutti e due («C:\km\storage\app/backups»). Il resto del percorso, dopo «…», si scrive con
+     * «/» soltanto: «…/storage/app/x.pdf», non «…\storage/app/x.pdf».
      */
     public static function senzaPercorsi(string $messaggio): string
     {
         // Una cartella vuota (o la radice «/») resta vuota, e non toglie niente.
-        $cartelle = array_values(array_unique(array_filter(array_map(fn (string $cartella) => rtrim($cartella, '/'), [
+        $cartelle = array_values(array_unique(array_filter(array_map(fn (string $cartella) => rtrim($cartella, '/\\'), [
             base_path(),
             (string) config('backup.tmp_path'),
             (string) config('filesystems.disks.'.config('backup.disk', 'backups').'.root'),
@@ -62,12 +66,31 @@ final class MessaggiDelRipristino
         }
 
         usort($cartelle, fn (string $a, string $b) => strlen($b) <=> strlen($a));
-        $alternative = implode('|', array_map(fn (string $cartella) => preg_quote($cartella, '#'), $cartelle));
+        $alternative = implode('|', array_map(fn (string $cartella) => implode('[/\\\\]',
+            array_map(fn (string $pezzo) => preg_quote($pezzo, '#'), preg_split('#[/\\\\]#', $cartella) ?: [$cartella])), $cartelle));
 
-        $senza = preg_replace('#(^|[\s(\[{\'"`,=:;])(?:'.$alternative.')(?=/|$|[\s)\]}\'"`,;:]|\.(?:\s|$))#', '$1…', $messaggio);
+        $senza = preg_replace_callback(
+            '#(^|[\s(\[{\'"`,=:;])(?:'.$alternative.')(?=[/\\\\]|$|[\s)\]}\'"`,;:]|\.(?:\s|$))([/\\\\][^\s)\]}\'"`,;:]*)?#',
+            fn (array $m) => $m[1].'…'.strtr($m[2] ?? '', '\\', '/'),
+            $messaggio);
+
+        if ($senza !== null) {
+            return $senza;
+        }
 
         // Se l'espressione non si applica, ogni occorrenza delle cartelle sparisce: meglio un messaggio storpiato che un
-        // percorso del server fuori dal log.
-        return $senza ?? str_replace($cartelle, '…', $messaggio);
+        // percorso del server fuori dal log. Le cartelle più lunghe prima, con il separatore che le segue.
+        $togli = [];
+        foreach ($cartelle as $cartella) {
+            foreach (array_unique([$cartella, strtr($cartella, '\\', '/'), strtr($cartella, '/', '\\')]) as $scritta) {
+                $togli[$scritta.'/'] = '…/';
+                $togli[$scritta.'\\'] = '…/';
+            }
+            foreach (array_unique([$cartella, strtr($cartella, '\\', '/'), strtr($cartella, '/', '\\')]) as $scritta) {
+                $togli[$scritta] = '…';
+            }
+        }
+
+        return str_replace(array_keys($togli), array_values($togli), $messaggio);
     }
 }

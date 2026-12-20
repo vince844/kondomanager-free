@@ -100,3 +100,16 @@ function stornoVersamentoTornato(): array
 {
     return ['natura_storno' => 'versamento_tornato'];
 }
+
+/*
+| L'Action inbox come la vede chi la apre: una risposta sola, con i riquadri «Da quanto aspettano», «Per tipo» e «Dove si accumulano» (non più differiti:
+| la 983 del registro delle decisioni). Chi legge lo sceglie la prova, prima (`actingAs`).
+*/
+function inboxConIRiquadri($test, array $filtri = []): array
+{
+    $pagina = $test->get(route('admin.inbox', $filtri))->assertOk()->viewData('page');
+    expect($pagina['deferredProps'] ?? [])->not->toHaveKey('riquadri')
+        ->and($pagina['props'])->toHaveKeys(['grafici', 'dove']);
+
+    return $pagina['props'];
+}

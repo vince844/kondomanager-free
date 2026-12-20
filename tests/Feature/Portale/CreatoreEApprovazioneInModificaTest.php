@@ -39,6 +39,8 @@ use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Facades\Notification;
 use Spatie\Permission\Models\Role as SpatieRole;
 
+require_once __DIR__ . '/../../Support/elenchiDelPortale.php';
+
 beforeEach(function () {
     $this->seed(RolesAndPermissionsSeeder::class);
     Notification::fake();
@@ -296,7 +298,7 @@ test('Coda 303 — la creazione calcola ancora l\'approvazione dal permesso di c
     expect((bool) $s->is_approved)->toBeTrue()
         ->and((int) $s->created_by)->toBe($this->admin->id);
 
-    $this->actingAs($this->mario)->post(route('user.segnalazioni.store'), [
+    mandaDalPortale($this->mario, [
         'subject'       => 'Portone',
         'description'   => 'Non chiude',
         'priority'      => 'media',

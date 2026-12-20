@@ -36,7 +36,7 @@ const CASO: RigaFerma[] = [
 describe('un invio in coda da più di un\'ora', () => {
     test('con una coda vera guarda il pianificatore e dice che dopo 3 giorni si ferma', () => {
         expect(inCodaDaUnOra(false)).toBe('Di solito vuol dire che il pianificatore non gira: la dashboard lo dice, con che cosa fare. Dopo 3 giorni non partono più da sole: '
-            + 'si fermano e decidi tu nell\'Action inbox.');
+            + 'si fermano e decidi tu in «Da fare».');
     });
 
     test('con le email che partono mentre la pagina aspetta non nomina il pianificatore né i 3 giorni', () => {

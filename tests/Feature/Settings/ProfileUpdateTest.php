@@ -7,8 +7,22 @@ use App\Models\User;
 
 uses(\Illuminate\Foundation\Testing\RefreshDatabase::class);
 
-test('profile page is displayed', function () {
+// La pagina «Profilo» delle impostazioni è dello studio: dalla 1.13.0-beta.5 (tappa 11) chi viene dal portale va al suo profilo, e un account
+// senza ruolo è del portale. Qui l'account è di una collaboratrice; il condòmino ha le sue prove in `PortaleCondomini/PortaleRichiesteTest`.
+beforeEach(function () {
+    $this->seed(\Database\Seeders\RolesAndPermissionsSeeder::class);
+});
+
+function pupDelloStudio(): User
+{
     $user = User::factory()->create();
+    $user->assignRole(\App\Enums\Role::COLLABORATORE->value);
+
+    return $user;
+}
+
+test('profile page is displayed', function () {
+    $user = pupDelloStudio();
 
     $response = $this
         ->actingAs($user)
@@ -18,7 +32,7 @@ test('profile page is displayed', function () {
 });
 
 test('profile information can be updated', function () {
-    $user = User::factory()->create();
+    $user = pupDelloStudio();
 
     $response = $this
         ->actingAs($user)
@@ -41,7 +55,7 @@ test('profile information can be updated', function () {
 });
 
 test('email verification status is unchanged when the email address is unchanged', function () {
-    $user = User::factory()->create();
+    $user = pupDelloStudio();
 
     $response = $this
         ->actingAs($user)
@@ -58,7 +72,7 @@ test('email verification status is unchanged when the email address is unchanged
 });
 
 test('user can delete their account', function () {
-    $user = User::factory()->create();
+    $user = pupDelloStudio();
 
     $response = $this
         ->actingAs($user)
@@ -75,7 +89,7 @@ test('user can delete their account', function () {
 });
 
 test('correct password must be provided to delete account', function () {
-    $user = User::factory()->create();
+    $user = pupDelloStudio();
 
     $response = $this
         ->actingAs($user)

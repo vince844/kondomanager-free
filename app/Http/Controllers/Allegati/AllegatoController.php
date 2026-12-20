@@ -6,6 +6,7 @@
 namespace App\Http\Controllers\Allegati;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Allegati\AllegatiInBloccoRequest;
 use App\Http\Requests\Allegati\AllegatiIndexRequest;
 use App\Http\Requests\Allegati\ImpostazioniAllegatiRequest;
 use App\Http\Requests\Allegati\StoreAllegatiRequest;
@@ -15,9 +16,12 @@ use App\Models\Condominio;
 use App\Models\Documento;
 use App\Models\Segnalazione;
 use App\Services\Allegati\AllegatoService;
+use App\Services\Allegati\CardElencoAllegati;
 use App\Services\Documenti\ArchivioDocumenti;
 use App\Settings\GeneralSettings;
 use App\Support\Allegati\RegoleAllegati;
+use App\Support\ConteggiPerCondominio;
+use App\Support\Segnalazioni\SegnalazioneBloccata;
 use App\Traits\HandleFlashMessages;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -34,6 +38,7 @@ class AllegatoController extends Controller
     public function __construct(
         private readonly AllegatoService $allegatoService,
         private readonly ArchivioDocumenti $archivio,
+        private readonly CardElencoAllegati $cardElenco,
     ) {}
 
     public function storeSegnalazione(StoreAllegatiRequest $request, Segnalazione $segnalazione): RedirectResponse
@@ -109,7 +114,10 @@ class AllegatoController extends Controller
     {
         $elemento = RegoleAllegati::elementoDellAllegato($allegato);
         abort_if($elemento === null, 404);
-        Gate::allowIf(RegoleAllegati::puoEliminare($request->user(), $allegato, $elemento));
+        Gate::allowIf(
+            RegoleAllegati::puoEliminare($request->user(), $allegato, $elemento),
+            SegnalazioneBloccata::motivo($request->user(), $elemento, 'allegati', fn ($el) => RegoleAllegati::puoEliminare($request->user(), $allegato, $el)),
+        );
 
         $this->allegatoService->elimina($request->user(), $allegato, $elemento);
 
@@ -160,7 +168,7 @@ class AllegatoController extends Controller
         $user = $request->user();
         Gate::allowIf(RegoleAllegati::puoAprirePagina($user));
 
-        $filtri = $request->validated();
+        $filtri = $request->filtriDellaPagina();
         $perPage = (int) ($filtri['per_page'] ?? app(GeneralSettings::class)->default_per_page ?: 10);
         $consentite = config('pagination.consentite', [10, 15, 25, 50, 100]);
         if (! in_array($perPage, $consentite, true)) {
@@ -176,41 +184,54 @@ class AllegatoController extends Controller
             ->withQueryString()
             ->through(fn (Documento $d) => $this->allegatoService->rigaPagina($user, $d));
 
+        // Il perimetro di chi guarda, da capo per ogni numero: le card, le voci del menu e lo spazio non dipendono dai filtri.
+        $perimetro = fn () => $this->allegatoService->queryPerPagina($user);
+
         return Inertia::render('allegati/AllegatiList', [
             'allegati'  => $allegati,
             'filtri'    => [
+                'cerca'         => (string) ($filtri['cerca'] ?? ''),
+                // La linguetta (decisione 971): `pubblicato`, `in_attesa`, o vuoto per «Tutti».
                 'stato'         => (string) ($filtri['stato'] ?? ''),
+                'card'          => (string) ($filtri['card'] ?? ''),
+                'filtri'        => array_values((array) ($filtri['filtri'] ?? [])),
+                // Il tipo resta solo con un elemento: il numero da solo non dice se è una segnalazione o una comunicazione.
                 'tipo'          => (string) ($filtri['tipo'] ?? ''),
                 'condominio_id' => isset($filtri['condominio_id']) && $filtri['condominio_id'] !== '' ? (int) $filtri['condominio_id'] : null,
                 // L'elemento scelto (da «Modera» dell'Action inbox) e il suo nome, letto dalle righe che chi guarda può vedere.
                 'elemento'      => isset($filtri['elemento']) && $filtri['elemento'] !== '' ? (int) $filtri['elemento'] : null,
                 'elemento_nome' => isset($filtri['elemento']) && $filtri['elemento'] !== '' ? (collect($allegati->items())->first()['elemento'] ?? null) : null,
-                'autore'        => (string) ($filtri['autore'] ?? ''),
                 'dal'           => (string) ($filtri['dal'] ?? ''),
                 'al'            => (string) ($filtri['al'] ?? ''),
+                // Il campo «Autore» della pagina di prima, com'era scritto: la ricerca lo usa (`cerca`), la pagina nuova non lo legge.
+                'autore'        => (string) ($request->validated('autore') ?? ''),
             ],
             'condomini' => Condominio::query()->orderBy('nome')->get(['id', 'nome']),
+            // Le linguette, le card, il menu «Filtri» e lo spazio (decisioni 940 e 971): il perché di ogni regola è in `CardElencoAllegati`.
+            // Funzioni, così un ricaricamento parziale che non li chiede non li conta.
+            'conteggi_card'   => fn () => $this->cardElenco->conteggi($perimetro),
+            'conteggi_filtri' => fn () => $this->cardElenco->conteggiFiltri($perimetro),
+            'spazio'          => fn () => $this->cardElenco->spazio($perimetro),
+            'allegati_per_condominio' => fn () => ConteggiPerCondominio::conta($perimetro(), 'documenti', 'documentable'),
         ]);
     }
 
-    public function approvaInBlocco(Request $request): RedirectResponse
+    public function approvaInBlocco(AllegatiInBloccoRequest $request): RedirectResponse
     {
         $user = $request->user();
         Gate::allowIf(RegoleAllegati::puoAprirePagina($user));
 
-        $ids = (array) $request->input('ids', []);
-        $this->allegatoService->approvaInBlocco($user, $ids);
+        $this->allegatoService->approvaInBlocco($user, $request->ids());
 
         return back()->with($this->flashSuccess('Allegati approvati.'));
     }
 
-    public function eliminaInBlocco(Request $request): RedirectResponse
+    public function eliminaInBlocco(AllegatiInBloccoRequest $request): RedirectResponse
     {
         $user = $request->user();
         Gate::allowIf(RegoleAllegati::puoAprirePagina($user));
 
-        $ids = (array) $request->input('ids', []);
-        $this->allegatoService->eliminaInBlocco($user, $ids);
+        $this->allegatoService->eliminaInBlocco($user, $request->ids());
 
         return back()->with($this->flashSuccess('Allegati eliminati.'));
     }
@@ -220,7 +241,7 @@ class AllegatoController extends Controller
         $user = $request->user();
         Gate::allowIf(RegoleAllegati::puoAprirePagina($user));
 
-        $filtri = $request->validated();
+        $filtri = $request->filtriDellaPagina();
         $tmpFile = $this->allegatoService->creaZipTemporaneo($user, $filtri);
 
         return response()

@@ -4,42 +4,60 @@
 // @vitest-environment jsdom
 
 /**
- * La barra della sezione «Utenti e accessi»: la voce «Ruoli» solo per l'amministratore (Coda 258, decisione
- * 134.1).
+ * Le schede della sezione «Utenti e accessi» (decisione 950 (3)): si vedono solo quelle che il server manda nella prop
+ * `schede`, cioè quelle che chi guarda può aprire, ognuna con il suo numero.
  *
- * Le pagine dei ruoli le gestisce solo l'amministratore, e il server le rifiuta agli altri con il perché: la
- * barra non offre a chi non è amministratore una voce che porta a un rifiuto.
- *
- * Le traduzioni non sono caricate: `trans()` restituisce la chiave.
+ * Prima la barra sceglieva da sé: «Ruoli» solo all'amministratore (Coda 258, decisione 134.1), «Permessi» e «Inviti»
+ * sempre, e chi non poteva aprire i permessi riceveva «non autorizzato». La regola ora è una sola, quella del server
+ * (`SchedeDellaSezioneUtenti`, provata in `tests/Feature/Users/SchedeDellaSezioneUtentiTest.php`).
  */
 
 import { describe, expect, test, vi } from 'vitest';
 import { shallowMount } from '@vue/test-utils';
 
-const chi = vi.hoisted(() => ({ ruoli: [] as string[] }));
+const pagina = vi.hoisted(() => ({ schede: {} as Record<string, number> | undefined }));
 
 vi.mock('@inertiajs/vue3', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@inertiajs/vue3')>()),
-    usePage: () => ({ props: { auth: { user: { roles: chi.ruoli, permissions: [] } } } }),
+    usePage: () => ({ props: { schede: pagina.schede, flash: {} } }),
 }));
-vi.mock('laravel-vue-i18n', () => ({ trans: (chiave: string) => chiave }));
 
 const Layout = (await import('./Layout.vue')).default;
 
-function vociDellaBarra(ruoli: string[]): string[] {
-    chi.ruoli = ruoli;
-    const barra = shallowMount(Layout).findComponent({ name: 'NavSezione' });
+function schede(dalServer: Record<string, number> | undefined) {
+    pagina.schede = dalServer;
+    const barra = shallowMount(Layout, { props: { titolo: 'Utenti' } }).findComponent({ name: 'NavSezione' });
 
-    return (barra.props('items') as { href: string }[]).map((voce) => voce.href);
+    return barra.exists() ? (barra.props('items') as { href: string; badge: string }[]).map((v) => [v.href, v.badge]) : [];
 }
 
-describe('Layout degli utenti — la voce «Ruoli» (Coda 258, decisione 134.1)', () => {
-    test('l\'amministratore vede le quattro voci', () => {
-        expect(vociDellaBarra(['amministratore'])).toEqual(['/utenti', '/ruoli', '/permessi', '/inviti']);
+describe('le schede della sezione «Utenti e accessi» (decisione 950 (3))', () => {
+    test("l'amministratore vede le quattro schede, ognuna con il suo numero", () => {
+        expect(schede({ utenti: 15, ruoli: 5, permessi: 89, inviti: 1 })).toEqual([
+            ['/utenti', '15'],
+            ['/ruoli', '5'],
+            ['/permessi', '89'],
+            ['/inviti', '1'],
+        ]);
     });
 
-    test('il collaboratore e un ruolo su misura non vedono «Ruoli»', () => {
-        expect(vociDellaBarra(['collaboratore'])).toEqual(['/utenti', '/permessi', '/inviti']);
-        expect(vociDellaBarra(['Segreteria'])).toEqual(['/utenti', '/permessi', '/inviti']);
+    test('il collaboratore non vede «Ruoli»; chi non apre i permessi non vede «Permessi»', () => {
+        expect(schede({ utenti: 15, permessi: 89, inviti: 1 }).map(([href]) => href)).toEqual(['/utenti', '/permessi', '/inviti']);
+        expect(schede({ utenti: 15, inviti: 0 }).map(([href]) => href)).toEqual(['/utenti', '/inviti']);
+    });
+
+    test('una scheda con zero elementi si vede, con lo zero', () => {
+        expect(schede({ utenti: 3, inviti: 0 })).toContainEqual(['/inviti', '0']);
+    });
+
+    test('senza schede dal server la barra non c\'è', () => {
+        expect(schede(undefined)).toEqual([]);
+    });
+
+    test('sul telefono le schede sono la barra fissa in basso, con lo spazio sotto la pagina (decisione 1464)', () => {
+        pagina.schede = { utenti: 15, ruoli: 5, permessi: 89, inviti: 1 };
+        const w = shallowMount(Layout, { props: { titolo: 'Utenti' } });
+        expect(w.findComponent({ name: 'NavSezione' }).props('inBassoSulTelefono')).toBe(true);
+        expect(w.find('[data-spazio-barra-in-basso]').classes()).toEqual(expect.arrayContaining(['md:hidden']));
     });
 });

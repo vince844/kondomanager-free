@@ -680,7 +680,7 @@ const printRiparto = () => {
               <div class="p-4 border-b border-gray-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <h3 class="text-lg font-semibold text-gray-900 dark:text-white">Elenco conti e sottoconti</h3>
-                  <button v-if="props.riprendi" type="button" class="inline-flex h-[30px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-neutral-300 bg-card px-2.5 text-xs font-semibold whitespace-nowrap text-foreground shadow-2xs transition-colors hover:bg-muted" data-azione="riprendi-dalle-spese" @click="apriRiprendi">Riprendi dalle spese del {{ props.riprendi.anno_prima }}</button>
+                  <button v-if="props.riprendi" type="button" class="inline-flex h-[30px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-neutral-300 bg-card px-2.5 text-xs font-semibold whitespace-nowrap text-foreground shadow-2xs transition-colors hover:bg-muted dark:border-neutral-700 dark:bg-neutral-800 dark:hover:bg-neutral-700" data-azione="riprendi-dalle-spese" @click="apriRiprendi">Riprendi dalle spese del {{ props.riprendi.anno_prima }}</button>
                 </div>
                 <div class="flex flex-wrap items-center gap-2 mt-3">
                   <span v-if="contiTecnici.length > 0"

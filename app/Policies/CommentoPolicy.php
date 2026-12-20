@@ -12,15 +12,23 @@ use App\Models\Comunicazione;
 use App\Models\Segnalazione;
 use App\Models\User;
 use App\Support\Commenti\RegoleCommenti;
+use App\Support\Segnalazioni\SegnalazioneBloccata;
+use Illuminate\Auth\Access\Response;
 
 class CommentoPolicy
 {
     /**
-     * Determina se l'utente può creare un commento su un'entità commentabile.
+     * Determina se l'utente può creare un commento su un'entità commentabile. Sulla segnalazione bloccata il rifiuto ha la
+     * sua frase (Coda 1122), che la pagina d'errore mostra.
      */
-    public function create(User $user, Commentable $commentable, ?string $porta = null): bool
+    public function create(User $user, Commentable $commentable, ?string $porta = null): bool|Response
     {
         if ($commentable instanceof Segnalazione) {
+            $motivo = SegnalazioneBloccata::motivo($user, $commentable, 'commenti', fn ($s) => RegoleCommenti::puoScrivereSegnalazione($user, $s, $porta));
+            if ($motivo !== null) {
+                return Response::deny($motivo);
+            }
+
             return RegoleCommenti::puoScrivereSegnalazione($user, $commentable, $porta);
         }
 
@@ -32,18 +40,39 @@ class CommentoPolicy
     }
 
     /**
-     * Determina se l'utente può modificare il commento.
+     * Determina se l'utente può modificare il commento. Sulla segnalazione bloccata il rifiuto ha la sua frase (Coda 1122).
      */
-    public function update(User $user, Commento $commento): bool
+    public function update(User $user, Commento $commento): bool|Response
     {
+        $motivo = SegnalazioneBloccata::motivo(
+            $user,
+            $commento->commentable,
+            'modifica_commenti',
+            fn ($sbloccata) => RegoleCommenti::puoModificare($user, (clone $commento)->setRelation('commentable', $sbloccata)),
+        );
+        if ($motivo !== null) {
+            return Response::deny($motivo);
+        }
+
         return RegoleCommenti::puoModificare($user, $commento);
     }
 
     /**
-     * Determina se l'utente può eliminare il commento (soft delete).
+     * Determina se l'utente può eliminare il commento (soft delete). Sulla segnalazione bloccata il rifiuto ha la sua frase (Coda 1122,
+     * decisione 1489: «Blocca» ferma anche l'eliminazione dei propri commenti dal portale).
      */
-    public function delete(User $user, Commento $commento): bool
+    public function delete(User $user, Commento $commento): bool|Response
     {
+        $motivo = SegnalazioneBloccata::motivo(
+            $user,
+            $commento->commentable,
+            'elimina_commenti',
+            fn ($sbloccata) => RegoleCommenti::puoEliminare($user, (clone $commento)->setRelation('commentable', $sbloccata)),
+        );
+        if ($motivo !== null) {
+            return Response::deny($motivo);
+        }
+
         return RegoleCommenti::puoEliminare($user, $commento);
     }
 

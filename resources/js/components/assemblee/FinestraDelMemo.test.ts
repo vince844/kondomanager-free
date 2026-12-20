@@ -129,14 +129,14 @@ describe('la finestra del memo', () => {
         expect(testo()).not.toContain('Il giorno è già passato');
 
         await scegliIlGiorno(campo('giorno-memo'), '2026-11-25');
-        expect(testo()).toContain('Adesso: dal 25/11/2026 nell\'Action inbox e nell\'agenda, a te.');
-        axiosPost.mockResolvedValue({ data: { frase: 'Adesso: dal 25/11/2026 nell\'Action inbox e nell\'agenda, a te.' } });
+        expect(testo()).toContain('Adesso: dal 25/11/2026 fra le cose da fare e nell\'agenda, a te.');
+        axiosPost.mockResolvedValue({ data: { frase: 'Adesso: dal 25/11/2026 fra le cose da fare e nell\'agenda, a te.' } });
         (campo('salva-memo') as HTMLButtonElement).click();
         await flushPromises();
         expect(axiosPost).toHaveBeenCalledWith('/gestionale.memo.store', expect.objectContaining({
             testo: proposta.testo, origine_tipo: 'fattura_passiva', origine_id: 45, ricordami: true, ricordami_dal: '2026-11-25', a_chi: 'me', assegnato_a: null,
         }));
-        expect(w!.emitted('salvato')![0][0]).toBe('Memo salvato. Adesso: dal 25/11/2026 nell\'Action inbox e nell\'agenda, a te.');
+        expect(w!.emitted('salvato')![0][0]).toBe('Memo salvato. Adesso: dal 25/11/2026 fra le cose da fare e nell\'agenda, a te.');
         expect(w!.emitted('update:open')![0][0]).toBe(false);
     });
 });
@@ -166,17 +166,17 @@ describe('la finestra del memo in modifica (decisione 574, dal menu del punto ne
         expect((campo('testo-memo') as HTMLInputElement).value).toBe('Ratifica della colonna');
         const t = testo();
         expect(t).toContain('Modifica il memo');
-        expect(t).toContain('Adesso: dal 25/11/2099 nell\'Action inbox e nell\'agenda, a Marco Galli.');
+        expect(t).toContain('Adesso: dal 25/11/2099 fra le cose da fare e nell\'agenda, a Marco Galli.');
         expect(t).not.toContain('Un memo nuovo sulla stessa scheda');
         expect(t).not.toContain('Il programma propone già');
 
-        axiosPatch.mockResolvedValue({ data: { frase: 'Adesso: dal 25/11/2099 nell\'Action inbox e nell\'agenda, a Marco Galli.' } });
+        axiosPatch.mockResolvedValue({ data: { frase: 'Adesso: dal 25/11/2099 fra le cose da fare e nell\'agenda, a Marco Galli.' } });
         (campo('salva-memo') as HTMLButtonElement).click();
         await flushPromises();
         expect(axiosPost).not.toHaveBeenCalled();
         expect(axiosPatch).toHaveBeenCalledWith('/gestionale.memo.update', expect.objectContaining({
             testo: 'Ratifica della colonna', nota: 'Con la relazione', ricordami: true, ricordami_dal: '2099-11-25', a_chi: 'collaboratore', assegnato_a: 8,
         }));
-        expect(w!.emitted('salvato')![0][0]).toBe('Memo cambiato. Adesso: dal 25/11/2099 nell\'Action inbox e nell\'agenda, a Marco Galli.');
+        expect(w!.emitted('salvato')![0][0]).toBe('Memo cambiato. Adesso: dal 25/11/2099 fra le cose da fare e nell\'agenda, a Marco Galli.');
     });
 });

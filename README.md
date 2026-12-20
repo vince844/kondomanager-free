@@ -113,7 +113,7 @@ Puoi visualizzare una demo del progetto andando al seguente indirizzo:
 - Allegati (JPG, PNG, WebP e PDF) alle segnalazioni e alle comunicazioni, con l'accesso e l'approvazione dei file nuovi
 - Commenti alle comunicazioni, nel pannello e nel portale, con la moderazione per ogni comunicazione e segnalazione
 - Comunicazioni programmate per un giorno e un'ora, che partono se i processi pianificati del server sono attivi, e «Chiedi la presa visione» (nessuna delle due ha valore legale)
-- La posta dello studio o la casella PEC per le email del programma; le email di ricevute, lettere, avvisi del portale e inviti rimaste in coda da più di 3 giorni non partono più da sole: si sceglie quali mandare dal compito in cima all'«Action inbox»
+- La posta dello studio o la casella PEC per le email del programma; le email di ricevute, lettere, avvisi del portale e inviti rimaste in coda da più di 3 giorni non partono più da sole: si sceglie quali mandare dal compito in cima alla pagina «Da fare»
 - Ricevuta di pagamento con lo stato del bollo e una nota, l'originale e poi le copie, stampata o inviata, anche in blocco dalla pagina «Ricevute»
 - «Altro incasso» per il denaro che entra da chi non è un condòmino (l'affitto dell'antenna, gli interessi del conto)
 

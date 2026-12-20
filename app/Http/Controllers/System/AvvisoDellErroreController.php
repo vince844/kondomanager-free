@@ -5,6 +5,7 @@
 
 namespace App\Http\Controllers\System;
 
+use App\Support\Notifiche\PreferenzeDegliAvvisi;
 use App\Http\Controllers\Controller;
 use App\Models\Errori\Errore;
 use App\Models\Errori\VoltaDellErrore;
@@ -119,12 +120,9 @@ class AvvisoDellErroreController extends Controller
     private function mandaLeEmail(VoltaDellErrore $volta, User $chi): void
     {
         try {
-            $accesi = DB::table('notification_preferences')
-                ->where('type', ErroreAvvisatoNotification::TIPO)
-                ->where('enabled', true)
-                ->where('user_id', '!=', $chi->id)
-                ->pluck('user_id');
-            $destinatari = User::query()->whereIn('id', $accesi)->whereNull('suspended_at')->get()
+            // La riga salvata, o il predefinito del tipo senza riga (decisione 1479: per questo tipo spento, come prima).
+            $destinatari = PreferenzeDegliAvvisi::soloAccesi(User::query(), ErroreAvvisatoNotification::TIPO)
+                ->where('id', '!=', $chi->id)->whereNull('suspended_at')->get()
                 ->filter(fn (User $u) => PaginaDiErrore::vedeIlDettaglio($u));
             if ($destinatari->isNotEmpty()) {
                 Notification::send($destinatari, new ErroreAvvisatoNotification($volta, (string) $chi->name, $chi->getRoleNames()->first()));

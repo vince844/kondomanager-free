@@ -10,7 +10,7 @@ import { useCurrencyFormatter } from '@/composables/useCurrencyFormatter'
 import { euroSegno } from '@/lib/gestionale/tesoreria/saldoPrevisto'
 import type { FatturaPassiva } from '@/types/gestionale/fatture'
 import type { ColumnDef } from '@tanstack/vue-table'
-import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 
 const { euro } = useCurrencyFormatter(); 
 
@@ -265,19 +265,19 @@ export const createColumns = (condominioId: number): ColumnDef<FatturaPassiva>[]
         const isStornata = fattura.dati_extra?.is_stornata === true;
 
         // Righe per il tooltip strutturato
-        const rows: Array<{ label: string; value: string; bold?: boolean; textClass?: string; bgClass?: string }> = [
+        const rows: Array<{ label: string; value: string; bold?: boolean; textClass?: string }> = [
             { label: 'Imponibile', value: euro(imponibile) },
             { label: 'IVA', value: euro(iva) },
             { label: 'Totale Lordo', value: euro(totaleDoc), bold: true },
         ];
         if (ritenuta > 0) {
-            rows.push({ label: 'Ritenuta Acconto', value: `-${euro(ritenuta)}`, textClass: 'text-rose-600 dark:text-rose-400' });
+            rows.push({ label: 'Ritenuta Acconto', value: `-${euro(ritenuta)}`, textClass: 'text-rose-400' });
         }
-        rows.push({ label: 'Da bonificare', value: euro(netto), bold: true, bgClass: 'bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-100 dark:border-emerald-900', textClass: 'text-emerald-700 dark:text-emerald-400' });
+        rows.push({ label: 'Da bonificare', value: euro(netto), bold: true, textClass: 'text-emerald-400' });
 
-        return h(HoverCard, null, {
+        return h(TooltipProvider, { delayDuration: 200 }, () => h(Tooltip, null, {
             default: () => [
-                h(HoverCardTrigger, { asChild: false }, {
+                h(TooltipTrigger, { asChild: true }, {
                     default: () => h('div', { 
                         class: 'flex flex-col group cursor-help'
                     }, [
@@ -289,38 +289,36 @@ export const createColumns = (condominioId: number): ColumnDef<FatturaPassiva>[]
                                     : (isNota ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-900 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 dark:text-slate-100')
                             }`
                         }, euroSegno(totaleDoc)),
-                        
+                
                         // 2. IL NETTO / BONIFICO
                         ritenuta > 0 && !isStornata
                             ? h('span', { class: 'self-start text-xs text-amber-700 font-semibold mt-0.5 bg-amber-50 px-1.5 py-0.5 rounded-md border border-amber-100 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-900' }, `Bonifico: ${euro(netto)}`)
                             : null,
-                        
+                
                         // «Accredito» in un badge come «Bonifico: …», non una scritta piccola sotto la cifra.
                         isNota && !isStornata
                             ? h('span', { class: 'self-start text-xs text-emerald-700 font-semibold mt-0.5 bg-emerald-50 px-1.5 py-0.5 rounded-md border border-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-900' }, 'Accredito')
                             : null,
-                        
+                
                         // Etichetta "Annullato"
                         isStornata
                             ? h('span', { class: 'self-start text-xs text-slate-500 font-semibold mt-0.5 bg-slate-50 px-1.5 py-0.5 rounded-md border border-slate-200 dark:bg-slate-800/60 dark:text-slate-400 dark:border-slate-700' }, 'Annullato')
                             : null
                     ])
                 }),
-                h(HoverCardContent, { class: 'w-56 p-0 shadow-xl border-gray-200 dark:border-slate-800 z-50', side: 'top', align: 'end', sideOffset: 5 }, {
-                    default: () => h('div', { class: 'flex flex-col' }, [
-                        h('div', { class: 'px-3 py-2 bg-gray-50 dark:bg-slate-900 border-b border-gray-100 dark:border-slate-800 rounded-t-md' }, [
-                            h('span', { class: 'text-[10px] font-bold text-gray-500 dark:text-slate-400 uppercase tracking-wider' }, 'Dettaglio Importi')
-                        ]),
-                        h('div', { class: 'p-2 space-y-1' }, rows.map(r => 
-                            h('div', { class: `flex items-center justify-between text-xs px-2 py-1.5 rounded-md ${r.bgClass || 'bg-white dark:bg-slate-900'}` }, [
-                                h('span', { class: `font-medium text-slate-600 dark:text-slate-300` }, r.label),
-                                h('span', { class: `${r.bold ? 'font-bold' : ''} ${r.textClass || 'text-slate-900 dark:text-slate-100'}` }, r.value)
+                h(TooltipContent, { side: 'top', align: 'end', sideOffset: 5, class: 'space-y-1' }, {
+                    default: () => [
+                        h('p', { class: 'font-semibold' }, 'Dettaglio importi'),
+                        ...rows.map(r =>
+                            h('div', { class: `flex items-center justify-between gap-4 ${r.bold ? 'font-semibold' : ''}` }, [
+                                h('span', { class: 'text-neutral-300' }, r.label),
+                                h('span', { class: r.textClass || '' }, r.value),
                             ])
-                        ))
-                    ])
-                })
-            ]
-        });
+                        ),
+                    ],
+                }),
+            ],
+        }));
     },
   },
   {

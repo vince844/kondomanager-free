@@ -26,6 +26,7 @@ import { euro as euroIntero } from '@/lib/gestionale/fatture/fatturaRettificata'
 import { giornoItaliano } from '@/lib/giorno';
 import RigheDelleRegistrazioni from '@/components/gestionale/esercizi/approvazione/RigheDelleRegistrazioni.vue';
 import { quanteRegistrazioni, registrazioniDopoLAssemblea, tornaA, type Cassetto, type ChiHaRateNonPagate, type Delibera, type VoceDellaPila } from '@/lib/gestionale/esercizi/approvazione';
+import { PULSANTE_CHIARO } from '@/components/impostazioni/caselle/classi';
 
 const props = defineProps<{
     open: boolean;
@@ -42,7 +43,6 @@ const props = defineProps<{
 const emit = defineEmits<{ (e: 'update:open', aperto: boolean): void; (e: 'apri', chiave: string, titolo: string): void; (e: 'indietro'): void }>();
 
 const euro = (c: number) => euroConMeno(c, euroIntero);
-const PULSANTE_CHIARO = 'inline-flex h-[30px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-neutral-300 bg-card px-2.5 text-xs font-semibold whitespace-nowrap text-foreground shadow-2xs transition-colors hover:bg-muted/70 dark:border-border';
 const BADGE = 'inline-flex items-center whitespace-nowrap rounded-md px-1.5 py-px text-xs font-medium';
 const VERDE = 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300';
 const AMBRA = 'bg-amber-50 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300';

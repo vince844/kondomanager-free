@@ -151,4 +151,17 @@ return [
         'edit_notes_title'       => 'Notas Internas',
         'edit_notes_desc'        => 'Atualize notas, códigos de acesso ou instruções reservadas ao escritório.',
     ],
+
+    // Le azioni in blocco dell'elenco (decisione 946).
+    'in_blocco' => [
+        'csv' => [
+            'file' => 'condominios.csv',
+            'nome' => 'Nome',
+            'codice' => 'Código',
+            'codice_fiscale' => 'Código fiscal',
+            'indirizzo' => 'Morada',
+            'email' => 'Email',
+            'persone' => 'Pessoas',
+        ],
+    ],
 ];

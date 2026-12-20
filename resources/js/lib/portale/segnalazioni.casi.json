@@ -1,0 +1,1293 @@
+{
+  "_nota": "Le segnalazioni di prova del portale (compito 5), con il mondo al 22/11/2026: per ogni palazzo ciò che serve alla finestra «Nuova segnalazione» (null: la persona non ne può fare), e per ogni segnalazione la riga dell'elenco e la scheda. «Le tue» sono quelle con tua vero; «Del palazzo» quelle degli altri visibili a tutto il palazzo. Le foto di prova le disegna l'anteprima; i PDF non ci sono (404, come gli altri file).",
+  "oggi": "2026-11-22",
+  "palazzi": {
+    "1": {
+      "nuova": {
+        "massimo_foto": 5,
+        "approvazione": false
+      }
+    },
+    "2": {
+      "nuova": {
+        "massimo_foto": 5,
+        "approvazione": false
+      }
+    },
+    "3": {
+      "nuova": null
+    },
+    "4": {
+      "nuova": {
+        "massimo_foto": 3,
+        "approvazione": false
+      }
+    },
+    "5": {
+      "nuova": {
+        "massimo_foto": 5,
+        "approvazione": false
+      }
+    },
+    "6": {
+      "nuova": {
+        "massimo_foto": 5,
+        "approvazione": true
+      }
+    },
+    "7": {
+      "nuova": {
+        "massimo_foto": 5,
+        "approvazione": false
+      }
+    }
+  },
+  "segnalazioni": {
+    "990933": {
+      "palazzo": 6,
+      "elenco": {
+        "id": 990933,
+        "titolo": "Il portone non chiude",
+        "stato": "in_lavorazione",
+        "priorita": "alta",
+        "giorno": "2026-11-03",
+        "aggiornata": "2026-11-20",
+        "dove": "ingresso",
+        "foto": 2,
+        "commenti": 2,
+        "autore": null,
+        "ultima_tappa": {
+          "tipo": "portata_in_assemblea",
+          "giorno": "2026-11-20",
+          "mese": "nov",
+          "foto": null,
+          "punto": 4,
+          "assemblea": {
+            "tipo": "ordinaria",
+            "giorno": "2026-12-15",
+            "href": "/user/assemblee/990801"
+          },
+          "esito": null,
+          "nota": null
+        },
+        "intervento": null,
+        "href": "/user/segnalazioni/990933"
+      },
+      "scheda": {
+        "id": 990933,
+        "titolo": "Il portone non chiude",
+        "stato": "in_lavorazione",
+        "priorita": "alta",
+        "giorno": "2026-11-03",
+        "tua": true,
+        "autore": null,
+        "dove": "ingresso",
+        "chi_la_vede": "palazzo",
+        "descrizione": "Il portone d'ingresso resta accostato anche dopo la spinta: la serratura non scatta. Di sera chiunque può entrare.",
+        "foto": [
+          {
+            "id": 991201,
+            "nome": "portone.jpg",
+            "tipo": "immagine",
+            "anteprima_url": "/user/segnalazioni/foto-di-prova/991201",
+            "apri_url": "/user/segnalazioni/foto-di-prova/991201",
+            "in_attesa": false,
+            "tua": true,
+            "caricata_il": "2026-11-03",
+            "elimina_url": "/user/allegati/991201"
+          },
+          {
+            "id": 991202,
+            "nome": "serratura.jpg",
+            "tipo": "immagine",
+            "anteprima_url": "/user/segnalazioni/foto-di-prova/991202",
+            "apri_url": "/user/segnalazioni/foto-di-prova/991202",
+            "in_attesa": false,
+            "tua": true,
+            "caricata_il": "2026-11-03",
+            "elimina_url": "/user/allegati/991202"
+          }
+        ],
+        "aggiungi_foto": {
+          "carica_url": "/user/segnalazioni/990933/allegati",
+          "rimaste": 3,
+          "limite": "10 MB"
+        },
+        "commenti": {
+          "elenco": [
+            {
+              "id": 991001,
+              "dallo_studio": true,
+              "autore": null,
+              "scala": null,
+              "giorno": "2026-11-05",
+              "testo": "Abbiamo chiesto due preventivi; la riparazione va in assemblea perché supera la spesa ordinaria.",
+              "tuo": false,
+              "in_attesa": false,
+              "elimina_url": null,
+              "modifica_url": null
+            },
+            {
+              "id": 991002,
+              "dallo_studio": false,
+              "autore": "Lucia Bianchi",
+              "scala": "scala A",
+              "giorno": "2026-11-06",
+              "testo": "Confermo, anche ieri sera era aperto.",
+              "tuo": false,
+              "in_attesa": false,
+              "elimina_url": null,
+              "modifica_url": null
+            }
+          ],
+          "manda_url": "/user/segnalazioni/990933/commenti",
+          "chiusi": false,
+          "moderati": false
+        },
+        "seguita_da": "Laura",
+        "prossimo": {
+          "tipo": "assemblea",
+          "giorno": "2026-12-15",
+          "ora": null
+        },
+        "tappe": [
+          {
+            "tipo": "segnalata",
+            "giorno": "2026-11-03",
+            "mese": "nov",
+            "foto": 2,
+            "punto": null,
+            "assemblea": null,
+            "esito": null,
+            "nota": null
+          },
+          {
+            "tipo": "presa_in_carico",
+            "giorno": "2026-11-05",
+            "mese": "nov",
+            "foto": null,
+            "punto": null,
+            "assemblea": null,
+            "esito": null,
+            "nota": null
+          },
+          {
+            "tipo": "portata_in_assemblea",
+            "giorno": "2026-11-20",
+            "mese": "nov",
+            "foto": null,
+            "punto": 4,
+            "assemblea": {
+              "tipo": "ordinaria",
+              "giorno": "2026-12-15",
+              "href": "/user/assemblee/990801"
+            },
+            "esito": null,
+            "nota": null
+          }
+        ],
+        "modifica_href": null
+      }
+    },
+    "990935": {
+      "palazzo": 6,
+      "elenco": {
+        "id": 990935,
+        "titolo": "Infiltrazione nel box 2",
+        "stato": "in_lavorazione",
+        "priorita": "urgente",
+        "giorno": "2026-11-18",
+        "aggiornata": "2026-11-21",
+        "dove": "box_cantine",
+        "foto": 3,
+        "commenti": 2,
+        "autore": null,
+        "ultima_tappa": {
+          "tipo": "presa_in_carico",
+          "giorno": "2026-11-18",
+          "mese": "nov",
+          "foto": null,
+          "punto": null,
+          "assemblea": null,
+          "esito": null,
+          "nota": null
+        },
+        "intervento": {
+          "giorno": "2026-11-28",
+          "ora": "09:00",
+          "chi": "l'idraulico"
+        },
+        "href": "/user/segnalazioni/990935"
+      },
+      "scheda": {
+        "id": 990935,
+        "titolo": "Infiltrazione nel box 2",
+        "stato": "in_lavorazione",
+        "priorita": "urgente",
+        "giorno": "2026-11-18",
+        "tua": true,
+        "autore": null,
+        "dove": "box_cantine",
+        "chi_la_vede": "studio",
+        "descrizione": "Dopo la pioggia di lunedì c'è acqua sul pavimento del box 2, vicino alla parete di fondo.\nLa macchia si allarga verso la porta.",
+        "foto": [
+          {
+            "id": 991203,
+            "nome": "box_pavimento.jpg",
+            "tipo": "immagine",
+            "anteprima_url": "/user/segnalazioni/foto-di-prova/991203",
+            "apri_url": "/user/segnalazioni/foto-di-prova/991203",
+            "in_attesa": false,
+            "tua": true,
+            "caricata_il": "2026-11-18",
+            "elimina_url": "/user/allegati/991203"
+          },
+          {
+            "id": 991204,
+            "nome": "box_parete.jpg",
+            "tipo": "immagine",
+            "anteprima_url": "/user/segnalazioni/foto-di-prova/991204",
+            "apri_url": "/user/segnalazioni/foto-di-prova/991204",
+            "in_attesa": true,
+            "tua": true,
+            "caricata_il": "2026-11-21",
+            "elimina_url": "/user/allegati/991204"
+          },
+          {
+            "id": 991212,
+            "nome": "preventivo_idraulico.pdf",
+            "tipo": "pdf",
+            "anteprima_url": null,
+            "apri_url": "/user/allegati/991212/apri",
+            "in_attesa": false,
+            "tua": true,
+            "caricata_il": "2026-11-20",
+            "elimina_url": "/user/allegati/991212"
+          }
+        ],
+        "aggiungi_foto": {
+          "carica_url": "/user/segnalazioni/990935/allegati",
+          "rimaste": 2,
+          "limite": "10 MB"
+        },
+        "commenti": {
+          "elenco": [
+            {
+              "id": 991003,
+              "dallo_studio": true,
+              "autore": null,
+              "scala": null,
+              "giorno": "2026-11-19",
+              "testo": "L'idraulico passa venerdì 28 alle 9: ci lasci libero il box?",
+              "tuo": false,
+              "in_attesa": false,
+              "elimina_url": null,
+              "modifica_url": null
+            },
+            {
+              "id": 991004,
+              "dallo_studio": false,
+              "autore": "Mario Rossi",
+              "scala": "scala B",
+              "giorno": "2026-11-21",
+              "testo": "Sì, il box è libero dalle 8:30.",
+              "tuo": true,
+              "in_attesa": false,
+              "elimina_url": "/user/commenti/991004",
+              "modifica_url": "/user/commenti/991004"
+            }
+          ],
+          "manda_url": "/user/segnalazioni/990935/commenti",
+          "chiusi": false,
+          "moderati": false
+        },
+        "seguita_da": null,
+        "prossimo": {
+          "tipo": "intervento",
+          "giorno": "2026-11-28",
+          "ora": "09:00"
+        },
+        "tappe": [
+          {
+            "tipo": "segnalata",
+            "giorno": "2026-11-18",
+            "mese": "nov",
+            "foto": 1,
+            "punto": null,
+            "assemblea": null,
+            "esito": null,
+            "nota": null
+          },
+          {
+            "tipo": "presa_in_carico",
+            "giorno": "2026-11-18",
+            "mese": "nov",
+            "foto": null,
+            "punto": null,
+            "assemblea": null,
+            "esito": null,
+            "nota": null
+          }
+        ],
+        "modifica_href": null
+      }
+    },
+    "990937": {
+      "palazzo": 6,
+      "elenco": {
+        "id": 990937,
+        "titolo": "Lampadina rotta in cantina",
+        "stato": "aperta",
+        "priorita": "media",
+        "giorno": "2026-11-22",
+        "aggiornata": "2026-11-22",
+        "dove": "box_cantine",
+        "foto": 0,
+        "commenti": 0,
+        "autore": null,
+        "ultima_tappa": {
+          "tipo": "segnalata",
+          "giorno": "2026-11-22",
+          "mese": "nov",
+          "foto": 0,
+          "punto": null,
+          "assemblea": null,
+          "esito": null,
+          "nota": null
+        },
+        "intervento": null,
+        "href": "/user/segnalazioni/990937"
+      },
+      "scheda": {
+        "id": 990937,
+        "titolo": "Lampadina rotta in cantina",
+        "stato": "aperta",
+        "priorita": "media",
+        "giorno": "2026-11-22",
+        "tua": true,
+        "autore": null,
+        "dove": "box_cantine",
+        "chi_la_vede": "palazzo_dopo",
+        "descrizione": "La lampadina del corridoio delle cantine è bruciata: si scende al buio.",
+        "foto": [],
+        "aggiungi_foto": {
+          "carica_url": "/user/segnalazioni/990937/allegati",
+          "rimaste": 5,
+          "limite": "10 MB"
+        },
+        "commenti": {
+          "elenco": [
+            {
+              "id": 991005,
+              "dallo_studio": false,
+              "autore": "Mario Rossi",
+              "scala": "scala B",
+              "giorno": "2026-11-22",
+              "testo": "Anche quella vicino alla porta del cortile non si accende.",
+              "tuo": true,
+              "in_attesa": true,
+              "elimina_url": "/user/commenti/991005",
+              "modifica_url": "/user/commenti/991005"
+            }
+          ],
+          "manda_url": "/user/segnalazioni/990937/commenti",
+          "chiusi": false,
+          "moderati": true
+        },
+        "seguita_da": null,
+        "prossimo": null,
+        "tappe": [
+          {
+            "tipo": "segnalata",
+            "giorno": "2026-11-22",
+            "mese": "nov",
+            "foto": 0,
+            "punto": null,
+            "assemblea": null,
+            "esito": null,
+            "nota": null
+          }
+        ],
+        "modifica_href": null
+      }
+    },
+    "990934": {
+      "palazzo": 6,
+      "elenco": {
+        "id": 990934,
+        "titolo": "Luce spenta al terzo piano",
+        "stato": "chiusa",
+        "priorita": "bassa",
+        "giorno": "2026-11-12",
+        "aggiornata": "2026-11-21",
+        "dove": "scale",
+        "foto": 0,
+        "commenti": 3,
+        "autore": null,
+        "ultima_tappa": {
+          "tipo": "chiusa",
+          "giorno": "2026-11-21",
+          "mese": "nov",
+          "foto": null,
+          "punto": null,
+          "assemblea": null,
+          "esito": null,
+          "nota": null
+        },
+        "intervento": null,
+        "href": "/user/segnalazioni/990934"
+      },
+      "scheda": {
+        "id": 990934,
+        "titolo": "Luce spenta al terzo piano",
+        "stato": "chiusa",
+        "priorita": "bassa",
+        "giorno": "2026-11-12",
+        "tua": true,
+        "autore": null,
+        "dove": "scale",
+        "chi_la_vede": "palazzo",
+        "descrizione": "Sul pianerottolo del terzo piano la luce non si accende più, né con il pulsante né col sensore.",
+        "foto": [],
+        "aggiungi_foto": null,
+        "commenti": {
+          "elenco": [
+            {
+              "id": 991006,
+              "dallo_studio": true,
+              "autore": null,
+              "scala": null,
+              "giorno": "2026-11-13",
+              "testo": "Abbiamo chiamato l'elettricista.",
+              "tuo": false,
+              "in_attesa": false,
+              "elimina_url": null,
+              "modifica_url": null
+            },
+            {
+              "id": 991007,
+              "dallo_studio": false,
+              "autore": "Paolo Bianco",
+              "scala": "scala B",
+              "giorno": "2026-11-14",
+              "testo": "Anche al quarto piano la luce lampeggia.",
+              "tuo": false,
+              "in_attesa": false,
+              "elimina_url": null,
+              "modifica_url": null
+            },
+            {
+              "id": 991008,
+              "dallo_studio": true,
+              "autore": null,
+              "scala": null,
+              "giorno": "2026-11-21",
+              "testo": "Cambiato il relè delle scale: la luce funziona a tutti i piani.",
+              "tuo": false,
+              "in_attesa": false,
+              "elimina_url": null,
+              "modifica_url": null
+            }
+          ],
+          "manda_url": null,
+          "chiusi": true,
+          "moderati": false
+        },
+        "seguita_da": null,
+        "prossimo": null,
+        "tappe": [
+          {
+            "tipo": "segnalata",
+            "giorno": "2026-11-12",
+            "mese": "nov",
+            "foto": 0,
+            "punto": null,
+            "assemblea": null,
+            "esito": null,
+            "nota": null
+          },
+          {
+            "tipo": "presa_in_carico",
+            "giorno": "2026-11-13",
+            "mese": "nov",
+            "foto": null,
+            "punto": null,
+            "assemblea": null,
+            "esito": null,
+            "nota": null
+          },
+          {
+            "tipo": "chiusa",
+            "giorno": "2026-11-21",
+            "mese": "nov",
+            "foto": null,
+            "punto": null,
+            "assemblea": null,
+            "esito": null,
+            "nota": null
+          }
+        ],
+        "modifica_href": null
+      }
+    },
+    "990936": {
+      "palazzo": 6,
+      "elenco": {
+        "id": 990936,
+        "titolo": "Il cancello del cortile cigola",
+        "stato": "chiusa",
+        "priorita": "bassa",
+        "giorno": "2026-02-10",
+        "aggiornata": "2026-04-20",
+        "dove": "cortile",
+        "foto": 1,
+        "commenti": 1,
+        "autore": null,
+        "ultima_tappa": {
+          "tipo": "chiusa",
+          "giorno": "2026-04-20",
+          "mese": "apr",
+          "foto": null,
+          "punto": null,
+          "assemblea": null,
+          "esito": null,
+          "nota": null
+        },
+        "intervento": null,
+        "href": "/user/segnalazioni/990936"
+      },
+      "scheda": {
+        "id": 990936,
+        "titolo": "Il cancello del cortile cigola",
+        "stato": "chiusa",
+        "priorita": "bassa",
+        "giorno": "2026-02-10",
+        "tua": true,
+        "autore": null,
+        "dove": "cortile",
+        "chi_la_vede": "palazzo",
+        "descrizione": "Il cancello pedonale del cortile cigola forte a ogni apertura, anche di notte.",
+        "foto": [
+          {
+            "id": 991205,
+            "nome": "cancello.jpg",
+            "tipo": "immagine",
+            "anteprima_url": "/user/segnalazioni/foto-di-prova/991205",
+            "apri_url": "/user/segnalazioni/foto-di-prova/991205",
+            "in_attesa": false,
+            "tua": true,
+            "caricata_il": "2026-02-10",
+            "elimina_url": "/user/allegati/991205"
+          }
+        ],
+        "aggiungi_foto": null,
+        "commenti": {
+          "elenco": [
+            {
+              "id": 991009,
+              "dallo_studio": true,
+              "autore": null,
+              "scala": null,
+              "giorno": "2026-04-20",
+              "testo": "Serramenti Marino ha cambiato le cerniere: il cancello non cigola più.",
+              "tuo": false,
+              "in_attesa": false,
+              "elimina_url": null,
+              "modifica_url": null
+            }
+          ],
+          "manda_url": "/user/segnalazioni/990936/commenti",
+          "chiusi": false,
+          "moderati": false
+        },
+        "seguita_da": null,
+        "prossimo": null,
+        "tappe": [
+          {
+            "tipo": "segnalata",
+            "giorno": "2026-02-10",
+            "mese": "feb",
+            "foto": 1,
+            "punto": null,
+            "assemblea": null,
+            "esito": null,
+            "nota": null
+          },
+          {
+            "tipo": "presa_in_carico",
+            "giorno": "2026-02-12",
+            "mese": "feb",
+            "foto": null,
+            "punto": null,
+            "assemblea": null,
+            "esito": null,
+            "nota": null
+          },
+          {
+            "tipo": "portata_in_assemblea",
+            "giorno": "2026-03-05",
+            "mese": "mar",
+            "foto": null,
+            "punto": 3,
+            "assemblea": {
+              "tipo": "ordinaria",
+              "giorno": "2026-03-20",
+              "href": "/user/assemblee/990812"
+            },
+            "esito": null,
+            "nota": null
+          },
+          {
+            "tipo": "deliberata",
+            "giorno": "2026-03-20",
+            "mese": "mar",
+            "foto": null,
+            "punto": 3,
+            "assemblea": null,
+            "esito": "approvata",
+            "nota": "incaricata Serramenti Marino"
+          },
+          {
+            "tipo": "lavori_ordinati",
+            "giorno": "2026-04-02",
+            "mese": "apr",
+            "foto": null,
+            "punto": null,
+            "assemblea": null,
+            "esito": null,
+            "nota": null
+          },
+          {
+            "tipo": "chiusa",
+            "giorno": "2026-04-20",
+            "mese": "apr",
+            "foto": null,
+            "punto": null,
+            "assemblea": null,
+            "esito": null,
+            "nota": null
+          }
+        ],
+        "modifica_href": null
+      }
+    },
+    "990938": {
+      "palazzo": 6,
+      "elenco": {
+        "id": 990938,
+        "titolo": "Il citofono della scala A gracchia",
+        "stato": "aperta",
+        "priorita": "media",
+        "giorno": "2026-11-19",
+        "aggiornata": "2026-11-20",
+        "dove": "ingresso",
+        "foto": 0,
+        "commenti": 1,
+        "autore": "Lucia Bianchi",
+        "ultima_tappa": {
+          "tipo": "presa_in_carico",
+          "giorno": "2026-11-20",
+          "mese": "nov",
+          "foto": null,
+          "punto": null,
+          "assemblea": null,
+          "esito": null,
+          "nota": null
+        },
+        "intervento": null,
+        "href": "/user/segnalazioni/990938"
+      },
+      "scheda": {
+        "id": 990938,
+        "titolo": "Il citofono della scala A gracchia",
+        "stato": "aperta",
+        "priorita": "media",
+        "giorno": "2026-11-19",
+        "tua": false,
+        "autore": "Lucia Bianchi",
+        "dove": "ingresso",
+        "chi_la_vede": "palazzo",
+        "descrizione": "Dal citofono della scala A la voce arriva a tratti, con un fruscio forte.",
+        "foto": [],
+        "aggiungi_foto": {
+          "carica_url": "/user/segnalazioni/990938/allegati",
+          "rimaste": 5,
+          "limite": "10 MB"
+        },
+        "commenti": {
+          "elenco": [
+            {
+              "id": 991010,
+              "dallo_studio": false,
+              "autore": "Giulia Neri",
+              "scala": "scala A",
+              "giorno": "2026-11-20",
+              "testo": "Anche da noi, al secondo piano.",
+              "tuo": false,
+              "in_attesa": false,
+              "elimina_url": null,
+              "modifica_url": null
+            }
+          ],
+          "manda_url": "/user/segnalazioni/990938/commenti",
+          "chiusi": false,
+          "moderati": false
+        },
+        "seguita_da": null,
+        "prossimo": null,
+        "tappe": [
+          {
+            "tipo": "segnalata",
+            "giorno": "2026-11-19",
+            "mese": "nov",
+            "foto": 0,
+            "punto": null,
+            "assemblea": null,
+            "esito": null,
+            "nota": null
+          },
+          {
+            "tipo": "presa_in_carico",
+            "giorno": "2026-11-20",
+            "mese": "nov",
+            "foto": null,
+            "punto": null,
+            "assemblea": null,
+            "esito": null,
+            "nota": null
+          }
+        ],
+        "modifica_href": null
+      }
+    },
+    "990939": {
+      "palazzo": 6,
+      "elenco": {
+        "id": 990939,
+        "titolo": "Macchia di umidità sul soffitto del secondo piano",
+        "stato": "in_lavorazione",
+        "priorita": "alta",
+        "giorno": "2026-11-10",
+        "aggiornata": "2026-11-17",
+        "dove": "scale",
+        "foto": 2,
+        "commenti": 2,
+        "autore": "Paolo Bianco",
+        "ultima_tappa": {
+          "tipo": "presa_in_carico",
+          "giorno": "2026-11-11",
+          "mese": "nov",
+          "foto": null,
+          "punto": null,
+          "assemblea": null,
+          "esito": null,
+          "nota": null
+        },
+        "intervento": {
+          "giorno": "2026-11-26",
+          "ora": "14:30",
+          "chi": "Edilizia Conti"
+        },
+        "href": "/user/segnalazioni/990939"
+      },
+      "scheda": {
+        "id": 990939,
+        "titolo": "Macchia di umidità sul soffitto del secondo piano",
+        "stato": "in_lavorazione",
+        "priorita": "alta",
+        "giorno": "2026-11-10",
+        "tua": false,
+        "autore": "Paolo Bianco",
+        "dove": "scale",
+        "chi_la_vede": "palazzo",
+        "descrizione": "Sul soffitto delle scale, fra il secondo e il terzo piano, c'è una macchia scura che si allarga.",
+        "foto": [
+          {
+            "id": 991206,
+            "nome": "soffitto.jpg",
+            "tipo": "immagine",
+            "anteprima_url": "/user/segnalazioni/foto-di-prova/991206",
+            "apri_url": "/user/segnalazioni/foto-di-prova/991206",
+            "in_attesa": false,
+            "tua": false,
+            "caricata_il": "2026-11-10",
+            "elimina_url": null
+          },
+          {
+            "id": 991207,
+            "nome": "relazione_tecnico.pdf",
+            "tipo": "pdf",
+            "anteprima_url": null,
+            "apri_url": "/user/allegati/991207/apri",
+            "in_attesa": false,
+            "tua": false,
+            "caricata_il": "2026-11-12",
+            "elimina_url": null
+          }
+        ],
+        "aggiungi_foto": null,
+        "commenti": {
+          "elenco": [
+            {
+              "id": 991011,
+              "dallo_studio": true,
+              "autore": null,
+              "scala": null,
+              "giorno": "2026-11-12",
+              "testo": "Il tecnico ha trovato una perdita dal terrazzo: abbiamo chiesto il preventivo.",
+              "tuo": false,
+              "in_attesa": false,
+              "elimina_url": null,
+              "modifica_url": null
+            },
+            {
+              "id": 991012,
+              "dallo_studio": false,
+              "autore": "Mario Rossi",
+              "scala": "scala B",
+              "giorno": "2026-11-14",
+              "testo": "Si vede anche dal pianerottolo del terzo.",
+              "tuo": true,
+              "in_attesa": false,
+              "elimina_url": "/user/commenti/991012",
+              "modifica_url": "/user/commenti/991012"
+            }
+          ],
+          "manda_url": "/user/segnalazioni/990939/commenti",
+          "chiusi": false,
+          "moderati": false
+        },
+        "seguita_da": "Laura",
+        "prossimo": {
+          "tipo": "intervento",
+          "giorno": "2026-11-26",
+          "ora": "14:30"
+        },
+        "tappe": [
+          {
+            "tipo": "segnalata",
+            "giorno": "2026-11-10",
+            "mese": "nov",
+            "foto": 2,
+            "punto": null,
+            "assemblea": null,
+            "esito": null,
+            "nota": null
+          },
+          {
+            "tipo": "presa_in_carico",
+            "giorno": "2026-11-11",
+            "mese": "nov",
+            "foto": null,
+            "punto": null,
+            "assemblea": null,
+            "esito": null,
+            "nota": null
+          }
+        ],
+        "modifica_href": null
+      }
+    },
+    "990940": {
+      "palazzo": 6,
+      "elenco": {
+        "id": 990940,
+        "titolo": "Il cancello carraio si ferma a metà",
+        "stato": "chiusa",
+        "priorita": "media",
+        "giorno": "2026-10-02",
+        "aggiornata": "2026-10-16",
+        "dove": "cortile",
+        "foto": 1,
+        "commenti": 0,
+        "autore": "Giulia Neri",
+        "ultima_tappa": {
+          "tipo": "chiusa",
+          "giorno": "2026-10-16",
+          "mese": "ott",
+          "foto": null,
+          "punto": null,
+          "assemblea": null,
+          "esito": null,
+          "nota": null
+        },
+        "intervento": null,
+        "href": "/user/segnalazioni/990940"
+      },
+      "scheda": {
+        "id": 990940,
+        "titolo": "Il cancello carraio si ferma a metà",
+        "stato": "chiusa",
+        "priorita": "media",
+        "giorno": "2026-10-02",
+        "tua": false,
+        "autore": "Giulia Neri",
+        "dove": "cortile",
+        "chi_la_vede": "palazzo",
+        "descrizione": "Il cancello delle auto si apre a metà e poi si ferma: bisogna spingerlo a mano.",
+        "foto": [
+          {
+            "id": 991208,
+            "nome": "cancello_carraio.jpg",
+            "tipo": "immagine",
+            "anteprima_url": "/user/segnalazioni/foto-di-prova/991208",
+            "apri_url": "/user/segnalazioni/foto-di-prova/991208",
+            "in_attesa": false,
+            "tua": false,
+            "caricata_il": "2026-10-02",
+            "elimina_url": null
+          }
+        ],
+        "aggiungi_foto": null,
+        "commenti": {
+          "elenco": [],
+          "manda_url": null,
+          "chiusi": true,
+          "moderati": false
+        },
+        "seguita_da": null,
+        "prossimo": null,
+        "tappe": [
+          {
+            "tipo": "segnalata",
+            "giorno": "2026-10-02",
+            "mese": "ott",
+            "foto": 1,
+            "punto": null,
+            "assemblea": null,
+            "esito": null,
+            "nota": null
+          },
+          {
+            "tipo": "presa_in_carico",
+            "giorno": "2026-10-03",
+            "mese": "ott",
+            "foto": null,
+            "punto": null,
+            "assemblea": null,
+            "esito": null,
+            "nota": null
+          },
+          {
+            "tipo": "lavori_ordinati",
+            "giorno": "2026-10-10",
+            "mese": "ott",
+            "foto": null,
+            "punto": null,
+            "assemblea": null,
+            "esito": null,
+            "nota": null
+          },
+          {
+            "tipo": "chiusa",
+            "giorno": "2026-10-16",
+            "mese": "ott",
+            "foto": null,
+            "punto": null,
+            "assemblea": null,
+            "esito": null,
+            "nota": null
+          }
+        ],
+        "modifica_href": null
+      }
+    },
+    "990941": {
+      "palazzo": 6,
+      "elenco": {
+        "id": 990941,
+        "titolo": "Ascensore fermo al quarto piano",
+        "stato": "in_lavorazione",
+        "priorita": "urgente",
+        "giorno": "2026-11-21",
+        "aggiornata": "2026-11-21",
+        "dove": "ascensore",
+        "foto": 0,
+        "commenti": 0,
+        "autore": null,
+        "ultima_tappa": {
+          "tipo": "presa_in_carico",
+          "giorno": "2026-11-21",
+          "mese": "nov",
+          "foto": null,
+          "punto": null,
+          "assemblea": null,
+          "esito": null,
+          "nota": null
+        },
+        "intervento": {
+          "giorno": "2026-11-23",
+          "ora": null,
+          "chi": "il tecnico dell'ascensore"
+        },
+        "href": "/user/segnalazioni/990941"
+      },
+      "scheda": {
+        "id": 990941,
+        "titolo": "Ascensore fermo al quarto piano",
+        "stato": "in_lavorazione",
+        "priorita": "urgente",
+        "giorno": "2026-11-21",
+        "tua": false,
+        "autore": null,
+        "dove": "ascensore",
+        "chi_la_vede": "palazzo",
+        "descrizione": "L'ascensore è fermo al quarto piano con le porte aperte e non risponde ai pulsanti.",
+        "foto": [],
+        "aggiungi_foto": null,
+        "commenti": {
+          "elenco": [],
+          "manda_url": "/user/segnalazioni/990941/commenti",
+          "chiusi": false,
+          "moderati": false
+        },
+        "seguita_da": "Laura",
+        "prossimo": {
+          "tipo": "intervento",
+          "giorno": "2026-11-23",
+          "ora": null
+        },
+        "tappe": [
+          {
+            "tipo": "segnalata",
+            "giorno": "2026-11-21",
+            "mese": "nov",
+            "foto": 0,
+            "punto": null,
+            "assemblea": null,
+            "esito": null,
+            "nota": null
+          },
+          {
+            "tipo": "presa_in_carico",
+            "giorno": "2026-11-21",
+            "mese": "nov",
+            "foto": null,
+            "punto": null,
+            "assemblea": null,
+            "esito": null,
+            "nota": null
+          }
+        ],
+        "modifica_href": null
+      }
+    },
+    "990931": {
+      "palazzo": 2,
+      "elenco": {
+        "id": 990931,
+        "titolo": "Il citofono non suona",
+        "stato": "aperta",
+        "priorita": "media",
+        "giorno": "2026-11-10",
+        "aggiornata": "2026-11-11",
+        "dove": null,
+        "foto": 0,
+        "commenti": 0,
+        "autore": null,
+        "ultima_tappa": {
+          "tipo": "presa_in_carico",
+          "giorno": "2026-11-11",
+          "mese": "nov",
+          "foto": null,
+          "punto": null,
+          "assemblea": null,
+          "esito": null,
+          "nota": null
+        },
+        "intervento": null,
+        "href": "/user/segnalazioni/990931"
+      },
+      "scheda": {
+        "id": 990931,
+        "titolo": "Il citofono non suona",
+        "stato": "aperta",
+        "priorita": "media",
+        "giorno": "2026-11-10",
+        "tua": true,
+        "autore": null,
+        "dove": null,
+        "chi_la_vede": "studio",
+        "descrizione": "Quando suonano dal portone, in casa il citofono non squilla.",
+        "foto": [],
+        "aggiungi_foto": {
+          "carica_url": "/user/segnalazioni/990931/allegati",
+          "rimaste": 5,
+          "limite": "10 MB"
+        },
+        "commenti": {
+          "elenco": [],
+          "manda_url": "/user/segnalazioni/990931/commenti",
+          "chiusi": false,
+          "moderati": false
+        },
+        "seguita_da": null,
+        "prossimo": null,
+        "tappe": [
+          {
+            "tipo": "segnalata",
+            "giorno": "2026-11-10",
+            "mese": "nov",
+            "foto": 0,
+            "punto": null,
+            "assemblea": null,
+            "esito": null,
+            "nota": null
+          },
+          {
+            "tipo": "presa_in_carico",
+            "giorno": "2026-11-11",
+            "mese": "nov",
+            "foto": null,
+            "punto": null,
+            "assemblea": null,
+            "esito": null,
+            "nota": null
+          }
+        ],
+        "modifica_href": null
+      }
+    },
+    "990932": {
+      "palazzo": 4,
+      "elenco": {
+        "id": 990932,
+        "titolo": "Perdita dal tetto del garage",
+        "stato": "chiusa",
+        "priorita": "alta",
+        "giorno": "2026-10-28",
+        "aggiornata": "2026-11-12",
+        "dove": "box_cantine",
+        "foto": 3,
+        "commenti": 2,
+        "autore": "Anna Ferri",
+        "ultima_tappa": {
+          "tipo": "chiusa",
+          "giorno": "2026-11-12",
+          "mese": "nov",
+          "foto": null,
+          "punto": null,
+          "assemblea": null,
+          "esito": null,
+          "nota": null
+        },
+        "intervento": null,
+        "href": "/user/segnalazioni/990932"
+      },
+      "scheda": {
+        "id": 990932,
+        "titolo": "Perdita dal tetto del garage",
+        "stato": "chiusa",
+        "priorita": "alta",
+        "giorno": "2026-10-28",
+        "tua": false,
+        "autore": "Anna Ferri",
+        "dove": "box_cantine",
+        "chi_la_vede": "palazzo",
+        "descrizione": "Quando piove scende acqua dal soffitto del garage, sopra il posto 7.",
+        "foto": [
+          {
+            "id": 991209,
+            "nome": "garage_1.jpg",
+            "tipo": "immagine",
+            "anteprima_url": "/user/segnalazioni/foto-di-prova/991209",
+            "apri_url": "/user/segnalazioni/foto-di-prova/991209",
+            "in_attesa": false,
+            "tua": false,
+            "caricata_il": "2026-10-28",
+            "elimina_url": null
+          },
+          {
+            "id": 991210,
+            "nome": "garage_2.jpg",
+            "tipo": "immagine",
+            "anteprima_url": "/user/segnalazioni/foto-di-prova/991210",
+            "apri_url": "/user/segnalazioni/foto-di-prova/991210",
+            "in_attesa": false,
+            "tua": false,
+            "caricata_il": "2026-10-28",
+            "elimina_url": null
+          },
+          {
+            "id": 991211,
+            "nome": "garage_3.jpg",
+            "tipo": "immagine",
+            "anteprima_url": "/user/segnalazioni/foto-di-prova/991211",
+            "apri_url": "/user/segnalazioni/foto-di-prova/991211",
+            "in_attesa": false,
+            "tua": false,
+            "caricata_il": "2026-10-28",
+            "elimina_url": null
+          }
+        ],
+        "aggiungi_foto": null,
+        "commenti": {
+          "elenco": [
+            {
+              "id": 991013,
+              "dallo_studio": true,
+              "autore": null,
+              "scala": null,
+              "giorno": "2026-10-29",
+              "testo": "Abbiamo chiamato la ditta del tetto.",
+              "tuo": false,
+              "in_attesa": false,
+              "elimina_url": null,
+              "modifica_url": null
+            },
+            {
+              "id": 991014,
+              "dallo_studio": true,
+              "autore": null,
+              "scala": null,
+              "giorno": "2026-11-12",
+              "testo": "Rifatta la guaina sopra il garage.",
+              "tuo": false,
+              "in_attesa": false,
+              "elimina_url": null,
+              "modifica_url": null
+            }
+          ],
+          "manda_url": null,
+          "chiusi": true,
+          "moderati": false
+        },
+        "seguita_da": null,
+        "prossimo": null,
+        "tappe": [
+          {
+            "tipo": "segnalata",
+            "giorno": "2026-10-28",
+            "mese": "ott",
+            "foto": 3,
+            "punto": null,
+            "assemblea": null,
+            "esito": null,
+            "nota": null
+          },
+          {
+            "tipo": "presa_in_carico",
+            "giorno": "2026-10-29",
+            "mese": "ott",
+            "foto": null,
+            "punto": null,
+            "assemblea": null,
+            "esito": null,
+            "nota": null
+          },
+          {
+            "tipo": "chiusa",
+            "giorno": "2026-11-12",
+            "mese": "nov",
+            "foto": null,
+            "punto": null,
+            "assemblea": null,
+            "esito": null,
+            "nota": null
+          }
+        ],
+        "modifica_href": null
+      }
+    }
+  }
+}

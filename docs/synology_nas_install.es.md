@@ -194,7 +194,7 @@ Para abrir KondoManager desde fuera de casa, por ejemplo `https://gestion.midomi
 
 Dentro del contenedor la actualización desde el panel está desactivada: actualizar significa usar la imagen de una versión nueva.
 
-1. Desde el programa (su interfaz está en italiano): **Impostazioni → Gestione backups**, «Crea backup», y descárgalo.
+1. Desde el programa (su interfaz está en italiano): **Impostazioni → Backup e ripristino**, «Crea backup», y descárgalo.
 2. En el archivo `.env` escribe la versión nueva en `KONDOMANAGER_VERSIONE`.
 3. Descarga la imagen nueva y vuelve a crear el contenedor de KondoManager. Con SSH:
    ```bash
@@ -224,7 +224,7 @@ Si el arranque de la versión nueva falla, el contenedor sigue encendido y dice 
 
 ## La copia de seguridad y los volúmenes
 
-- La copia de seguridad del programa (**Impostazioni → Gestione backups**) contiene la base de datos y los documentos y está en `storage/app/backups`, es decir, en el volumen `storage`: se descarga desde la interfaz. Cómo funciona está en la guía [Copia de seguridad y restauración](https://kondomanager.com/docs/backup.html) del sitio (en italiano). La restauración dentro del contenedor todavía no la hemos probado.
+- La copia de seguridad del programa (**Impostazioni → Backup e ripristino**) contiene la base de datos y los documentos y está en `storage/app/backups`, es decir, en el volumen `storage`: se descarga desde la interfaz. Cómo funciona está en la guía [Copia de seguridad y restauración](https://kondomanager.com/docs/backup.html) del sitio (en italiano). La restauración dentro del contenedor todavía no la hemos probado.
 - El archivo `.env` no está en el archivo comprimido: en el contenedor la configuración está fuera, junto al compose. Guarda una copia del `.env`, con su `APP_KEY`, junto con las copias de seguridad.
 - Una copia que se queda en el NAS no te protege si pierdes el NAS: descárgala y guárdala en otro sitio.
 - Los volúmenes `storage` y `database` no están en una carpeta compartida. No hemos verificado si los programas de copia del NAS (por ejemplo Hyper Backup) los incluyen: no cuentes con ello, y descarga las copias del programa.

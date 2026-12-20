@@ -670,17 +670,8 @@ final class OrdineDelleDate
             return 'non porta denaro sulle rate';
         }
         // Un esercizio approvato o bloccato non cambia (1380 (2)): né quello della registrazione né quello che contiene la data del versamento.
-        try {
-            $dove = EsercizioDellaData::per($condominioId, $v['data']);
-            $chiuso = $dove->regola === EsitoDellaData::RETTIFICA ? $dove->esercizioDellaData : null;
-        } catch (\Throwable) {
-            $chiuso = null;
-            $dove = null;
-        }
-        if ($chiuso === null && ! GuardiaDegliEsercizi::siCambia($s)) {
-            $chiuso = $esercizi->get((int) $s->esercizio_id);
-        }
-        if ($chiuso !== null || $dove === null) {
+        [$fermo, $chiuso] = $this->nellAnnoChiuso($s, $v['data'], $esercizi, $condominioId);
+        if ($fermo) {
             $nome = $chiuso?->nome ?? 'del versamento';
             $stato = $chiuso !== null && $chiuso->stato === 'bloccato' ? 'bloccato' : 'approvato';
 
@@ -720,6 +711,60 @@ final class OrdineDelleDate
         }
 
         return null;
+    }
+
+    /**
+     * Se il versamento sta in un esercizio che non cambia più (1380 (2)): l'approvato o il bloccato che contiene la sua data, o quello della sua registrazione,
+     * se lì non si scrive più. `[true, null]` se la sua data non sta in un esercizio che riceve registrazioni; `[false, null]` se niente lo tiene.
+     *
+     * @param  Collection<int, Esercizio>  $esercizi
+     * @return array{0: bool, 1: ?Esercizio}
+     */
+    private function nellAnnoChiuso(ScritturaContabile $s, string $data, Collection $esercizi, int $condominioId): array
+    {
+        try {
+            $dove = EsercizioDellaData::per($condominioId, $data);
+            $chiuso = $dove->regola === EsitoDellaData::RETTIFICA ? $dove->esercizioDellaData : null;
+        } catch (\Throwable) {
+            $chiuso = null;
+            $dove = null;
+        }
+        if ($chiuso === null && ! GuardiaDegliEsercizi::siCambia($s)) {
+            $chiuso = $esercizi->get((int) $s->esercizio_id);
+        }
+
+        return [$chiuso !== null || $dove === null, $chiuso];
+    }
+
+    /**
+     * I versamenti della persona con una data dopo il giorno che hanno pagato queste quote e stanno in un esercizio approvato o bloccato (Coda 1120), con quanto
+     * hanno messo su quelle quote, in centesimi. Restano dove sono (1380 (2)), anche con «Rimetti in ordine»: il rifiuto dell'incasso lo dice
+     * ({@see \App\Exceptions\Gestionale\IncassoOltreLaQuotaException}). Dal più vecchio per data.
+     *
+     * @param  list<int>  $quote
+     * @return list<array{data:string, importo:int, esercizio:Esercizio}>
+     */
+    public function inUnAnnoChiusoDopo(int $condominioId, int $personaId, string $giorno, array $quote): array
+    {
+        if ($quote === [] || $this->nienteDopo($condominioId, $personaId, $giorno)) {
+            return [];
+        }
+        $sulle = array_flip(array_map('intval', $quote));
+        $dopo = $this->versamenti($condominioId, $personaId)->filter(fn (array $v) => $v['data'] > $giorno && array_intersect_key($v['quote'], $sulle) !== [])->values();
+        if ($dopo->isEmpty()) {
+            return [];
+        }
+        $esercizi = Esercizio::where('condominio_id', $condominioId)->get()->keyBy('id');
+        $scritture = ScritturaContabile::whereIn('id', $dopo->pluck('id')->all())->get()->keyBy('id');
+        $esito = [];
+        foreach ($dopo as $v) {
+            [, $chiuso] = $this->nellAnnoChiuso($scritture[$v['id']], $v['data'], $esercizi, $condominioId);
+            if ($chiuso !== null && Esercizio::statoChiusoAllaScrittura($chiuso->stato)) {
+                $esito[] = ['data' => $v['data'], 'importo' => (int) array_sum(array_intersect_key($v['quote'], $sulle)), 'esercizio' => $chiuso];
+            }
+        }
+
+        return $esito;
     }
 
     /** Vero se la persona non ha nessun incasso con una data dopo il giorno: allora non c'è niente da leggere né da rimettere in ordine. */
@@ -949,6 +994,24 @@ final class OrdineDelleDate
 
         return ['data' => (string) $validated['data_pagamento'], 'rate' => $rate, 'totale' => MoneyHelper::toCents($validated['importo_totale'] ?? 0),
             'eccedenza' => MoneyHelper::toCents($validated['eccedenza'] ?? 0)];
+    }
+
+    /**
+     * La regola con cui il modulo dell'incasso, senza «Rimetti in ordine» scelto, propone «Rimetti in ordine»: una data prima di oggi, una riga oltre ciò che
+     * oggi resta sulla quota ({@see oltreIlResiduoDiOggi()}) e una proposta che sposta qualcuno. Dà la proposta da mostrare, o null se il modulo registra senza
+     * chiedere. Una regola sola: la usano il controller del modulo e, per dire se «Rimetti in ordine» qui c'è, la frase del rifiuto (Coda 1120).
+     *
+     * @param  array<string, mixed>  $validated
+     * @return array<string, mixed>|null
+     */
+    public function propostaDelModulo(int $condominioId, array $validated): ?array
+    {
+        if (Scadenza::giorno((string) $validated['data_pagamento']) >= \App\Helpers\DateHelper::oggiUtente() || ! $this->oltreIlResiduoDiOggi($validated)) {
+            return null;
+        }
+        $proposta = $this->proposta($condominioId, (int) $validated['pagante_id'], $this->nuovoDallaRichiesta($validated));
+
+        return $proposta['spostati'] !== [] ? $proposta : null;
     }
 
     /**

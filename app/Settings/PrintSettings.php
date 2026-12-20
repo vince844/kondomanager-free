@@ -31,6 +31,13 @@ class PrintSettings extends ImpostazioniDelRegistro
     public ?string $logo_stampe_path = null;
 
     /**
+     * «Mostra i recapiti nella pagina iniziale» (decisione 966): indirizzo, telefono ed email dello studio nella pagina che vede chi apre l'indirizzo del
+     * programma senza essere entrato ({@see \App\Http\Controllers\Frontend\WelcomeController}). Spento di serie: nome, comune, logo e partita IVA
+     * si vedono comunque.
+     */
+    public bool $studio_recapiti_pubblici = false;
+
+    /**
      * La carta dello studio di ogni gruppo di documenti ({@see \App\Services\PDF\GruppoCarta}): per gruppo l'id di una carta di `carte_stampa`,
      * o nullo per la predefinita. Un id che non c'è più vale la predefinita. (Senza il tipo degli elementi nel commento: la libreria delle
      * impostazioni lo leggerebbe come un tipo da convertire, e per un intero non ha la conversione.)

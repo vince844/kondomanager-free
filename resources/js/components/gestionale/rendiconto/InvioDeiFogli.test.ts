@@ -351,7 +351,7 @@ describe('lo stato accanto alle persone', () => {
         pagina.props = paginaDellaScheda({ in_coda_da_tempo: 0, ferme: { quante: 1, dal: '2026-11-30', url: '/admin/inbox?condominio_id=3&email_ferme=3' } });
         monta();
         expect(el('in-coda-da-tempo')).toBeNull();
-        expect(el('fogli-fermi')!.textContent!.replace(/\s+/g, ' ').trim()).toBe('1 foglio per email è fermo dal 30/11: decidi nell\'Action inbox');
+        expect(el('fogli-fermi')!.textContent!.replace(/\s+/g, ' ').trim()).toBe('1 foglio per email è fermo dal 30/11: decidi in «Da fare»');
         expect(el('fogli-fermi')!.querySelector('a')!.getAttribute('href')).toBe('/admin/inbox?condominio_id=3&email_ferme=3');
     });
 

@@ -31,6 +31,8 @@ use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Facades\Notification;
 use Spatie\Permission\Models\Role as RuoloSpatie;
 
+require_once __DIR__ . '/../../Support/elenchiDelPortale.php';
+
 beforeEach(function () {
     $this->seed(RolesAndPermissionsSeeder::class);
     Notification::fake();
@@ -96,7 +98,8 @@ test('decisione 134 — il portale di un condòmino o di un fornitore senza anag
         // La pagina dove arriva si apre (nessun giro di rimandi) e riceve la frase.
         $this->actingAs($user)->get(route('user.dashboard'));
         $pagina = $this->actingAs($user)->get(route('user.anagrafiche.create'))->assertOk();
-        expect($pagina->viewData('page')['component'])->toBe('anagrafiche/UserAnagraficaNew')
+        // «Benvenuto» di F prende il posto del modulo di prima, allo stesso indirizzo (1.13.0-beta.5, tappa 11; decisioni 986 e 987).
+        expect($pagina->viewData('page')['component'])->toBe('portale/Benvenuto')
             ->and($pagina->viewData('page')['props']['flash']['message'] ?? null)->toBe(['type' => 'warning', 'message' => $frase]);
     }
 });
@@ -104,7 +107,7 @@ test('decisione 134 — il portale di un condòmino o di un fornitore senza anag
 test('decisione 134 — senza anagrafica nessun invio dal portale va in porto: la segnalazione non si crea, e la risposta è la stessa pagina', function () {
     $user = senzaAnagraficaUtente(Role::UTENTE->value);
 
-    $this->actingAs($user)->post(route('user.segnalazioni.store'), [
+    mandaDalPortale($user, [
         'subject' => 'Perdita in cantina', 'description' => 'x', 'priority' => 'alta', 'stato' => 'aperta',
         'condominio_id' => $this->condominio->id, 'is_private' => false,
     ])->assertRedirect(route('user.anagrafiche.create'));
@@ -116,7 +119,10 @@ test('decisione 134 — senza anagrafica restano aperte la pagina dei propri dat
     $user = senzaAnagraficaUtente(Role::UTENTE->value);
 
     $this->actingAs($user)->get(route('user.anagrafiche.create'))->assertOk();
-    $this->actingAs($user)->get(route('user.settings.notifications.index'))->assertOk();
+    // Dalla tappa 11 della 1.13.0-beta.5 il condòmino trova le preferenze in «Avvisi per email» del suo profilo (punto 32 del giro): la pagina dello
+    // studio lo rimanda lì, e la pagina del profilo si apre anche senza anagrafica, come le impostazioni.
+    $this->actingAs($user)->get(route('user.settings.notifications.index'))->assertRedirect(route('user.profilo.avvisi'));
+    $this->actingAs($user)->get(route('user.profilo.avvisi'))->assertOk();
 });
 
 test('decisione 134 — completati i dati, il portale si apre', function () {
@@ -127,7 +133,9 @@ test('decisione 134 — completati i dati, il portale si apre', function () {
     ]);
     expect($user->fresh()->anagrafica)->not->toBeNull();
 
-    $this->actingAs($user->fresh())->get(route('user.dashboard'))->assertOk();
+    // Le pagine del portale si aprono. La Casa no, finché lo studio non lo collega a un condominio: chi si è registrato da solo torna su «Benvenuto»
+    // con il giorno del salvataggio (1.13.0-beta.5, tappa 11; decisione 987, il `CheckHasAnagrafica` di F).
+    $this->actingAs($user->fresh())->get(route('user.dashboard'))->assertRedirect(route('user.anagrafiche.create'));
     $this->actingAs($user->fresh())->get(route('user.segnalazioni.index'))->assertOk();
 });
 

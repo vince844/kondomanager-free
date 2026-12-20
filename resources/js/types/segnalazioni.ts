@@ -18,6 +18,15 @@ export type Stats = {
   urgente: number;
 };
 
+export interface ConteggiStatoSegnalazioni {
+  tutte: number;
+  aperte: number;
+  in_lavorazione: number;
+  chiuse: number;
+  da_approvare: number;
+  bozze: number;
+}
+
 export interface PriorityType {
   value: PriorityValue;
   label: string;
@@ -54,6 +63,7 @@ export interface Segnalazione {
     description: string;
     created_at: string;
     creata_il?: string;
+    data_riferimento?: string | null;
     created_by: {
       user: User
       anagrafica: Anagrafica;

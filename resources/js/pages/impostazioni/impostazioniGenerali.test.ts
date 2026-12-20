@@ -12,8 +12,9 @@
  * pagina con `ruolo_registrazione_modificabile`. Aperta e mandata senza toccare niente, la pagina rimanda il
  * ruolo com'era.
  *
- * In più: le tre card in testa prendono titoli e frasi dai file di lingua, e i quattro menu della pagina (lingua, condominio predefinito, ruolo, righe per
- * pagina) sono `v-select` come nel resto del programma, con lo stesso comportamento.
+ * In più: le tre card in testa prendono titoli e frasi dai file di lingua, e i quattro menu della pagina (lingua, condominio predefinito, righe per
+ * pagina, ruolo: nell'ordine dei riquadri della grafica nuova, decisione 1031) sono quelli dell'elenco delle segnalazioni (`MenuFiltroSelect`, decisione
+ * 1050 (5); prima `v-select`), alti come i campi accanto, con le scelte di prima.
  *
  * Le traduzioni non sono caricate: `trans()` restituisce la chiave.
  */
@@ -22,6 +23,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { flushPromises, mount, shallowMount, type VueWrapper } from '@vue/test-utils';
 import { router } from '@inertiajs/core';
 import vSelect from 'vue-select';
+import MenuFiltroSelect from '@/components/MenuFiltroSelect.vue';
 
 const pagina = vi.hoisted(() => ({ props: {} as Record<string, unknown> }));
 
@@ -71,7 +73,7 @@ function datiDellaPagina(modificabile: boolean, altro: Record<string, unknown> =
 
 /** La tendina del ruolo della registrazione: l'unica il cui valore è il ruolo. */
 function tendinaDelRuolo(wrapper: ReturnType<typeof monta>) {
-    return wrapper.findAllComponents(vSelect).find((tendina) => tendina.props('modelValue') === 'utente')!;
+    return wrapper.findAllComponents(MenuFiltroSelect).find((tendina) => tendina.props('modelValue') === 'utente')!;
 }
 
 beforeEach(() => {
@@ -124,69 +126,75 @@ const mandato = (w: ReturnType<typeof monta>) => {
 };
 
 describe('impostazioniGenerali — le tre card in testa', () => {
-    test('una fila sola: le card dello stato, non anche quelle che descrivono le sezioni', () => {
+    test('una fila sola: le card dello stato, senza la testa di prima con le card che descrivono le sezioni', () => {
         const w = monta(true);
 
-        expect(w.findComponent({ name: 'PageHeaderGuide' }).props('guides')).toEqual([]);
+        expect(w.findComponent({ name: 'PageHeaderGuide' }).exists()).toBe(false);
         expect(w.findAll('[data-testid="card-installazione"] [data-card]').map((c) => c.attributes('data-card'))).toEqual(['portale', 'pianificatore', 'lavori']);
     });
 
-    test('la pagina apre la guida a cassetto', async () => {
+    test('«Guida» apre la guida a cassetto', async () => {
         const w = monta(true);
         const guida = () => w.findComponent({ name: 'ImpostazioniGeneraliGuide' });
         expect(guida().props('open')).toBe(false);
 
-        w.findComponent({ name: 'PageHeaderGuide' }).vm.$emit('open-text-guide');
-        await w.vm.$nextTick();
+        await w.get('[data-azione="guida"]').trigger('click');
 
         expect(guida().props('open')).toBe(true);
     });
 });
 
-describe('impostazioniGenerali — i quattro menu sono v-select', () => {
-    test('con l\'apertura del condominio accesa sono quattro, nessuno si svuota o cerca fuori dal condominio, e le scelte sono quelle di prima', async () => {
+describe('impostazioniGenerali — i quattro menu sono quelli dell\'elenco delle segnalazioni (decisione 1050 (5))', () => {
+    test('con l\'apertura del condominio accesa sono quattro, alti come i campi, nessuno si svuota, e le scelte sono quelle di prima', async () => {
         const w = monta(true, { open_condominio_on_login: true, default_condominio_id: 3, condomini: [{ id: 3, nome: 'Aurora' }, { id: 5, nome: 'Belvedere' }] });
         await flushPromises();
-        const menu = w.findAllComponents(vSelect);
+        const menu = w.findAllComponents(MenuFiltroSelect);
 
         expect(menu).toHaveLength(4);
+        expect(w.findAllComponents(vSelect)).toHaveLength(0);
         expect(menu.map((m) => m.props('clearable'))).toEqual([false, false, false, false]);
         expect(menu.map((m) => m.props('searchable'))).toEqual([false, true, false, false]);
-        const [lingua, condominio, ruolo, righe] = menu;
+        expect(menu.map((m) => m.props('altezzaMedia'))).toEqual([true, true, true, true]);
+        const [lingua, condominio, righe, ruolo] = menu;
         expect(lingua.props('modelValue')).toBe('it');
-        expect((lingua.props('options') as { valore: string }[]).map((o) => o.valore)).toEqual(['it', 'en', 'pt', 'es']);
+        expect((lingua.props('options') as { value: string }[]).map((o) => o.value)).toEqual(['it', 'en', 'pt', 'es']);
         expect(condominio.props('modelValue')).toBe('3');
-        expect((condominio.props('options') as { id: string; nome: string }[]).map((o) => [o.id, o.nome])).toEqual([['3', 'Aurora'], ['5', 'Belvedere']]);
-        expect((ruolo.props('options') as { nome: string }[]).map((o) => o.nome)).toEqual(['utente', 'amministratore']);
-        expect(righe.props('modelValue')).toBe(30);
-        expect(righe.props('options')).toEqual([10, 30, 50]);
+        expect((condominio.props('options') as { value: string; label: string }[]).map((o) => [o.value, o.label])).toEqual([['3', 'Aurora'], ['5', 'Belvedere']]);
+        expect(condominio.props('testoVuoto')).toBe('impostazioni.placeholder.no_building');
+        expect((ruolo.props('options') as { value: string; label: string }[]).map((o) => [o.value, o.label])).toEqual([['utente', 'Utente'], ['amministratore', 'Amministratore']]);
+        expect(righe.props('modelValue')).toBe('30');
+        expect((righe.props('options') as { value: string }[]).map((o) => o.value)).toEqual(['10', '30', '50']);
     });
 
-    test('ciò che si sceglie parte col salvataggio: la lingua, il condominio come testo, il ruolo, le righe come numero', async () => {
+    test('ciò che si sceglie parte col salvataggio: la lingua, il condominio come testo, il ruolo com\'è scritto, le righe come numero', async () => {
         const w = monta(true, { open_condominio_on_login: true, default_condominio_id: null, condomini: [{ id: 5, nome: 'Belvedere' }] });
         await flushPromises();
-        const [lingua, condominio, ruolo, righe] = w.findAllComponents(vSelect);
-        // Il menu è un segnaposto: si manda ciò che manderebbe scegliendo quella voce (con la sua `reduce`, se l'ha).
-        const scegli = (m: typeof lingua, opzione: unknown) => {
-            const riduci = m.props('reduce') as ((o: unknown) => unknown);
-            m.vm.$emit('update:modelValue', typeof opzione === 'object' ? riduci(opzione) : opzione);
-        };
+        const [lingua, condominio, righe, ruolo] = w.findAllComponents(MenuFiltroSelect);
 
-        expect(condominio.props('modelValue')).toBe('');
-        scegli(lingua, (lingua.props('options') as unknown[])[1]);
-        scegli(condominio, (condominio.props('options') as unknown[])[0]);
-        scegli(ruolo, (ruolo.props('options') as unknown[])[1]);
-        scegli(righe, 50);
+        expect(condominio.props('modelValue')).toBeNull();
+        lingua.vm.$emit('update:modelValue', 'en');
+        condominio.vm.$emit('update:modelValue', '5');
+        ruolo.vm.$emit('update:modelValue', 'amministratore');
+        righe.vm.$emit('update:modelValue', '50');
         await w.vm.$nextTick();
 
         expect(mandato(w)).toMatchObject({ language: 'en', default_condominio_id: '5', default_user_role: 'amministratore', default_per_page: 50 });
+    });
+
+    test('un menu che si svuota non cambia la scelta', async () => {
+        const w = monta(true, { open_condominio_on_login: true, default_condominio_id: 3, condomini: [{ id: 3, nome: 'Aurora' }] });
+        await flushPromises();
+        for (const m of w.findAllComponents(MenuFiltroSelect)) m.vm.$emit('update:modelValue', null);
+        await w.vm.$nextTick();
+
+        expect(mandato(w)).toMatchObject({ language: 'it', default_condominio_id: '3', default_user_role: 'utente', default_per_page: 30 });
     });
 
     test('con l\'apertura del condominio spenta il menu del condominio non c\'è', async () => {
         const w = monta(true);
         await flushPromises();
 
-        expect(w.findAllComponents(vSelect)).toHaveLength(3);
+        expect(w.findAllComponents(MenuFiltroSelect)).toHaveLength(3);
     });
 });
 
@@ -199,35 +207,34 @@ describe('impostazioniGenerali — i menu a video', () => {
         w = mount(ImpostazioniGenerali, {
             attachTo: document.body,
             global: {
-                stubs: { AppLayout: { template: '<div><slot /></div>' }, Head: true, PageHeaderGuide: true, ImpostazioniGeneraliGuide: true, Switch: true },
+                stubs: { AppLayout: { template: '<div><slot /></div>' }, Head: true, StoriaDellaScheda: true, ImpostazioniGeneraliGuide: true, Switch: true },
                 mocks: { route: (n: string) => `/${n}` },
             },
         });
         await flushPromises();
     };
 
-    test('chiuso, il ruolo si legge com\'è scritto; aperto, le scelte con l\'iniziale maiuscola, come prima; e la riga rossa dell\'errore sul condominio', async () => {
+    test('il ruolo con l\'iniziale maiuscola, chiuso e aperto', async () => {
         await montaTutto();
-        const ruolo = w!.findAllComponents(vSelect).find((m) => m.props('modelValue') === 'utente')!;
-        const scelto = ruolo.get('.vs__selected');
-        expect(scelto.text()).toBe('utente');
-        expect(scelto.find('.capitalize').exists()).toBe(false);
+        const ruolo = w!.findAllComponents(MenuFiltroSelect).find((m) => m.props('modelValue') === 'utente')!;
+        expect(ruolo.get('[data-menu-filtro]').text()).toBe('Utente');
 
-        await ruolo.get('input').trigger('focus');
+        await ruolo.get('[data-menu-filtro]').trigger('click');
         await flushPromises();
-        const voci = ruolo.findAll('.vs__dropdown-option span');
-        expect(voci.map((v) => [v.text(), v.classes().includes('capitalize')])).toEqual([['utente', true], ['amministratore', true]]);
+        const voci = [...document.body.querySelectorAll('[data-menu-filtro-opzione]')].map((v) => v.textContent!.trim());
+        expect(voci).toEqual(['Utente', 'Amministratore']);
     });
 
-    test('i menu stanno nel riquadro dei campi, alti come i campi accanto, e il condominio con un errore ha il bordo rosso', async () => {
+    test('il menu del condominio senza scelta dice il segnaposto, e con un errore ha il bordo rosso', async () => {
         await montaTutto({ open_condominio_on_login: true, default_condominio_id: null, condomini: [{ id: 5, nome: 'Belvedere' }] });
-        const menu = w!.findAllComponents(vSelect);
-        expect(menu.every((m) => m.element.parentElement!.classList.contains('menu-campo') && m.element.parentElement!.classList.contains('menu-impostazioni'))).toBe(true);
-        expect(menu[1].find('input').attributes('placeholder')).toBe('impostazioni.placeholder.select_building');
+        const condominio = w!.findAllComponents(MenuFiltroSelect)[1];
+        expect(condominio.get('[data-menu-filtro]').text()).toBe('impostazioni.placeholder.select_building');
+        expect(condominio.props('errore')).toBe(false);
 
         (w!.vm as unknown as { $: { setupState: { form: { setError: (c: string, m: string) => void } } } }).$.setupState.form.setError('default_condominio_id', 'Devi selezionare un condominio.');
         await flushPromises();
-        expect(menu[1].element.parentElement!.classList.contains('menu-errore')).toBe(true);
+        expect(condominio.props('errore')).toBe(true);
+        expect(condominio.get('[data-menu-filtro]').classes()).toContain('border-red-500');
         expect(w!.text()).toContain('Devi selezionare un condominio.');
     });
 });

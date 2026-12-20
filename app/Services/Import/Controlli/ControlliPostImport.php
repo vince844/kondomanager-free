@@ -89,6 +89,7 @@ final class ControlliPostImport
             $stato = match (true) {
                 $spunta !== null => StatoControllo::from($spunta['stato']),
                 $esito !== null => $esito->stato,
+                $catalogo->nota => StatoControllo::Nota,
                 default => StatoControllo::Aperto,
             };
 
@@ -105,6 +106,10 @@ final class ControlliPostImport
                 'perche' => $catalogo->perche,
                 'quante' => $g['quante'],
                 'righe' => $g['righe'],
+                // Le frasi diverse del gruppo, per dire i nomi: «5 persone senza codice fiscale» da solo non dice quali.
+                'messaggi' => $g['messaggi'],
+                // Quante ne restano adesso, se c'è una query che lo sa: se sono meno di allora, i nomi di quel giorno non valgono più.
+                'rimaste' => $esito?->rimaste,
                 'origine' => $g['origine'],
                 'importata_il' => $lotto->completato_at?->format('d/m/Y'),
                 'stato' => $stato->value,
@@ -156,6 +161,8 @@ final class ControlliPostImport
     private function raggruppa(array $livelli): array
     {
         $gruppi = [];
+        $persone = collect($livelli)->firstWhere('livello', 'soggetti') ?? [];
+        $personeEntrate = ($persone['creati'] ?? 0) + ($persone['uniti'] ?? 0) + ($persone['saltati'] ?? 0) > 0;
 
         foreach ($livelli as $riga) {
             $livello = $riga['livello'] ?? '';
@@ -164,6 +171,11 @@ final class ControlliPostImport
                 $codice = $avviso['codice'] ?? null;
 
                 if ($codice === null) {
+                    continue;
+                }
+
+                // I millesimi di Danea non portano le persone: se le ha portate un altro file, «le persone no» non è più vero.
+                if ($codice === 'soggetti.non_ricavabili_da_questo_report' && $personeEntrate) {
                     continue;
                 }
 
@@ -178,10 +190,15 @@ final class ControlliPostImport
                         'origine' => $avviso['origine'] ?? 'scrittura',
                         'quante' => 0,
                         'righe' => [],
+                        'messaggi' => [],
                     ];
                 }
 
                 $gruppi[$chiave]['quante']++;
+
+                if (! in_array($avviso['messaggio'] ?? '', $gruppi[$chiave]['messaggi'], true)) {
+                    $gruppi[$chiave]['messaggi'][] = $avviso['messaggio'] ?? '';
+                }
 
                 if ($avviso['riga'] ?? null) {
                     $gruppi[$chiave]['righe'][] = $avviso['riga'];

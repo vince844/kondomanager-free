@@ -6,13 +6,13 @@
 /**
  * La pagina di modifica di una comunicazione (pannello): chi non può pubblicare una bozza (Coda 695).
  *
- * Il server manda `pubblicazione` (`puo_pubblicare`, `nota`). Quando non può, la tendina della visibilità (`v-select` con `id="stato"`) non offre
- * «Pubblicata» e sotto c'è la frase del server (`[data-avviso="non-puoi-pubblicare"]`); quando può, o senza la prop, la pagina è quella di sempre.
+ * Il server manda `pubblicazione` (`puo_pubblicare`, `nota`). Quando non può, le scelte della pubblicazione (`button[data-pub]` dentro `#stato`,
+ * nella grafica nuova al posto della tendina) non offrono «Pubblicata», resta scelta «Bozza» e sotto c'è la frase del server
+ * (`[data-avviso="non-puoi-pubblicare"]`); quando può, o senza la prop, la pagina è quella di sempre.
  */
 
 import { describe, expect, test, vi } from 'vitest';
 import { flushPromises, shallowMount, type VueWrapper } from '@vue/test-utils';
-import vSelect from 'vue-select';
 
 vi.mock('@inertiajs/vue3', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@inertiajs/vue3')>()),
@@ -51,8 +51,8 @@ function monta(pubblicazione?: Record<string, unknown>, campi: Record<string, un
     });
 }
 
-const tendina = (pagina: VueWrapper) => pagina.findAllComponents(vSelect).find((c) => c.attributes('id') === 'stato')!;
-const valori = (pagina: VueWrapper) => (tendina(pagina).props('options') as { value: unknown }[]).map((o) => o.value);
+const valori = (pagina: VueWrapper) => pagina.findAll('#stato button[data-pub]').map((b) => b.attributes('data-pub'));
+const scelta = (pagina: VueWrapper) => pagina.find('#stato button[data-pub][aria-checked="true"]').attributes('data-pub');
 const avviso = (pagina: VueWrapper) => pagina.find('[data-avviso="non-puoi-pubblicare"]');
 
 describe('ComunicazioniEdit — chi non può pubblicare una bozza', () => {
@@ -60,8 +60,8 @@ describe('ComunicazioniEdit — chi non può pubblicare una bozza', () => {
         const pagina = monta({ puo_pubblicare: false, nota: FRASE });
         await flushPromises();
 
-        expect(valori(pagina)).toEqual([false]);
-        expect(tendina(pagina).props('modelValue')).toBe(false);
+        expect(valori(pagina)).toEqual(['draft']);
+        expect(scelta(pagina)).toBe('draft');
         expect(avviso(pagina).text()).toBe(FRASE);
     });
 
@@ -69,7 +69,7 @@ describe('ComunicazioniEdit — chi non può pubblicare una bozza', () => {
         const pagina = monta({ puo_pubblicare: true, nota: null });
         await flushPromises();
 
-        expect(valori(pagina).sort()).toEqual([false, true]);
+        expect(valori(pagina)).toEqual(['published', 'draft']);
         expect(avviso(pagina).exists()).toBe(false);
     });
 
@@ -77,7 +77,7 @@ describe('ComunicazioniEdit — chi non può pubblicare una bozza', () => {
         const pagina = monta();
         await flushPromises();
 
-        expect(valori(pagina).sort()).toEqual([false, true]);
+        expect(valori(pagina)).toEqual(['published', 'draft']);
         expect(avviso(pagina).exists()).toBe(false);
     });
 });

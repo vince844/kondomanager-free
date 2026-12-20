@@ -28,6 +28,8 @@ return [
     'two_factor_expired'        => 'A verificação do código expirou: insira de novo o email e a palavra-passe.',
     'two_factor_restart'        => 'Demasiados códigos errados: insira de novo o email e a palavra-passe.',
     'two_factor_key_changed'    => 'A chave desta instalação mudou: o código não pode ser verificado. Quem gere a instalação tem de repor a chave anterior.',
+    // Il codice sbagliato alla conferma dei due passaggi, nello studio e nel portale (1.13.0-beta.5, tappa 11).
+    'two_factor_code_wrong'     => 'O código não está certo, ou expirou.',
     'two_factor_key_restart'    => 'A chave desta instalação mudou: introduza novamente o email e a palavra-passe.',
     
     /* ------------------------------------------------------------------
@@ -181,8 +183,8 @@ return [
         'forgot_password' => 'Esqueceu a senha?',
         'register'        => 'Registar',
         'no_account'      => 'Ainda não tem uma conta?',
-        'back_to_login'   => 'login',
-        'or_back_to_login'=> 'Ou, volte para o',
+        'back_to_login'   => 'Voltar ao acesso',
+        'or_back_to_login'=> 'Lembra da senha?',
         'have_account'    => 'Já tem uma conta?',
         'login'           => 'Entrar',
         'logout'          => 'Sair',
@@ -223,5 +225,24 @@ return [
         'verification_link_sent' => 'Um novo link de verificação foi enviado para o endereço de email utilizado no registo.',
         'verification_required'  => 'Verifique o seu endereço de email para continuar.',
         'already_verified'       => 'O seu endereço de email já foi verificado.',
+    ],
+
+    /* ------------------------------------------------------------------
+     | Página do código ao iniciar sessão (verificação em dois passos)
+     | ------------------------------------------------------------------ */
+    'codice' => [
+        'titolo'              => 'O código da aplicação',
+        'testo'               => 'Abra a aplicação de códigos e escreva os seis dígitos junto ao KondoManager.',
+        'entra'               => 'Entrar',
+        'usa_recupero'        => 'Não tem o telemóvel? Use um código de recuperação',
+        'sbagliato'           => 'Conta errada?',
+        'torna'               => 'Voltar ao início de sessão',
+        'recupero_titolo'     => 'Um código de recuperação',
+        'recupero_testo'      => 'Um dos oito que guardou quando ativou os dois passos.',
+        'recupero_campo'      => 'O código de recuperação',
+        'recupero_segnaposto' => 'ex. k7p2-m9xq',
+        'usa_app'             => 'Tenho o telemóvel: uso o código da aplicação',
+        'recupero_dopo'       => 'Depois de entrar, gere «Novos códigos de recuperação».',
+        'cifra'               => 'Dígito :numero de 6',
     ],
 ];

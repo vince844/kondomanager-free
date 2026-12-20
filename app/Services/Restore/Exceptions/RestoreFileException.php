@@ -25,7 +25,17 @@ class RestoreFileException extends RuntimeException
      */
     public function context(): array
     {
-        return array_filter(['percorso' => $this->percorso, 'causa' => $this->causa], fn ($valore) => $valore !== null);
+        return array_filter(['percorso' => self::conUnSeparatore($this->percorso), 'causa' => $this->causa], fn ($valore) => $valore !== null);
+    }
+
+    /**
+     * Il percorso per il log del server con un separatore solo, quello del sistema (Coda 1140): su Windows un percorso composto
+     * con «/» dopo `storage_path()` ne avrebbe due («C:\km\storage\app/backups/x.zip»). Altrove resta com'è: lì «\» può stare
+     * nel nome di un file.
+     */
+    public static function conUnSeparatore(string $percorso, string $separatore = DIRECTORY_SEPARATOR): string
+    {
+        return $separatore === '\\' ? str_replace('/', '\\', $percorso) : $percorso;
     }
 
     /**

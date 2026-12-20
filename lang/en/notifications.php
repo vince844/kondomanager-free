@@ -93,6 +93,29 @@ return [
         'action'    => 'View communication',
     ],
 
+    // A new communication that asks for a read confirmation (1.13.0-beta.5, step 12): sent instead of `new_communication`.
+    'communication_to_confirm' => [
+        'subject'   => 'Communication to confirm',
+        'greeting'  => 'Hello :name',
+        'line_1'    => 'User :user has published a communication on the condominium notice board and asks you to confirm you have read it.',
+        'object'    => 'Subject',
+        'priority'  => 'Priority',
+        'line_2'    => 'Open the communication and press «I confirm I have read it».',
+        'action'    => 'Open the communication',
+    ],
+
+    // The outcome of a bank transfer reported from the portal (1.13.0-beta.5, step 12).
+    'transfer_reviewed' => [
+        'subject_registrato' => 'Your bank transfer has been recorded',
+        'subject_rifiutato'  => 'The bank transfer you reported was not found',
+        'greeting'           => 'Hello :name',
+        'line_registrato'    => 'The office has recorded the bank transfer you reported for «:rata».',
+        'line_rifiutato'     => 'The office could not find the bank transfer you reported for «:rata».',
+        'motivo'             => 'Reason',
+        'line_di_nuovo'      => 'Once you have made the transfer, you can report it again from the portal calendar.',
+        'action'             => 'Open the calendar',
+    ],
+
     // Document approved (ApprovedDocumentoNotification)
     'approved_document' => [
         'subject'     => 'Document approved',
@@ -108,6 +131,9 @@ return [
         'subject'     => 'New document pending approval',
         'greeting'    => 'Hello :name',
         'line_1'      => 'User :user has created a new document in the condominium archive.',
+        // Il documento tornato da approvare per un file nuovo cambiato dal portale (19/12/2026).
+        'subject_file' => 'Document pending approval again: the file has changed',
+        'line_1_file' => 'User :user changed the file of a document in the archive that was already approved: it is waiting for approval again.',
         'line_2'      => 'The document is waiting for approval because the user who submitted it does not have sufficient permissions to publish it.',
         'title'       => 'Title',
         'description' => 'Description',
@@ -182,7 +208,7 @@ return [
     // New comment
     'new_ticket_comment' => [
         'subject'  => 'New comment on: :entity',
-        'greeting' => 'Hello!',
+        'greeting' => 'Hello :name',
         'line_1'   => ':user has left a new comment:',
         'action'   => 'View the report',
         'line_2'   => 'You are receiving this email because you are involved in this report.',
@@ -237,7 +263,7 @@ return [
     // Communication comments
     'new_communication_comment' => [
         'subject'  => 'New comment on: :entity',
-        'greeting' => 'Hello!',
+        'greeting' => 'Hello :name',
         'line_1'   => ':user has left a new comment:',
         'action'   => 'View the communication',
         'line_2'   => 'You are receiving this email because you are involved in this communication.',
@@ -389,5 +415,69 @@ return [
         'line_1_nobody' => ':user unassigned the ticket ":title", which you were following.',
         'line_1_self' => ':user took over the ticket ":title", which you were following.',
         'action' => 'View ticket',
+    ],
+    // The proxy given from the portal (1.13.0-beta.5, stage 15, decision 1541): the email to the proxy holder and to the office, with the proxy attached.
+    'delega_portale' => [
+        'delegato' => [
+            'subject' => ':delegante has given you their proxy for the meeting',
+            'greeting' => 'Dear :nome,',
+            'line_data' => ':delegante has given you their proxy for :assemblea, :punti.',
+            'line_allegata' => 'The proxy is attached: bring it with you to the meeting, printed or on your phone.',
+            'line_cambia' => 'If the proxy changes or is revoked, we will write to you again.',
+            'subject_revocata' => 'The proxy from :delegante is no longer valid',
+            'line_revocata' => 'The proxy :delegante had given you for :assemblea is no longer valid: you do not represent them at the meeting.',
+            'action' => 'Open the meeting',
+        ],
+        'studio' => [
+            'subject' => 'Proxy from the portal: :delegante to :delegato',
+            'line_data' => ':delegante has given their proxy from the portal to :delegato for :assemblea, :punti, :firma.',
+            'firma_accesso' => 'signed with their login',
+            'firma_mano' => 'signed by hand (the file is attached)',
+            'line_valida' => 'It is among the proxies received for the meeting, counted for the one-fifth limit.',
+            'line_da_decidere' => 'It exceeds the one-fifth limit: the chair decides when the meeting opens.',
+            'line_rifiutata' => 'It was not accepted: :motivo',
+            'line_email_si' => 'The email with the proxy has also been sent to :delegato.',
+            'line_email_no' => ':delegato did not receive the email: the person giving the proxy will tell them.',
+            // Il delegato con l'account che ha spento «Aggiornamento delega» (decisione 1554 (2)).
+            'line_email_portale' => ':delegato has chosen not to receive proxy emails: they will find it on the portal, under «You also represent».',
+            // La delega oltre il quinto da decidere dal presidente non parte al delegato (tappa 16, dopo la decisione 1554).
+            'line_email_da_decidere' => 'The email with the proxy was not sent to :delegato, because the proxy is awaiting the chair\'s decision.',
+            'subject_revocata' => 'Proxy revoked from the portal: :delegante',
+            'line_revocata' => ':delegante has revoked from the portal the proxy to :delegato for :assemblea.',
+            'action' => 'Open the meeting',
+        ],
+        'tutti_i_punti' => 'for all items',
+        'il_punto' => 'for item :punti',
+        'i_punti' => 'for items :punti',
+        'assemblea' => 'the :tipo meeting of :condominio on :giorno',
+        // Il :tipo di «assemblea» nella lingua dell'email (tappa 16, dopo la decisione 1554).
+        'tipi' => [
+            'ordinaria' => 'ordinary',
+            'straordinaria' => 'extraordinary',
+        ],
+    ],
+    // The two portal emails about meetings (1.13.0-beta.5, step 16, decision 1554 (3)): «New meeting on the portal» when the office shows the meeting to
+    // those convened, «Minutes published» when it publishes the recorded copy on the portal; the first time only.
+    'assemblee_portale' => [
+        'nuova' => [
+            'subject' => 'New meeting on the portal: :condominio, :giorno',
+            'greeting' => 'Hello :name',
+            'line_1' => 'The office has put the :tipo meeting of :condominio on :giorno on the residents\' portal.',
+            'line_pagina' => 'On the meeting page you will find the dates, the place and the agenda items you are convened for.',
+            'line_delega' => 'If you cannot attend, you can give your proxy from there.',
+            'line_convocazione' => 'This email is only a notice: the official meeting notice is valid only if it arrives by certified email, registered mail, fax or by hand.',
+            'action' => 'Open the meeting',
+        ],
+        'verbale' => [
+            'subject' => 'Minutes published: :condominio, meeting of :giorno',
+            'greeting' => 'Hello :name',
+            'line_1' => 'The office has published on the residents\' portal the minutes of the :tipo meeting of :condominio on :giorno.',
+            'line_pagina' => 'On the meeting page you will find the recorded copy, the outcome of each item and how you took part.',
+            'action' => 'Open the meeting',
+        ],
+        'tipi' => [
+            'ordinaria' => 'ordinary',
+            'straordinaria' => 'extraordinary',
+        ],
     ],
 ];

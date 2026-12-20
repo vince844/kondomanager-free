@@ -35,6 +35,8 @@ use App\Notifications\Segnalazioni\SegnalazioneResaPubblicaNotification;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Facades\Notification;
 
+require_once __DIR__ . '/../../Support/elenchiDelPortale.php';
+
 beforeEach(function () {
     $this->seed(RolesAndPermissionsSeeder::class);
     Notification::fake();
@@ -93,8 +95,8 @@ test('Coda 304 — l\'amministratore rende pubblica una privata: la vede il vici
         ->and((int) $s->updated_by)->toBe($this->admin->id);
 
     $this->actingAs($this->luigi)->get(route('user.segnalazioni.show', $s))->assertOk();
-    $elenco = $this->actingAs($this->luigi)->get(route('user.segnalazioni.index'))->viewData('page')['props'];
-    expect(collect($elenco['segnalazioni']['data'])->pluck('id')->all())->toContain($s->id);
+    // Dalla 1.13.0-beta.5: per Luigi è «Del condominio» (`tests/Support/elenchiDelPortale.php`).
+    expect(idNegliElenchiDelPortale($this->luigi, 'segnalazioni'))->toContain($s->id);
 });
 
 test('Coda 304 — rendere pubblica una privata avvisa l\'autore, anche senza le notifiche accese; il vicino con l\'avviso spento non riceve niente', function () {

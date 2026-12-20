@@ -18,6 +18,7 @@ import { History, X } from 'lucide-vue-next';
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import DiarioDellAssemblea from '@/components/assemblee/DiarioDellAssemblea.vue';
 import type { DiarioDellaPagina } from '@/lib/assemblee/pagine';
+import { CROCETTA } from '@/lib/finestre/pulsanti';
 
 const props = defineProps<{ open: boolean; diario: DiarioDellaPagina | null | undefined; sottotitolo: string }>();
 defineEmits<{ (e: 'update:open', v: boolean): void }>();
@@ -39,10 +40,7 @@ watch(() => props.open, (aperto) => {
                         <div class="shrink-0 rounded-lg bg-slate-100 p-1.5 text-slate-700 dark:bg-slate-800 dark:text-slate-300"><History class="h-4 w-4" /></div>
                         <SheetTitle class="break-words text-base font-bold text-slate-900 dark:text-white" data-testid="titolo-diario">Il diario dell'assemblea</SheetTitle>
                     </div>
-                    <SheetClose data-testid="chiudi-diario"
-                        class="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-bold text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200">
-                        <X class="h-4 w-4" /> Chiudi
-                    </SheetClose>
+                    <SheetClose data-testid="chiudi-diario" :class="CROCETTA"><X class="size-4" aria-hidden="true" /><span class="sr-only">Chiudi</span></SheetClose>
                 </div>
                 <SheetDescription class="mt-1 text-xs text-slate-500 dark:text-slate-400" data-testid="sottotitolo-diario">
                     {{ sottotitolo }} · le modifiche e gli invii, dal più recente

@@ -67,6 +67,9 @@ final class EmailFerme
         \App\Notifications\Gestionale\AvvisoCompensazioneNotification::class => 'Avviso di compensazione',
         \App\Notifications\Assemblee\ConvocazioneDaSpedireNotification::class => 'Promemoria della convocazione da spedire',
         \App\Notifications\Assemblee\PromemoriaDellAssembleaNotification::class => 'Promemoria dell\'assemblea',
+        // Le due email del portale sulle assemblee (decisione 1554 (3)): il nome della voce della pagina «Avvisi per email».
+        \App\Notifications\Assemblee\AssembleaNelPortaleNotification::class => 'Nuova assemblea nel portale',
+        \App\Notifications\Assemblee\VerbalePubblicatoNotification::class => 'Verbale pubblicato',
         \App\Notifications\InviteUserNotification::class => 'Invito',
     ];
 
@@ -358,7 +361,7 @@ final class EmailFerme
             use \App\Traits\FilterByNotificationPreference;
         };
         $nuovo = match (true) {
-            $oggetto instanceof Comunicazione => \App\Enums\NotificationType::NEW_COMMUNICATION->value,
+            $oggetto instanceof Comunicazione => \App\Support\Comunicazioni\AvvisoDellaComunicazioneNuova::tipo($oggetto),
             $oggetto instanceof Documento => \App\Enums\NotificationType::NEW_ARCHIVE_DOCUMENT->value,
             default => \App\Enums\NotificationType::NEW_TICKET->value,
         };

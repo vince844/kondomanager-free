@@ -6,10 +6,10 @@
 /**
  * La pagina di creazione di una comunicazione (pannello): la pubblicazione programmata (Coda 589, decisione 290).
  *
- * La tendina dello stato (`v-select` con `id="stato"`) ha una terza voce, «Programmata», per chi può programmare: il
- * suo valore è `'scheduled'`; «Pubblicata» e «Bozza» restano `true` e `false`. Scelta «Programmata» compare il campo
- * dell'ora, un `<input type="datetime-local">` con `data-campo="data-programmata"`, con la nota del fuso
- * (`data-nota="fuso"`) e, se il pianificatore non risulta attivo, l'avviso (`data-avviso="pianificatore-fermo"`).
+ * Il selettore dello stato (`#stato`, pulsanti radio `data-pub`) ha una terza voce, «Programmata», per chi può
+ * programmare: scelta «Programmata» compare il campo dell'ora, un `<input type="datetime-local">` con
+ * `data-campo="data-programmata"`, con la nota del fuso (`data-nota="fuso"`) e, se il pianificatore non risulta
+ * attivo, l'avviso (`data-avviso="pianificatore-fermo"`).
  *
  * La pagina manda sempre `data_programmata`: l'ora scritta con «Programmata», `null` con gli altri due stati. Con
  * «Programmata» manda `is_published: false`.
@@ -20,7 +20,7 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { flushPromises, shallowMount, type VueWrapper } from '@vue/test-utils';
 import { router } from '@inertiajs/core';
-import vSelect from 'vue-select';
+import SelettoreDataOra from '@/components/SelettoreDataOra.vue';
 
 vi.mock('@inertiajs/vue3', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@inertiajs/vue3')>()),
@@ -31,6 +31,7 @@ vi.mock('@inertiajs/vue3', async (importOriginal) => ({
 vi.mock('@/composables/permissions', () => ({
     usePermission: () => ({
         generatePath: (p: string) => `/${p}`, generateRoute: (n: string) => n, hasRole: () => true, hasPermission: () => true,
+        getRolePrefix: () => 'admin',
     }),
 }));
 vi.mock('axios', () => ({ default: { get: vi.fn(async () => ({ data: [] })) } }));
@@ -50,13 +51,19 @@ function monta(programmazione: Record<string, unknown> | null = {}) {
     });
 }
 
-const tendina = (pagina: VueWrapper) => pagina.findAllComponents(vSelect).find((c) => c.attributes('id') === 'stato')!;
-const valori = (pagina: VueWrapper) => (tendina(pagina).props('options') as { value: unknown; label: string }[]).map((o) => o.value);
-const campo = (pagina: VueWrapper) => pagina.find('input[data-campo="data-programmata"]');
+const mappaStato: Record<string, unknown> = { published: true, draft: false, scheduled: 'scheduled' };
+const chiaveDaStato = (stato: unknown) => (stato === true ? 'published' : stato === false ? 'draft' : 'scheduled');
+const valori = (pagina: VueWrapper) => pagina.findAll('button[data-pub]').map((b) => mappaStato[b.attributes('data-pub')!]);
+const campo = (pagina: VueWrapper) => pagina.findComponent(SelettoreDataOra);
 const mandato = () => vi.mocked(router.post).mock.calls.at(-1)![1] as Record<string, unknown>;
 
 async function scegli(pagina: VueWrapper, stato: unknown) {
-    tendina(pagina).vm.$emit('update:modelValue', stato);
+    await pagina.get(`button[data-pub="${chiaveDaStato(stato)}"]`).trigger('click');
+    await flushPromises();
+}
+
+async function impostaData(pagina: VueWrapper, valore: string) {
+    campo(pagina).vm.$emit('update:modelValue', valore);
     await flushPromises();
 }
 
@@ -69,13 +76,14 @@ beforeEach(() => {
     vi.mocked(router.post).mockClear();
 });
 
-describe('ComunicazioniNew — la voce «Programmata» della tendina', () => {
+describe('ComunicazioniNew — la voce «Programmata» della pubblicazione', () => {
     test('chi può programmare la trova fra gli stati, con la sua etichetta', () => {
         const pagina = monta();
-        const voce = (tendina(pagina).props('options') as { value: unknown; label: string }[]).find((o) => o.value === 'scheduled');
+        const voce = pagina.find('button[data-pub="scheduled"]');
 
         expect(valori(pagina)).toEqual(expect.arrayContaining([true, false, 'scheduled']));
-        expect(voce!.label).toBe('comunicazioni.publication.scheduled');
+        expect(voce.exists()).toBe(true);
+        expect(voce.text()).toContain('comunicazioni.publication.scheduled');
     });
 
     test('chi non può programmare trova solo «Bozza» e «Pubblicata»', () => {
@@ -95,8 +103,8 @@ describe('ComunicazioniNew — il campo dell\'ora', () => {
         await scegli(pagina, 'scheduled');
 
         expect(campo(pagina).exists()).toBe(true);
-        expect(campo(pagina).attributes('type')).toBe('datetime-local');
-        expect(campo(pagina).attributes('min')).toBe('2026-11-12T11:00');
+        expect(campo(pagina).attributes('data-campo')).toBe('data-programmata');
+        expect(campo(pagina).props('min')).toBe('2026-11-12T11:00');
         // Decisione 504: con il fuso italiano la riga sotto la data non c'è.
         expect(pagina.find('[data-nota="fuso"]').exists()).toBe(false);
         expect(pagina.find('[data-avviso="pianificatore-fermo"]').exists()).toBe(false);
@@ -136,7 +144,7 @@ describe('ComunicazioniNew — che cosa manda', () => {
     test('con «Programmata» manda l\'ora scritta e `is_published` falso', async () => {
         const pagina = monta();
         await scegli(pagina, 'scheduled');
-        await campo(pagina).setValue('2027-01-15T09:00');
+        await impostaData(pagina, '2027-01-15T09:00');
 
         invia(pagina);
 
@@ -146,7 +154,7 @@ describe('ComunicazioniNew — che cosa manda', () => {
     test('con «Pubblicata» e con «Bozza» manda `data_programmata` vuota, anche se un\'ora era stata scritta', async () => {
         const pagina = monta();
         await scegli(pagina, 'scheduled');
-        await campo(pagina).setValue('2027-01-15T09:00');
+        await impostaData(pagina, '2027-01-15T09:00');
 
         await scegli(pagina, true);
         invia(pagina);

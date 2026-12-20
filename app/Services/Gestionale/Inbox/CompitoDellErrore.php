@@ -39,7 +39,7 @@ final class CompitoDellErrore
     public const TITOLO_DEL_PROMEMORIA = 'Riprendi un errore avvisato';
 
     /** La descrizione di serie dello stesso promemoria: anche qui niente codice, nome né nota. */
-    public const DESCRIZIONE_DEL_PROMEMORIA = 'L\'avviso resta nell\'Inbox al suo giorno: si legge aprendolo.';
+    public const DESCRIZIONE_DEL_PROMEMORIA = 'L\'avviso resta in «Da fare» al suo giorno: si legge aprendolo.';
 
     public static function chiLoVede(?User $utente): bool
     {

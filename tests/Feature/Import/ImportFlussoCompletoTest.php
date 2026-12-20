@@ -137,7 +137,11 @@ it('porta un lotto dal caricamento all\'archivio passando per tutte le schermate
         ->assertInertia(fn ($p) => $p
             ->component('import/ImportEsito')
             ->where('lotto.stato', 'completato')
+            ->where('lotto.url_saldi', fn ($u) => is_string($u) && str_ends_with($u, '/saldi'))
             ->has('rapporto.livelli')
+            ->has('saltati')
+            // Le cose da controllare arrivano con la strada per andarle a sistemare, e sono le stesse di «Da controllare».
+            ->where('controlli', fn ($c) => collect($c)->pluck('chiave')->all() === collect((new \App\Services\Import\Controlli\ControlliPostImport)->perLotto($batch))->pluck('chiave')->all())
         );
 });
 

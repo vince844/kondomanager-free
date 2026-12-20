@@ -193,16 +193,21 @@ test('«Non mandare» toglie la riga: il registro degli invii dice chi l\'ha dec
     efLavora();
     $chi = amministratoreRicevute();
     $chi->update(['name' => 'Giulia Neri']);
+    // La decisione alle 00:30 di Roma (la prossima), quando a Greenwich è ancora il giorno prima (Code 952 e 958): il registro scrive il giorno di Roma. La data
+    // attesa si scrive dall'ora di Roma, non con la funzione del programma, e la prova controlla che quella di Greenwich sia un'altra.
+    $alle = \Illuminate\Support\Carbon::now('Europe/Rome')->addDay()->setTime(0, 30);
+    $this->travelTo($alle->copy()->utc());
 
     $this->actingAs($chi)->postJson(route('admin.email-ferme.non-mandare'), ['ids' => [EmailFerma::sole()->id]])
         ->assertOk()->assertJson(['mandate' => 0, 'non_mandate' => 1]);
     efLavora();
 
     $riga = RegistroInvio::sole();
-    expect(efMessaggi())->toBe(0)
+    expect(now()->format('d/m/Y'))->not->toBe($alle->format('d/m/Y'))
+        ->and(efMessaggi())->toBe(0)
         ->and(EmailFerma::count())->toBe(0)
         ->and($riga->stato)->toBe('non_partita')
-        ->and($riga->errore)->toBe('Non mandata: deciso da Giulia Neri il ' . \App\Helpers\DateHelper::adessoComeSiLegge()->format('d/m/Y'))
+        ->and($riga->errore)->toBe('Non mandata: deciso da Giulia Neri il ' . $alle->format('d/m/Y'))
         ->and(Evento::where('tipo', 'email_ferme')->sole()->is_completed)->toBeTrue()
         ->and(DB::table('registro_modifiche')->where('oggetto_tipo', 'email_ferme')->value('riepilogo'))->toBe('Email ferme: 1 non mandata');
 });

@@ -86,24 +86,27 @@ class ComunicazioneController extends Controller
             validated: $validated  // Passiamo tutto l'array validato al service
         ); 
 
-        $stats = $this->comunicazioneService->getComunicazioniStats();
-
         // Decisione 441: quanti commenti e allegati ha ogni riga, e quanti da approvare.
         ContatoriElenco::mettiSulleRighe(request()->user(), $comunicazioni->getCollection(), 'admin');
 
         return Inertia::render('comunicazioni/ComunicazioniList', [
-            'comunicazioni' => ComunicazioneResource::collection($comunicazioni)->resolve(), 
-            'stats' => $stats,
+            'comunicazioni' => ComunicazioneResource::raccoltaInTesto($comunicazioni)->resolve(), // l'estratto delle card è testo: senza tag, l'apostrofo non «&#039;»
+            'stats' => fn () => $this->comunicazioneService->getComunicazioniStats(),
+            // I numeri delle linguette della bacheca, sulla stessa base dell'elenco (`ComunicazioneService::getConteggiStato`).
+            'conteggi_stato' => fn () => $this->comunicazioneService->getConteggiStato(),
             'meta' => [
                 'current_page' => $comunicazioni->currentPage(),
                 'last_page'    => $comunicazioni->lastPage(),
                 'per_page'     => $comunicazioni->perPage(),
                 'total'        => $comunicazioni->total(),
             ],
-            // Passiamo anche condominio_id e visibility al frontend per ripristinare lo stato
-            'filters' => Arr::only($validated, ['subject', 'priority', 'condominio_id', 'visibility']),
+            // Passiamo anche condominio_id, visibility e solo_private al frontend per ripristinare lo stato
+            'filters' => Arr::only($validated, ['subject', 'priority', 'condominio_id', 'visibility', 'solo_private']),
             'sort'      => $validated['sort'] ?? null,
             'direction' => $validated['direction'] ?? null,
+            // Portale spento: la finestra di «Approva» in blocco dice prima che restano bozze e che non parte nessuna email
+            // (`ComunicazioniInBloccoController::approva`), invece di promettere la pubblicazione. In una chiusura, come i numeri.
+            'portale'   => fn () => PortaleCondomini::perLaPagina(PortaleCondomini::COMUNICAZIONE_IN_BOZZA),
         ]);
     }
 
@@ -142,7 +145,8 @@ class ComunicazioneController extends Controller
                 'adesso'               => now()->setTimezone(PubblicazioneProgrammata::fuso())->format('Y-m-d\TH:i'),
             ],
             // «Avviso anche in bacheca» dalla convocazione di un'assemblea: la comunicazione si apre già scritta, con le frasi pubbliche dei punti.
-            'precompilata'     => $this->avvisoDellAssemblea(request()) ?? $this->avvisoDellaDelibera(request()),
+            // Dall'elenco dei condomini (decisione 946, «Scrivi una comunicazione»): i condomini scelti, a tutti i loro condòmini.
+            'precompilata'     => $this->avvisoDellAssemblea(request()) ?? $this->avvisoDellaDelibera(request()) ?? $this->allePersone(request()) ?? $this->aiCondomini(request()), // e dall'elenco delle anagrafiche (decisione 943): le persone scelte
             // Aperta da un'assemblea o da una cosa da fare: «Torna all'assemblea» (decisione 646).
             'ritorno'          => \App\Services\Assemblee\RitornoAllAssemblea::per(request()->user(), (int) request()->query('assemblea', 0), (int) request()->query('cosa_da_fare', 0)),
         ]);  
@@ -157,6 +161,33 @@ class ComunicazioneController extends Controller
         $cosa = \App\Services\Assemblee\Seguito\AvvisoAiCondomini::cosaPer((int) $request->query('cosa_da_fare', 0), $request->user());
 
         return $cosa === null ? null : \App\Services\Assemblee\Seguito\AvvisoAiCondomini::precompilata($cosa);
+    }
+
+    /**
+     * «Scrivi una comunicazione» dall'elenco dei condomini (decisione 946, `?condomini[]=`): i condomini scelti che chi scrive
+     * vede, senza persone, cioè a tutti i condòmini di quei condomini; null se non ce n'è nessuno. @return ?array<string, mixed>
+     */
+    private function aiCondomini(\Illuminate\Http\Request $request): ?array
+    {
+        $ids = array_slice(array_values(array_filter(array_map('intval', (array) $request->query('condomini', [])), fn (int $id) => $id > 0)), 0, 100);
+        if ($ids === [] || Gate::denies('view', Condominio::class)) {
+            return null;
+        }
+
+        $condomini = app(\App\Services\Condomini\CardElencoCondomini::class)->baseVisibile($request->user())
+            ->whereIn('condomini.id', $ids)
+            ->orderBy('condomini.id')
+            ->pluck('condomini.id')
+            ->map(fn ($id) => (int) $id)
+            ->values()
+            ->all();
+
+        return $condomini === [] ? null : [
+            'subject'       => '',
+            'description'   => '',
+            'condomini_ids' => $condomini,
+            'anagrafiche'   => [],
+        ];
     }
 
     /** Il testo dell'avviso di un'assemblea (`?assemblea=`), per chi gestisce le assemblee; null altrimenti. @return ?array<string, mixed> */
@@ -675,6 +706,44 @@ class ComunicazioneController extends Controller
             );
         }
 
+    }
+
+    /**
+     * «Scrivi una comunicazione» dall'elenco delle anagrafiche (decisione 943, `?anagrafiche[]=`): le persone scelte e i loro
+     * condomini, al massimo 100 come le azioni in blocco; null se non resta nessuno.
+     *
+     * Restano solo le persone dell'elenco di chi scrive (`CardElencoAnagrafiche::baseVisibile`, la stessa base dell'elenco) che
+     * può aprire (`AnagraficaPolicy::view`), e che hanno almeno un condominio: una comunicazione va sempre a un condominio. Gli
+     * altri id non dicono niente, come un id che non c'è.
+     *
+     * Sta in fondo alla classe e non accanto alle altre precompilate: la guida delle impostazioni generali cita una riga di
+     * `store` per numero.
+     *
+     * @return ?array<string, mixed>
+     */
+    private function allePersone(\Illuminate\Http\Request $request): ?array
+    {
+        $ids = array_slice(array_values(array_unique(array_filter(array_map('intval', (array) $request->query('anagrafiche', [])), fn (int $id) => $id > 0))), 0, 100);
+        if ($ids === []) {
+            return null;
+        }
+
+        $card = app(\App\Services\Anagrafiche\CardElencoAnagrafiche::class);
+        $persone = $card->baseVisibile($card->condominiVisibili($request->user()))
+            ->with('condomini:id')
+            ->whereIn('anagrafiche.id', $ids)
+            ->get()
+            ->filter(fn (Anagrafica $a) => $a->condomini->isNotEmpty() && Gate::forUser($request->user())->allows('view', $a));
+        if ($persone->isEmpty()) {
+            return null;
+        }
+
+        return [
+            'subject'       => '',
+            'description'   => '',
+            'condomini_ids' => $persone->flatMap(fn (Anagrafica $a) => $a->condomini->pluck('id'))->map(fn ($id) => (int) $id)->unique()->sort()->values()->all(),
+            'anagrafiche'   => $persone->pluck('id')->map(fn ($id) => (int) $id)->sort()->values()->all(),
+        ];
     }
 
 }

@@ -479,9 +479,9 @@ const submit = (dal?: ValoreDellaScelta) => {
                 <TooltipProvider :delay-duration="300">
                   <Tooltip>
                     <TooltipTrigger as-child>
-                      <Info class="w-3.5 h-3.5 text-slate-400 cursor-default" />
+                      <Info class="h-3.5 w-3.5 cursor-help text-muted-foreground transition-colors hover:text-foreground" />
                     </TooltipTrigger>
-                    <TooltipContent side="top" class="text-xs max-w-[280px]">
+                    <TooltipContent side="top">
                       Attiva questa opzione se la voce riporta una spesa già in parte
                       raccolta prima di passare a Kondomanager. Comparirà nell'elenco
                       "Già versato", dove potrai registrare quanto ogni unità ha già

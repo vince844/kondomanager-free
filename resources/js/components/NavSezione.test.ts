@@ -84,3 +84,37 @@ describe('una voce accesa anche su un altro indirizzo', () => {
         window.history.pushState({}, '', '/');
     });
 });
+
+describe('le linguette in basso sul telefono (scheda della persona, 11/12)', () => {
+    const scheda = [
+        { icon: Icona, title: 'Dettagli', exact: true, href: '/admin/anagrafiche/5' },
+        { icon: Icona, title: 'Documenti', href: '/admin/anagrafiche/5/documenti' },
+        { icon: Icona, title: 'Assemblee', href: '/admin/anagrafiche/5/assemblee', badge: '0' },
+    ];
+
+    test('sotto md la barra fissa in basso, una colonna per voce; la card delle linguette solo da md in su', () => {
+        window.history.pushState({}, '', '/admin/anagrafiche/5/documenti');
+        w = mount(NavSezione, { props: { items: scheda, schede: true, inBassoSulTelefono: true } });
+
+        const card = w.get('nav[aria-label="Sezioni della scheda"]:not([data-barra-mobile])');
+        expect(card.classes()).toEqual(expect.arrayContaining(['hidden', 'md:flex']));
+
+        const barra = w.get('nav[data-barra-mobile]');
+        expect(barra.classes()).toEqual(expect.arrayContaining(['fixed', 'bottom-0', 'md:hidden', 'grid-cols-3']));
+        const pulsanti = barra.findAll('a');
+        expect(pulsanti.map((a) => a.text().replace(/\s+/g, ' ').trim())).toEqual(['Dettagli', 'Documenti', 'Assemblee (0)']);
+        expect(pulsanti.map((a) => a.attributes('href'))).toEqual(scheda.map((v) => v.href));
+        expect(pulsanti.filter((a) => a.attributes('aria-current') === 'page').map((a) => a.text())).toEqual(['Documenti']);
+        expect(pulsanti[1].classes()).toContain('bg-muted');
+        expect(pulsanti.every((a) => a.find('[data-icona]').exists())).toBe(true);
+        window.history.pushState({}, '', '/');
+    });
+
+    test('senza l\'opzione la card delle linguette c\'è anche sul telefono e non c\'è la barra in basso', () => {
+        w = mount(NavSezione, { props: { items: scheda, schede: true } });
+        expect(w.find('nav[data-barra-mobile]').exists()).toBe(false);
+        const card = w.get('nav[aria-label="Sezioni della scheda"]');
+        expect(card.classes()).toContain('flex');
+        expect(card.classes()).not.toContain('hidden');
+    });
+});

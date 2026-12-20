@@ -22,8 +22,8 @@ describe('il ritorno all\'assemblea', () => {
     });
 
     test('«Torna all\'assemblea» in testa e «Annulla» portano all\'assemblea; senza ritorno, all\'elenco', () => {
-        expect(pagina).toContain(":back-url=\"ritorno?.url ?? route(generateRoute('comunicazioni.index'))\"");
-        expect(pagina).toContain(':back-text="ritorno?.testo ?? trans(\'comunicazioni.actions.back\')"');
         expect(pagina).toContain(":href=\"ritorno?.url ?? route(generateRoute('comunicazioni.index'))\"");
+        expect(pagina).toContain("{{ ritorno?.testo ?? 'Bacheca' }}");
+        expect(pagina).toContain('data-testid="annulla"');
     });
 });

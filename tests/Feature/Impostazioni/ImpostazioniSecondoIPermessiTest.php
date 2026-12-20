@@ -101,8 +101,9 @@ it('ogni scheda mostrata si apre: mai un 403 dietro una scheda', function (strin
     }
 })->with(['collaboratore', 'revisore', 'tecnico', 'amministratore']);
 
-it('la voce «Impostazioni» del menu chiede gli stessi permessi dell\'elenco delle schede', function () {
-    $sorgente = file_get_contents(resource_path('js/components/AppHeader.vue'));
+// Il menu in alto e la barra di lato dello studio: chi passa a «Di lato» trova la voce alle stesse condizioni.
+it('la voce «Impostazioni» del menu chiede gli stessi permessi dell\'elenco delle schede', function (string $menu) {
+    $sorgente = file_get_contents(resource_path('js/components/'.$menu));
     expect(preg_match('/const permessiDelleImpostazioni = \[([^\]]*)\]/', $sorgente, $m))->toBe(1);
     preg_match_all('/Permission\.([A-Z_]+)/', $m[1], $nomi);
 
@@ -114,4 +115,4 @@ it('la voce «Impostazioni» del menu chiede gli stessi permessi dell\'elenco de
     expect($nelMenu)->toBe($nellElenco);
     // Le schede che chiedono il ruolo: la voce lo chiede anche lei.
     expect($sorgente)->toMatch('/apreLeImpostazioni[\s\S]*hasRole\(\[\'amministratore\'\]\)/');
-});
+})->with(['AppHeader.vue', 'AppSidebar.vue']);

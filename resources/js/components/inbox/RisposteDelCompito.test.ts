@@ -15,6 +15,7 @@ const post = vi.fn();
 vi.mock('@inertiajs/vue3', () => ({ router: { post: (...a: unknown[]) => post(...a) }, usePage: () => ({ props: {} }) }));
 (globalThis as unknown as { route: unknown }).route = (nome: string, p?: unknown) => `/${nome}${p !== undefined ? `/${typeof p === 'object' ? JSON.stringify(p) : p}` : ''}`;
 
+const CampoGiorno = (await import('@/components/CampoGiorno.vue')).default;
 const Menu = (await import('./MenuDelCompito.vue')).default;
 const Risposte = (await import('./RisposteDelCompito.vue')).default;
 const { vociDelMenu } = await import('@/lib/inbox/risposteDelCompito');
@@ -106,8 +107,10 @@ describe('le finestre', () => {
         expect(testo()).toContain('Ricordamelo');
         expect(testo()).toContain('Il giorno va nell\'agenda.');
         expect(testo()).not.toContain('Il compito tiene il suo giorno');
-        expect((document.body.querySelector('[data-testid="giorno"]') as HTMLInputElement).value).toBe('2026-05-21');
-        expect((document.body.querySelector('[data-testid="giorno"]') as HTMLInputElement).min).toBe('2026-05-21');
+        // Il calendario del programma, mai il campo della data del browser (Coda 1070).
+        expect(document.body.querySelector('input[type="date"]')).toBeNull();
+        expect(document.body.querySelector('[data-testid="giorno"]')!.textContent).toContain('21/05/2026');
+        expect(w!.findComponent(CampoGiorno).props('min')).toBe('2026-05-21');
         (document.body.querySelector('[data-testid="conferma"]') as HTMLButtonElement).click();
         expect(post).toHaveBeenCalledWith('/admin.inbox.risposta/12', { tipo: 'ricordamelo', giorno: '2026-05-21', nota: '' }, expect.anything());
         w!.unmount();
@@ -115,17 +118,52 @@ describe('le finestre', () => {
         await apri('ricordamelo', fattura);
         expect(testo()).toContain('Il compito tiene il suo giorno (la scadenza): nell\'agenda trovi il promemoria.');
         expect(testo()).not.toContain('dopo la scadenza');
-        const giorno = document.body.querySelector('[data-testid="giorno"]') as HTMLInputElement;
-        giorno.value = '2026-07-02';
-        giorno.dispatchEvent(new Event('input'));
+        w!.findComponent(CampoGiorno).vm.$emit('update:modelValue', '2026-07-02');
         await flushPromises();
-        expect(testo()).toContain('Il giorno scelto viene dopo la scadenza del 30/06/2026: fino a quel giorno il compito non è nell\'Inbox.');
+        expect(testo()).toContain('Il giorno scelto viene dopo la scadenza del 30/06/2026: fino a quel giorno il compito non è in «Da fare».');
     });
 
     test('«Ricordamelo» sul commento: torna prima se ne arriva uno nuovo, e il promemoria è a parte', async () => {
         await apri('ricordamelo', { id: 14, type: 'commento', title: 'Nuovo commento — Ascensore', promemoria_a_parte: true, risposta: null });
         expect(testo()).toContain('Torna prima se arriva un commento nuovo. Il promemoria è un evento a parte, nell\'agenda.');
         expect(testo()).not.toContain('(la scadenza)');
+    });
+
+    test('con `ottimista` la pagina toglie subito il compito, solo per una risposta che il server accetta; ogni risposta svuota i precaricamenti', async () => {
+        const toglie = vi.fn();
+        const ottimista = vi.fn(() => toglie);
+        w = mount(Risposte, { attachTo: document.body, props: { oggi: '2026-05-20', ottimista } });
+        const scegli = async (tipo: string, scritto = '') => {
+            (w!.vm as unknown as { apri: (t: string, c: unknown) => void }).apri(tipo, compito);
+            await flushPromises();
+            const campo = document.body.querySelector('textarea') as HTMLTextAreaElement | null;
+            if (campo && scritto) {
+                campo.value = scritto;
+                campo.dispatchEvent(new Event('input'));
+                await flushPromises();
+            }
+            (document.body.querySelector('[data-testid="conferma"]') as HTMLButtonElement).click();
+            const opzioni = post.mock.calls.at(-1)![2] as { optimistic?: unknown; invalidateCacheTags?: string[]; onFinish: () => void };
+            opzioni.onFinish();
+
+            return opzioni;
+        };
+
+        const fatto = await scegli('fatto');
+        expect(fatto.invalidateCacheTags).toEqual(['action-inbox']);
+        expect(fatto.optimistic).toBe(toglie);
+        expect(ottimista).toHaveBeenLastCalledWith(12);
+        // «Non serve» senza un motivo di 3 lettere il server lo rifiuta: la riga resta dov'è.
+        expect((await scegli('non_serve', 'no')).optimistic).toBeUndefined();
+        expect((await scegli('non_serve', 'Già pagata')).optimistic).toBe(toglie);
+        expect((await scegli('ricordamelo')).optimistic).toBe(toglie);
+        // Senza `ottimista` (la Dashboard) la risposta va come sempre; i precaricamenti si svuotano lo stesso.
+        w!.unmount();
+        document.body.innerHTML = '';
+        w = mount(Risposte, { attachTo: document.body, props: { oggi: '2026-05-20' } });
+        const senza = await scegli('fatto');
+        expect(senza.optimistic).toBeUndefined();
+        expect(senza.invalidateCacheTags).toEqual(['action-inbox']);
     });
 
     test('«Il registro»: le risposte, la più recente prima', async () => {

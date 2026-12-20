@@ -70,7 +70,7 @@ it('ogni rotta del verbale e del registro risponde 403 ai condòmini, ai fornito
             }
         }
     }
-    expect(count($rotte))->toBe(34)->and($sbagliate)->toBe([]);
+    expect(count($rotte))->toBe(35)->and($sbagliate)->toBe([]);
 });
 
 it('«Vede» legge e basta; «Gestisce» scrive e trasmette ma non registra; «Registra il verbale sottoscritto» registra, annulla, il libro e le nomine', function () {

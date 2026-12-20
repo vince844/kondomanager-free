@@ -17,9 +17,12 @@
  */
 
 import { describe, expect, test, vi } from 'vitest';
-import { shallowMount } from '@vue/test-utils';
+import { flushPromises, shallowMount } from '@vue/test-utils';
+import { router } from '@inertiajs/core';
 import AllegatiRiquadro from '@/components/allegati/AllegatiRiquadro.vue';
 import DiscussioniComunicazione from '@/components/commenti/DiscussioniComunicazione.vue';
+import CassettoDestinatariComunicazione from '@/components/comunicazioni/CassettoDestinatariComunicazione.vue';
+import StoriaDellaScheda from '@/components/registroModifiche/StoriaDellaScheda.vue';
 
 const stato = vi.hoisted(() => ({ porta: 'admin' as 'admin' | 'user' }));
 
@@ -79,70 +82,71 @@ function precede(prima: Element, dopo: Element): boolean {
     return Boolean(prima.compareDocumentPosition(dopo) & Node.DOCUMENT_POSITION_FOLLOWING);
 }
 
-describe('ComunicazioniView — la disposizione come la scheda della segnalazione', () => {
-    test('la prima riga tiene il testo e i parametri, affiancati e alti uguali', () => {
+describe('ComunicazioniView — la disposizione a due colonne indipendenti con Tabs A2', () => {
+    test('la card del testo integra titolo e contenuto a sinistra, separata dai parametri a destra', () => {
         const wrapper = monta('admin', unaDiscussione);
         const riga = wrapper.find('[data-riga="scheda"]');
+        const testo = wrapper.find('[data-card-testo]');
+        const statoCard = wrapper.find('[data-card-stato]');
 
         expect(riga.exists()).toBe(true);
-        expect(riga.classes()).toEqual(expect.arrayContaining(['grid', 'lg:grid-cols-3', 'items-stretch']));
-        expect(riga.text()).toContain('Lavori al tetto');
-        expect(riga.text()).toContain('I lavori cominciano lunedì.');
-        expect(riga.text()).toContain('comunicazioni.label.priority');
-        expect(riga.text()).toContain('comunicazioni.label.visibility');
+        expect(riga.classes()).toEqual(expect.arrayContaining(['grid', 'md:grid-cols-[minmax(0,2fr)_minmax(0,310px)]', 'items-start']));
+        expect(testo.text()).toContain('Lavori al tetto');
+        expect(testo.text()).toContain('I lavori cominciano lunedì.');
+        expect(statoCard.text()).toContain('comunicazioni.label.priority');
+        expect(statoCard.text()).toContain('comunicazioni.label.visibility');
 
-        // I commenti e gli allegati non stanno più nella colonna del testo.
-        expect(riga.find('#commenti').exists()).toBe(false);
-        expect(riga.findComponent(AllegatiRiquadro).exists()).toBe(false);
-        expect(riga.findComponent(DiscussioniComunicazione).exists()).toBe(false);
+        // I commenti e gli allegati non stanno nella card del testo.
+        expect(testo.find('#commenti').exists()).toBe(false);
+        expect(testo.findComponent(AllegatiRiquadro).exists()).toBe(false);
+        expect(testo.findComponent(DiscussioniComunicazione).exists()).toBe(false);
     });
 
-    test('la seconda riga tiene i Commenti e gli Allegati affiancati, prima i Commenti', () => {
+    test('la card discussione riunisce Commenti e Allegati nei Tabs A2 sotto al testo', () => {
         const wrapper = monta('admin', unaDiscussione);
-        const riga = wrapper.find('[data-riga="commenti-allegati"]');
+        const card = wrapper.find('[data-riga="commenti-allegati"]');
 
-        expect(riga.exists()).toBe(true);
-        expect(riga.classes()).toEqual(expect.arrayContaining(['grid', 'lg:grid-cols-2']));
+        expect(card.exists()).toBe(true);
+        expect(card.find('[data-scheda="commenti"]').exists()).toBe(true);
+        expect(card.find('[data-scheda="allegati"]').exists()).toBe(true);
 
-        const commenti = riga.find('#commenti');
-        const allegati = riga.findComponent(AllegatiRiquadro);
+        const commenti = card.find('#commenti');
+        const allegati = card.findComponent(AllegatiRiquadro);
         expect(commenti.exists()).toBe(true);
         expect(allegati.exists()).toBe(true);
-        expect(commenti.text()).toContain('commenti.titolo');
+        expect(card.text()).toContain('commenti.titolo');
         expect(commenti.findComponent(DiscussioniComunicazione).exists()).toBe(true);
         expect(precede(commenti.element, allegati.element)).toBe(true);
 
-        // La seconda riga viene dopo la prima.
-        expect(precede(wrapper.find('[data-riga="scheda"]').element, riga.element)).toBe(true);
+        // La card discussione viene dopo la card testo.
+        expect(precede(wrapper.find('[data-card-testo]').element, card.element)).toBe(true);
     });
 
     test('nel pannello il riquadro Commenti c\'è anche senza discussioni', () => {
         const wrapper = monta('admin', []);
-        const riga = wrapper.find('[data-riga="commenti-allegati"]');
+        const card = wrapper.find('[data-riga="commenti-allegati"]');
 
-        expect(riga.find('#commenti').exists()).toBe(true);
-        expect(riga.classes()).toContain('lg:grid-cols-2');
+        expect(card.find('#commenti').exists()).toBe(true);
+        expect(card.find('[data-scheda="commenti"]').exists()).toBe(true);
     });
 
-    test('nel portale, con una discussione, la disposizione è la stessa', () => {
+    test('nel portale, con una discussione, mostra Commenti e Allegati nei Tabs', () => {
         const wrapper = monta('user', unaDiscussione);
-        const riga = wrapper.find('[data-riga="commenti-allegati"]');
+        const card = wrapper.find('[data-riga="commenti-allegati"]');
 
         expect(wrapper.find('[data-riga="scheda"]').exists()).toBe(true);
-        expect(riga.find('#commenti').exists()).toBe(true);
-        expect(riga.findComponent(AllegatiRiquadro).exists()).toBe(true);
-        expect(riga.classes()).toContain('lg:grid-cols-2');
+        expect(card.find('#commenti').exists()).toBe(true);
+        expect(card.findComponent(AllegatiRiquadro).exists()).toBe(true);
     });
 
-    test('nel portale, senza discussioni, il riquadro Commenti non c\'è e gli Allegati prendono tutta la riga', () => {
+    test('nel portale, senza discussioni, il riquadro Commenti non c\'è e restano gli Allegati', () => {
         const wrapper = monta('user', []);
-        const riga = wrapper.find('[data-riga="commenti-allegati"]');
+        const card = wrapper.find('[data-riga="commenti-allegati"]');
 
         expect(wrapper.find('#commenti').exists()).toBe(false);
-        expect(wrapper.text()).not.toContain('commenti.titolo');
-        expect(riga.exists()).toBe(true);
-        expect(riga.findComponent(AllegatiRiquadro).exists()).toBe(true);
-        expect(riga.classes()).not.toContain('lg:grid-cols-2');
+        expect(wrapper.find('[data-scheda="commenti"]').exists()).toBe(false);
+        expect(card.exists()).toBe(true);
+        expect(card.findComponent(AllegatiRiquadro).exists()).toBe(true);
     });
 });
 
@@ -157,13 +161,13 @@ describe('ComunicazioniView — «N in attesa» nell\'intestazione dei commenti 
     }];
 
     test('chi modera vede quanti commenti aspettano', () => {
-        const testo = monta('admin', conAttesa).find('#commenti').text();
+        const testo = monta('admin', conAttesa).find('[data-card-discussione]').text();
 
         expect(testo).toContain('2 commenti.in_attesa');
     });
 
     test('chi non modera non lo vede, nemmeno se i suoi commenti sono in attesa', () => {
-        const testo = monta('user', conAttesa).find('#commenti').text();
+        const testo = monta('user', conAttesa).find('[data-card-discussione]').text();
 
         expect(testo).not.toContain('commenti.in_attesa');
     });
@@ -266,11 +270,11 @@ describe('ComunicazioniView — i Commenti alla stessa altezza degli Allegati', 
     });
 });
 
-describe('ComunicazioniView — la linea sotto l\'intestazione dei Commenti (decisione 469)', () => {
-    test('l\'intestazione della card dei Commenti ha la linea sotto, come quella degli Allegati', () => {
-        const intestazione = monta('admin', unaDiscussione).get('#commenti [data-intestazione-commenti-card]');
+describe('ComunicazioniView — la linea sotto l\'intestazione dei Tabs (decisione 469)', () => {
+    test('l\'intestazione della card Tabs ha la linea sotto', () => {
+        const intestazione = monta('admin', unaDiscussione).get('[data-card-discussione] [data-intestazione-commenti-card]');
 
-        expect(intestazione.classes()).toEqual(expect.arrayContaining(['border-b', 'pb-4']));
+        expect(intestazione.classes()).toContain('border-b');
     });
 });
 
@@ -322,6 +326,90 @@ describe('ComunicazioniView — i destinatari nella card (decisione 467)', () =>
 
     test('senza destinatari (il portale) la sezione non c\'è', () => {
         expect(monta('user', unaDiscussione).find('[data-destinatari]').exists()).toBe(false);
+    });
+
+    test('cliccare destinatari multipli apre il cassetto con l\'elenco completo', async () => {
+        const w = monta('admin', unaDiscussione, {}, { tipo: 'condomini', totale: 6, nomi: sei });
+        const cassetto = w.findComponent(CassettoDestinatariComunicazione);
+        expect(cassetto.props('open')).toBe(false);
+
+        await w.get('[data-azione="apri-destinatari"]').trigger('click');
+        expect(cassetto.props('open')).toBe(true);
+    });
+});
+
+describe('ComunicazioniView — cambio tab e approvazione senza reload (Inertia)', () => {
+    test('cambiare tab aggiorna solo i dati della scheda via router.reload parziale', async () => {
+        const spyReload = vi.spyOn(router, 'reload').mockImplementation(() => undefined as never);
+        const w = monta('admin', unaDiscussione);
+
+        await w.get('[data-scheda="allegati"]').trigger('click');
+        await flushPromises();
+
+        expect(w.get('[data-scheda="allegati"]').attributes('aria-selected')).toBe('true');
+        expect(spyReload).toHaveBeenCalledWith(expect.objectContaining({
+            only: ['allegati', 'allegati_config', 'inbox_count'],
+            preserveState: true,
+            preserveScroll: true,
+        }));
+        spyReload.mockRestore();
+    });
+
+    test('In evidenza appare una sola volta, dentro la testata della comunicazione', () => {
+        const w = monta('admin', unaDiscussione, { is_featured: true });
+
+        expect(w.findAll('[data-in-evidenza]')).toHaveLength(1);
+        expect(w.get('[data-card-testo]').find('[data-in-evidenza]').exists()).toBe(true);
+        expect(w.get('[data-card-stato]').find('[data-in-evidenza]').exists()).toBe(false);
+    });
+
+    test('il pulsante Carica nella scheda Allegati chiama apriSelettoreFile sul riquadro allegati', async () => {
+        const spyReload = vi.spyOn(router, 'reload').mockImplementation(() => undefined as never);
+        const apriSelettoreFile = vi.fn();
+        stato.porta = 'admin';
+        const w = shallowMount(ComunicazioniView, {
+            props: {
+                comunicazione: {
+                    id: 7, subject: 'Lavori al tetto', description: 'Testo.', priority: 'media',
+                    is_private: false, is_published: true, is_approved: true, is_featured: false,
+                    can_comment: true, commenti_moderati: false, created_at: '10/11/2026',
+                    created_by: { user: { name: 'Studio Bianchi' } },
+                },
+                allegati: [],
+                allegati_config: { massimo: 10, rimasti: 10, puo_caricare: true, puo_impostare: true, moderati: false },
+                commenti_config: { can_comment: true, commenti_moderati: false, puo_impostare: true, puo_moderare: true },
+                discussioni: unaDiscussione,
+            } as never,
+            global: {
+                renderStubDefaultSlot: true,
+                mocks: { route: (n: string) => `/${n}` },
+                stubs: {
+                    AllegatiRiquadro: {
+                        template: '<div />',
+                        methods: { apriSelettoreFile },
+                    },
+                },
+            },
+        });
+
+        await w.get('[data-scheda="allegati"]').trigger('click');
+        await w.get('button[data-azione="carica-allegati"]').trigger('click');
+
+        expect(apriSelettoreFile).toHaveBeenCalledTimes(1);
+        spyReload.mockRestore();
+    });
+});
+
+describe('ComunicazioniView — ordine dei pulsanti nella barra in alto (decisione 916)', () => {
+    test('nello studio «Modifica» precede «Storia» e «Guida» resta per ultima', () => {
+        const w = monta('admin', unaDiscussione);
+        const modifica = w.get('[data-azione="modifica-comunicazione"]');
+        const storia = w.findComponent(StoriaDellaScheda);
+        const guida = w.get('[data-azione="guida"]');
+
+        expect(storia.exists()).toBe(true);
+        expect(precede(modifica.element, storia.element)).toBe(true);
+        expect(precede(storia.element, guida.element)).toBe(true);
     });
 });
 

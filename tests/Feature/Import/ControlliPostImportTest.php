@@ -192,6 +192,123 @@ it('raggruppa gli avvisi che nascono per riga invece di elencarli tutti', functi
         ->and($voci[0]['righe'])->toHaveCount(40);
 });
 
+it('un avviso che non chiede niente è una nota: si legge, ma non conta fra le cose da controllare', function () {
+    // «La tabella riguarda solo una scala» dice com'è andata: contarla fra le cose da fare gonfia il numero e nasconde quelle vere.
+    $lotto = lottoConAvviso([
+        ['severita' => 'avviso', 'codice' => 'tabella.parziale', 'messaggio' => '«Scala A» riguarda 4 unità su 8.', 'rimedio' => null, 'riga' => null, 'colonna' => null, 'chiave_decisione' => null],
+        ['severita' => 'avviso', 'codice' => 'tabella.parziale', 'messaggio' => '«Scala B» riguarda 4 unità su 8.', 'rimedio' => null, 'riga' => null, 'colonna' => null, 'chiave_decisione' => null],
+        ['severita' => 'avviso', 'codice' => 'unita.interno_dedotto', 'messaggio' => 'La colonna «Interno» è vuota.', 'rimedio' => null, 'riga' => null, 'colonna' => null, 'chiave_decisione' => null],
+    ]);
+
+    $voci = collect((new ControlliPostImport)->perLotto($lotto))->keyBy('codice');
+
+    expect($voci['tabella.parziale']['stato'])->toBe(StatoControllo::Nota->value)
+        ->and($voci['tabella.parziale']['quante'])->toBe(2)
+        ->and($voci['tabella.parziale']['messaggi'])->toBe(['«Scala A» riguarda 4 unità su 8.', '«Scala B» riguarda 4 unità su 8.'])
+        ->and($voci['unita.interno_dedotto']['stato'])->toBe(StatoControllo::Aperto->value)
+        ->and(app(App\Services\Dashboard\Widgets\ControlliPostImportWidget::class)->payload($lotto->condominio_id)['totale'])->toBe(1);
+
+    $this->actingAs(utenteGestionale())
+        ->get(route('admin.gestionale.controlli-import.index', $lotto->condominio_id))
+        ->assertInertia(fn ($p) => $p->where('aperte', 1)->has('voci', 2));
+});
+
+it('l\'anno passato che nasce terminato è solo per saperlo; le cifre diverse e le voci nuove del piano dei conti restano da controllare', function () {
+    // «Non c'è niente da rimettere a posto»: la voce dice dove sono finiti i saldi, non chiede una cifra. Le altre tre chiedono a chi conosce la
+    // posizione quale importo è giusto, o quanto preventivare.
+    $avviso = fn (string $codice, string $messaggio) => ['severita' => 'avviso', 'codice' => $codice, 'messaggio' => $messaggio, 'rimedio' => null, 'riga' => null, 'colonna' => null, 'chiave_decisione' => null];
+    $lotto = lottoConAvviso([
+        $avviso('esercizi.nasce_terminato', '«Esercizio 2025» nasce terminato: i saldi vanno in «Esercizio 2026».'),
+        $avviso('saldi.posto_gia_occupato', 'Mario Rossi, Interno 4: in archivio c\'è già un saldo con una cifra diversa.'),
+        $avviso('saldi.posto_occupato_nell_in_corso', 'Mario Rossi, Interno 5: nell\'esercizio in corso c\'è già un saldo.'),
+        $avviso('capitoli.nell_anno_in_corso', 'La voce «Ascensore» è nuova nel piano dei conti dell\'esercizio in corso.'),
+    ], 'esercizi');
+
+    $voci = collect((new ControlliPostImport)->perLotto($lotto))->keyBy('codice');
+
+    expect($voci['esercizi.nasce_terminato']['stato'])->toBe(StatoControllo::Nota->value)
+        ->and($voci['saldi.posto_gia_occupato']['stato'])->toBe(StatoControllo::Aperto->value)
+        ->and($voci['saldi.posto_occupato_nell_in_corso']['stato'])->toBe(StatoControllo::Aperto->value)
+        ->and($voci['capitoli.nell_anno_in_corso']['stato'])->toBe(StatoControllo::Aperto->value)
+        ->and(app(App\Services\Dashboard\Widgets\ControlliPostImportWidget::class)->payload($lotto->condominio_id)['totale'])->toBe(3);
+});
+
+it('«le persone no» dei millesimi si legge solo se le persone non le ha portate nessun file', function () {
+    $avviso = ['severita' => 'avviso', 'codice' => 'soggetti.non_ricavabili_da_questo_report', 'messaggio' => 'Questo report non contiene le persone.', 'rimedio' => null, 'riga' => null, 'colonna' => null, 'chiave_decisione' => null];
+    $lotto = lottoConAvviso([$avviso], 'unita');
+    $con = fn (array $persone) => tap($lotto, fn ($l) => $l->update(['rapporto' => ['livelli' => [
+        ...collect($l->rapporto['livelli'])->where('livello', '!=', 'soggetti')->values()->all(),
+        ['livello' => 'soggetti', 'creati' => 0, 'uniti' => 0, 'saltati' => 0, 'avvisi' => [], ...$persone],
+    ]]]));
+
+    expect((new ControlliPostImport)->perLotto($con([])))->toHaveCount(1)
+        ->and((new ControlliPostImport)->perLotto($con(['creati' => 9])))->toBe([])
+        ->and((new ControlliPostImport)->perLotto($con(['saltati' => 9])))->toBe([]);
+});
+
+it('ogni pulsante porta alla pagina che nomina: piano dei conti e gestioni sono dell\'esercizio aperto', function () {
+    $condominio = Condominio::factory()->create();
+    $esercizio = App\Models\Esercizio::factory()->create(['condominio_id' => $condominio->id, 'stato' => 'aperto']);
+    $attese = [
+        'Vai al piano dei conti' => route('admin.gestionale.esercizi.piani-conti.index', [$condominio->id, $esercizio->id]),
+        'Vai alle gestioni' => route('admin.gestionale.esercizi.gestioni.index', [$condominio->id, $esercizio->id]),
+    ];
+    $visti = [];
+
+    foreach (array_keys(CatalogoControlli::voci()) as $codice) {
+        $d = CatalogoControlli::destinazione($codice, $condominio->id);
+        if ($d !== null && isset($attese[$d['etichetta']])) {
+            expect($d['url'])->toBe($attese[$d['etichetta']], $codice);
+            $visti[$d['etichetta']] = ($visti[$d['etichetta']] ?? 0) + 1;
+        }
+    }
+
+    expect($visti)->toBe(['Vai alle gestioni' => 1, 'Vai al piano dei conti' => 5]);
+});
+
+it('«Vai al piano dei conti» porta al piano dei conti dell\'esercizio aperto, e senza esercizio il pulsante non c\'è', function () {
+    $condominio = Condominio::factory()->create();
+
+    expect(CatalogoControlli::destinazione('capitoli.senza_preventivo', $condominio->id))->toBeNull();
+
+    $esercizio = App\Models\Esercizio::factory()->create(['condominio_id' => $condominio->id, 'stato' => 'aperto']);
+
+    expect(CatalogoControlli::destinazione('capitoli.senza_preventivo', $condominio->id))->toBe([
+        'etichetta' => 'Vai al piano dei conti',
+        'url' => route('admin.gestionale.esercizi.piani-conti.index', [$condominio->id, $esercizio->id]),
+    ]);
+});
+
+it('«Vai alle anagrafiche» porta all\'elenco delle persone, già filtrato sul condominio', function () {
+    $condominio = Condominio::factory()->create(['nome' => 'Importato']);
+    $altro = Condominio::factory()->create();
+    $sua = App\Models\Anagrafica::factory()->create(['nome' => 'BERTANI PAOLO']);
+    $sua->condomini()->attach($condominio);
+    App\Models\Anagrafica::factory()->create(['nome' => 'DI UN ALTRO'])->condomini()->attach($altro);
+
+    $chiLeVede = utenteGestionale();
+    $chiLeVede->givePermissionTo(Spatie\Permission\Models\Permission::firstOrCreate(['name' => 'Visualizza anagrafiche', 'guard_name' => 'web']));
+    $this->actingAs($chiLeVede);
+
+    $destinazione = CatalogoControlli::destinazione('soggetto.cf_mancante', $condominio->id);
+
+    expect($destinazione)->toBe([
+        'etichetta' => 'Vai alle anagrafiche',
+        'url' => route('admin.anagrafiche.index', ['condominio_id' => [$condominio->id]]),
+    ]);
+
+    $this->get($destinazione['url'])
+        ->assertOk()
+        ->assertInertia(fn ($p) => $p->has('anagrafiche', 1)->where('anagrafiche.0.nome', 'BERTANI PAOLO'));
+
+    // Senza quel permesso l'elenco risponderebbe con un rifiuto: si passa dalle unità.
+    $this->actingAs(utenteGestionale());
+    expect(CatalogoControlli::destinazione('soggetto.cf_mancante', $condominio->id))->toBe([
+        'etichetta' => 'Vai alle unità',
+        'url' => route('admin.gestionale.immobili.index', $condominio->id),
+    ]);
+});
+
 it('ogni codice del catalogo ha un verificatore oppure un perché scritto', function () {
     // È l'unica difesa contro il decadimento: senza, il prossimo livello aggiunge un avviso, il
     // ramo di default lo assorbe in silenzio e la lista ricomincia a mentire. Qui il codice
@@ -257,8 +374,8 @@ it('il cruscotto smette di chiamare in causa, ma non porta via la ricevuta', fun
     // passaggio di consegne e che si cerca proprio mesi dopo, cioè quando i controlli sono chiusi.
     $lotto = lottoConAvviso([[
         'severita' => 'avviso',
-        'codice' => 'tabella.parziale',
-        'messaggio' => '«Scale» riguarda 6 unità su 11.',
+        'codice' => 'unita.interno_dedotto',
+        'messaggio' => 'La colonna «Interno» è vuota in tutte le righe del file.',
         'rimedio' => null, 'riga' => null, 'colonna' => null, 'chiave_decisione' => null,
     ]]);
 
@@ -267,7 +384,7 @@ it('il cruscotto smette di chiamare in causa, ma non porta via la ricevuta', fun
     expect($widget->isVisible($lotto->condominio_id))->toBeTrue()
         ->and($widget->payload($lotto->condominio_id)['totale'])->toBe(1);
 
-    $lotto->segna('tabelle:tabella.parziale', StatoControllo::Spuntato->value, 1);
+    $lotto->segna('tabelle:unita.interno_dedotto', StatoControllo::Spuntato->value, 1);
 
     // Istanza nuova: la memoizzazione è per richiesta, non un fatto del dominio.
     $dopo = app(App\Services\Dashboard\Widgets\ControlliPostImportWidget::class);

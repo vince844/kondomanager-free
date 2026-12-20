@@ -17,10 +17,12 @@ use App\Http\Middleware\EnsureCondominioHasEsercizio;
 use App\Http\Middleware\EnsureTwoFactorChallengeSession;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\PianificatoreAlleRichieste;
+use App\Http\Middleware\RimandaIlCondominoAlPortale;
 use App\Http\Middleware\IntestazioniDiSicurezza;
 use App\Http\Middleware\SetAppNameMiddleware;
 use App\Http\Middleware\SetLocaleMiddleware;
 use App\Http\Middleware\SitoFermoDuranteLAggiornamento;
+use App\Http\Middleware\TelaioDelPortale;
 use App\Http\Middleware\TogliIDatiDelleFoto;
 use App\Support\CodiceDellErrore;
 use App\Support\Errori\PaginaDiErrore;
@@ -145,6 +147,9 @@ return Application::configure(basePath: dirname(__DIR__))
             'password.recente' => ConfermaPasswordRecente::class,
             'CheckSuspendedUser' => CheckSuspendedUser::class,
             'CheckHasAnagrafica' => CheckHasAnagrafica::class,
+            // Il telaio del portale e il rimando delle cinque pagine dello studio per il condòmino (1.13.0-beta.5, tappa 11).
+            'portale.telaio' => TelaioDelPortale::class,
+            'portale.rimanda' => RimandaIlCondominoAlPortale::class,
             'CheckUserRegistration' => CheckUserRegistration::class,
             'EnsureCondominioHasEsercizio' => EnsureCondominioHasEsercizio::class,
             'ensure-two-factor-challenge-session' => EnsureTwoFactorChallengeSession::class,

@@ -13,6 +13,10 @@
  * - **«Solo questa data» (Coda 926).** La pagina riceveva inizio e fine della serie, e salvando senza toccarli la data
  *   staccata finiva sul primo giorno della serie. Ora la pagina parte dalla data scelta, con la durata dell'evento.
  *
+ * - **Le date eliminate restano eliminate (Coda 1060).** Una data tolta si riconosce dal giorno e dall'ora: cambiando l'ora di «tutta la serie» dal
+ *   modulo le date tolte restavano scritte con l'ora di prima, e tornavano nell'agenda. Lo stesso la prima data dopo una serie chiusa con «questo e i
+ *   successivi», anche cambiando solo il titolo.
+ *
  * Vale per il pannello e per il portale.
  */
 
@@ -67,7 +71,8 @@ function simDallaPagina(array $evento, array $campi = []): array
 function simDateDiGennaio($test): array
 {
     $date = [];
-    $test->actingAs($test->admin)->get(route('admin.eventi.index', ['date_from' => '2027-01-01', 'date_to' => '2027-02-01']))
+    // Fino al 31: nell'agenda della grafica nuova (decisione 935) il giorno finale è compreso, e l'01/02 è un lunedì della serie.
+    $test->actingAs($test->admin)->get(route('admin.eventi.index', ['date_from' => '2027-01-01', 'date_to' => '2027-01-31']))
         ->assertInertia(function (Assert $p) use (&$date) {
             $date = collect($p->toArray()['props']['eventi'])
                 ->map(fn ($e) => Carbon::parse($e['occurs'])->format('d/m H:i') . ' ' . $e['title'])->sort()->values()->all();
@@ -179,4 +184,70 @@ it('«Tutta la serie» e un evento singolo aprono come prima, con le loro date',
         'created_by' => $this->admin->id, 'category_id' => $this->categoria->id, 'visibility' => 'public', 'is_approved' => true]);
     $this->get(route('admin.eventi.edit', ['evento' => $singolo->id, 'mode' => 'only_this', 'occurrence_date' => '2027-03-01T09:00:00.000000Z']))
         ->assertInertia(fn (Assert $p) => $p->where('evento.start_time', '2027-02-02T09:00'));
+});
+
+/** Salva «tutta la serie» dal modulo, com'è aperto più ciò che si cambia. */
+function simSalvaTutta($test, string $rotta, array $campi): void
+{
+    $serie = Evento::whereNotNull('recurrence_id')->firstOrFail();
+    $pagina = null;
+    $test->get(route("{$rotta}.edit", ['evento' => $serie->id, 'mode' => 'all']))
+        ->assertInertia(function (Assert $p) use (&$pagina) {
+            $pagina = $p->toArray()['props']['evento'];
+        });
+    // Come la pagina: «Fino al» è un giorno, e parte con la fine di quel giorno.
+    $fino = $pagina['recurrence']['until'] ? substr((string) $pagina['recurrence']['until'], 0, 10) . 'T23:59' : '';
+    $test->put(route("{$rotta}.update", $serie), simDallaPagina($pagina, $campi + ['mode' => 'all', 'recurrence_until' => $fino]))->assertSessionHasNoErrors();
+}
+
+it('cambiando l\'ora di tutta la serie una data eliminata resta eliminata', function (string $chi) {
+    $utente = $chi === 'studio' ? $this->admin : $this->giulia;
+    $rotta = $chi === 'studio' ? 'admin.eventi' : 'user.eventi';
+    $this->actingAs($utente)->post(route("{$rotta}.store"), simNuovaSerie($this, ['MO']))->assertSessionHasNoErrors();
+    $serie = Evento::whereNotNull('recurrence_id')->firstOrFail();
+    $serie->update(['is_approved' => true, 'visibility' => 'public']);
+    EccezioneEvento::create(['recurrence_id' => $serie->recurrence_id, 'evento_id' => $serie->id, 'exception_date' => '2027-01-18 10:00:00', 'is_deleted' => true]);
+
+    simSalvaTutta($this, $rotta, ['start_time' => '2027-01-04T08:30', 'end_time' => '2027-01-04T09:30']);
+    expect(simDateDiGennaio($this))->toBe(['04/01 08:30 Pulizia delle scale', '11/01 08:30 Pulizia delle scale', '25/01 08:30 Pulizia delle scale']);
+
+    // E ancora, dopo la prima volta; poi la serie finisce, e le sue date tolte vanno via con lei.
+    $this->actingAs($utente);
+    simSalvaTutta($this, $rotta, ['start_time' => '2027-01-04T15:00', 'end_time' => '2027-01-04T16:00']);
+    expect(simDateDiGennaio($this))->toBe(['04/01 15:00 Pulizia delle scale', '11/01 15:00 Pulizia delle scale', '25/01 15:00 Pulizia delle scale'])
+        ->and(EccezioneEvento::whereNotNull('recurrence_id')->sole()->recurrence_id)->toBe(Evento::whereNotNull('recurrence_id')->sole()->recurrence_id);
+})->with(['dallo studio' => ['studio'], 'dal portale' => ['portale']]);
+
+it('se la serie passa a un altro giorno la data eliminata la segue; se comincia dopo, o perde un giorno, resta dov\'era', function (array $giorni, string $tolta, array $campi, array $attese) {
+    $this->actingAs($this->admin)->post(route('admin.eventi.store'), simNuovaSerie($this, $giorni))->assertSessionHasNoErrors();
+    $this->delete(route('admin.eventi.destroy', Evento::whereNotNull('recurrence_id')->sole()), ['mode' => 'only_this', 'occurrence_date' => $tolta]);
+
+    simSalvaTutta($this, 'admin.eventi', $campi);
+
+    expect(array_map(fn ($riga) => substr($riga, 0, 11), simDateDiGennaio($this)))->toBe($attese);
+})->with([
+    'dal lunedì al martedì' => [['MO'], '2027-01-18 10:00:00', ['start_time' => '2027-01-05T10:00', 'end_time' => '2027-01-05T11:00', 'recurrence_by_day' => ['TU']],
+        ['05/01 10:00', '12/01 10:00', '26/01 10:00']],
+    'comincia una settimana dopo' => [['MO'], '2027-01-18 10:00:00', ['start_time' => '2027-01-11T09:00', 'end_time' => '2027-01-11T10:00'],
+        ['11/01 09:00', '25/01 09:00']],
+    'resta solo il giovedì' => [['MO', 'TH'], '2027-01-18 10:00:00', ['start_time' => '2027-01-07T10:00', 'end_time' => '2027-01-07T11:00', 'recurrence_by_day' => ['TH']],
+        ['07/01 10:00', '14/01 10:00', '21/01 10:00', '28/01 10:00']],
+]);
+
+it('una serie chiusa con «questo e i successivi» resta chiusa salvando dal modulo; una fine scelta apposta vale', function () {
+    $this->actingAs($this->admin)->post(route('admin.eventi.store'), simNuovaSerie($this, ['MO']))->assertSessionHasNoErrors();
+    $this->delete(route('admin.eventi.destroy', Evento::whereNotNull('recurrence_id')->sole()), ['mode' => 'this_and_future', 'occurrence_date' => '2027-01-18 10:00:00']);
+    $chiusa = fn (string $ora) => ["04/01 {$ora}", "11/01 {$ora}"];
+    $date = fn () => array_map(fn ($riga) => substr($riga, 0, 11), simDateDiGennaio($this));
+    expect($date())->toBe($chiusa('10:00'));
+
+    simSalvaTutta($this, 'admin.eventi', ['title' => 'Pulizia']);
+    expect($date())->toBe($chiusa('10:00'));
+    simSalvaTutta($this, 'admin.eventi', ['start_time' => '2027-01-04T08:00', 'end_time' => '2027-01-04T09:00']);
+    expect($date())->toBe($chiusa('08:00'));
+    simSalvaTutta($this, 'admin.eventi', ['start_time' => '2027-01-04T17:00', 'end_time' => '2027-01-04T18:00']);
+    expect($date())->toBe($chiusa('17:00'));
+
+    simSalvaTutta($this, 'admin.eventi', ['recurrence_until' => '2027-01-25T23:59']);
+    expect($date())->toBe(['04/01 17:00', '11/01 17:00', '18/01 17:00', '25/01 17:00']);
 });

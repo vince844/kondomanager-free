@@ -5,5 +5,17 @@
 export interface CategoriaEvento {
   id: number;
   name: string;
-  description?: string;
+  description?: string | null;
+  /** Il nome di uno dei dodici colori pronti (`lib/eventi/coloriCategorie.ts`). */
+  colore?: string | null;
+  /** Una categoria di serie: si cambia il colore, non il nome, e non si elimina. */
+  di_serie?: boolean;
+}
+
+/** Nella pagina «Categorie» dell'agenda. */
+export interface CategoriaEventoConNumeri extends CategoriaEvento {
+  /** Gli eventi dei prossimi 60 giorni, contati come l'agenda. */
+  in_arrivo: number;
+  /** Tutti gli eventi, anche passati. */
+  eventi_count: number;
 }

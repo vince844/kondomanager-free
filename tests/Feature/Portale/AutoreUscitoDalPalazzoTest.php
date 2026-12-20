@@ -38,6 +38,10 @@ use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 
+require_once __DIR__ . '/../../Support/elenchiDelPortale.php';
+
+// Dalla 1.13.0-beta.5 (decisione 1477) gli avvisi della bacheca, delle segnalazioni e dei documenti partono all'account di chi ce l'ha, non
+// alla sua anagrafica: le prove sul destinatario guardano l'account.
 beforeEach(function () {
     $this->seed(RolesAndPermissionsSeeder::class);
     Notification::fake();
@@ -104,9 +108,10 @@ function uscitoComunicazione(Condominio $condominio, User $autore, array $stato 
 
 function uscitoIdInElenco($test, User $user, string $rotta, string $chiave): array
 {
-    $props = $test->actingAs($user)->get(route($rotta, ['per_page' => 100]))->assertOk()->viewData('page')['props'];
+    // Dalla 1.13.0-beta.5 l'elenco è per palazzo e in due schede: si chiede a ogni palazzo e a ogni scheda (`tests/Support/elenchiDelPortale.php`).
+    expect($rotta)->toBe('user.' . $chiave . '.index');
 
-    return collect($props[$chiave]['data'])->pluck('id')->all();
+    return idNegliElenchiDelPortale($user, $chiave);
 }
 
 function uscitoStacca(User $user, Condominio $condominio): User
@@ -201,8 +206,8 @@ test('Coda 302 — l\'avviso di modifica di una segnalazione non privata non va 
         'anagrafiche' => [], 'avvisa_destinatari' => true,
     ])->assertRedirect()->assertSessionHasNoErrors();
 
-    Notification::assertSentTo($this->luigi->anagrafica, UpdatedSegnalazioneNotification::class);
-    Notification::assertNotSentTo($this->mario->anagrafica, UpdatedSegnalazioneNotification::class);
+    Notification::assertSentTo($this->luigi, UpdatedSegnalazioneNotification::class);
+    Notification::assertNotSentTo($this->mario, UpdatedSegnalazioneNotification::class);
 });
 
 test('Coda 302 — la platea di ogni segnalazione è chi la trova in elenco, anche con l\'autore uscito dal palazzo', function () {
@@ -278,7 +283,7 @@ test('Coda 302 — l\'avviso di modifica di una comunicazione non privata non va
         'condomini_ids' => [$this->vecchio->id], 'anagrafiche' => [], 'avvisa_destinatari' => true,
     ])->assertRedirect()->assertSessionHasNoErrors();
 
-    Notification::assertSentTo($this->luigi->anagrafica, UpdatedComunicazioneNotification::class);
-    Notification::assertNotSentTo($autore->anagrafica, UpdatedComunicazioneNotification::class);
+    Notification::assertSentTo($this->luigi, UpdatedComunicazioneNotification::class);
+    Notification::assertNotSentTo($autore, UpdatedComunicazioneNotification::class);
     expect(app(DestinatariNotifica::class)->perModello($c->fresh())->contains($autore->anagrafica->id))->toBeFalse();
 });

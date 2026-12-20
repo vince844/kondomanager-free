@@ -124,7 +124,7 @@ trait AvvisoSulCommentoDiUnAltro
         $comunicazione = $elemento instanceof Comunicazione;
         $indirizzo = ($comunicazione
             ? route("{$prefisso}.comunicazioni.show", $elemento)
-            : route("{$prefisso}.segnalazioni.show", $elemento)) . '#commenti';
+            : route("{$prefisso}.segnalazioni.show", $elemento)) . \App\Support\Commenti\AncoraDeiCommenti::per($prefisso);
 
         return $this->pulsanteOMotivo(
             $mail,

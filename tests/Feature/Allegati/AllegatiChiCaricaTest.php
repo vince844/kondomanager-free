@@ -137,7 +137,7 @@ test('per ogni persona e ogni elemento che apre, la scheda offre il caricamento 
                 continue;
             }
             $casi++;
-            $offerto = (bool) $props['allegati_config']['puo_caricare'];
+            $offerto = algCaricamentoOfferto($props);
             $stato = algCarica($this, $persona, $elemento, [algFoto('prova.jpg')], $porta)->status();
             $accettato = ! in_array($stato, [403, 404], true);
 
@@ -156,12 +156,18 @@ test('l\'elenco dei formati, il massimo e i posti rimasti arrivano alla scheda, 
     algAllegatoSalvato($s, $this->mario, 'uno.jpg');
     algAllegatoSalvato($s, $this->luigi, 'due.jpg', approvato: false);
 
-    $config = algScheda($this, $this->mario, $s)['allegati_config'];
+    // Dalla 1.13.0-beta.5 la scheda del portale ha «Aggiungi foto o documenti» (`segnalazione.aggiungi_foto`, contratto `AggiungiFoto`): i posti
+    // rimasti e il limite di un file. Il massimo arriva alla finestra della nuova segnalazione (`nuova.massimo_foto`); i formati sono quelli che la
+    // richiesta accetta; «aperti» è il modo in cui il condòmino aggiunge i suoi file, e il riquadro c'è.
+    $config = algScheda($this, $this->mario, $s)['segnalazione']['aggiungi_foto'];
+    $nuova = $this->actingAs($this->mario)->get(route('user.segnalazioni.create'))->assertOk()->viewData('page')['props']['nuova'];
 
-    expect($config['massimo'])->toBe(5)
+    expect($nuova['massimo_foto'])->toBe(5)
         // Contano anche gli allegati in attesa degli altri, che Mario non vede: i posti sono dell'elemento.
-        ->and($config['rimasti'])->toBe(3)
-        ->and($config['formati'])->toBe(['jpg', 'jpeg', 'png', 'webp', 'pdf'])
-        ->and($config['limite_file'])->toBe(\App\Support\LimiteCaricamento::etichetta())
-        ->and($config['accesso'])->toBe('aperti');
+        ->and($config['rimaste'])->toBe(3)
+        ->and(\App\Support\Allegati\RegoleAllegati::FORMATI)->toBe(['jpg', 'jpeg', 'png', 'webp', 'pdf'])
+        ->and(in_array('extensions:jpg,jpeg,png,webp,pdf', \App\Support\Allegati\RegoleAllegati::regoleValidazioneFile()['allegati.*'], true))->toBeTrue()
+        ->and($config['limite'])->toBe(\App\Support\LimiteCaricamento::etichetta())
+        ->and($s->fresh()->allegati_accesso)->toBe('aperti')
+        ->and($config)->not->toBeNull();
 });

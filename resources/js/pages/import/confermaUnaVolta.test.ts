@@ -5,7 +5,7 @@
 
 /**
  * La schermata di conferma dell'importazione (1.12.0-beta.14, tappa 5):
- * - la conferma parte una volta sola: mentre la richiesta è in corso «Importa N record» e «Importa senza i saldi» sono spenti, e un
+ * - la conferma parte una volta sola: mentre la richiesta è in corso «Importa» e «Importa senza i saldi» sono spenti, e un
  *   secondo clic non manda niente (il doppio clic riportava a metà un'importazione appena entrata);
  * - il condominio che c'è già, quando chi importa non ha «Modifica condomini»: al posto di «Unisci» e «Lascia com'è» la frase con il
  *   permesso che serve, ripetuta accanto al pulsante spento;
@@ -14,14 +14,14 @@
  * Le props sono come le manda `ImportController::anteprima()`; nomi e cifre inventati.
  */
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { mount, type VueWrapper } from '@vue/test-utils';
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 
 const post = vi.fn();
 vi.mock('@inertiajs/vue3', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@inertiajs/vue3')>()),
     Head: { template: '<span />' },
     Link: { props: ['href'], template: '<a :href="href"><slot /></a>' },
-    usePage: () => ({ props: { flash: {} } }),
+    usePage: () => ({ url: '/importa-dati/u-1/anteprima', props: { flash: {} } }),
     router: { post: (...a: unknown[]) => post(...a), put: vi.fn(), delete: vi.fn() },
 }));
 (globalThis as Record<string, unknown>).route = (nome: string) => `/${nome}`;
@@ -64,12 +64,16 @@ afterEach(() => {
 });
 
 const pulsante = (w: VueWrapper, testo: string) => w.findAll('button').find((b) => b.text().trim().startsWith(testo));
+const importa = (w: VueWrapper) => w.find('[data-azione="importa"]');
+const apri = (w: VueWrapper) => w.find('[data-gruppo="esistenti"] button[aria-controls]').trigger('click');
+/** La finestra si apre in fondo al documento, fuori dalla pagina. */
+const nellaFinestra = (testo: string) => [...document.body.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')].find((b) => b.textContent!.trim() === testo)!;
 
 describe('la conferma parte una volta sola', () => {
     test('mentre la richiesta è in corso il pulsante è spento e un secondo clic non manda niente; alla risposta si riaccende', async () => {
         pagina = mount(Anteprima, { props: props() as never, global: { stubs: STUBS, mocks: MOCKS } });
 
-        await pulsante(pagina, 'Importa 14 record')!.trigger('click');
+        await importa(pagina).trigger('click');
         expect(post).toHaveBeenCalledTimes(1);
         const [indirizzo, dati, opzioni] = post.mock.calls[0] as [string, unknown, { onStart: () => void; onFinish: () => void }];
         expect(indirizzo).toBe('/import.conferma');
@@ -77,13 +81,13 @@ describe('la conferma parte una volta sola', () => {
 
         opzioni.onStart();
         await pagina.vm.$nextTick();
-        expect(pulsante(pagina, 'Importa 14 record')?.attributes('disabled')).toBeDefined();
-        await pulsante(pagina, 'Importa 14 record')!.trigger('click');
+        expect(importa(pagina).attributes('disabled')).toBeDefined();
+        await importa(pagina).trigger('click');
         expect(post).toHaveBeenCalledTimes(1);
 
         opzioni.onFinish();
         await pagina.vm.$nextTick();
-        expect(pulsante(pagina, 'Importa 14 record')?.attributes('disabled')).toBeUndefined();
+        expect(importa(pagina).attributes('disabled')).toBeUndefined();
     });
 
     test('lo stesso per «Importa senza i saldi»', async () => {
@@ -100,6 +104,9 @@ describe('la conferma parte una volta sola', () => {
         });
 
         await pulsante(pagina, 'Importa senza i saldi')!.trigger('click');
+        await flushPromises();
+        expect(post, 'prima la finestra').not.toHaveBeenCalled();
+        nellaFinestra('Importa senza i saldi').click();
         const [, dati, opzioni] = post.mock.calls[0] as [string, unknown, { onStart: () => void }];
         expect(dati).toEqual({ senza_saldi: true });
 
@@ -122,13 +129,16 @@ describe('il condominio che c\'è già, senza «Modifica condomini»', () => {
 
         expect(pulsante(pagina, 'Unisci')).toBeUndefined();
         expect(pulsante(pagina, 'Lascia com\'è')).toBeUndefined();
+        // Il cassetto è già aperto: è la cosa da leggere, e non c'è niente da scegliere.
         expect(pagina.find('[data-senza-permesso]').text()).toContain('Per importare dentro «Condominio Esempio» serve il permesso «Modifica condomini»');
-        expect(pulsante(pagina, 'Importa 14 record')?.attributes('disabled')).toBeDefined();
-        expect(pagina.text()).not.toContain('Resta da decidere');
+        expect(pagina.find('[data-titolo-barra]').text()).toBe('Per importare dentro «Condominio Esempio» serve il permesso «Modifica condomini».');
+        expect(importa(pagina).attributes('disabled')).toBeDefined();
+        expect(pagina.text()).not.toContain('cose da decidere');
     });
 
-    test('con il permesso la scelta c\'è, come prima', () => {
+    test('con il permesso la scelta c\'è, come prima', async () => {
         pagina = mount(Anteprima, { props: props({}, [{ ...condominio, senza_permesso: false }]) as never, global: { stubs: STUBS, mocks: MOCKS } });
+        await apri(pagina);
 
         expect(pulsante(pagina, 'Unisci')).toBeDefined();
         expect(pulsante(pagina, 'Lascia com\'è')).toBeDefined();
@@ -142,26 +152,29 @@ describe('la persona che c\'è già, senza «Modifica anagrafiche»', () => {
         motivo: 'codice_fiscale', scelte: ['salta'], senza_permesso: true,
     };
 
-    test('resta «Lascia com\'è», con il permesso che serve per unire; la conferma aspetta la decisione', () => {
+    test('resta «Lascia com\'è», con il permesso che serve per unire; la conferma aspetta la decisione', async () => {
         pagina = mount(Anteprima, { props: props({ confermabile: false }, [persona]) as never, global: { stubs: STUBS, mocks: MOCKS } });
+        await apri(pagina);
 
         expect(pulsante(pagina, 'Unisci')).toBeUndefined();
         expect(pulsante(pagina, 'Lascia com\'è')).toBeDefined();
         expect(pagina.find('[data-senza-permesso-persona]').text())
             .toContain('Per aggiornare «Rossi Mario» con i dati del file («Unisci») serve il permesso «Modifica anagrafiche»');
         expect(pagina.text()).not.toContain('Modifica condomini');
-        expect(pagina.text()).toContain('Resta da decidere 1 cosa che esiste già');
-        expect(pulsante(pagina, 'Importa 14 record')?.attributes('disabled')).toBeDefined();
+        expect(pagina.find('[data-titolo-barra]').text()).toBe('Resta una cosa da decidere.');
+        expect(importa(pagina).attributes('disabled')).toBeDefined();
     });
 
-    test('un «Unisci» già sul lotto non è una decisione presa: la voce resta aperta, con «Lascia com\'è»', () => {
+    test('un «Unisci» già sul lotto non è una decisione presa: la voce resta aperta, con «Lascia com\'è»', async () => {
         pagina = mount(Anteprima, {
             props: props({ confermabile: false, decisioni: { 'soggetti:rossi mario': 'unisci' } }, [persona]) as never,
             global: { stubs: STUBS, mocks: MOCKS },
         });
 
-        expect(pagina.text()).not.toContain('Hai scelto');
+        await apri(pagina);
+        expect(pagina.find('[data-gia-decise]').exists()).toBe(false);
+        expect(pagina.find('[data-decisione]').attributes('data-decisa')).toBe('');
         expect(pulsante(pagina, 'Lascia com\'è')).toBeDefined();
-        expect(pagina.text()).toContain('Resta da decidere 1 cosa che esiste già');
+        expect(pagina.find('[data-titolo-barra]').text()).toBe('Resta una cosa da decidere.');
     });
 });

@@ -30,6 +30,8 @@ const sorgentiPagina = [
     'resources/js/components/gestionale/movimenti/incassi/DataTableToolbar.vue',
     'resources/js/components/gestionale/movimenti/incassi/RicevutaDialog.vue',
     'resources/js/lib/gestionale/incassi/ricevute.ts',
+    // Il collegamento delle ricevute ferme, «decidi in «Da fare»» (`FermaNelRegistro`, decisione 1394).
+    'resources/js/lib/coda/emailFerme.ts',
 ].map(leggi).join('\n').replace(/\s+/g, ' ');
 
 let w: VueWrapper | null = null;

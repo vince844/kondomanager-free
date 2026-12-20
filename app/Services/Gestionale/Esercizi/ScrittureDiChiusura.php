@@ -447,6 +447,40 @@ final class ScrittureDiChiusura
     }
 
     /**
+     * I saldi delle chiusure che il piano ha messo nelle sue rate, a debito e a credito, rata per rata, con la stessa divisione dei conguagli che passano alla
+     * rata ({@see conguagliNellaRata()}, {@see parteDellaRata()}). Solo letti: l'estratto conto della persona dice che sono già in una rata (Coda 1119). Una
+     * lettura per piano (i saldi, il metodo, le rate), non una per rata; con `$anagraficaId` solo i saldi di quella persona.
+     *
+     * @return list<array{rata_id:int, numero_rata:int, anagrafica_id:int, immobile_id:?int, importo:int, esercizio_id:int}>
+     */
+    public static function saldiDelleChiusureNelPiano(int $pianoId, ?int $anagraficaId = null): array
+    {
+        $saldi = Saldo::query()->where('piano_rate_id', $pianoId)->whereNotNull('chiusura_id')->where('saldo_iniziale', '!=', 0)
+            ->when($anagraficaId !== null, fn ($q) => $q->where('anagrafica_id', $anagraficaId))->orderBy('id')->get();
+        if ($saldi->isEmpty()) {
+            return [];
+        }
+        $metodo = (string) DB::table('piani_rate')->where('id', $pianoId)->value('metodo_distribuzione');
+        $rate = DB::table('rate')->where('piano_rate_id', $pianoId)->orderBy('numero_rata')->orderBy('id')
+            ->select(['id', 'numero_rata'])->addSelect(['con_quote' => DB::table('rate_quote')->selectRaw('1')->whereColumn('rate_quote.rata_id', 'rate.id')->limit(1)])
+            ->get();
+        $dopoLoZero = $rate->where('numero_rata', '>', 0)->count();
+        $prima = $rate->filter(fn ($r) => $r->con_quote !== null)->min('numero_rata');
+        $esito = [];
+        foreach ($rate as $r) {
+            foreach ($saldi as $s) {
+                $importo = self::parteDellaRata($metodo, (int) $s->saldo_iniziale, $dopoLoZero, $prima === null ? null : (int) $prima, (int) $r->numero_rata);
+                if ($importo !== 0) {
+                    $esito[] = ['rata_id' => (int) $r->id, 'numero_rata' => (int) $r->numero_rata, 'anagrafica_id' => (int) $s->anagrafica_id,
+                        'immobile_id' => $s->immobile_id === null ? null : (int) $s->immobile_id, 'importo' => $importo, 'esercizio_id' => (int) $s->esercizio_id];
+                }
+            }
+        }
+
+        return $esito;
+    }
+
+    /**
      * I conguagli a debito che il piano ha messo in questa rata, con la stessa divisione della generazione. La gestione è quella d'origine, dalle righe della
      * chiusura: il saldo ha solo quella d'arrivo.
      *
@@ -474,10 +508,7 @@ final class ScrittureDiChiusura
         }
         $esito = [];
         foreach ($saldi as $s) {
-            $importo = match ($piano->metodo_distribuzione) {
-                'tutte_rate' => $k === 0 ? 0 : GenerateRateQuotesAction::fettina((int) $s->saldo_iniziale, $dopoLoZero, $k),
-                default => $prima !== null && $k === (int) $prima ? (int) $s->saldo_iniziale : 0,
-            };
+            $importo = self::parteDellaRata((string) $piano->metodo_distribuzione, (int) $s->saldo_iniziale, $dopoLoZero, $prima === null ? null : (int) $prima, $k);
             if ($importo !== 0) {
                 $esito[] = ['chiusura_id' => (int) $s->chiusura_id, 'gestione_id' => $origine[(int) $s->id] ?? (int) $s->gestione_id, 'anagrafica_id' => (int) $s->anagrafica_id,
                     'immobile_id' => $s->immobile_id === null ? null : (int) $s->immobile_id, 'importo' => $importo];
@@ -485,6 +516,18 @@ final class ScrittureDiChiusura
         }
 
         return $esito;
+    }
+
+    /**
+     * La parte di un saldo che la generazione mette nella rata numero `$k`: con «tutte le rate» una fetta su ogni rata dopo la zero, con gli altri metodi tutto
+     * sulla prima rata che ha quote (`$prima`). Una regola sola per il giornale ({@see conguagliNellaRata()}) e per l'estratto conto ({@see saldiDelleChiusureNelPiano()}).
+     */
+    private static function parteDellaRata(string $metodo, int $saldo, int $dopoLoZero, ?int $prima, int $k): int
+    {
+        return match ($metodo) {
+            'tutte_rate' => $k === 0 ? 0 : GenerateRateQuotesAction::fettina($saldo, $dopoLoZero, $k),
+            default => $prima !== null && $k === $prima ? $saldo : 0,
+        };
     }
 
     // --- Il risultato dell'anno -------------------------------------------------------------------------------------------------------------

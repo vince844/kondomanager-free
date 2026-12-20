@@ -17,6 +17,9 @@ vi.mock('@inertiajs/vue3', async (importOriginal) => ({
     Head: { render: () => null },
     Link: { props: ['href'], template: '<a :href="href"><slot /></a>' },
     InfiniteScroll: { template: '<div><slot /></div>' },
+    usePoll: () => ({ stop: () => undefined, start: () => undefined }),
+    // I sei mesi passano da `useHttp` di Inertia: qui nessuna rete, come prima.
+    useHttp: () => ({ get: async () => { throw new Error('nessuna rete nella prova'); } }),
     router: { patch: vi.fn(), get: vi.fn(), post: vi.fn(), visit: vi.fn(),
         on: (nome: 'start' | 'success', f: (e: unknown) => void) => { ascoltatori[nome]?.push(f); return () => undefined; } },
     usePage: () => ({ url: '/admin/inbox', props: { flash: { message: { type: 'success', message: 'Fatto: il compito è chiuso.' } },

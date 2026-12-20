@@ -1336,7 +1336,7 @@ const pageGuides = [
                                                         {{ p.is_nota_credito ? 'NC' : 'FT' }}
                                                     </Badge>
                                                 </TooltipTrigger>
-                                                <TooltipContent side="top" class="max-w-xs text-center">
+                                                <TooltipContent side="top">
                                                     <p class="font-bold mb-1">{{ p.is_nota_credito ? 'Nota di credito' : 'Fattura' }}</p>
                                                     <p class="text-[11px] leading-relaxed font-normal opacity-90">
                                                         {{ p.is_nota_credito
@@ -1365,7 +1365,7 @@ const pageGuides = [
                                                         ⚠ Ratifica richiesta
                                                     </span>
                                                 </TooltipTrigger>
-                                                <TooltipContent side="top" class="max-w-xs text-center">
+                                                <TooltipContent side="top">
                                                     <p class="font-bold mb-1">Spesa in attesa di ratifica</p>
                                                     <p class="text-xs leading-relaxed font-normal opacity-90">La spesa supera il preventivo. «Paga per l'urgenza» la sblocca con il motivo (art. 1135 c. 2 c.c.); «Ratifica» la lega alla delibera dell'assemblea.</p>
                                                 </TooltipContent>

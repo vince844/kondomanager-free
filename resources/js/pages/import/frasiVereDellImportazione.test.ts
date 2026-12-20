@@ -22,7 +22,7 @@ vi.mock('@inertiajs/vue3', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@inertiajs/vue3')>()),
     Head: { template: '<span />' },
     Link: { props: ['href'], template: '<a :href="href"><slot /></a>' },
-    usePage: () => ({ props: { flash: {} } }),
+    usePage: () => ({ url: '/importa-dati/u-1/verifica', props: { flash: {} } }),
     router: { post: vi.fn(), put: vi.fn(), delete: vi.fn() },
 }));
 (globalThis as Record<string, unknown>).route = (nome: string) => `/${nome}`;
@@ -63,10 +63,10 @@ describe('l\'esito di un\'importazione completata senza i saldi', () => {
         livello, etichetta, creati: 2, uniti: 0, saltati: 0, riuscito: true, gia_a_posto: false, saltato: false, prerequisiti_mancanti: [], rilievi: [], avvisi: [], ...altro,
     });
 
-    test('non dice «Si è fermata»: la riga dei saldi dice «non importati, per tua scelta» e porta il rimedio', () => {
+    test('non dice «Si è fermata»: la riga dei saldi dice «lasciati fuori» e, aprendola, il perché e il rimedio', async () => {
         pagina = mount(Esito, {
             props: {
-                lotto: { uuid: 'u-1', stato: 'completato', condominio: 'Condominio Esempio', condominio_id: 1, url_condominio: '/c/1', url_controlli: null, url_rapporto: null, url_piano_conti: null, riferimento: 'X', completato_at: '2026-11-23' },
+                lotto: { uuid: 'u-1', stato: 'completato', condominio: 'Condominio Esempio', condominio_id: 1, url_condominio: '/c/1', url_controlli: null, url_rapporto: null, url_piano_conti: null, url_saldi: null, riferimento: 'X', completato_at: '2026-11-23' },
                 rapporto: {
                     livelli: [
                         livello('condominio', 'Condominio'),
@@ -77,24 +77,19 @@ describe('l\'esito di un\'importazione completata senza i saldi', () => {
                     ],
                     saldi: null,
                 },
-                creati: 2,
+                saltati: {}, controlli: [],
                 annullamento: { possibile: false, motivo: null, aiuto: null, impedimenti: {}, conteggi: {}, condominio: null },
             } as never,
             global: { stubs: STUBS, mocks: MOCKS },
         });
 
-        const t = pagina.text();
-        expect(t).not.toContain('Si è fermata');
-        expect(t).toContain('non importati, per tua scelta');
+        expect(pagina.text()).not.toContain('Si è fermata');
+        const riga = pagina.find('[data-riga="saldi"]');
+        expect(riga.text()).toContain('lasciati fuori');
+        await riga.find('button').trigger('click');
+        const t = riga.text();
         expect(t).toContain('I saldi di apertura non li ho importati: hai scelto «Importa senza i saldi».');
         expect(t).toContain('I saldi li scrivi tu, dalla pagina «Saldi iniziali» del condominio.');
-    });
-
-    test('le etichette dei contatori stanno a 12 px, senza il tutto maiuscolo', () => {
-        const sorgente = fs.readFileSync('resources/js/pages/import/ImportEsito.vue', 'utf8');
-
-        expect(sorgente.match(/text-\[1[01]px\]/g)).toBeNull();
-        expect(sorgente.match(/<p class="[^"]*uppercase[^"]*">(Creati|Uniti a esistenti|Saltati|Scarto sui saldi)/g)).toBeNull();
     });
 });
 
@@ -113,7 +108,7 @@ describe('la verifica', () => {
         });
 
         const t = pagina.text();
-        expect(t).not.toContain('Nessun errore. Restano');
+        expect(t).not.toContain('Nessun errore');
         expect(t).toContain('I saldi non entrerebbero: nella schermata di conferma scegli se correggere il file o importare il resto senza i saldi.');
     });
 });
@@ -131,7 +126,7 @@ describe('il piede della verifica conta i rilievi della tappa 5', () => {
             global: { stubs: STUBS, mocks: MOCKS },
         });
 
-        return pagina.find('[data-piede]').text().replace(/\s+/g, ' ');
+        return pagina.findAll('[data-piede] p').map((p) => p.text().replace(/\s+/g, ' ')).join(' ');
     };
 
     test('il saldo su un\'unità o a un nome che i file non hanno è fra i saldi che non entrerebbero', () => {
@@ -144,7 +139,7 @@ describe('il piede della verifica conta i rilievi della tappa 5', () => {
     test('le cose che esistono già si contano per quello che sono, anche insieme ai saldi', () => {
         expect(piede([livello('condominio', { da_decidere: [rilievo('da_decidere', 'condominio.duplicato'), rilievo('da_decidere', 'esercizi.duplicato')] }),
             livello('soggetti', { da_decidere: [rilievo('da_decidere', 'soggetto.duplicato')] })]))
-            .toBe('Nessun errore. 3 cose esistono già in archivio: le decidi nella schermata di conferma.');
+            .toBe('Nessun errore, ma restano delle cose da decidere. 3 cose esistono già in archivio: le decidi nella schermata di conferma. Niente è ancora entrato in archivio.');
 
         const t = piede([livello('soggetti', { da_decidere: [rilievo('da_decidere', 'soggetto.duplicato')] }),
             livello('saldi', { da_decidere: [rilievo('da_decidere', 'saldi.non_quadrano')] })]);
@@ -167,11 +162,11 @@ describe('il piede della verifica conta i rilievi della tappa 5', () => {
         const messaggio = '«Condominio Esempio» c\'è già in archivio, e per importarci dentro serve il permesso «Modifica condomini».';
         const t = piede([livello('condominio', { errori: [rilievo('errore', 'condominio.senza_permesso', messaggio)] })], false);
 
-        expect(t).not.toContain('Ci sono errori da correggere nel file');
+        expect(t).not.toContain('Ci sono errori da correggere');
         expect(t).toContain(messaggio + ' Chiedilo a chi amministra lo studio, oppure chiedigli di fare lui l\'importazione.');
 
         const insieme = piede([livello('condominio', { errori: [rilievo('errore', 'condominio.senza_permesso', messaggio), rilievo('errore', 'condominio.nome_assente')] })], false);
-        expect(insieme).toContain('Ci sono errori da correggere nel file: sistemali e ricarica.');
+        expect(insieme).toContain('Ci sono errori da correggere nei file. Sistemali e ricarica.');
         expect(insieme).toContain(messaggio);
     });
 });

@@ -77,13 +77,13 @@ function apriDiscussione(chiave: string) {
 
 <template>
   <div class="space-y-8">
-    <Empty v-if="discussioni.length === 0 && porta === 'admin'" class="border border-dashed py-8">
+    <Empty v-if="discussioni.length === 0 && porta === 'admin'" class="rounded-xl border border-dashed border-border py-8">
       <EmptyHeader>
-        <EmptyMedia variant="icon" class="bg-slate-50/50 dark:bg-slate-800/50 text-slate-500">
-          <MessageSquare class="w-6 h-6" />
+        <EmptyMedia variant="icon" class="size-10 rounded-xl border border-border bg-card text-muted-foreground shadow-2xs">
+          <MessageSquare class="size-5" />
         </EmptyMedia>
-        <EmptyTitle>{{ trans('commenti.nessuna_discussione') }}</EmptyTitle>
-        <EmptyDescription>{{ trans('commenti.nessuna_discussione_descrizione') }}</EmptyDescription>
+        <EmptyTitle class="text-sm font-semibold">{{ trans('commenti.nessuna_discussione') }}</EmptyTitle>
+        <EmptyDescription class="max-w-md text-xs leading-relaxed">{{ trans('commenti.nessuna_discussione_descrizione') }}</EmptyDescription>
       </EmptyHeader>
     </Empty>
 
@@ -110,7 +110,7 @@ function apriDiscussione(chiave: string) {
           type="button"
           :data-apri-discussione="discussione.chiave"
           @click="apriDiscussione(discussione.chiave)"
-          class="inline-flex items-center justify-center min-h-10 min-w-10 px-3 -my-2 -mr-3 text-xs font-semibold text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 transition-colors"
+          class="inline-flex items-center justify-center min-h-10 min-w-10 px-3 -my-2 -mr-3 text-xs font-semibold text-foreground underline-offset-2 hover:underline"
         >
           {{ trans('commenti.scrivi') }}
         </button>
@@ -162,14 +162,14 @@ function apriDiscussione(chiave: string) {
           />
         </div>
 
-        <!-- Una discussione sola senza commenti: il riquadro vuoto delle segnalazioni e degli allegati (decisione 468) -->
-        <Empty v-else-if="discussioni.length === 1" data-discussione-vuota class="border border-dashed py-8">
+        <!-- Una discussione sola senza commenti: il riquadro vuoto stile Dashboard (decisione 468) -->
+        <Empty v-else-if="discussioni.length === 1" data-discussione-vuota class="rounded-xl border border-dashed border-border py-8">
           <EmptyHeader>
-            <EmptyMedia variant="icon" class="bg-slate-50/50 dark:bg-slate-800/50 text-slate-500">
-              <MessageSquare class="w-6 h-6" />
+            <EmptyMedia variant="icon" class="size-10 rounded-xl border border-border bg-card text-muted-foreground shadow-2xs">
+              <MessageSquare class="size-5" />
             </EmptyMedia>
-            <EmptyTitle>{{ trans('commenti.nessun_commento') }}</EmptyTitle>
-            <EmptyDescription>
+            <EmptyTitle class="text-sm font-semibold">{{ trans('commenti.nessun_commento') }}</EmptyTitle>
+            <EmptyDescription class="max-w-md text-xs leading-relaxed">
               {{ discussione.puo_scrivere ? trans('commenti.comunicazione_primo_commento') : trans('commenti.comunicazione_commenti_chiusi') }}
             </EmptyDescription>
           </EmptyHeader>

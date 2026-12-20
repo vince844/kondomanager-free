@@ -19,10 +19,28 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 import { computed, reactive, ref, watch } from 'vue'
 import { router } from '@inertiajs/vue3'
 import vSelect from 'vue-select'
-import { Button } from '@/components/ui/button'
+import { Check, CircleAlert, ExternalLink, Pencil, Plus, Trash2, X } from 'lucide-vue-next'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { NumberField, NumberFieldContent, NumberFieldDecrement, NumberFieldIncrement, NumberFieldInput } from '@/components/ui/number-field'
 import Alert from '@/components/Alert.vue'
 import CampoFile from '@/components/CampoFile.vue'
+import { FILA_PULSANTI, PULSANTE_ROSSO, PULSANTE_SCURO } from '@/lib/finestre/pulsanti'
+import { CAMPO } from '@/lib/moduli/campi'
+
+/*
+ * La grafica nuova (decisione 1037): due riquadri, «Le carte dello studio» con «Nuova carta» nell'intestazione e «Quale carta per quale
+ * documento» con il salvataggio in fondo; la carta nuova o da cambiare in una finestra ancorata in alto, e «Elimina» con la sua finestra di conferma.
+ */
+const PULSANTE_CHIARO = 'inline-flex h-[30px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-neutral-300 bg-card px-2.5 text-xs font-semibold whitespace-nowrap text-foreground shadow-2xs transition-colors hover:bg-muted/70 disabled:cursor-not-allowed disabled:opacity-50 dark:border-neutral-700 dark:bg-neutral-800 dark:hover:bg-neutral-700'
+const PULSANTE_NERO = 'inline-flex h-[30px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-neutral-950 px-2.5 text-xs font-semibold whitespace-nowrap text-white shadow-2xs transition-colors hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200'
+const RIQUADRO = 'rounded-xl border border-border bg-card shadow-2xs'
+const TESTA_RIQUADRO = 'flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 md:px-5'
+/** Il titolo piccolo e grigio di un gruppo nella finestra della carta. */
+const GRUPPO = 'text-xs font-semibold text-slate-500 dark:text-slate-400'
+/** Una scelta della barra affiancata «A campi» / «Carta intestata»: la radio è nascosta, la scelta fatta è nera. */
+const SCELTA = 'flex flex-1 cursor-pointer items-start gap-2 rounded-lg border border-neutral-300 bg-card px-3 py-2 text-sm transition-colors hover:bg-muted/60 has-checked:border-neutral-950 has-checked:ring-1 has-checked:ring-neutral-950 dark:border-border dark:has-checked:border-white dark:has-checked:ring-white'
+const CASELLA = 'flex items-start gap-2 text-sm [&>input]:mt-0.5 [&>input]:size-4 [&>input]:shrink-0 [&>input]:accent-neutral-900 dark:[&>input]:accent-white'
 
 interface Margini {
   alto: number
@@ -140,11 +158,12 @@ const salvaScelte = () => {
 const COLORE_DI_PARTENZA = '#1e3a5f'
 /** I margini proposti per una carta intestata nuova, in mm: si cambiano guardando la carta con «Prova la carta». */
 const MARGINI_DI_PARTENZA: Margini = { alto: 45, basso: 25, sinistro: 20, destro: 20 }
+/** I quattro margini, con il massimo di `CarteDelloStudio::regole()` (`MARGINE_ALTO_BASSO`, `MARGINE_LATI`): l'alto e il basso insieme li controlla il server. */
 const LATI = [
-  { lato: 'alto', etichetta: 'Alto' },
-  { lato: 'basso', etichetta: 'Basso' },
-  { lato: 'sinistro', etichetta: 'Sinistro' },
-  { lato: 'destro', etichetta: 'Destro' },
+  { lato: 'alto', etichetta: 'Alto', massimo: 150 },
+  { lato: 'basso', etichetta: 'Basso', massimo: 150 },
+  { lato: 'sinistro', etichetta: 'Sinistro', massimo: 50 },
+  { lato: 'destro', etichetta: 'Destro', massimo: 50 },
 ] as const
 const aperto = ref(false)
 const modulo = reactive({
@@ -231,170 +250,241 @@ const salvaCarta = () => {
 /** L'indirizzo della prova della carta: il PDF si apre in una scheda nuova. */
 const indirizzoDellaProva = (c: Carta) => route('impostazioni.stampe.carte.prova', { carta: c.id })
 
+/** La carta da eliminare, nella finestra di conferma; null a finestra chiusa. */
+const daEliminare = ref<Carta | null>(null)
 const elimina = (c: Carta) => {
-  if (window.confirm(`Eliminare la carta «${c.nome}»?`)) {
-    emit('richiesta')
-    router.delete(route('impostazioni.stampe.carte.destroy', { carta: c.id }), { preserveScroll: true, onSuccess: leggiIlMessaggio('carte') })
-  }
+  daEliminare.value = c
+}
+const confermaElimina = () => {
+  const c = daEliminare.value
+  if (!c) return
+  daEliminare.value = null
+  emit('richiesta')
+  router.delete(route('impostazioni.stampe.carte.destroy', { carta: c.id }), { preserveScroll: true, onSuccess: leggiIlMessaggio('carte') })
 }
 </script>
 
 <template>
-  <div class="space-y-6">
-    <section class="space-y-3" data-testid="carte-dello-studio">
-      <Alert v-if="messaggio && doveIlMessaggio === 'carte'" :key="giroDelMessaggio" :message="messaggio.message" :type="messaggio.type" />
-      <div>
-        <h3 class="text-sm font-medium text-gray-700 dark:text-gray-200">Le carte dello studio</h3>
-        <p class="text-sm text-muted-foreground">
-          Una carta dice come esce la testata delle stampe: a campi, con lo studio scritto dal programma, con il logo o senza; o con la carta intestata dello
-          studio sotto le stampe verticali (le orizzontali hanno la testata a campi della stessa carta). In tutte e due il colore dei titoli e delle righe; i
-          caratteri restano quelli di sempre. La carta predefinita la usano i documenti per cui non ne scegli un'altra. «Prova la carta» apre un PDF con dati
-          d'esempio (un condominio, un destinatario e cifre inventati): una lettera e una pagina orizzontale con la testata della carta.
-        </p>
+  <div class="space-y-5">
+    <section :class="RIQUADRO" data-testid="carte-dello-studio">
+      <div :class="TESTA_RIQUADRO">
+        <div class="min-w-0 flex-1">
+          <h2 class="text-sm font-semibold text-foreground">Le carte dello studio</h2>
+          <p class="text-xs text-muted-foreground">
+            Come esce la testata delle stampe: a campi, con lo studio scritto dal programma, o con la carta intestata dello studio sotto le stampe verticali.
+            La predefinita la usano i documenti per cui non ne scegli un'altra.
+          </p>
+        </div>
+        <button type="button" :class="PULSANTE_CHIARO" data-testid="nuova-carta" @click="nuova"><Plus class="size-3.5 shrink-0" aria-hidden="true" /> Nuova carta</button>
       </div>
+      <!-- Il messaggio senza un contenitore suo: un successo si chiude da solo, e un contenitore vuoto resterebbe come una striscia nel riquadro. -->
+      <Alert v-if="messaggio && doveIlMessaggio === 'carte'" :key="giroDelMessaggio" :message="messaggio.message" :type="messaggio.type" class="mx-4 mb-3 w-auto md:mx-5" />
 
-      <ul class="divide-y rounded-lg border">
-        <li v-for="c in carte" :key="c.id" class="flex flex-wrap items-center gap-3 p-3" :data-testid="`carta-${c.id}`">
-          <div class="min-w-0 flex-1 space-y-0.5">
-            <div class="flex items-center gap-2">
-              <span class="text-sm font-medium">{{ c.nome }}</span>
-              <span v-if="c.predefinita" class="rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">Predefinita</span>
+      <ul class="divide-y divide-border border-t border-border">
+        <li v-for="c in carte" :key="c.id" class="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center md:px-5" :data-testid="`carta-${c.id}`">
+          <div class="min-w-0 flex-1 space-y-1">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-sm font-semibold text-foreground">{{ c.nome }}</span>
+              <span v-if="c.predefinita" class="rounded-md bg-neutral-100 px-1.5 py-0.5 text-[11px] font-semibold text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">Predefinita</span>
             </div>
-            <div class="flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
+            <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
               <span>{{ comeECaricata(c) ? `Carta intestata: ${comeECaricata(c)}` : 'A campi' }}</span>
+              <span aria-hidden="true">·</span>
               <span>{{ c.mostra_logo ? (c.aspetto === 'carta' ? 'Con il logo (sulle orizzontali)' : 'Con il logo') : 'Senza il logo' }}</span>
+              <span aria-hidden="true">·</span>
               <span v-if="c.colore" class="inline-flex items-center gap-1">
-                <span class="inline-block h-3 w-3 rounded-sm border" :style="{ backgroundColor: c.colore }"></span>{{ c.colore }}
+                <span class="inline-block size-3 rounded-full border border-border" :style="{ backgroundColor: c.colore }"></span>{{ c.colore }}
               </span>
               <span v-else>I colori di sempre</span>
-              <span v-if="c.usata_da.length > 0">Usata per: {{ c.usata_da.join(', ') }}</span>
+              <template v-if="c.usata_da.length > 0">
+                <span aria-hidden="true">·</span>
+                <span>Usata per: {{ c.usata_da.join(', ') }}</span>
+              </template>
             </div>
-            <p v-if="c.carta_illeggibile" class="text-xs text-red-600" data-testid="carta-illeggibile">{{ c.carta_illeggibile }}</p>
+            <p v-if="c.carta_illeggibile" class="text-xs text-red-600 dark:text-red-400" data-testid="carta-illeggibile">{{ c.carta_illeggibile }}</p>
             <p v-if="vaProvata(c)" class="text-xs text-amber-700 dark:text-amber-400" data-testid="da-provare">
               {{ giaUsata(c) ? 'La carta intestata è caricata, e le stampe che la usano escono già così: aprila con' : 'La carta intestata è caricata: prima di usarla, aprila con' }}
               <a :href="indirizzoDellaProva(c)" target="_blank" rel="noopener" class="font-medium underline">Prova la carta</a>
               e guarda dove cadono il condominio, il testo e il piede; se serve, cambia i margini.
             </p>
           </div>
-          <div class="flex items-center gap-2">
-            <a :href="indirizzoDellaProva(c)" target="_blank" rel="noopener"
-              class="inline-flex h-8 items-center rounded-md border px-3 text-sm hover:bg-accent" data-testid="prova-carta">Prova la carta</a>
-            <Button type="button" variant="outline" size="sm" data-testid="modifica-carta" @click="modifica(c)">Modifica</Button>
-            <Button v-if="!c.predefinita" type="button" variant="outline" size="sm" class="text-red-600" data-testid="elimina-carta" @click="elimina(c)">Elimina</Button>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <a :href="indirizzoDellaProva(c)" target="_blank" rel="noopener" :class="PULSANTE_CHIARO" data-testid="prova-carta">
+              <ExternalLink class="size-3.5 shrink-0" aria-hidden="true" /> Prova la carta
+            </a>
+            <button type="button" :class="PULSANTE_CHIARO" data-testid="modifica-carta" @click="modifica(c)"><Pencil class="size-3.5 shrink-0" aria-hidden="true" /> Modifica</button>
+            <button v-if="!c.predefinita" type="button" :class="[PULSANTE_CHIARO, 'text-red-600 dark:text-red-400']" data-testid="elimina-carta" @click="elimina(c)">
+              <Trash2 class="size-3.5 shrink-0" aria-hidden="true" /> Elimina
+            </button>
           </div>
         </li>
       </ul>
+    </section>
 
-      <Button v-if="!aperto" type="button" variant="outline" size="sm" data-testid="nuova-carta" @click="nuova">Nuova carta</Button>
-
-      <div v-if="aperto" class="space-y-3 rounded-lg border p-4" data-testid="modulo-carta">
-        <label class="block space-y-1">
-          <span class="block text-xs text-slate-500 dark:text-slate-400">Nome della carta</span>
-          <Input v-model="modulo.nome" class="h-9 text-sm" data-testid="modulo-nome" />
-          <span v-if="errori.nome" class="block text-sm text-red-500">{{ errori.nome }}</span>
-        </label>
-        <div class="space-y-1">
-          <span class="block text-xs text-slate-500 dark:text-slate-400">Aspetto</span>
-          <label class="flex items-center gap-2 text-sm">
-            <input v-model="modulo.aspetto" type="radio" value="campi" data-testid="aspetto-campi" />
-            A campi: lo studio e il condominio li scrive il programma
-          </label>
-          <label class="flex items-center gap-2 text-sm">
-            <input v-model="modulo.aspetto" type="radio" value="carta" data-testid="aspetto-carta" />
-            Carta intestata: lo studio è stampato sulla carta, sotto le stampe verticali
-          </label>
-        </div>
-        <div v-if="modulo.aspetto === 'carta'" class="space-y-3 rounded-md border border-dashed p-3" data-testid="modulo-carta-intestata">
-          <div class="space-y-1">
-            <span class="block text-xs text-slate-500 dark:text-slate-400">La carta intestata</span>
-            <p v-if="cartaSalvata" class="text-sm">Caricata: {{ cartaSalvata }}. Scegli un file solo per cambiarla.</p>
-            <CampoFile v-model="modulo.file" accept="application/pdf,image/jpeg" testid="modulo-file-carta" />
-            <p class="text-xs text-muted-foreground">
-              Un PDF di una o due pagine A4 verticali (la prima pagina, e quella delle pagine seguenti), o un'immagine A4 verticale in JPG larga almeno 1.240 pixel{{
-                limiteCarta ? `, fino a ${limiteCarta}` : '' }}. Un PDF che il programma non legge si carica come immagine JPG.
-            </p>
-            <span v-if="errori.carta" class="block text-sm text-red-500">{{ errori.carta }}</span>
-          </div>
-          <div class="space-y-1">
-            <span class="block text-xs text-slate-500 dark:text-slate-400">I margini della carta, in mm: dove la carta lascia lo spazio al testo</span>
-            <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              <label v-for="m in LATI" :key="m.lato" class="space-y-1">
-                <span class="block text-xs">{{ m.etichetta }}</span>
-                <Input v-model.number="modulo.margini[m.lato]" type="number" min="0" step="0.5" class="h-9 text-sm" :data-testid="`margine-${m.lato}`" />
-                <span v-if="errori[`margine_${m.lato}`]" class="block text-xs text-red-500">{{ errori[`margine_${m.lato}`] }}</span>
-              </label>
-            </div>
-            <p class="text-xs text-muted-foreground">
-              I margini sinistro e destro fino a 50 mm; l'alto e il basso insieme fino a 150 mm. Il programma scrive il condominio in cima allo spazio libero, il
-              piede subito sopra il margine basso; nelle lettere il destinatario sta a destra, con le righe allineate al margine destro (la sua colonna comincia a 112 mm dal bordo del foglio): se usi buste con la finestra, guarda con «Prova la carta» dove cade l'indirizzo.
-            </p>
-          </div>
+    <section :class="RIQUADRO" data-testid="carta-per-documento">
+      <div :class="TESTA_RIQUADRO">
+        <div class="min-w-0 flex-1">
+          <h2 class="text-sm font-semibold text-foreground">Quale carta per quale documento</h2>
           <p class="text-xs text-muted-foreground">
-            Sulle stampe orizzontali, e quando la carta non si legge, lo studio lo scrive il programma con i dati di «Lo studio, in testa alle stampe»: senza il
-            nome non c'è.
+            Ogni gruppo di documenti esce con la sua carta; senza una scelta, con la carta predefinita. Il modello F24 non ha carta: è dell'Agenzia delle Entrate.
           </p>
         </div>
-        <label v-if="modulo.aspetto === 'campi' && cartaSalvata" class="flex items-center gap-2 text-sm" data-testid="togli-carta-intestata">
-          <input v-model="modulo.togliCarta" type="checkbox" />
-          Togli la carta intestata caricata ({{ cartaSalvata }}): il file si cancella quando salvi. Senza la spunta resta, per tornare alla carta intestata
-          senza caricarla di nuovo.
-        </label>
-        <label class="flex items-center gap-2 text-sm">
-          <input v-model="modulo.mostra_logo" type="checkbox" data-testid="modulo-logo" />
-          Con il logo dello studio, accanto al nome{{ modulo.aspetto === 'carta' ? ' (nelle stampe orizzontali, che hanno la testata a campi)' : '' }}
-        </label>
-        <div class="space-y-1">
-          <label class="flex items-center gap-2 text-sm">
-            <input v-model="modulo.conColore" type="checkbox" data-testid="modulo-con-colore" />
-            Un colore per i titoli e le righe (senza, ogni stampa ha i colori di sempre)
-          </label>
-          <div v-if="modulo.conColore" class="flex items-center gap-2">
-            <input v-model="modulo.colore" type="color" class="h-8 w-12 rounded border" data-testid="modulo-colore" />
-            <span class="text-xs text-muted-foreground">{{ modulo.colore }} — il corpo e le cifre restano del colore di sempre</span>
+      </div>
+      <p v-if="erroriScelte.carta_per_gruppo" class="flex items-center gap-1.5 border-t border-border px-4 py-2.5 text-xs text-red-600 md:px-5 dark:text-red-400" data-testid="errore-carte-per-documento">
+        <CircleAlert class="size-3.5 shrink-0" aria-hidden="true" />{{ erroriScelte.carta_per_gruppo }}
+      </p>
+      <div class="flex flex-col gap-2 border-t border-border bg-muted/40 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 md:px-5" data-testid="stessa-per-tutti">
+        <span class="text-sm font-semibold text-foreground">La stessa per tutti</span>
+        <div class="menu-campo w-full sm:w-[360px]">
+          <v-select v-model="stessaPerTutti" :options="scelteStessaPerTutti" label="etichetta" :reduce="riduci" :clearable="false"
+            :searchable="false" class="carta-menu w-full bg-card text-sm" />
+        </div>
+      </div>
+      <div v-for="g in gruppi" :key="g.valore" class="flex flex-col gap-2 border-t border-border px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 md:px-5" :data-testid="`gruppo-${g.valore}`">
+        <span class="min-w-0 flex-1">
+          <span class="block text-sm font-semibold text-foreground">{{ g.nome }}</span>
+          <span class="block text-[13px] leading-snug text-muted-foreground">{{ g.esempi }}</span>
+        </span>
+        <div class="w-full sm:w-[360px]">
+          <div class="menu-campo w-full">
+            <v-select v-model="scelte[g.valore]" :options="sceltePerGruppo" label="etichetta" :reduce="riduci" :clearable="false"
+              :searchable="false" class="carta-menu w-full bg-card text-sm" />
           </div>
-          <span v-if="errori.colore" class="block text-sm text-red-500">{{ errori.colore }}</span>
+          <span v-if="erroriScelte[`carta_per_gruppo.${g.valore}`]" class="mt-1 flex items-center gap-1.5 text-xs text-red-600 dark:text-red-400">
+            <CircleAlert class="size-3.5 shrink-0" aria-hidden="true" />{{ erroriScelte[`carta_per_gruppo.${g.valore}`] }}
+          </span>
         </div>
-        <label class="flex items-center gap-2 text-sm">
-          <input v-model="modulo.predefinita" type="checkbox" :disabled="modulo.id !== null && predefinita?.id === modulo.id" data-testid="modulo-predefinita" />
-          La carta predefinita, per i documenti senza una carta scelta
-        </label>
-        <span v-if="errori.predefinita" class="block text-sm text-red-500">{{ errori.predefinita }}</span>
-        <div class="flex gap-2">
-          <Button type="button" size="sm" data-testid="salva-carta" @click="salvaCarta">Salva la carta</Button>
-          <Button type="button" variant="outline" size="sm" @click="aperto = false">Annulla</Button>
+      </div>
+      <div class="flex flex-wrap items-center justify-end gap-2 border-t border-border px-4 py-3 md:px-5">
+        <div v-if="messaggio && doveIlMessaggio === 'scelte'" class="mr-auto min-w-0 flex-1">
+          <Alert :key="giroDelMessaggio" :message="messaggio.message" :type="messaggio.type" />
         </div>
+        <button type="button" :class="[PULSANTE_NERO, 'px-3']" data-testid="salva-carte-per-documento" @click="salvaScelte">
+          <Check class="size-3.5 shrink-0" aria-hidden="true" /> Salva la scelta delle carte
+        </button>
       </div>
     </section>
 
-    <section class="space-y-3" data-testid="carta-per-documento">
-      <div>
-        <h3 class="text-sm font-medium text-gray-700 dark:text-gray-200">Quale carta per quale documento</h3>
-        <p class="text-sm text-muted-foreground">
-          Ogni gruppo di documenti esce con la sua carta; senza una scelta, con la carta predefinita. Il modello F24 non ha carta: è dell'Agenzia delle Entrate.
-        </p>
-      </div>
-      <p v-if="erroriScelte.carta_per_gruppo" class="text-sm text-red-500" data-testid="errore-carte-per-documento">{{ erroriScelte.carta_per_gruppo }}</p>
-      <div class="grid gap-3">
-        <div class="grid gap-1 sm:grid-cols-[1fr_24rem] sm:items-center" data-testid="stessa-per-tutti">
-          <span class="text-sm font-medium">La stessa per tutti</span>
-          <v-select v-model="stessaPerTutti" :options="scelteStessaPerTutti" label="etichetta" :reduce="riduci" :clearable="false"
-            :searchable="false" class="carta-menu bg-white text-sm dark:bg-slate-950" />
-        </div>
-        <div v-for="g in gruppi" :key="g.valore" class="grid gap-1 sm:grid-cols-[1fr_24rem] sm:items-center" :data-testid="`gruppo-${g.valore}`">
-          <span>
-            <span class="block text-sm">{{ g.nome }}</span>
-            <span class="block text-xs text-muted-foreground">{{ g.esempi }}</span>
-          </span>
-          <div>
-            <v-select v-model="scelte[g.valore]" :options="sceltePerGruppo" label="etichetta" :reduce="riduci" :clearable="false"
-              :searchable="false" class="carta-menu bg-white text-sm dark:bg-slate-950" />
-            <span v-if="erroriScelte[`carta_per_gruppo.${g.valore}`]" class="mt-1 block text-sm text-red-500">{{ erroriScelte[`carta_per_gruppo.${g.valore}`] }}</span>
+    <!-- La carta nuova o da cambiare: una finestra ancorata in alto, come le altre (decisione 608). -->
+    <Dialog :open="aperto" @update:open="(v: boolean) => (aperto = v)">
+      <DialogContent class="top-[10vh] flex max-h-[80vh] translate-y-0 flex-col gap-0 p-0 sm:max-w-xl" @open-auto-focus.prevent>
+        <div class="flex min-h-0 flex-1 flex-col" data-testid="modulo-carta">
+          <DialogHeader class="border-b border-border px-6 pt-6 pb-4 text-left">
+            <DialogTitle>{{ modulo.id === null ? 'Nuova carta' : 'Modifica la carta' }}</DialogTitle>
+            <DialogDescription>«Prova la carta», dopo il salvataggio, apre un PDF con dati d'esempio e la testata della carta.</DialogDescription>
+          </DialogHeader>
+
+          <div class="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">
+            <label class="block space-y-1">
+              <span :class="GRUPPO">Nome della carta</span>
+              <Input v-model="modulo.nome" :class="CAMPO" data-testid="modulo-nome" />
+              <span v-if="errori.nome" class="flex items-center gap-1.5 text-xs text-red-600 dark:text-red-400"><CircleAlert class="size-3.5 shrink-0" aria-hidden="true" />{{ errori.nome }}</span>
+            </label>
+
+            <div class="space-y-1.5 border-t border-border pt-4">
+              <span :class="GRUPPO">Aspetto</span>
+              <div class="flex flex-col gap-2 sm:flex-row">
+                <label :class="SCELTA">
+                  <input v-model="modulo.aspetto" type="radio" value="campi" class="sr-only" data-testid="aspetto-campi" />
+                  <span><span class="block font-semibold">A campi</span><span class="block text-xs text-muted-foreground">Lo studio e il condominio li scrive il programma</span></span>
+                </label>
+                <label :class="SCELTA">
+                  <input v-model="modulo.aspetto" type="radio" value="carta" class="sr-only" data-testid="aspetto-carta" />
+                  <span><span class="block font-semibold">Carta intestata</span><span class="block text-xs text-muted-foreground">Lo studio è stampato sulla carta, sotto le stampe verticali</span></span>
+                </label>
+              </div>
+            </div>
+
+            <div v-if="modulo.aspetto === 'carta'" class="space-y-3 rounded-lg border border-border bg-muted/40 p-3" data-testid="modulo-carta-intestata">
+              <div class="space-y-1">
+                <span :class="GRUPPO">La carta intestata</span>
+                <p v-if="cartaSalvata" class="text-sm">Caricata: {{ cartaSalvata }}. Scegli un file solo per cambiarla.</p>
+                <CampoFile v-model="modulo.file" accept="application/pdf,image/jpeg" testid="modulo-file-carta" />
+                <p class="text-xs text-muted-foreground">
+                  Un PDF di una o due pagine A4 verticali (la prima pagina, e quella delle pagine seguenti), o un'immagine A4 verticale in JPG larga almeno 1.240 pixel{{
+                    limiteCarta ? `, fino a ${limiteCarta}` : '' }}. Un PDF che il programma non legge si carica come immagine JPG.
+                </p>
+                <span v-if="errori.carta" class="flex items-center gap-1.5 text-xs text-red-600 dark:text-red-400"><CircleAlert class="size-3.5 shrink-0" aria-hidden="true" />{{ errori.carta }}</span>
+              </div>
+              <div class="space-y-1">
+                <span :class="GRUPPO">I margini, in mm</span>
+                <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <div v-for="m in LATI" :key="m.lato" class="space-y-1">
+                    <label :for="`margine-${m.lato}`" class="block text-xs text-muted-foreground">{{ m.etichetta }}</label>
+                    <NumberField :id="`margine-${m.lato}`" v-model="modulo.margini[m.lato]" :min="0" :max="m.massimo" :step="0.5">
+                      <NumberFieldContent :class="errori[`margine_${m.lato}`] ? 'border-red-500 dark:border-red-400' : ''">
+                        <NumberFieldDecrement />
+                        <NumberFieldInput unita="mm" :data-testid="`margine-${m.lato}`" />
+                        <NumberFieldIncrement />
+                      </NumberFieldContent>
+                    </NumberField>
+                    <span v-if="errori[`margine_${m.lato}`]" class="block text-xs text-red-600 dark:text-red-400">{{ errori[`margine_${m.lato}`] }}</span>
+                  </div>
+                </div>
+                <p class="text-xs text-muted-foreground">
+                  I margini sinistro e destro fino a 50 mm; l'alto e il basso insieme fino a 150 mm. Il programma scrive il condominio in cima allo spazio libero, il
+                  piede subito sopra il margine basso; nelle lettere il destinatario sta a destra, con le righe allineate al margine destro (la sua colonna comincia a 112 mm dal bordo del foglio): se usi buste con la finestra, guarda con «Prova la carta» dove cade l'indirizzo.
+                </p>
+              </div>
+              <p class="text-xs text-muted-foreground">
+                Sulle stampe orizzontali, e quando la carta non si legge, lo studio lo scrive il programma con i dati di «Lo studio, in testa alle stampe»: senza il
+                nome non c'è.
+              </p>
+            </div>
+
+            <div class="space-y-2.5 border-t border-border pt-4">
+              <span :class="GRUPPO">Come esce</span>
+              <label v-if="modulo.aspetto === 'campi' && cartaSalvata" :class="CASELLA" data-testid="togli-carta-intestata">
+                <input v-model="modulo.togliCarta" type="checkbox" />
+                <span>Togli la carta intestata caricata ({{ cartaSalvata }}): il file si cancella quando salvi. Senza la spunta resta, per tornare alla carta intestata
+                  senza caricarla di nuovo.</span>
+              </label>
+              <label :class="CASELLA">
+                <input v-model="modulo.mostra_logo" type="checkbox" data-testid="modulo-logo" />
+                <span>Con il logo dello studio, accanto al nome{{ modulo.aspetto === 'carta' ? ' (nelle stampe orizzontali, che hanno la testata a campi)' : '' }}</span>
+              </label>
+              <div class="space-y-1.5">
+                <label :class="CASELLA">
+                  <input v-model="modulo.conColore" type="checkbox" data-testid="modulo-con-colore" />
+                  <span>Un colore per i titoli e le righe (senza, ogni stampa ha i colori di sempre)</span>
+                </label>
+                <div v-if="modulo.conColore" class="flex items-center gap-2 pl-6">
+                  <input v-model="modulo.colore" type="color" class="h-8 w-12 cursor-pointer rounded-md border border-border bg-card" data-testid="modulo-colore" />
+                  <span class="text-xs text-muted-foreground">{{ modulo.colore }}: il corpo e le cifre restano del colore di sempre</span>
+                </div>
+                <span v-if="errori.colore" class="flex items-center gap-1.5 text-xs text-red-600 dark:text-red-400"><CircleAlert class="size-3.5 shrink-0" aria-hidden="true" />{{ errori.colore }}</span>
+              </div>
+              <label :class="CASELLA">
+                <input v-model="modulo.predefinita" type="checkbox" :disabled="modulo.id !== null && predefinita?.id === modulo.id" data-testid="modulo-predefinita" />
+                <span>La carta predefinita, per i documenti senza una carta scelta</span>
+              </label>
+              <span v-if="errori.predefinita" class="flex items-center gap-1.5 text-xs text-red-600 dark:text-red-400"><CircleAlert class="size-3.5 shrink-0" aria-hidden="true" />{{ errori.predefinita }}</span>
+            </div>
+          </div>
+
+          <div :class="[FILA_PULSANTI, 'border-t border-border px-6 py-4']">
+            <button type="button" :class="PULSANTE_SCURO" data-testid="salva-carta" @click="salvaCarta"><Check class="size-3.5 shrink-0" aria-hidden="true" /> Salva la carta</button>
+            <button type="button" :class="[PULSANTE_CHIARO, 'px-3']" data-testid="annulla-carta" @click="aperto = false"><X class="size-3.5 shrink-0" aria-hidden="true" /> Annulla</button>
           </div>
         </div>
-      </div>
-      <Button type="button" size="sm" data-testid="salva-carte-per-documento" @click="salvaScelte">Salva la scelta delle carte</Button>
-      <Alert v-if="messaggio && doveIlMessaggio === 'scelte'" :key="giroDelMessaggio" :message="messaggio.message" :type="messaggio.type" />
-    </section>
+      </DialogContent>
+    </Dialog>
+
+    <!-- «Elimina»: la conferma in una finestra, con il nome della carta. -->
+    <Dialog :open="daEliminare !== null" @update:open="(v: boolean) => { if (!v) daEliminare = null }">
+      <DialogContent class="sm:max-w-md" data-testid="finestra-elimina-carta">
+        <DialogHeader class="text-left">
+          <DialogTitle>Eliminare la carta «{{ daEliminare?.nome }}»?</DialogTitle>
+          <DialogDescription>Con la carta si cancella anche la carta intestata caricata, se c'è.</DialogDescription>
+        </DialogHeader>
+        <div :class="FILA_PULSANTI">
+          <button type="button" :class="PULSANTE_ROSSO" data-testid="conferma-elimina-carta" @click="confermaElimina">
+            <Trash2 class="size-3.5 shrink-0" aria-hidden="true" /> Elimina
+          </button>
+          <button type="button" :class="[PULSANTE_CHIARO, 'px-3']" @click="daEliminare = null"><X class="size-3.5 shrink-0" aria-hidden="true" /> Annulla</button>
+        </div>
+      </DialogContent>
+    </Dialog>
   </div>
 </template>
 
@@ -407,6 +497,14 @@ const elimina = (c: Carta) => {
   --vs-dropdown-bg: var(--background);
   --vs-dropdown-option-color: var(--foreground);
   --vs-controls-color: var(--muted-foreground);
+}
+
+/* La casella di ricerca del menu (che qui non cerca) non ruba spazio al nome scelto. */
+.carta-menu :deep(.vs__search) {
+  width: 0;
+  min-width: 0;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
 }
 
 /* Il nome intero della carta, nel menu e nella lista aperta: la scelta va a capo invece di tagliarsi o di uscire dalla colonna. */

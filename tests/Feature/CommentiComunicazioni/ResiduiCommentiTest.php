@@ -34,6 +34,8 @@ use Illuminate\Support\Facades\Notification;
 
 require_once __DIR__ . '/CommentiScenario.php';
 
+// Dalla 1.13.0-beta.5 (decisione 1477) gli avvisi della bacheca, delle segnalazioni e dei documenti partono all'account di chi ce l'ha, non
+// alla sua anagrafica: le prove sul destinatario guardano l'account.
 beforeEach(function () {
     ccmPrepara($this);
     $this->withoutVite();
@@ -220,12 +222,12 @@ test('con la coda ferma, chi è aggiunto dopo la creazione riceve un avviso solo
         route('admin.comunicazioni.update', $c),
         t6k_modulo($this, true, [$this->mario->anagrafica->id, $this->paolo->anagrafica->id])
     )->assertSessionHasNoErrors();
-    Notification::assertSentToTimes($this->paolo->anagrafica, NewComunicazioneNotification::class, 1);
+    Notification::assertSentToTimes($this->paolo, NewComunicazioneNotification::class, 1);
 
     app(SendNewComunicazioneNotificationToUser::class)->handle(unserialize($inCoda));
 
-    Notification::assertSentToTimes($this->paolo->anagrafica, NewComunicazioneNotification::class, 1);
-    Notification::assertSentToTimes($this->mario->anagrafica, NewComunicazioneNotification::class, 1);
+    Notification::assertSentToTimes($this->paolo, NewComunicazioneNotification::class, 1);
+    Notification::assertSentToTimes($this->mario, NewComunicazioneNotification::class, 1);
 });
 
 test('con la coda ferma, chi è tolto prima che la coda riparta non riceve l\'avviso', function () {
@@ -242,8 +244,8 @@ test('con la coda ferma, chi è tolto prima che la coda riparta non riceve l\'av
 
     app(SendNewComunicazioneNotificationToUser::class)->handle(unserialize($inCoda));
 
-    Notification::assertSentToTimes($this->mario->anagrafica, NewComunicazioneNotification::class, 1);
-    Notification::assertNotSentTo($this->paolo->anagrafica, NewComunicazioneNotification::class);
+    Notification::assertSentToTimes($this->mario, NewComunicazioneNotification::class, 1);
+    Notification::assertNotSentTo($this->paolo, NewComunicazioneNotification::class);
 });
 
 test('un avviso di creazione rimasto in coda da prima, senza le persone di allora, avvisa come faceva', function () {
@@ -253,7 +255,7 @@ test('un avviso di creazione rimasto in coda da prima, senza le persone di allor
 
     app(SendNewComunicazioneNotificationToUser::class)->handle(unserialize(serialize($vecchio)));
 
-    Notification::assertSentTo($this->mario->anagrafica, NewComunicazioneNotification::class);
+    Notification::assertSentTo($this->mario, NewComunicazioneNotification::class);
 });
 
 /* ------------------------------------------------------------------------------------------------
@@ -324,10 +326,12 @@ test('nel pannello chi non modera ritrova il suo commento in attesa, e non quell
     expect(collect($dello['commentiInAttesa'])->pluck('id')->all())->toBe([$suo->id, $diMario])
         ->and(collect($dello['commentiNascosti'])->pluck('id')->all())->toBe([$nascosto]);
 
-    // Nel portale, com'era: ognuno solo i suoi in attesa, mai i nascosti, anche chi nel pannello modera.
+    // Nel portale, com'era: ognuno solo i suoi in attesa, mai i nascosti, anche chi nel pannello modera. Dalla 1.13.0-beta.5 i commenti del
+    // portale sono un elenco solo (`segnalazione.commenti.elenco`, contratto `CommentiDellaSegnalazione`): i propri in attesa hanno `in_attesa`.
     foreach ([$this->mario, $this->admin] as $chi) {
-        $portale = $props($chi, 'user')['segnalazione'];
-        expect(collect($portale['commentiInAttesa'] ?? [])->pluck('id')->all())->toBe($chi->is($this->mario) ? [$diMario] : [])
-            ->and($portale['commentiNascosti'] ?? [])->toBe([]);
+        $portale = collect($props($chi, 'user')['segnalazione']['commenti']['elenco'] ?? []);
+        expect($portale->where('in_attesa', true)->pluck('id')->all())->toBe($chi->is($this->mario) ? [$diMario] : [])
+            ->and($portale->pluck('id')->intersect([$nascosto])->values()->all())->toBe([])
+            ->and($portale->pluck('id')->all())->not->toContain($suo->id);
     }
 });

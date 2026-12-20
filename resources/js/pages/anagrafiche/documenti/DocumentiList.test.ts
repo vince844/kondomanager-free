@@ -48,26 +48,36 @@ function monta(documenti: unknown[]) {
             stubs: {
                 AppLayout: passa, AnagraficaLayout: passa, PageHeaderGuide: true, ConfirmDialog: true, Alert: true,
                 DropdownMenu: { template: '<div data-menu><slot /></div>' }, DropdownMenuTrigger: passa, DropdownMenuContent: passa,
-                DropdownMenuItem: passa, DropdownMenuLabel: passa,
+                DropdownMenuItem: passa, DropdownMenuLabel: passa, DropdownMenuSeparator: true,
             },
         },
     });
 }
 
-const carta = { id: 3, name: "Carta d'identità", description: 'Scade nel 2030', mime_type: 'PDF', created_at: 'un mese fa', is_published: false };
+const carta = {
+    id: 3,
+    name: "Carta d'identità",
+    description: 'Scade nel 2030',
+    mime_type: 'PDF',
+    created_at: 'un mese fa',
+    created_at_data: '02/12/2026',
+    file_size: 1200000,
+    is_published: false,
+};
 
 beforeEach(() => {
     chiGuarda.permessi = [];
 });
 
 describe('la scheda «Documenti» della persona — i comandi chiedono «Modifica anagrafiche» (Coda 402)', () => {
-    test('con la sola consultazione si vedono i documenti, senza «Carica documento» e senza il menù della riga', () => {
+    test('con la sola consultazione si vedono i documenti, senza «Carica documento» e senza il menù della card', () => {
         chiGuarda.permessi = ['Accesso pannello amministratore', 'Visualizza anagrafiche'];
         const pagina = monta([carta]);
 
-        expect(pagina.text()).toContain("Carta d'identità");
+        const card = pagina.get('[data-documento-card="3"]');
+        expect(card.text()).toContain("Carta d'identità");
         expect(pagina.text()).not.toContain('Carica documento');
-        expect(pagina.find('[data-menu]').exists()).toBe(false);
+        expect(card.find('[data-menu]').exists()).toBe(false);
         expect(pagina.text()).not.toContain('Azioni');
     });
 
@@ -77,17 +87,18 @@ describe('la scheda «Documenti» della persona — i comandi chiedono «Modific
 
         expect(pagina.text()).toContain('Nessun documento archiviato su questa persona.');
         expect(pagina.text()).not.toContain('Carica documento');
-        expect(pagina.find('td').attributes('colspan')).toBe('4');
+        expect(pagina.find('[data-stato-vuoto]').exists()).toBe(true);
     });
 
-    test('con «Modifica anagrafiche», come i ruoli di serie, ci sono «Carica documento» e il menù della riga', () => {
+    test('con «Modifica anagrafiche», come i ruoli di serie, ci sono «Carica documento» e il menù della card', () => {
         chiGuarda.permessi = ['Accesso pannello amministratore', 'Visualizza anagrafiche', 'Modifica anagrafiche'];
         const pagina = monta([carta]);
 
         expect(pagina.find('a[href="/admin.anagrafiche.documenti.create"]').exists()).toBe(true);
-        expect(pagina.find('[data-menu]').exists()).toBe(true);
-        expect(pagina.text()).toContain('Modifica');
-        expect(pagina.text()).toContain('Elimina');
+        const card = pagina.get('[data-documento-card="3"]');
+        expect(card.find('[data-menu]').exists()).toBe(true);
+        expect(card.text()).toContain('Modifica');
+        expect(card.text()).toContain('Elimina');
     });
 
     test('con «Modifica anagrafiche» l\'elenco vuoto indica il pulsante', () => {
@@ -95,6 +106,6 @@ describe('la scheda «Documenti» della persona — i comandi chiedono «Modific
         const pagina = monta([]);
 
         expect(pagina.text()).toContain('Il pulsante «Carica documento» qui sopra ne aggiunge uno.');
-        expect(pagina.find('td').attributes('colspan')).toBe('5');
+        expect(pagina.find('[data-stato-vuoto]').exists()).toBe(true);
     });
 });

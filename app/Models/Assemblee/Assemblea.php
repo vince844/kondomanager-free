@@ -45,7 +45,7 @@ class Assemblea extends Model
         'condominio_id', 'ambito', 'palazzina_id', 'scala_id', 'tipo', 'origine', 'stato', 'data', 'luogo', 'modalita', 'piattaforma',
         'consenso_videoconferenza_il', 'consenso_videoconferenza_modo', 'tabella_id', 'numero_verbale', 'verbale_documento_id', 'comunicazione_id',
         'affissione_dal', 'affissione_al', 'raccomandate_entro_il', 'riconvocata_da_id', 'annullata_il', 'annullata_motivo', 'annullata_da',
-        'created_by', 'updated_by',
+        'nel_portale_dal', 'deleghe_dal_portale', 'deleghe_solo_a_mano', 'created_by', 'updated_by',
     ];
 
     protected $casts = [
@@ -64,6 +64,9 @@ class Assemblea extends Model
         'affissione_al' => 'date:Y-m-d',
         'raccomandate_entro_il' => 'date:Y-m-d',
         'annullata_il' => 'datetime',
+        'nel_portale_dal' => 'datetime',
+        'deleghe_dal_portale' => 'boolean',
+        'deleghe_solo_a_mano' => 'boolean',
         'foglio_stampato_il' => 'datetime',
         'documenti_visti_il' => 'datetime',
     ];

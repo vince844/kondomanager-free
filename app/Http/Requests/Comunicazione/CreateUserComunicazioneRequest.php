@@ -8,6 +8,7 @@ namespace App\Http\Requests\Comunicazione;
 use App\Enums\Permission;
 use App\Rules\CondominioDellUtente;
 use App\Support\Allegati\RegoleAllegati;
+use App\Support\TestoFormattato;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -76,6 +77,13 @@ class CreateUserComunicazioneRequest extends FormRequest
      */
     public function prepareForValidation(): void
     {
+        // Il testo del condòmino passa dalla stessa pulizia di quello dello studio (`TestoFormattato`): la descrizione
+        // la legge anche l'editor dello studio, che la mostra come HTML.
+        if ($this->has('description') && is_string($this->input('description'))) {
+            $this->merge([
+                'description' => TestoFormattato::sanifica($this->input('description')),
+            ]);
+        }
 
         $user = Auth::user();
 

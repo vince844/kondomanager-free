@@ -7,7 +7,7 @@
  * (`StatoDellaConvocazione::perLaPagina()`) e la prop `fascicolo` (`FascicoloDellAssemblea::perLaPagina()`). Le frasi arrivano già scritte dal server, con
  * le date all'italiana e le cifre in euro: la pagina le mostra come sono.
  */
-import type { EsitoInvio, MezzoConvocazione } from '@/types/assemblee';
+import type { EsitoInvio, MezzoConvocazione, StatoDelPortale } from '@/types/assemblee';
 
 /** Il colore di un badge o di una nota, con il suo significato: verde fatto, ambra in attesa, azzurro in viaggio, grigio da fare, rosso un problema. */
 export type Colore = 'em' | 'am' | 'sk' | 'sl' | 'ro' | 'or';
@@ -177,6 +177,8 @@ export interface SchedaDellaConvocazione {
   venduti: { titolo: string; frase: string; anagrafica_id: number | null }[];
   bacheca: { acceso: boolean; adesso: string; si_puo: boolean; perche: string | null; url: string | null };
   prova: { attivo: boolean; perche: string | null };
+  /** Il portale dei condòmini (decisione 684): «Mostra l'assemblea ai convocati» e «Deleghe dal portale», ognuna con la sua rotta PATCH. */
+  portale?: { mostra: StatoDelPortale; deleghe: StatoDelPortale };
   foglio: { quante: number };
   /** «L'email semplice si può mandare come avviso in più, ma non vale come convocazione (art. 66 c. 3).» La pronuncia: Cass. 16399/2025. */
   email_semplice: string;

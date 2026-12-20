@@ -16,6 +16,10 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
  * distinte anche nell'assemblea; acceso è la scelta del condominio con una regola sua), con la riga
  * «Adesso: …» che il server scrive con un esempio vero del condominio per le due posizioni; ferma mentre un'assemblea è in corso. Ha il suo «Salva», con la
  * sua rotta.
+ *
+ * La sezione «Il portale dei condòmini» (1505): «I condòmini vedono la loro posizione», spento di serie (nessuna cifra nel portale), con
+ * «Adesso: …» che il server scrive con un esempio vero; e «Il conto per i bonifici», il menu con «Nessuno» e i conti delle casse di questo condominio,
+ * grigio a interruttore spento. Ha il suo «Salva», con la sua rotta: il server rifiuta un conto che non è di questo condominio.
  */
 import { computed, ref } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
@@ -23,6 +27,7 @@ import GestionaleLayout from '@/layouts/GestionaleLayout.vue';
 import StrutturaLayout from '@/layouts/gestionale/StrutturaLayout.vue';
 import PageHeaderGuide from '@/components/PageHeaderGuide.vue';
 import Alert from '@/components/Alert.vue';
+import MenuFiltroSelect from '@/components/MenuFiltroSelect.vue';
 import ImpostazioniCondominioGuide from '@/components/guides/ImpostazioniCondominioGuide.vue';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
@@ -36,6 +41,8 @@ import type { Flash } from '@/types/flash';
 interface Impostazioni { recupero_salita: 'avanti' | 'ricomincia'; recupero_suggerisce_azione: boolean }
 /** Le teste nel caso misto: la scelta, il perché è ferma, la riga «Adesso» per le due posizioni. */
 interface Assemblee { teste: 'una_testa' | 'due_teste'; ferma: string | null; adesso: { una_testa: string; due_teste: string } }
+/** Il portale dei condòmini: l'interruttore, il conto scelto, i conti delle casse del condominio, la riga «Adesso» per le due posizioni. */
+interface Portale { mostra_situazione: boolean; conto_corrente_id: number | null; conti: { value: string; label: string }[]; adesso: { spento: string; acceso: string } }
 
 const props = defineProps<{
     condominio: Building; condomini: Building[]; esercizio: any;
@@ -46,6 +53,8 @@ const props = defineProps<{
     puo_modificare: boolean;
     /** La sezione «Le assemblee». */
     assemblee?: Assemblee;
+    /** La sezione «Il portale dei condòmini». */
+    portale?: Portale;
 }>();
 
 const { generateRoute, generatePath } = usePermission();
@@ -118,6 +127,30 @@ function salvaLeTeste() {
     });
 }
 
+// Il portale dei condòmini: l'interruttore delle cifre e il conto per i bonifici, la scelta del condominio.
+const NESSUN_CONTO = 'nessuno';
+const portaleAcceso = ref(props.portale?.mostra_situazione ?? false);
+const contoScelto = ref<string | null>(props.portale?.conto_corrente_id != null ? String(props.portale.conto_corrente_id) : NESSUN_CONTO);
+const opzioniDeiConti = computed(() => [{ value: NESSUN_CONTO, label: 'Nessuno (il portale non mostra l\'IBAN)' }, ...(props.portale?.conti ?? [])]);
+const contoDaSalvare = computed(() => (contoScelto.value === null || contoScelto.value === NESSUN_CONTO ? null : Number(contoScelto.value)));
+const portaleCambiato = computed(() => props.portale !== undefined
+    && (portaleAcceso.value !== props.portale.mostra_situazione || contoDaSalvare.value !== props.portale.conto_corrente_id));
+const portaleInCorso = ref(false);
+const ESEMPIO_PORTALE = 'Per esempio: con l\'interruttore acceso un condòmino apre «La mia posizione» e vede le sue rate, i suoi versamenti e il suo estratto conto in PDF.';
+const adessoDelPortale = computed(() => (!props.portale ? '' : portaleAcceso.value ? props.portale.adesso.acceso : props.portale.adesso.spento));
+const erroreDelConto = computed(() => page.props.errors?.portale_conto_corrente_id ?? null);
+function salvaIlPortale() {
+    if (!portaleCambiato.value || portaleInCorso.value || !props.puo_modificare) return;
+    portaleInCorso.value = true;
+    router.patch(route(generateRoute('gestionale.impostazioni.portale'), { condominio: props.condominio.id }), {
+        portale_mostra_situazione: portaleAcceso.value,
+        portale_conto_corrente_id: contoDaSalvare.value,
+    }, {
+        preserveScroll: true,
+        onFinish: () => { portaleInCorso.value = false; },
+    });
+}
+
 // La guida che si apre di lato dal pulsante «Guida» dell'intestazione, come nelle altre pagine.
 const mostraGuida = ref(false);
 
@@ -177,11 +210,11 @@ const breadcrumbs = computed(() => [
                                                     <Tooltip>
                                                         <TooltipTrigger as-child>
                                                             <span tabindex="0" role="img" :aria-label="r.esempio" :data-testid="`info-${r.chiave}`"
-                                                                class="inline-flex items-center text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300 cursor-help rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400">
-                                                                <Info class="w-3.5 h-3.5" />
+                                                                class="inline-flex items-center cursor-help rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 text-muted-foreground transition-colors hover:text-foreground">
+                                                                <Info class="h-3.5 w-3.5" />
                                                             </span>
                                                         </TooltipTrigger>
-                                                        <TooltipContent class="max-w-80 text-xs leading-snug"><p>{{ r.esempio }}</p></TooltipContent>
+                                                        <TooltipContent><p>{{ r.esempio }}</p></TooltipContent>
                                                     </Tooltip>
                                                 </TooltipProvider>
                                             </div>
@@ -223,11 +256,11 @@ const breadcrumbs = computed(() => [
                                             <Tooltip>
                                                 <TooltipTrigger as-child>
                                                     <span tabindex="0" role="img" :aria-label="ESEMPIO_TESTE" data-testid="info-teste"
-                                                        class="inline-flex items-center text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300 cursor-help rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400">
-                                                        <Info class="w-3.5 h-3.5" />
+                                                        class="inline-flex items-center cursor-help rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 text-muted-foreground transition-colors hover:text-foreground">
+                                                        <Info class="h-3.5 w-3.5" />
                                                     </span>
                                                 </TooltipTrigger>
-                                                <TooltipContent class="max-w-80 text-xs leading-snug"><p>{{ ESEMPIO_TESTE }}</p></TooltipContent>
+                                                <TooltipContent><p>{{ ESEMPIO_TESTE }}</p></TooltipContent>
                                             </Tooltip>
                                         </TooltipProvider>
                                     </div>
@@ -247,6 +280,56 @@ const breadcrumbs = computed(() => [
                                 <p class="text-xs text-slate-500 dark:text-slate-400">Vale solo per questo condominio, da quando salvi.</p>
                                 <Button v-if="puo_modificare" size="sm" class="h-9 w-full sm:w-auto" :disabled="!testeCambiate || testeInCorso || testeFerme" data-testid="salva-teste" @click="salvaLeTeste">
                                     <Loader2 v-if="testeInCorso" class="mr-1 h-4 w-4 animate-spin" /> Salva
+                                </Button>
+                            </div>
+                        </section>
+
+                        <!-- Il portale dei condòmini: le cifre del portale e il conto per i bonifici -->
+                        <section v-if="portale" class="bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800/80 rounded-xl shadow-sm p-6 lg:p-8 text-sm" data-testid="sezione-portale">
+                            <h3 class="text-base font-bold text-slate-900 dark:text-white">Il portale dei condòmini</h3>
+                            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-3xl">Che cosa vedono i condòmini di questo condominio sul portale. Vale solo qui.</p>
+                            <div class="mt-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border rounded-lg p-4 dark:border-slate-800" data-testid="riga-portale-posizione">
+                                <div class="flex-1">
+                                    <div class="flex items-center gap-1.5 mb-1">
+                                        <label for="interruttore-portale" class="block text-sm font-medium leading-none text-slate-900 dark:text-white" data-testid="titolo-portale">I condòmini vedono la loro posizione</label>
+                                        <TooltipProvider :delay-duration="200">
+                                            <Tooltip>
+                                                <TooltipTrigger as-child>
+                                                    <span tabindex="0" role="img" :aria-label="ESEMPIO_PORTALE" data-testid="info-portale"
+                                                        class="inline-flex items-center cursor-help rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 text-muted-foreground transition-colors hover:text-foreground">
+                                                        <Info class="h-3.5 w-3.5" />
+                                                    </span>
+                                                </TooltipTrigger>
+                                                <TooltipContent><p>{{ ESEMPIO_PORTALE }}</p></TooltipContent>
+                                            </Tooltip>
+                                        </TooltipProvider>
+                                    </div>
+                                    <p class="text-sm text-muted-foreground">Spento, di serie: nel portale non c'è nessuna cifra. Acceso: ognuno vede le sue rate, i suoi versamenti e il suo estratto conto, e solo i suoi.</p>
+                                    <p class="mt-2 rounded-md bg-slate-50 px-2.5 py-1.5 text-xs leading-snug text-slate-700 dark:bg-slate-800/50 dark:text-slate-300" data-testid="adesso-portale">{{ adessoDelPortale }}</p>
+                                </div>
+                                <Switch id="interruttore-portale" v-model="portaleAcceso" :disabled="!puo_modificare" data-testid="interruttore-portale" />
+                            </div>
+                            <div class="mt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border rounded-lg p-4 dark:border-slate-800"
+                                :class="{ 'opacity-60': !portaleAcceso }" data-testid="riga-portale-conto">
+                                <div class="flex-1">
+                                    <label for="conto-portale" class="block text-sm font-medium leading-none text-slate-900 dark:text-white mb-1">Il conto per i bonifici</label>
+                                    <p class="text-sm text-muted-foreground">Il condòmino lo vede in «Come pagare», da copiare. Non cambia il conto predefinito.</p>
+                                    <p v-if="erroreDelConto" class="mt-2 text-xs text-rose-700 dark:text-rose-300" data-testid="errore-conto">{{ erroreDelConto }}</p>
+                                </div>
+                                <div class="w-full sm:w-96" data-testid="menu-conto">
+                                    <MenuFiltroSelect id="conto-portale" v-model="contoScelto" :options="opzioniDeiConti" :searchable="false" :clearable="false"
+                                        :disabled="!portaleAcceso || !puo_modificare" aria-label="Il conto per i bonifici" />
+                                </div>
+                            </div>
+                            <ul class="mt-4 list-disc space-y-0.5 pl-4 text-xs text-slate-600 dark:text-slate-400" data-testid="da-sapere-portale">
+                                <li>Il portale intero si spegne nelle impostazioni generali: questo interruttore vale solo per le cifre di questo condominio.</li>
+                                <li>Senza un conto scelto, «Come pagare» non mostra nessun IBAN.</li>
+                                <li>Il cambio resta nel registro delle modifiche.</li>
+                            </ul>
+                            <div class="mt-6 flex flex-col gap-2 border-t border-slate-100 pt-4 dark:border-slate-800 sm:flex-row sm:items-center sm:justify-between">
+                                <p class="text-xs text-slate-500 dark:text-slate-400">Vale solo per questo condominio, da quando salvi.</p>
+                                <Button v-if="puo_modificare" size="sm" class="h-9 w-full sm:w-auto" :disabled="!portaleCambiato || portaleInCorso" data-testid="salva-portale" @click="salvaIlPortale">
+                                    <Loader2 v-if="portaleInCorso" class="mr-1 h-4 w-4 animate-spin" /> Salva
                                 </Button>
                             </div>
                         </section>

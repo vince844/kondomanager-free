@@ -96,27 +96,38 @@ describe('la linguetta «Assemblee»', () => {
     test('i filtri e le pagine sono visite parziali che tengono lo stato e tornano alla prima pagina', async () => {
         monta({ filtri: { condominio: 3, anno: null }, meta: { current_page: 2, last_page: 3, per_page: 20, total: 45 } });
         await flushPromises();
-        expect(document.querySelector('[data-testid="filtro-condominio"] .vs__selected')!.textContent).toContain('Via Roma 12');
+        expect(document.querySelector('[data-testid="filtro-condominio"] [data-menu-filtro]')!.textContent).toContain('Via Roma 12');
         expect(document.querySelector('select')).toBeNull();
-        const filtroAnno = document.querySelector('[data-testid="filtro-anno"] .v-select')!;
-        filtroAnno.querySelector('.vs__search')!.dispatchEvent(new FocusEvent('focus'));
+        document.querySelector<HTMLButtonElement>('[data-testid="filtro-anno"] [data-menu-filtro]')!.click();
         await flushPromises();
-        (Array.from(filtroAnno.querySelectorAll('.vs__dropdown-option')).find((o) => (o.textContent ?? '').trim() === '2025') as HTMLElement).click();
+        (Array.from(document.body.querySelectorAll('[data-menu-filtro-opzione]')).find((o) => (o.textContent ?? '').trim() === '2025') as HTMLElement).click();
         await flushPromises();
         const [url, dati, opzioni] = routerGet.mock.calls[0];
         expect(url).toBe('/admin/anagrafiche/7/assemblee');
         expect(dati).toEqual({ condominio: 3, anno: 2025, per_page: 20 });
         expect(opzioni).toMatchObject({ preserveState: true, preserveScroll: true, only: ['righe', 'meta', 'filtri'] });
-        document.querySelector<HTMLButtonElement>('[data-testid="pagina-successiva"]')!.click();
+        document.querySelector<HTMLButtonElement>('[data-paginazione="successiva"]')!.click();
         await flushPromises();
         expect(routerGet.mock.calls[1][1]).toEqual({ condominio: 3, per_page: 20, page: 3 });
-        expect(testo(document.querySelector('[data-testid="pagina-di"]')!)).toBe('Pagina 2 di 3');
+        expect(testo(document.querySelector('[data-selettore-righe]')!).trim()).toBe('20');
     });
 
     test('senza righe, una frase', async () => {
-        monta({ righe: [], meta: { current_page: 1, last_page: 1, per_page: 20, total: 0 } });
+        monta({ righe: [], meta: { current_page: 1, last_page: 1, per_page: 20, total: 0 }, filtri: { condominio: 3, anno: null } });
         await flushPromises();
-        expect(document.querySelector('[data-testid="nessuna-assemblea"]')!.textContent).toContain('Nessuna assemblea per questi filtri.');
+        const vuoto = document.querySelector('[data-testid="nessuna-assemblea"]')!;
+        expect(vuoto.textContent).toContain('Nessuna assemblea per questi filtri.');
+        expect(vuoto.textContent).toContain('Togli un filtro per vederle tutte.');
+        expect(vuoto.querySelectorAll('button, a')).toHaveLength(0);
+    });
+
+    test('senza righe e senza filtri mostra lo stato vuoto della persona senza pulsanti', async () => {
+        monta({ righe: [], meta: { current_page: 1, last_page: 1, per_page: 20, total: 0 }, filtri: { condominio: null, anno: null } });
+        await flushPromises();
+        const vuoto = document.querySelector('[data-testid="nessuna-assemblea"]')!;
+        expect(vuoto.textContent).toContain('Nessuna assemblea per questa persona.');
+        expect(vuoto.textContent).toContain('Qui compaiono le assemblee in cui è convocata, di tutti i suoi condomìni.');
+        expect(vuoto.querySelectorAll('button, a')).toHaveLength(0);
     });
 });
 

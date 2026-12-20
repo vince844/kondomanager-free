@@ -7,6 +7,9 @@
  * La scheda del fornitore in sola lettura (`FornitoriView.vue`) mostra la ritenuta che le fatture applicano, letta dal server con il motore
  * (`ritenuta_applicata`), non i campi grezzi: con il regime nuovo `perc_ritenuta` e `codice_tributo` sono vuoti, e la scheda stampava «0%» e «—» per
  * un fornitore al 20 % con il 1040. Le cifre del server, scritte qui a mano.
+ *
+ * Dalla decisione 947 la scheda è nella grafica nuova, nel riquadro «Ritenuta d'acconto» a destra; dove il server non manda
+ * `ritenuta_applicata`, la scheda legge i campi grezzi con il nome del regime (`regimeRitenuta`): è l'ultima prova.
  */
 
 import { describe, expect, test, vi } from 'vitest';
@@ -15,7 +18,7 @@ import { mount } from '@vue/test-utils';
 vi.mock('@inertiajs/vue3', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@inertiajs/vue3')>()),
     Head: { render: () => null },
-    router: { get: vi.fn(), put: vi.fn(), post: vi.fn(), delete: vi.fn(), visit: vi.fn() },
+    router: { get: vi.fn(), put: vi.fn(), post: vi.fn(), delete: vi.fn(), visit: vi.fn(), reload: vi.fn() },
     usePage: () => ({ url: '/admin/fornitori/9', props: { flash: {}, auth: { user: { roles: ['amministratore'], permissions: [] } } } }),
 }));
 vi.mock('laravel-vue-i18n', () => ({ trans: (chiave: string) => chiave, transChoice: (chiave: string) => chiave }));
@@ -26,12 +29,15 @@ const route = (nome: string) => `/${nome}`;
 const SchedaFornitore = (await import('./FornitoriView.vue')).default;
 const passa = { template: '<div><slot /></div>' };
 
-function scheda(fornitore: Record<string, unknown>) {
+function scheda(fornitore: Record<string, unknown>, altro: Record<string, unknown> = {}) {
     return mount(SchedaFornitore as never, {
-        props: { fornitore: { id: 9, ragione_sociale: 'Studio Bianchi', stato: 'attivo', soggetto_ritenuta: true, ...fornitore } as never },
+        props: { fornitore: { id: 9, ragione_sociale: 'Studio Bianchi', stato: 'attivo', soggetto_ritenuta: true, ...fornitore } as never, ...altro },
         global: {
             mocks: { route },
-            stubs: { AppLayout: passa, FornitoreLayout: passa, PageHeaderGuide: passa, Link: { props: ['href'], template: '<a :href="href"><slot /></a>' } },
+            stubs: {
+                AppLayout: passa, FornitoreLayout: passa, TestaSchedaFornitore: true, GuidaSchedaFornitore: true,
+                Link: { props: ['href'], template: '<a :href="href"><slot /></a>' },
+            },
         },
     });
 }
@@ -62,5 +68,16 @@ describe('la ritenuta nella scheda del fornitore', () => {
 
         expect(cella(w, 'ritenuta-esclusa')).toBe('Esclusa: Regime forfetario');
         expect(w.find('[data-test="aliquota-ritenuta"]').exists()).toBe(false);
+    });
+
+    test('senza `ritenuta_applicata` legge i campi della scheda, con il nome del regime; un fornitore non soggetto lo dice', () => {
+        const w = scheda({ perc_ritenuta: '20.00', perc_imponibile_ritenuta: '50.00', codice_tributo: '1040' }, { regimeRitenuta: 'Lavoro autonomo — 20%' });
+
+        expect([cella(w, 'regime-ritenuta'), cella(w, 'aliquota-ritenuta'), cella(w, 'base-ritenuta'), cella(w, 'tributo-ritenuta')])
+            .toEqual(['Lavoro autonomo — 20%', '20%', '50%', '1040']);
+
+        const nonSoggetto = scheda({ soggetto_ritenuta: false });
+        expect(nonSoggetto.find('[data-test="regime-ritenuta"]').exists()).toBe(false);
+        expect(nonSoggetto.get('[data-card-ritenuta]').text()).toContain('Le sue fatture non hanno la ritenuta d\'acconto.');
     });
 });

@@ -10,7 +10,7 @@ import {
 import { compensazioneDopoLEmissione, inAttesaDellaCompensazione } from '@/lib/eventi/compensazione';
 
 // Interfaccia per il valore di ritorno (utile per intellisense)
-interface EventStyle {
+export interface EventStyle {
     color: string;
     bgColor: string;
     borderColor: string;
@@ -18,7 +18,27 @@ interface EventStyle {
     label: string;
 }
 
-export function useEventStyling() {
+// Nel portale dei condòmini niente indigo, viola né porpora (decisione 1515): «Parz. Coperta» prende l'ambra di ciò che resta da pagare, il viola
+// di «Verifica incassi» l'ardesia. Lo studio resta com'è. Le classi sono scritte intere, perché Tailwind le trovi.
+const SENZA_VIOLA: Record<string, string> = {
+    'text-indigo-700 dark:text-indigo-400 font-medium': 'text-amber-700 dark:text-amber-400 font-medium',
+    'bg-indigo-50 dark:bg-indigo-900/20': 'bg-amber-50 dark:bg-amber-900/20',
+    'border-indigo-200 dark:border-indigo-800': 'border-amber-200 dark:border-amber-800',
+    'text-purple-600 dark:text-purple-400': 'text-slate-600 dark:text-slate-400',
+    'bg-purple-50 dark:bg-purple-900/20': 'bg-slate-50 dark:bg-slate-900/20',
+    'border-purple-200 dark:border-purple-800': 'border-slate-200 dark:border-slate-800',
+};
+
+export function stileSenzaViola(stile: EventStyle): EventStyle {
+    return {
+        ...stile,
+        color: SENZA_VIOLA[stile.color] ?? stile.color,
+        bgColor: SENZA_VIOLA[stile.bgColor] ?? stile.bgColor,
+        borderColor: SENZA_VIOLA[stile.borderColor] ?? stile.borderColor,
+    };
+}
+
+export function useEventStyling(opzioni: { portale?: boolean } = {}) {
 
     const getDaysRemaining = (dateInput: string | Date | null | undefined): number => {
         if (!dateInput) return 0;
@@ -36,7 +56,7 @@ export function useEventStyling() {
         return Math.floor((target.getTime() - now.getTime()) / msPerDay);
     };
 
-    const getEventStyle = (evento: any): EventStyle => {
+    const stileDellEvento = (evento: any): EventStyle => {
         const meta = evento.meta || {};
         const type = meta.type || 'default';
         const status = meta.status || 'pending';
@@ -310,6 +330,11 @@ export function useEventStyling() {
                 label: `Tra ${days} giorni` 
             };
         }
+    };
+
+    const getEventStyle = (evento: any): EventStyle => {
+        const stile = stileDellEvento(evento);
+        return opzioni.portale ? stileSenzaViola(stile) : stile;
     };
 
     return { getEventStyle };

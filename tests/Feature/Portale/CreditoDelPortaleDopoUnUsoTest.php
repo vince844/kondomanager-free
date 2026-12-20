@@ -48,6 +48,8 @@ use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 
+require_once __DIR__ . '/../../Support/agendaDelPortale.php';
+
 require_once __DIR__.'/../Gestionale/Support/ScenariPassaggi.php';
 require_once __DIR__.'/../Gestionale/AddebitiScenario.php';
 
@@ -57,6 +59,8 @@ beforeEach(function () {
     $this->seed(RolesAndPermissionsSeeder::class);
     $this->withoutVite();
     adbAdmin($this);
+    // Le cifre dell'agenda e della Casa ci sono solo con le cifre del portale accese (tappa 13).
+    cifreDelPortaleAccese();
 });
 
 /**
@@ -174,10 +178,14 @@ function cdpStoricoDelPromemoria($test, array $s, int $numero, string $pagina = 
     $evento->anagrafiche()->attach($s['v']->id);
     $evento->condomini()->attach($s['c']->id);
 
-    // La stessa cifra la leggono due pagine del condòmino: l'agenda (con i palazzi e i piani degli esercizi aperti) e la dashboard (senza filtri).
-    $rotta = $pagina === 'agenda' ? 'user.eventi.index' : 'user.dashboard';
-    $eventi = collect($test->actingAs($s['condomino'])->get(route($rotta))->assertOk()->viewData('page')['props']['eventi']['data'])->keyBy('id');
-    $meta = $eventi[$evento->id]['meta'];
+    // La cifra la dice l'agenda, nel promemoria della rata (con i palazzi e i piani degli esercizi aperti). Dalla 1.13.0-beta.5 (tappa 12) la Casa legge
+    // le stesse date dell'agenda, con lo stesso calcolo, e della rata mostra l'importo e lo stato: la prova guarda che la rata ci sia e legge la cifra
+    // dal promemoria dell'agenda, l'unico posto in cui il condòmino la vede.
+    if ($pagina === 'dashboard') {
+        $casa = $test->actingAs($s['condomino'])->get(route('user.dashboard'))->assertOk()->viewData('page')['props']['agenda'];
+        expect(collect($casa)->pluck('id')->all())->toContain('rata-' . $evento->id);
+    }
+    $meta = promemoriaNellAgendaDelPortale($s['condomino'])[$evento->id]['meta'];
 
     return ['storico_crediti' => (int) $meta['storico_crediti'], 'storico_arretrati' => (int) $meta['storico_arretrati']];
 }

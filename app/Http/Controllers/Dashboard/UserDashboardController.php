@@ -5,113 +5,80 @@
 
 namespace App\Http\Controllers\Dashboard;
 
+use App\Helpers\DateHelper;
 use App\Http\Controllers\Controller;
-use App\Http\Resources\Portale\ComunicazionePortaleResource;
-use App\Http\Resources\Portale\DocumentoPortaleResource;
-use App\Http\Resources\Portale\EventoPortaleResource;
-use App\Http\Resources\Portale\SegnalazionePortaleResource;
-use App\Models\Evento;
+use App\Models\Immobile;
+use App\Support\Portale\AgendaDelPortale;
+use App\Support\Portale\AssembleeDelPortale;
+use App\Support\Portale\CasaDelPortale;
+use App\Support\Portale\DocumentiDelPortale;
+use App\Support\Portale\PosizioneDelPortale;
+use App\Support\Portale\TelaioDelPortale;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Log;
-use App\Services\SegnalazioneService;
-use App\Services\ComunicazioneService;
-use App\Services\DocumentoService;
-use App\Services\RecurrenceService;
 use Inertia\Response;
-use App\Traits\CalculatesFinancialWaterfall;
 
+/**
+ * La Casa del portale (`portale/Casa`, 1.13.0-beta.5, tappa 11): la prima pagina del condòmino, nella forma `PaginaCasa` delle pagine nuove.
+ *
+ * Il server scrive il saluto, il sottotitolo e il telaio (i palazzi, il palazzo scelto, i numeri del menu: {@see TelaioDelPortale}). Dalla tappa 12 la
+ * bacheca, le segnalazioni, l'agenda e i documenti del palazzo scelto e, in «Da fare per te», le conferme di lettura ({@see CasaDelPortale},
+ * {@see AgendaDelPortale}, {@see DocumentiDelPortale}): un riquadro è `null` solo senza il permesso di quella parte (decisione 1493), e la pagina non
+ * lo mostra. Dalla tappa 13 le cifre del palazzo scelto ({@see PosizioneDelPortale}): `situazione` con il riepilogo, `anno`, `ultimo_versamento`, la linea
+ * del tempo `rate_grafico` (un punto per giorno di scadenza, decisione 1508, con il segno della rata del giorno che chiede più attenzione, 1555 (2)) e le
+ * rate in «Da fare per te»; con l'interruttore del palazzo spento
+ * `situazione` dice «spenta» e nessuna cifra parte. La prossima assemblea è quella in arrivo del palazzo scelto che la persona vede (tappa 15, {@see AssembleeDelPortale::perLaCasa()}), o `null`. Dalla tappa 14 (decisione 1521, Casa G) i quattro
+ * riquadri sono le linguette di una scheda sola, e `linguette` porta il numero di ognuna, contato dal server ({@see CasaDelPortale::linguette()}).
+ *
+ * - `saluto`: «Buongiorno, » e la prima parola del nome dell'account (S1 della tappa 11).
+ * - `sottotitolo`: il palazzo scelto, le unità attive della persona in quel palazzo («Scala B, interno 4 e Box 2», decisione 1474) e la qualifica
+ *   («Proprietario e inquilino», 1475), separati da « · », come la pagina li scompone.
+ */
 class UserDashboardController extends Controller
 {
-    use CalculatesFinancialWaterfall; 
-    
-    public function __construct(
-        private SegnalazioneService $segnalazioneService,
-        private ComunicazioneService $comunicazioneService,
-        private DocumentoService $documentoService,
-        private RecurrenceService $recurrenceService
-    ) {}
-    
     public function __invoke(Request $request): Response
     {
-        try {
-            $user = Auth::user();
+        $user = $request->user();
+        // La Casa mostra le cifre del palazzo scelto: i palazzi le leggono (tappa 13).
+        TelaioDelPortale::conLeCifre($request);
+        $palazzo = TelaioDelPortale::palazzoScelto($request);
+        $lettura = $palazzo !== null && $palazzo['disponibile'] ? PosizioneDelPortale::lettura($request, (int) $palazzo['id']) : null;
+        $bacheca = CasaDelPortale::bacheca($request);
+        $segnalazioni = CasaDelPortale::segnalazioni($request);
+        $agenda = AgendaDelPortale::perLaCasa($request);
+        $documenti = DocumentiDelPortale::perLaCasa($request);
 
-            if (!$user || !$user->anagrafica) {
-                abort(403, __('auth.not_authenticated'));
-            }
-
-            $anagrafica = $user->anagrafica;
-            $condominioIds = $anagrafica->condomini->pluck('id');
-            
-            $segnalazioni = $this->segnalazioneService->getSegnalazioni(
-                anagrafica: $anagrafica,
-                condominioIds: $condominioIds,
-                validated: [],
-                limit: 3 
-            );
-
-            $comunicazioni = $this->comunicazioneService->getComunicazioni(
-                anagrafica: $anagrafica,
-                condominioIds: $condominioIds,
-                validated: [],
-                limit: 3 
-            );
-
-            $documenti = $this->documentoService->getDocumenti(
-                anagrafica: $anagrafica,
-                condominioIds: $condominioIds,
-                validated: [],
-                limit: 3
-            );
-
-            // 1. Fetch dell'intera collection: il waterfall deve vedere tutti gli eventi. Le scadenze
-            // arrivano solo a chi apre l'agenda (decisione 136.3): la stessa domanda della sua pagina,
-            // `EventoPolicy::viewAny`; senza, la dashboard non le mostra.
-            $eventiCollection = Gate::forUser($user)->allows('viewAny', Evento::class)
-                ? $this->recurrenceService->getEventsInNextDays(
-                    days: 90, // ampliato come per la dashboard admin
-                    anagrafica: $anagrafica,
-                    condominioIds: $condominioIds
-                )
-                : collect();
-
-            // 2. Waterfall applicato sull'intera collection (invariato)
-            $eventiProcessati = $this->applyFinancialWaterfall(
-                $eventiCollection,
-                $anagrafica->id
-            );
-
-            // 3. Paginazione manuale del risultato processato
-            $perPage = 10;
-            $page = (int) $request->query('page', 1);
-            $total = $eventiProcessati->count();
-
-            $eventiPaginati = new \Illuminate\Pagination\LengthAwarePaginator(
-                $eventiProcessati->forPage($page, $perPage)->values(),
-                $total,
-                $perPage,
-                $page,
-                [
-                    'path' => \Illuminate\Pagination\LengthAwarePaginator::resolveCurrentPath(),
-                    'query' => $request->query(),
-                ]
-            );
-
-        } catch (\Exception $e) {
-            Log::error('Error getting dashboard widgets: ' . $e->getMessage());
-            abort(500, 'Unable to fetch reports.');
-        }
-
-        // Coda 260: al portale le risorse minime (autore e condominio con id e nome, nessun dato di
-        // contatto di altri, nessuna nota del condominio).
-        return Inertia::render('dashboard/UserDashboard', [
-            'segnalazioni'  => SegnalazionePortaleResource::collection($segnalazioni),
-            'comunicazioni' => ComunicazionePortaleResource::collection($comunicazioni),
-            'documenti'     => DocumentoPortaleResource::collection($documenti),
-            'eventi'        => Inertia::scroll(EventoPortaleResource::collection($eventiPaginati)),
+        return Inertia::render('portale/Casa', [
+            'saluto' => 'Buongiorno, ' . Str::before(trim((string) $user->name) . ' ', ' '),
+            'sottotitolo' => $this->sottotitolo($request, $palazzo),
+            'palazzi' => TelaioDelPortale::palazzi($request),
+            'scelto' => $palazzo['id'] ?? null,
+            'da_fare' => CasaDelPortale::daFare($request),
+            'situazione' => $palazzo,
+            'anno' => $lettura['anno'] ?? null,
+            'ultimo_versamento' => $lettura !== null ? PosizioneDelPortale::ultimoVersamento($lettura) : null,
+            'rate_grafico' => $lettura !== null ? PosizioneDelPortale::rateDelGrafico($lettura) : [],
+            'oggi' => DateHelper::oggiUtente(),
+            'prossima_assemblea' => AssembleeDelPortale::perLaCasa($request),
+            'bacheca' => $bacheca,
+            'segnalazioni' => $segnalazioni,
+            'agenda' => $agenda,
+            'documenti' => $documenti,
+            'linguette' => CasaDelPortale::linguette($request, $bacheca, $segnalazioni, $agenda, $documenti),
+            'conteggi' => TelaioDelPortale::conteggi($request),
         ]);
+    }
+
+    /** «Condominio Via Roma 12 · Scala B, interno 4 e Box 2 · Proprietario e inquilino»; vuoto senza un palazzo. @param array<string, mixed>|null $palazzo */
+    private function sottotitolo(Request $request, ?array $palazzo): string
+    {
+        if ($palazzo === null) {
+            return '';
+        }
+        $unita = TelaioDelPortale::unitaAttive($request->user()->anagrafica, [(int) $palazzo['id']])
+            ->map(fn (Immobile $i) => TelaioDelPortale::nomeUnita($i))->unique()->values()->all();
+
+        return implode(' · ', array_filter([(string) $palazzo['nome'], TelaioDelPortale::unisci($unita), (string) ($palazzo['qualifica'] ?? '')]));
     }
 }

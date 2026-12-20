@@ -8,6 +8,7 @@ namespace App\Policies;
 use App\Enums\Permission;
 use App\Models\Segnalazione;
 use App\Models\User;
+use App\Support\Segnalazioni\SegnalazioneBloccata;
 use App\Rules\CondominioDellUtente;
 use Illuminate\Auth\Access\Response;
 
@@ -145,6 +146,11 @@ class SegnalazionePolicy
         if ($user->hasPermissionTo(Permission::EDIT_OWN_SEGNALAZIONI->value)) {
 
             if ($segnalazione->created_by === $user->id) {
+                // Bloccata dallo studio (Coda 1122): l'autore fuori dal pannello non la modifica più, e lo legge.
+                if (SegnalazioneBloccata::ferma($user, $segnalazione)) {
+                    return Response::deny(SegnalazioneBloccata::messaggio('modifica'));
+                }
+
                 return Response::allow();
             }
             
@@ -177,6 +183,11 @@ class SegnalazionePolicy
         if ($user->hasPermissionTo(Permission::DELETE_OWN_SEGNALAZIONI->value)) {
 
             if ($segnalazione->created_by === $user->id) {
+                // Bloccata dallo studio (Coda 1122): l'autore fuori dal pannello non la elimina più, e lo legge.
+                if (SegnalazioneBloccata::ferma($user, $segnalazione)) {
+                    return Response::deny(SegnalazioneBloccata::messaggio('elimina'));
+                }
+
                 return Response::allow();
             }
             

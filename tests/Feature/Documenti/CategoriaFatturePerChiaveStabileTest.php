@@ -31,6 +31,8 @@ use Spatie\Permission\Models\Permission;
  */
 beforeEach(function () {
     Permission::firstOrCreate(['name' => 'Accesso pannello amministratore', 'guard_name' => 'web']);
+    // Dalla decisione 933 rinominare una categoria chiede «Modifica documenti archivio» (`CategoriaDocumentoPolicy::update`).
+    Permission::firstOrCreate(['name' => \App\Enums\Permission::EDIT_ARCHIVE_DOCUMENTS->value, 'guard_name' => 'web']);
 
     $this->user = User::factory()->create();
     $this->user->givePermissionTo('Accesso pannello amministratore');

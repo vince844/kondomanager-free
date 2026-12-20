@@ -273,7 +273,7 @@ const handleConfirm = () => {
                             </div>
                             <p class="mt-2 flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-400 leading-relaxed">
                                 <HelpCircle class="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                                Apriamo un promemoria in Inbox con questa nota: quando registrerai la fattura reale del
+                                Apriamo un promemoria in «Da fare» con questa nota: quando registrerai la fattura reale del
                                 fornitore, verifica a mano che il debito residuo tenga conto di questo acconto.
                             </p>
                         </div>

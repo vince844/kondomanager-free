@@ -52,6 +52,9 @@ beforeEach(function () {
         'two_factor_recovery_codes' => encrypt(json_encode(['recupero-uno-0001'])),
         'two_factor_confirmed_at'   => now(),
     ]);
+    // Dalla 1.13.0-beta.5 le pagine dell'account sono dello studio: un account senza ruolo è del portale e va al suo profilo (`portale.rimanda`).
+    // Chi ha la verifica in due passaggi qui è una collaboratrice: le prove sono sulle pagine dello studio.
+    $this->conDueFattori->assignRole(RoleEnum::COLLABORATORE->value);
 });
 
 afterEach(function () {
@@ -133,6 +136,8 @@ it('Coda 261 — una conferma di più di quindici minuti fa non vale più', func
 
 it('Coda 261 — il login non vale come conferma', function () {
     $utente = User::factory()->create(['email_verified_at' => now()]);
+    // Dalla 1.13.0-beta.5 le pagine dell'account sono dello studio: un account senza ruolo è del portale e va al suo profilo (`portale.rimanda`).
+    $utente->assignRole(RoleEnum::COLLABORATORE->value);
 
     $this->post('/login', ['email' => $utente->email, 'password' => 'password']);
     $this->assertAuthenticatedAs($utente);
@@ -281,6 +286,8 @@ it('Coda 261 — cambiare l\'email dal profilo chiede la password attuale', func
 
 it('Coda 261 — il profilo aperto e mandato senza toccare niente non chiede la password, anche con dati scomodi', function () {
     $utente = User::factory()->create(['name' => "Dell'Òrto Niccolò", 'email' => 'niccolo+condominio@example.com', 'email_verified_at' => now()]);
+    // Dalla 1.13.0-beta.5 le pagine dell'account sono dello studio: un account senza ruolo è del portale e va al suo profilo (`portale.rimanda`).
+    $utente->assignRole(RoleEnum::COLLABORATORE->value);
 
     $props = null;
     $this->actingAs($utente)->get('/settings/profile')->assertOk()
@@ -455,6 +462,8 @@ it('Coda 261 — l\'amministratore continua a cambiare dalla scheda l\'email di 
 
 it('Coda 261 — il cambio della password chiude le altre sessioni, e chi l\'ha cambiata resta dentro', function () {
     $utente = User::factory()->create(['email_verified_at' => now()]);
+    // Dalla 1.13.0-beta.5 le pagine dell'account sono dello studio: un account senza ruolo è del portale e va al suo profilo (`portale.rimanda`).
+    $utente->assignRole(RoleEnum::COLLABORATORE->value);
     $hashPrima = $utente->password;
 
     $this->actingAs($utente)->get('/settings/password')->assertOk();
@@ -528,6 +537,8 @@ it('Coda 261 — dopo il cambio della password il cookie «ricordami» di un alt
 
 it('Coda 261 — il cookie «ricordami» di chi non ha cambiato niente continua a far entrare', function () {
     $utente = User::factory()->create(['email_verified_at' => now()]);
+    // Dalla 1.13.0-beta.5 le pagine dell'account sono dello studio: un account senza ruolo è del portale e va al suo profilo (`portale.rimanda`).
+    $utente->assignRole(RoleEnum::COLLABORATORE->value);
     $nome = Auth::guard('web')->getRecallerName();
 
     $accesso = $this->post('/login', ['email' => $utente->email, 'password' => 'password', 'remember' => 'on']);
@@ -541,6 +552,8 @@ it('Coda 261 — il cookie «ricordami» di chi non ha cambiato niente continua 
 
 it('Coda 261 — chi cambia la password con «ricordami» acceso lo conserva su questo dispositivo', function () {
     $utente = User::factory()->create(['email_verified_at' => now()]);
+    // Dalla 1.13.0-beta.5 le pagine dell'account sono dello studio: un account senza ruolo è del portale e va al suo profilo (`portale.rimanda`).
+    $utente->assignRole(RoleEnum::COLLABORATORE->value);
     $nome = Auth::guard('web')->getRecallerName();
 
     $accesso = $this->post('/login', ['email' => $utente->email, 'password' => 'password', 'remember' => 'on']);

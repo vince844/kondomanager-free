@@ -15,7 +15,7 @@
  * Le traduzioni non sono caricate: `trans()` restituisce la chiave, e si legge la chiave.
  */
 
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { shallowMount } from '@vue/test-utils';
 import { router } from '@inertiajs/vue3';
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
@@ -174,18 +174,91 @@ describe('SegnalazioniView — i parametri', () => {
     });
 });
 
-// Accanto al titolo l'icona della priorità, con il suo colore, come nella scheda della comunicazione (Vincenzo, 17/11/2026 sera: «metterei
-// l'icona del livello di priorità a seconda della priorità sia per le segnalazioni che per le comunicazioni»).
-describe('SegnalazioniView — l\'icona accanto al titolo', () => {
-    for (const p of priorityConstants) {
-        test(`con la priorità «${p.value}» è l'icona di quella priorità, nel suo colore`, () => {
-            // L'icona della priorità c'è anche fra i parametri: si cerca quella del titolo.
-            const icona = monta({ priority: p.value }).findAllComponents(p.icon as never).find((c) => c.attributes('data-icona-titolo') !== undefined);
+// Testata pulita (decisione Vincenzo, 28/11/2026): niente badge o icone di priorità accanto al titolo perché i valori stanno già nella
+// card «Gestione segnalazione»; «Approva» solo nel banner ambra; Tabs A2 per Commenti/Allegati e barra fissa mobile stile app.
+describe('SegnalazioniView — nuova impaginazione dello studio', () => {
+    beforeEach(() => {
+        vi.spyOn(router, 'reload').mockImplementation(() => undefined as never);
+        router.remember(undefined, 'segnalazione:9:schede');
+        window.location.hash = '';
+    });
 
-            expect(icona).toBeDefined();
-            for (const c of String(p.colorClass).split(' ').filter(Boolean)) expect(icona!.classes()).toContain(c);
+    afterEach(() => {
+        vi.restoreAllMocks();
+        router.remember(undefined, 'segnalazione:9:schede');
+        window.location.hash = '';
+    });
+
+    test('il titolo resta pulito senza icone o badge di priorità ripetuti', () => {
+        for (const p of priorityConstants) {
+            const w = monta({ priority: p.value });
+            expect(w.find('h1').text()).toBe('Muffa in camera');
+            expect(w.find('[data-icona-titolo]').exists()).toBe(false);
+        }
+    });
+
+    test('su una segnalazione da approvare c’è un solo pulsante «Approva» nel banner', () => {
+        const w = monta({ is_approved: false });
+        expect(w.find('[data-banner-approvazione]').exists()).toBe(true);
+        expect(w.findAll('button[data-azione="approva"]')).toHaveLength(1);
+    });
+
+    test('le schede A2 alternano Commenti e Allegati senza smontare #commenti', async () => {
+        const w = monta({});
+        const tabCommenti = w.get('button[data-scheda="commenti"]');
+        const tabAllegati = w.get('button[data-scheda="allegati"]');
+
+        expect(tabCommenti.attributes('aria-selected')).toBe('true');
+        expect(tabAllegati.attributes('aria-selected')).toBe('false');
+        expect(w.get('#commenti').classes()).toContain('md:block');
+
+        await tabAllegati.trigger('click');
+
+        expect(tabCommenti.attributes('aria-selected')).toBe('false');
+        expect(tabAllegati.attributes('aria-selected')).toBe('true');
+        expect(w.get('#commenti').classes()).toContain('md:hidden');
+        expect(w.get('[data-pannello="allegati"]').classes()).toContain('md:block');
+    });
+
+    test('la barra fissa mobile alterna Scheda, Commenti e Allegati', async () => {
+        const w = monta({});
+        const barra = w.get('nav[data-barra-mobile]');
+
+        expect(barra.get('button[data-mobile-tab="scheda"]').attributes('aria-current')).toBe('page');
+        expect(w.get('[data-card-descrizione]').classes()).toContain('block');
+
+        await barra.get('button[data-mobile-tab="allegati"]').trigger('click');
+
+        expect(barra.get('button[data-mobile-tab="allegati"]').attributes('aria-current')).toBe('page');
+        expect(w.get('[data-card-descrizione]').classes()).toContain('hidden');
+        expect(w.get('[data-pannello="allegati"]').classes()).toContain('block');
+    });
+
+    test('una descrizione lunga mostra la sfumatura morbida e si apre con «Leggi tutto»', async () => {
+        const testo = 'Primo paragrafo molto lungo '.repeat(8) + '\n\n' + 'Secondo paragrafo altrettanto lungo '.repeat(8);
+        const w = monta({ description: testo });
+
+        expect(w.find('[data-sfumatura-descrizione]').exists()).toBe(true);
+        const bottone = w.get('button[data-azione="espandi-descrizione"]');
+        expect(bottone.text()).toContain('Leggi tutto');
+
+        await bottone.trigger('click');
+
+        expect(w.find('[data-sfumatura-descrizione]').exists()).toBe(false);
+        expect(bottone.text()).toContain('Leggi meno');
+    });
+
+    test('una descrizione formattata dall\'editor di Assemblee viene mostrata sanificata mantenendo i formati consentiti', () => {
+        const w = monta({
+            description: '<h2>Sopralluogo</h2><p>Macchia <strong>umida</strong></p><ul><li>Box 14</li></ul><script>alert(1)</script>',
         });
-    }
+
+        const box = w.get('[data-descrizione-formattata]');
+        expect(box.html()).toContain('<h2>Sopralluogo</h2>');
+        expect(box.html()).toContain('<strong>umida</strong>');
+        expect(box.html()).toContain('<ul>');
+        expect(box.html()).not.toContain('<script');
+    });
 });
 
 // Decisione 470: niente riquadro «Interazioni» (i commenti li dice la loro card), e «Bloccata» sotto la visibilità solo quando lo è.
@@ -221,4 +294,153 @@ describe('SegnalazioniView — la card dei parametri senza spazio vuoto', () => 
         expect(righe[righe.length - 1].className).not.toMatch(/\bborder-b\b/);
     });
 });
+
+// Standard 16 + Inertia: cambio scheda con ricarica parziale silenziosa, stato ricordato nella cronologia,
+// ancora #allegati e visite parziali su «Blocca» e «Rendi pubblica».
+describe('SegnalazioniView — Inertia su schede, blocco e «Rendi pubblica» (Standard 16)', () => {
+    beforeEach(() => {
+        router.remember(undefined, 'segnalazione:91:schede');
+        router.remember(undefined, 'segnalazione:92:schede');
+        router.remember(undefined, 'segnalazione:93:schede');
+        window.location.hash = '';
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+        router.remember(undefined, 'segnalazione:91:schede');
+        router.remember(undefined, 'segnalazione:92:schede');
+        router.remember(undefined, 'segnalazione:93:schede');
+        window.location.hash = '';
+    });
+
+    test('il cambio tab desktop ricarica solo i dati della scheda scelta, senza barra e senza duplicati', async () => {
+        const reload = vi.spyOn(router, 'reload').mockImplementation(() => undefined as never);
+        const w = monta({ id: 91 });
+
+        await w.get('button[data-scheda="allegati"]').trigger('click');
+        expect(reload).toHaveBeenCalledTimes(1);
+        expect(reload).toHaveBeenLastCalledWith({
+            only: ['allegati', 'allegati_config'],
+            showProgress: false,
+        });
+
+        // Cliccando di nuovo la scheda già attiva non parte nessuna ricarica
+        await w.get('button[data-scheda="allegati"]').trigger('click');
+        expect(reload).toHaveBeenCalledTimes(1);
+
+        await w.get('button[data-scheda="commenti"]').trigger('click');
+        expect(reload).toHaveBeenCalledTimes(2);
+        expect(reload).toHaveBeenLastCalledWith({
+            only: ['segnalazione', 'commenti_config'],
+            showProgress: false,
+        });
+    });
+
+    test('la barra mobile ricarica solo su Commenti/Allegati e mai tornando a Scheda', async () => {
+        const reload = vi.spyOn(router, 'reload').mockImplementation(() => undefined as never);
+        const w = monta({ id: 92 });
+        const barra = w.get('nav[data-barra-mobile]');
+
+        await barra.get('button[data-mobile-tab="allegati"]').trigger('click');
+        expect(reload).toHaveBeenCalledTimes(1);
+        expect(reload).toHaveBeenLastCalledWith({
+            only: ['allegati', 'allegati_config'],
+            showProgress: false,
+        });
+
+        await barra.get('button[data-mobile-tab="commenti"]').trigger('click');
+        expect(reload).toHaveBeenCalledTimes(2);
+        expect(reload).toHaveBeenLastCalledWith({
+            only: ['segnalazione', 'commenti_config'],
+            showProgress: false,
+        });
+
+        await barra.get('button[data-mobile-tab="scheda"]').trigger('click');
+        expect(reload).toHaveBeenCalledTimes(2);
+    });
+
+    test('la scheda attiva resta ricordata nella cronologia Inertia al ritorno sulla pagina', async () => {
+        vi.spyOn(router, 'reload').mockImplementation(() => undefined as never);
+        const prima = monta({ id: 91 });
+
+        await prima.get('button[data-scheda="allegati"]').trigger('click');
+        prima.unmount();
+
+        const seconda = monta({ id: 91 });
+        expect(seconda.get('button[data-scheda="allegati"]').attributes('aria-selected')).toBe('true');
+        expect(seconda.get('[data-pannello="allegati"]').classes()).toContain('md:block');
+    });
+
+    test('l\'ancora #allegati apre subito la scheda Allegati su desktop e mobile', () => {
+        window.location.hash = '#allegati';
+        const w = monta({ id: 93 });
+
+        expect(w.find('#allegati').exists()).toBe(true);
+        expect(w.get('button[data-scheda="allegati"]').attributes('aria-selected')).toBe('true');
+        expect(w.get('nav[data-barra-mobile] button[data-mobile-tab="allegati"]').attributes('aria-current')).toBe('page');
+    });
+
+    test('«Blocca / Sblocca» invia una visita parziale silenziosa preservando lo stato', () => {
+        const post = vi.spyOn(router, 'post').mockImplementation(() => undefined as never);
+        const w = monta({ id: 91 });
+
+        const voceBlocco = w.find('[data-azione="blocca-segnalazione"]');
+        expect(voceBlocco.exists()).toBe(true);
+        voceBlocco.trigger('select');
+
+        expect(post).toHaveBeenCalledTimes(1);
+        expect(post.mock.calls[0][0]).toBe('/segnalazioni.toggleResolve');
+        expect(post.mock.calls[0][2]).toMatchObject({
+            only: ['segnalazione', 'flash', 'inbox_count'],
+            preserveState: true,
+            preserveScroll: true,
+            showProgress: false,
+        });
+    });
+
+    test('«Rendi pubblica» invia una visita parziale silenziosa preservando lo stato', () => {
+        const put = vi.spyOn(router, 'put').mockImplementation(() => undefined as never);
+        const w = monta({ id: 91, is_private: true, is_published: true, is_approved: true });
+
+        w.findComponent(ConfirmDialog).vm.$emit('confirm');
+
+        expect(put).toHaveBeenCalledTimes(1);
+        expect(put.mock.calls[0][0]).toBe('/segnalazioni.rendi-pubblica');
+        expect(put.mock.calls[0][2]).toMatchObject({
+            only: ['segnalazione', 'commenti_config', 'allegati', 'allegati_config', 'rendi_pubblica', 'inbox_count', 'flash'],
+            preserveState: true,
+            preserveScroll: true,
+            showProgress: false,
+        });
+    });
+
+    test('il titolo vive dentro la card descrizione con le pillole stato e i commenti usano lo stile a fumetto', () => {
+        const w = monta({
+            is_locked: true,
+            is_private: true,
+            commentiInAttesa: [
+                {
+                    id: 12,
+                    corpo: 'In attesa',
+                    stato: 'in_attesa',
+                    autore: { id: 4, name: 'Condòmino' },
+                    created_at: '2026-11-29 10:00:00',
+                },
+            ],
+        });
+
+        const cardDescrizione = w.get('[data-card-descrizione]');
+        expect(cardDescrizione.get('h1').text()).toBe('Muffa in camera');
+        expect(cardDescrizione.find('[data-bloccata]').exists()).toBe(true);
+        expect(w.get('[data-card-dettagli]').find('[data-bloccata]').exists()).toBe(false);
+
+        const lista = w.findComponent(ListaCommenti);
+        expect(lista.props('senzaTitolo')).toBe(true);
+        expect(lista.props('senzaIntestazione')).toBe(true);
+        expect(lista.props('stile')).not.toBe('studio');
+
+        expect(w.get('#commenti').find('[data-badge-attesa-commenti]').text()).toContain('1');
+    });
+});
+
 

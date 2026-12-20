@@ -71,6 +71,8 @@ class DocumentoResource extends JsonResource
             // un `categoria` che continua a esistere restituendo la prima di N sarebbe un dato
             // giusto a metà, e le schermate non convertite non se ne accorgerebbero.
             'categorie' => CategoriaDocumentoResource::collection($this->whenLoaded('categorie')),
+            // Quante versioni di prima ha il documento, solo dove l'elenco le conta (l'archivio dello studio, decisione 933).
+            'versioni_count' => $this->whenCounted('versioni'),
         ];
     }
 

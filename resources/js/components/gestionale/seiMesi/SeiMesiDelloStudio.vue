@@ -87,11 +87,11 @@ const ETICHETTA = 'mb-2 text-[11px] font-bold uppercase tracking-widest text-sla
                                 <Tooltip>
                                     <TooltipTrigger as-child>
                                         <span tabindex="0" role="img" :aria-label="FRASE_NON_VERSATO_STUDIO"
-                                            class="inline-flex cursor-help rounded text-slate-300 hover:text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400">
+                                            class="inline-flex cursor-help rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 text-muted-foreground transition-colors hover:text-foreground">
                                             <Info class="h-3.5 w-3.5" />
                                         </span>
                                     </TooltipTrigger>
-                                    <TooltipContent side="top" class="max-w-xs normal-case tracking-normal"><p class="text-xs font-normal">{{ FRASE_NON_VERSATO_STUDIO }}</p></TooltipContent>
+                                    <TooltipContent side="top"><p class="text-xs font-normal">{{ FRASE_NON_VERSATO_STUDIO }}</p></TooltipContent>
                                 </Tooltip>
                             </TooltipProvider>
                         </span>
@@ -133,11 +133,11 @@ const ETICHETTA = 'mb-2 text-[11px] font-bold uppercase tracking-widest text-sla
                         <Tooltip>
                             <TooltipTrigger as-child>
                                 <span tabindex="0" role="img" :aria-label="FRASE_RENDICONTI"
-                                    class="inline-flex cursor-help rounded text-slate-300 hover:text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400">
+                                    class="inline-flex cursor-help rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 text-muted-foreground transition-colors hover:text-foreground">
                                     <Info class="h-3.5 w-3.5" />
                                 </span>
                             </TooltipTrigger>
-                            <TooltipContent side="bottom" class="max-w-sm"><p class="text-xs">{{ FRASE_RENDICONTI }}</p></TooltipContent>
+                            <TooltipContent side="bottom"><p class="text-xs">{{ FRASE_RENDICONTI }}</p></TooltipContent>
                         </Tooltip>
                     </TooltipProvider>
                 </div>

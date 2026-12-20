@@ -36,7 +36,7 @@ watch(() => props.modelValue, (file) => {
         <Button type="button" variant="outline" size="sm" class="h-8 text-xs gap-1.5 shrink-0" :disabled="disabled" data-testid="scegli-file" @click="campo?.click()">
             <Paperclip class="w-3.5 h-3.5" /> {{ modelValue ? 'Cambia il file' : 'Scegli il file' }}
         </Button>
-        <span class="truncate text-xs" :class="modelValue ? 'text-slate-700 dark:text-slate-200' : 'text-slate-400'" :title="modelValue?.name" data-testid="nome-file">
+        <span class="truncate text-xs" :class="modelValue ? 'text-slate-700 dark:text-slate-200' : 'text-slate-500 dark:text-slate-400'" :title="modelValue?.name" data-testid="nome-file">
             {{ modelValue ? modelValue.name : 'Nessun file scelto' }}
         </span>
         <Button v-if="modelValue" type="button" variant="ghost" size="sm" class="h-7 w-7 p-0 shrink-0" aria-label="Togli il file" data-testid="togli-file" :disabled="disabled" @click="togli">

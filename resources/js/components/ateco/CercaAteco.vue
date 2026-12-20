@@ -46,6 +46,7 @@ import {
   Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog';
 import { Search, LoaderCircle, Tag, AlertCircle } from 'lucide-vue-next';
+import { CAMPO } from '@/lib/moduli/campi';
 
 type CodiceTrovato = {
   codice: string;
@@ -165,7 +166,7 @@ const troppiRisultati = computed(() => totale.value > risultati.value.length);
 
   <Dialog v-model:open="aperto">
     <DialogContent class="sm:max-w-lg">
-      <DialogHeader>
+      <DialogHeader class="text-left">
         <DialogTitle>{{ trans('ateco.dialog_title') }}</DialogTitle>
         <DialogDescription>{{ trans('ateco.dialog_description') }}</DialogDescription>
       </DialogHeader>
@@ -179,7 +180,7 @@ const troppiRisultati = computed(() => totale.value > risultati.value.length);
           v-model="testo"
           autofocus
           :placeholder="trans('ateco.placeholder')"
-          class="bg-white dark:bg-slate-950"
+          :class="CAMPO"
         />
 
         <div class="min-h-[8rem] max-h-72 overflow-y-auto overflow-x-hidden rounded-md border border-input">

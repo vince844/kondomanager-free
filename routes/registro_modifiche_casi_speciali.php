@@ -32,6 +32,15 @@ Route::prefix('gestionale/{condominio}')->name('gestionale.')->scopeBindings()->
         ->name('immobili.documenti.versioni.download');
 });
 
+// L'eliminazione delle versioni di prima (Coda 921, decisioni 922 (1) e 933): una o tutte, solo l'amministratore, come l'oscuramento qui sotto. Una rotta
+// sola per le quattro pagine che le mostrano (archivio, persona, fornitore, unità): l'amministratore le vede tutte.
+Route::middleware('role:'.Role::AMMINISTRATORE->value)->group(function () {
+    Route::delete('documenti/{documento}/versioni/{versione}', [VersioniDelDocumentoController::class, 'destroy'])
+        ->whereNumber(['documento', 'versione'])->name('documenti.versioni.destroy');
+    Route::delete('documenti/{documento}/versioni', [VersioniDelDocumentoController::class, 'destroyTutte'])
+        ->whereNumber('documento')->name('documenti.versioni.destroy-tutte');
+});
+
 // L'oscuramento dei dati di una persona (§10): l'anteprima per la finestra e l'oscuramento, solo l'amministratore.
 Route::middleware('role:'.Role::AMMINISTRATORE->value)->group(function () {
     Route::get('registro-modifiche/oscuramento/{soggetto_tipo}/{soggetto_id}', [OscuramentoController::class, 'anteprima'])

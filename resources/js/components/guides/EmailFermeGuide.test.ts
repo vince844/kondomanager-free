@@ -40,7 +40,7 @@ describe('La guida delle email ferme', () => {
         const t = await apri();
         for (const parte of ['Come funziona', 'Chi decide', 'Casi', 'Nel registro degli invii']) expect(t, parte).toContain(parte);
         for (const regola of ['più di 3 giorni', 'tutte spuntate', 'Finché nessuno decide, non parte niente', 'parte sempre, con la data dell\'accesso',
-            'Ferma dal 30/11: decidi nell\'Action inbox', 'senza casella']) expect(t, regola).toContain(regola);
+            'Ferma dal 30/11: decidi in «Da fare»', 'senza casella']) expect(t, regola).toContain(regola);
         w!.unmount();
         document.body.innerHTML = '';
         expect(await apri(false)).not.toContain('Come funziona');

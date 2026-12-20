@@ -1,0 +1,291 @@
+{
+  "oggi": "2026-11-22",
+  "palazzi": {
+    "1": {
+      "cartelle": []
+    },
+    "2": {
+      "cartelle": [
+        {
+          "id": 993201,
+          "nome": "Regolamenti",
+          "descrizione": "Il regolamento condominiale e le tabelle millesimali.",
+          "documenti": [
+            {
+              "id": 990951,
+              "nome": "Regolamento di condominio.pdf",
+              "descrizione": "Testo vigente aggiornato dall'assemblea del 2025.",
+              "tipo": "pdf",
+              "peso": 1248000,
+              "caricato_il": "2026-11-20",
+              "nuovo": true
+            }
+          ]
+        },
+        {
+          "id": 993202,
+          "nome": "Assemblee",
+          "descrizione": "Le copie dei verbali delle assemblee.",
+          "documenti": [
+            {
+              "id": 990952,
+              "nome": "Verbale del 20/10.pdf",
+              "descrizione": "Verbale dell'assemblea ordinaria con gli allegati approvati.",
+              "tipo": "pdf",
+              "peso": 642000,
+              "caricato_il": "2026-11-15",
+              "nuovo": true
+            }
+          ]
+        },
+        {
+          "id": 993203,
+          "nome": "Assicurazioni",
+          "descrizione": "Polizza globale fabbricati e condizioni di copertura.",
+          "documenti": [
+            {
+              "id": 990953,
+              "nome": "Polizza del fabbricato 2027.pdf",
+              "descrizione": "Rinnovo polizza globale fabbricati con massimali aggiornati.",
+              "tipo": "pdf",
+              "peso": 980000,
+              "caricato_il": "2026-11-12",
+              "nuovo": true
+            }
+          ]
+        },
+        {
+          "id": 993204,
+          "nome": "Contabilità e impianti",
+          "descrizione": "Riparti consuntivi e certificazioni periodiche.",
+          "documenti": [
+            {
+              "id": 990954,
+              "nome": "Riparto del consuntivo 2025/2026.xlsx",
+              "descrizione": "Dettaglio quote per unità e tabella di riparto.",
+              "tipo": "foglio",
+              "peso": 92000,
+              "caricato_il": "2026-11-05",
+              "nuovo": true
+            },
+            {
+              "id": 990955,
+              "nome": "Certificato di prevenzione incendi.pdf",
+              "descrizione": "Rinnovo periodico autorimessa e centrale termica.",
+              "tipo": "pdf",
+              "peso": 412000,
+              "caricato_il": "2026-10-30",
+              "nuovo": false
+            }
+          ]
+        }
+      ]
+    },
+    "3": {
+      "cartelle": []
+    },
+    "4": {
+      "cartelle": [
+        {
+          "id": 993401,
+          "nome": "Regolamenti",
+          "descrizione": "Regolamento condominiale del fabbricato.",
+          "documenti": [
+            {
+              "id": 990961,
+              "nome": "Regolamento Condominio dei Pini.pdf",
+              "descrizione": "Versione contrattuale depositata in atti.",
+              "tipo": "pdf",
+              "peso": 845000,
+              "caricato_il": "2026-04-12",
+              "nuovo": false
+            }
+          ]
+        }
+      ]
+    },
+    "5": {
+      "cartelle": [
+        {
+          "id": 993501,
+          "nome": "Rendiconti e preventivi",
+          "descrizione": "I conti di ogni esercizio condominiale.",
+          "documenti": [
+            {
+              "id": 990971,
+              "nome": "Preventivo gestione 2026/2027.pdf",
+              "descrizione": "Preventivo ordinario approvato dall'assemblea.",
+              "tipo": "pdf",
+              "peso": 520000,
+              "caricato_il": "2026-11-10",
+              "nuovo": true
+            }
+          ]
+        }
+      ]
+    },
+    "6": {
+      "cartelle": [
+        {
+          "id": 993601,
+          "nome": "Regolamenti",
+          "descrizione": "Il regolamento e le tabelle millesimali.",
+          "documenti": [
+            {
+              "id": 990981,
+              "nome": "Regolamento di condominio.pdf",
+              "descrizione": "Approvato dall'assemblea del 20/03/2026.",
+              "tipo": "pdf",
+              "peso": 1258291,
+              "caricato_il": "2026-11-20",
+              "nuovo": true
+            },
+            {
+              "id": 990982,
+              "nome": "Tabelle millesimali.xlsx",
+              "descrizione": "Proprietà, scale, ascensore, riscaldamento.",
+              "tipo": "foglio",
+              "peso": 86016,
+              "caricato_il": "2025-04-14",
+              "nuovo": false
+            },
+            {
+              "id": 990983,
+              "nome": "Regole per l'uso del cortile.pdf",
+              "descrizione": "Testo proposto, punto 5 dell'assemblea del 15/12.",
+              "tipo": "pdf",
+              "peso": 98304,
+              "caricato_il": "2026-11-20",
+              "nuovo": true
+            }
+          ]
+        },
+        {
+          "id": 993602,
+          "nome": "Verbali delle assemblee",
+          "descrizione": "Le copie dei verbali, dal 2019.",
+          "documenti": [
+            {
+              "id": 990984,
+              "nome": "Verbale assemblea ordinaria 20/03/2026.pdf",
+              "descrizione": "Approvazione consuntivo 2025 e preventivo 2026.",
+              "tipo": "pdf",
+              "peso": 734003,
+              "caricato_il": "2026-03-26",
+              "nuovo": false
+            },
+            {
+              "id": 990985,
+              "nome": "Verbale assemblea straordinaria 14/06/2026.pdf",
+              "descrizione": "Delibera lavori di impermeabilizzazione del tetto.",
+              "tipo": "pdf",
+              "peso": 512000,
+              "caricato_il": "2026-06-19",
+              "nuovo": false
+            }
+          ]
+        },
+        {
+          "id": 993603,
+          "nome": "Rendiconti e preventivi",
+          "descrizione": "I conti di ogni esercizio.",
+          "documenti": [
+            {
+              "id": 990986,
+              "nome": "Rendiconto 2025/2026.pdf",
+              "descrizione": "Registro di contabilità, riepilogo finanziario e nota sintetica.",
+              "tipo": "pdf",
+              "peso": 1640000,
+              "caricato_il": "2026-11-18",
+              "nuovo": true
+            },
+            {
+              "id": 990987,
+              "nome": "Preventivo ordinario 2026.xlsx",
+              "descrizione": "Previsione di spesa divisa per capitoli e tabelle.",
+              "tipo": "foglio",
+              "peso": 124000,
+              "caricato_il": "2026-03-10",
+              "nuovo": false
+            }
+          ]
+        },
+        {
+          "id": 993604,
+          "nome": "Lavori",
+          "descrizione": "Preventivi, contratti d'appalto, collaudi.",
+          "documenti": [
+            {
+              "id": 990988,
+              "nome": "Preventivo Tetti Sicuri.pdf",
+              "descrizione": "Offerta per il rifacimento del manto e delle scossaline.",
+              "tipo": "pdf",
+              "peso": 2150400,
+              "caricato_il": "2026-11-12",
+              "nuovo": true
+            },
+            {
+              "id": 990989,
+              "nome": "Planimetria ponteggio facciata cortile.png",
+              "descrizione": "Schema occupazione suolo e passaggi pedonali protetti.",
+              "tipo": "immagine",
+              "peso": 480000,
+              "caricato_il": "2026-10-18",
+              "nuovo": false
+            }
+          ]
+        },
+        {
+          "id": 993605,
+          "nome": "Contratti",
+          "descrizione": "Pulizie, ascensore, assicurazione.",
+          "documenti": [
+            {
+              "id": 990990,
+              "nome": "Contratto pulizie 2027.pdf",
+              "descrizione": "Capitolato e calendario settimanale delle pulizie scale.",
+              "tipo": "pdf",
+              "peso": 368640,
+              "caricato_il": "2026-11-05",
+              "nuovo": true
+            },
+            {
+              "id": 990991,
+              "nome": "Polizza globale fabbricati 2026.pdf",
+              "descrizione": "Copertura RC verso terzi e danni d'acqua condotta.",
+              "tipo": "pdf",
+              "peso": 1024000,
+              "caricato_il": "2026-01-15",
+              "nuovo": false
+            }
+          ]
+        },
+        {
+          "id": 993606,
+          "nome": "Sicurezza e impianti",
+          "descrizione": "Certificati dell'ascensore e della caldaia.",
+          "documenti": [
+            {
+              "id": 990992,
+              "nome": "Verifica biennale ascensore 2026.pdf",
+              "descrizione": "Verbale organismo notificato con esito favorevole.",
+              "tipo": "pdf",
+              "peso": 295000,
+              "caricato_il": "2026-09-11",
+              "nuovo": false
+            }
+          ]
+        },
+        {
+          "id": 993607,
+          "nome": "Archivio storico vuoto",
+          "descrizione": "Cartella vuota per verificare che resti nascosta al condòmino.",
+          "documenti": []
+        }
+      ]
+    },
+    "7": {
+      "cartelle": []
+    }
+  }
+}

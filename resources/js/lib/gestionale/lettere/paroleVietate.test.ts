@@ -40,7 +40,7 @@ const FILE = [
         'resources/js/components/gestionale/seiMesi/RigaDelloStudio.vue', 'resources/js/composables/useSeiMesiDelloStudio.ts',
     ],
     // L'Action inbox: la pagina, le righe, le card, le frasi.
-    ...['resources/js/pages/dashboard/ActionInbox.vue', 'resources/js/components/inbox/RigaDelCompito.vue', 'resources/js/components/inbox/CardDellInbox.vue',
+    ...['resources/js/pages/dashboard/ActionInbox.vue', 'resources/js/components/inbox/RigaDelCompito.vue', 'resources/js/components/inbox/GruppoDellInbox.vue',
         'resources/js/lib/inbox/actionInbox.ts'],
     // Il fascicolo per il legale: la finestra e le sue parole.
     ...['resources/js/lib/gestionale/debiti/fascicoloLegale.ts', 'resources/js/components/gestionale/fascicolo/FascicoloLegaleDialog.vue',

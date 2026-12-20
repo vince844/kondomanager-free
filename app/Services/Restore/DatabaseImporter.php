@@ -63,11 +63,16 @@ class DatabaseImporter
      *    durante il ripristino (il worker sotto supervisord nell'immagine Docker), i lavori del backup riscritti in
      *    `jobs` si eseguirebbero sul database a metà, prima che la finalizzazione li svuoti.
      *  - Le email trattenute (`email_ferme`): sono lavori tolti dalla coda, e seguono la coda.
+     *  - Il registro dei giri del pianificatore (`pianificatore_ore`, `pianificatore_esiti`, decisione 1053): dice quando ha
+     *    girato questo server, non quello del backup. Durante l'import il battito non ci scrive: il blocco 5 di
+     *    `routes/console.php` salta ogni lavoro del pianificatore mentre il ripristino è in corso. Le due tabelle tornano
+     *    vuote, la finalizzazione non le tocca, e il registro ricomincia dal primo giro dopo il ripristino.
      */
     private const TABELLE_SENZA_DATI = [
         'sessions', 'cache', 'cache_locks',
         'jobs', 'job_batches', 'failed_jobs', 'password_reset_tokens',
         'email_ferme',
+        'pianificatore_ore', 'pianificatore_esiti',
     ];
 
     /**

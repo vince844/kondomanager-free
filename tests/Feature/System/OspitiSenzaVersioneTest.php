@@ -67,14 +67,13 @@ it('Coda 342 — con l\'accesso versione, aggiornamenti e funzioni ci sono', fun
     $impostazioni->version = '9.9.9-prova';
     $impostazioni->save();
 
-    $this->actingAs($utente)
-        ->get('/settings/profile')
-        ->assertOk()
-        ->assertInertia(fn (Assert $pagina) => $pagina
-            ->where('version', '9.9.9-prova')
-            ->where('system_update.current_version', '9.9.9-prova')
-            ->where('system_update.new_version', '9.9.10-nuova')
-            ->where('system_update.available', true)
-            ->where('funzioni.aggiornamenti_in_app', true)
-        );
+    // Dalla 1.13.0-beta.5 un account senza ruolo è del portale: la pagina del profilo dello studio lo rimanda al suo profilo, che porta le
+    // stesse prop condivise (`viewData`: la pagina del portale la scrive la parte del frontend).
+    $this->actingAs($utente)->get('/settings/profile')->assertRedirect(route('user.profilo'));
+    $props = $this->actingAs($utente)->get(route('user.profilo'))->assertOk()->viewData('page')['props'];
+    expect(data_get($props, 'version'))->toBe('9.9.9-prova')
+        ->and(data_get($props, 'system_update.current_version'))->toBe('9.9.9-prova')
+        ->and(data_get($props, 'system_update.new_version'))->toBe('9.9.10-nuova')
+        ->and(data_get($props, 'system_update.available'))->toBeTrue()
+        ->and(data_get($props, 'funzioni.aggiornamenti_in_app'))->toBeTrue();
 });

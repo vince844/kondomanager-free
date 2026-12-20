@@ -38,6 +38,13 @@ use Spatie\Permission\Models\Permission as SpatiePermission;
  * Chi in futuro leggesse un totale sbagliato da qui, sta facendo una domanda che questi numeri non
  * rispondono.
  *
+ * ## Dalla 1.13.0-beta.5 (tappa 12): l'archivio nuovo del portale
+ *
+ * Le due pagine sono `portale/documenti/Documenti` e `portale/documenti/Cartella`, con le prop di `DocumentiDelPortale` (le cartelle con i loro numeri
+ * in `cartelle`, i documenti della cartella in `documenti`, tutti senza pagine). La regola di chi vede che cosa è la stessa (`getUserBaseQuery()`), e
+ * il documento in più cartelle si trova ancora sotto ognuna. Cambia una cosa, per la decisione 700 (3): **le cartelle vuote non si mostrano al
+ * condòmino**, né nell'elenco né aprendole (404). Le prove che chiedevano lo «zero» chiedono che la cartella vuota non ci sia.
+ *
  * ## Cosa questo file NON copre
  *
  * Non copre la resa a video delle schede né l'aspetto della pagina: copre il **contratto del
@@ -106,7 +113,7 @@ function idNellaCategoria($risposta): array
     $ids = [];
 
     $risposta->assertInertia(function ($pagina) use (&$ids) {
-        $ids = collect($pagina->toArray()['props']['documenti']['data'])->pluck('id')->all();
+        $ids = collect($pagina->toArray()['props']['documenti'])->pluck('id')->all();
     });
 
     return $ids;
@@ -131,10 +138,14 @@ it('⚠️ lo stesso documento si trova sotto OGNI categoria a cui appartiene', 
 it('e non compare sotto una categoria che non ha', function () {
     documentoDiArchivio('Verbale assemblea 2026', [$this->verbali->id]);
 
-    $risposta = $this->get(route('user.categorie-documenti.show', ['categoriaDocumento' => $this->contratti->id]))
-        ->assertOk();
-
-    expect(idNellaCategoria($risposta))->toBe([]);
+    // «Contratti» per il condòmino è vuota: non si mostra, e aprendola dall'indirizzo è un 404 (decisione 700).
+    $this->get(route('user.categorie-documenti.show', ['categoriaDocumento' => $this->contratti->id]))
+        ->assertNotFound();
+    $this->get(route('user.categorie-documenti.index'))
+        ->assertOk()
+        ->assertInertia(function ($pagina) {
+            expect(collect($pagina->toArray()['props']['cartelle'])->pluck('nome')->all())->toBe(['Verbali']);
+        });
 });
 
 it('⚠️ le schede contano il documento in tutte e due le categorie', function () {
@@ -149,25 +160,35 @@ it('⚠️ le schede contano il documento in tutte e due le categorie', function
     $this->get(route('user.categorie-documenti.index'))
         ->assertOk()
         ->assertInertia(function ($pagina) {
-            $conteggi = collect($pagina->toArray()['props']['categorie'])
-                ->pluck('documenti_count', 'name');
+            $conteggi = collect($pagina->toArray()['props']['cartelle'])
+                ->pluck('documenti', 'nome');
 
             expect($conteggi['Verbali'])->toBe(1)
                 ->and($conteggi['Bilanci'])->toBe(1)
-                ->and($conteggi['Contratti'])->toBe(0);
+                // La vuota non si mostra (decisione 700); il totale conta il documento una volta sola.
+                ->and($conteggi->has('Contratti'))->toBeFalse()
+                ->and($pagina->toArray()['props']['totale_documenti'])->toBe(1);
         });
 });
 
-it('una categoria senza documenti dice zero, non sparisce dall\'elenco', function () {
-    // Controprova: la scheda deve esserci comunque, altrimenti il condòmino non sa che quella
-    // categoria esiste e crede che l'archivio sia più piccolo di com'è.
+it('una categoria senza documenti non si mostra al condòmino (decisione 700), e le altre sì', function () {
+    // Fino alla 1.13.0-beta.5 la scheda vuota c'era con lo zero, perché il condòmino sapesse che la categoria esiste. Con le pagine nuove del portale
+    // (decisione 700 (3)) le cartelle vuote non si mostrano: l'archivio vuoto dice che non c'è ancora niente, e una cartella con un documento c'è.
     $this->get(route('user.categorie-documenti.index'))
         ->assertOk()
         ->assertInertia(function ($pagina) {
-            $categorie = collect($pagina->toArray()['props']['categorie']);
+            expect($pagina->toArray()['props']['cartelle'])->toBe([])
+                ->and($pagina->toArray()['props']['totale_documenti'])->toBe(0);
+        });
 
-            expect($categorie->pluck('name'))->toContain('Verbali', 'Bilanci', 'Contratti')
-                ->and($categorie->firstWhere('name', 'Verbali')['documenti_count'])->toBe(0);
+    documentoDiArchivio('Verbale assemblea 2026', [$this->verbali->id]);
+    $this->get(route('user.categorie-documenti.index'))
+        ->assertOk()
+        ->assertInertia(function ($pagina) {
+            $cartelle = collect($pagina->toArray()['props']['cartelle']);
+
+            expect($cartelle->pluck('nome')->all())->toBe(['Verbali'])
+                ->and($cartelle->firstWhere('nome', 'Verbali')['documenti'])->toBe(1);
         });
 });
 
@@ -175,20 +196,23 @@ it('⚠️ un documento non pubblicato non compare, nemmeno nel conteggio', func
     // Il conteggio e l'elenco passano dalla **stessa** query di base: se si scollegassero, la
     // scheda direbbe «1 documento» e aprendola non ci sarebbe niente — che è il modo peggiore di
     // sbagliare, perché sembra che il documento sia sparito.
+    // Caricato da un altro: i propri non ancora usciti, dal 19/12/2026, il condòmino li vede con «Bozza» o «Da approvare» (come la Coda 389),
+    // e gli altri no (`DocumentoDaApprovareNelPortaleTest`).
     $documento = documentoDiArchivio('Bozza riservata', [$this->verbali->id]);
-    $documento->update(['is_published' => false]);
+    $documento->update(['is_published' => false, 'created_by' => User::factory()->create()->id]);
 
-    $risposta = $this->get(route('user.categorie-documenti.show', ['categoriaDocumento' => $this->verbali->id]))
-        ->assertOk();
-
-    expect(idNellaCategoria($risposta))->toBe([]);
+    // La cartella, con il solo documento non pubblicato, per il condòmino è vuota: 404 (decisione 700), e nell'elenco non c'è.
+    $this->get(route('user.categorie-documenti.show', ['categoriaDocumento' => $this->verbali->id]))
+        ->assertNotFound();
 
     $this->get(route('user.categorie-documenti.index'))
         ->assertOk()
         ->assertInertia(function ($pagina) {
-            $conteggi = collect($pagina->toArray()['props']['categorie'])->pluck('documenti_count', 'name');
+            $conteggi = collect($pagina->toArray()['props']['cartelle'])->pluck('documenti', 'nome');
 
-            expect($conteggi['Verbali'])->toBe(0);
+            expect($conteggi->get('Verbali', 0))->toBe(0)
+                ->and($pagina->toArray()['props']['totale_documenti'])->toBe(0)
+                ->and($pagina->toArray()['props']['nuovi'])->toBe([]);
         });
 });
 
@@ -211,12 +235,16 @@ it('⚠️ un documento di un altro condominio non si vede, per quante categorie
     $altrui->categorie()->attach([$this->verbali->id, $this->bilanci->id]);
     $altrui->condomini()->attach($altroCondominio->id);
 
+    // Per il condòmino le due cartelle hanno solo il documento dell'altro palazzo: vuote, 404 (decisione 700); con l'indirizzo dell'altro palazzo
+    // il telaio risponde 404 da sé.
     foreach ([$this->verbali, $this->bilanci] as $categoria) {
-        $risposta = $this->get(route('user.categorie-documenti.show', ['categoriaDocumento' => $categoria->id]))
-            ->assertOk();
-
-        expect(idNellaCategoria($risposta))->toBe([]);
+        $this->get(route('user.categorie-documenti.show', ['categoriaDocumento' => $categoria->id]))
+            ->assertNotFound();
+        $this->get(route('user.categorie-documenti.show', ['categoriaDocumento' => $categoria->id, 'condominio' => $altroCondominio->id]))
+            ->assertNotFound();
     }
+    $this->get(route('user.categorie-documenti.index'))->assertOk()
+        ->assertInertia(fn ($pagina) => expect($pagina->toArray()['props']['totale_documenti'])->toBe(0));
 });
 
 it('un documento di un soggetto non entra nell\'archivio del condòmino', function () {
@@ -226,10 +254,9 @@ it('un documento di un soggetto non entra nell\'archivio del condòmino', functi
     $suo = documentoDiArchivio('Carta d\'identità', [$this->verbali->id]);
     $suo->documentable()->associate($this->anagrafica)->save();
 
-    $risposta = $this->get(route('user.categorie-documenti.show', ['categoriaDocumento' => $this->verbali->id]))
-        ->assertOk();
-
-    expect(idNellaCategoria($risposta))->toBe([]);
+    // La cartella resta vuota per l'archivio: 404 (decisione 700).
+    $this->get(route('user.categorie-documenti.show', ['categoriaDocumento' => $this->verbali->id]))
+        ->assertNotFound();
 });
 
 /**

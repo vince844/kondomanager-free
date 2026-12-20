@@ -40,6 +40,7 @@ final class VerbaleNelRegistro extends SchedaNelRegistro
         'annullato_da' => 'Annullato da',
         'sostituisce_id' => 'Sostituisce',
         'nel_libro_il' => 'Incollato nel libro dei verbali il',
+        'nel_portale_dal' => 'Pubblicato nel portale dal',
     ];
 
     public const FORMATI = [
@@ -54,6 +55,7 @@ final class VerbaleNelRegistro extends SchedaNelRegistro
         'annullato_da' => ['chiave', User::class, 'name'],
         'sostituisce_id' => ['chiave', VerbaleDellAssemblea::class, 'numero'],
         'nel_libro_il' => 'data',
+        'nel_portale_dal' => 'data_ora',
     ];
 
     /** L'assemblea, il condominio, il registro e la seduta vengono dall'indirizzo della pagina. */

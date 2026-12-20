@@ -117,7 +117,11 @@ it('«Rimanda l\'email»: il campo pieno non manda posta, un invio normale sì',
 });
 
 it('Impostazioni › Profilo: «Clicca qui per ricevere una nuova email di verifica» manda la mail con i due campi della pagina, il campo pieno no (Fase 1-bis, RB-1)', function () {
+    // Dalla 1.13.0-beta.5 la pagina è dello studio: un account senza ruolo è del portale e va al suo profilo (`portale.rimanda`). Qui l'account è di
+    // una collaboratrice.
+    \Spatie\Permission\Models\Role::firstOrCreate(['name' => \App\Enums\Role::COLLABORATORE->value, 'guard_name' => 'web']);
     $utente = User::factory()->create();
+    $utente->assignRole(\App\Enums\Role::COLLABORATORE->value);
     $this->actingAs($utente)->patch('/settings/profile', ['name' => 'Persona Vera', 'email' => 'nuova@example.test', 'current_password' => 'password'])
         ->assertSessionHasNoErrors();
     Notification::fake();

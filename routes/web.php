@@ -130,6 +130,15 @@ Route::get('/ateco/cerca', CercaAtecoController::class)
 | Condomini Routes
 |--------------------------------------------------------------------------
 */
+// L'esportazione in blocco dell'elenco (decisione 946), prima di `Route::resource`: «esporta-in-blocco» non è un condominio.
+Route::get('/condomini/esporta-in-blocco', [\App\Http\Controllers\Condomini\CondominiInBloccoController::class, 'esporta'])
+    ->middleware(['auth', 'verified', 'role_or_permission:amministratore|collaboratore|Visualizza condomini'])
+    ->name('condomini.esporta-in-blocco');
+// Tutto l'elenco in Excel, in CSV o in stampa, con i filtri della pagina (decisione 1466); anche lui prima di `Route::resource`.
+Route::get('/condomini/esporta-elenco', [CondominioController::class, 'esporta'])
+    ->middleware(['auth', 'verified', 'role_or_permission:amministratore|collaboratore|Visualizza condomini'])
+    ->name('condomini.esporta-elenco');
+
 Route::resource('/condomini', CondominioController::class)->except(['show']) // la pagina del condominio è nel gestionale
     ->middleware(['auth', 'verified', 'role_or_permission:amministratore|collaboratore|Visualizza condomini'])
     ->parameters([
@@ -407,3 +416,18 @@ require __DIR__.'/settings.php';
 require __DIR__.'/auth.php';
 require __DIR__.'/admin.php';
 require __DIR__.'/user.php';
+
+// Le azioni in blocco degli utenti (decisione 952) e degli inviti, con «Rinnova» della card (decisione 994). Qui in fondo e
+// non accanto alle risorse: la guida del pianificatore cita due righe più su per numero. L'ordine non conta, perché
+// `utenti` non ha `show` e `inviti` ha solo `index`, `create`, `store` e `destroy`: nessun indirizzo qui sotto si confonde
+// con un elemento.
+Route::middleware(['auth', 'verified'])->group(function () {
+    Route::post('/utenti/sospendi-in-blocco', [\App\Http\Controllers\Users\UtentiInBloccoController::class, 'sospendi'])->name('utenti.sospendi-in-blocco');
+    Route::post('/utenti/riattiva-in-blocco', [\App\Http\Controllers\Users\UtentiInBloccoController::class, 'riattiva'])->name('utenti.riattiva-in-blocco');
+    Route::post('/utenti/accesso-in-blocco', [\App\Http\Controllers\Users\UtentiInBloccoController::class, 'accesso'])->name('utenti.accesso-in-blocco');
+    Route::get('/utenti/esporta-in-blocco', [\App\Http\Controllers\Users\UtentiInBloccoController::class, 'esporta'])->name('utenti.esporta-in-blocco');
+
+    Route::post('/inviti/elimina-in-blocco', [\App\Http\Controllers\Inviti\InvitiInBloccoController::class, 'elimina'])->name('inviti.elimina-in-blocco');
+    Route::post('/inviti/rinnova-in-blocco', [\App\Http\Controllers\Inviti\InvitiInBloccoController::class, 'rinnova'])->name('inviti.rinnova-in-blocco');
+    Route::post('/inviti/{inviti}/rinnova', \App\Http\Controllers\Inviti\RinnovoInvitoController::class)->name('inviti.rinnova');
+});

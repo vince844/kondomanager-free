@@ -7,6 +7,7 @@ use App\Enums\BackupStatus;
 use App\Enums\Permission;
 use App\Models\Backup;
 use App\Models\User;
+use App\Services\Restore\Exceptions\RestoreFileException;
 use App\Services\Restore\RestoreLock;
 use App\Services\Restore\RestoreMode;
 use App\Services\Restore\RestoreState;
@@ -108,6 +109,15 @@ function mdrLogDelServer(): string
         'logging.default' => 'ripristino_di_prova']);
 
     return $file;
+}
+
+/**
+ * Un percorso come si legge nel log del server: dentro il JSON del contesto, con un separatore solo. Su Windows il separatore
+ * è «\», che il JSON scrive «\\» (Coda 1140); altrove il percorso resta com'è.
+ */
+function mdrNelLog(string $percorso): string
+{
+    return substr((string) json_encode(RestoreFileException::conUnSeparatore($percorso), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), 1, -1);
 }
 
 /** La risposta come la legge la finestra, senza le barre protette del JSON: un percorso si cerca così. */
@@ -267,10 +277,14 @@ test('l\'archivio tolto dal disco dopo l\'avvio: lo step lo dice nella lingua de
     mdrTradotta('archive_missing', [], $lingua);
     expect(mdrComeLaLegge($passo))->not->toContain(Storage::disk('backups')->path(''))
         ->not->toContain($backup->filename)
-        ->and(File::get($log))->toContain($percorso);
+        ->and(File::get($log))->toContain(mdrNelLog($percorso));
 })->with(['it', 'en', 'pt', 'es']);
 
 test('la cartella di estrazione o il file estratto che non si possono scrivere: lo step lo dice nella lingua dell\'installazione, senza il percorso, che resta nel log del server', function (string $caso) {
+    if (PHP_OS_FAMILY === 'Windows') {
+        // Prima di toccare qualcosa: la prova non lascia niente a metà per le altre.
+        $this->markTestSkipped('Su Windows chmod() non toglie il permesso di scrivere in una cartella: la condizione da provare non si crea (Coda 1140).');
+    }
     mdrLingua('en');
     $log = mdrLogDelServer();
     $backup = mdrArchivio(mdrVoci(config('app.version')));
@@ -295,7 +309,7 @@ test('la cartella di estrazione o il file estratto che non si possono scrivere: 
     mdrTradotta('extract_write_failed', [], 'en');
     // Nel log del server il percorso e la causa che ha dato il sistema.
     expect(mdrComeLaLegge($passo))->not->toContain($radice)
-        ->and(File::get($log))->toContain($atteso)
+        ->and(File::get($log))->toContain(mdrNelLog($atteso))
         ->and(File::get($log))->toContain('Permission denied');
 })->with(['la cartella', 'il file']);
 

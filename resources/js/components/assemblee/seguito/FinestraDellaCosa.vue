@@ -73,7 +73,7 @@ const titolo = computed(() => ({
 const persone = computed(() => [{ valore: 'me', nome: 'A me' }, { valore: 'studio', nome: 'A tutto lo studio' },
     ...collaboratori.value.map((c) => ({ valore: `c:${c.id}`, nome: c.nome }))]);
 const riepilogo = computed(() => {
-    if (props.modo === 'nuova') return entroIl.value ? 'Con la data diventa un compito dell\'Action inbox.' : 'Senza data resta nel passo 6 e nella dashboard.';
+    if (props.modo === 'nuova') return entroIl.value ? 'Con la data diventa un compito di «Da fare».' : 'Senza data resta nel passo 6 e nella dashboard.';
     if (props.modo === 'eseguita') {
         return `Resta nel registro delle modifiche con il tuo nome.${altreAperte.value > 0 ? ' La delibera resta «Da eseguire» finché le altre cose non sono fatte.' : ''}`;
     }

@@ -31,6 +31,10 @@ use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 
+require_once __DIR__ . '/../../Support/elenchiDelPortale.php';
+
+// Dalla 1.13.0-beta.5 (decisione 1477) gli avvisi della bacheca, delle segnalazioni e dei documenti partono all'account di chi ce l'ha, non
+// alla sua anagrafica: le prove sul destinatario guardano l'account.
 beforeEach(function () {
     $this->seed(RolesAndPermissionsSeeder::class);
     Notification::fake();
@@ -73,7 +77,7 @@ function avvisaTogliePersona(array $condominiIds, string $nome, array $permessi 
 /** La privata aperta dal portale da `$autore`, come la manda la pagina «nuova»; poi gli avvisi di prima si dimenticano. */
 function avvisaToglieApre(User $autore, Condominio $condominio): Segnalazione
 {
-    test()->actingAs($autore)->post(route('user.segnalazioni.store'), [
+    mandaDalPortale($autore, [
         'subject' => "Muffa nella camera «grande»", 'description' => "Riguarda l'appartamento\ndel terzo piano",
         'priority' => 'media', 'stato' => 'aperta', 'condominio_id' => $condominio->id, 'is_private' => true,
     ])->assertSessionHasNoErrors();
@@ -101,14 +105,14 @@ test('Coda 304 — l\'autore toglie «privata» dal portale: chi la vede per la 
 
     // Luigi e Anna ora la aprono, e ricevono l'avviso; Zeno la apre ma ha spento quell'avviso.
     foreach ([$this->luigi, $this->anna] as $nuovo) {
-        Notification::assertSentTo($nuovo->anagrafica, NewSegnalazioneNotification::class);
+        Notification::assertSentTo($nuovo, NewSegnalazioneNotification::class);
         $this->actingAs($nuovo)->get(route('user.segnalazioni.show', $s))->assertOk();
     }
-    Notification::assertNotSentTo($this->zeno->anagrafica, NewSegnalazioneNotification::class);
-    Notification::assertNotSentTo($this->bruno->anagrafica, NewSegnalazioneNotification::class);
+    Notification::assertNotSentTo($this->zeno, NewSegnalazioneNotification::class);
+    Notification::assertNotSentTo($this->bruno, NewSegnalazioneNotification::class);
 
     // L'autore: né «nuova» della propria, né «resa pubblica».
-    Notification::assertNotSentTo($this->mario->anagrafica, NewSegnalazioneNotification::class);
+    Notification::assertNotSentTo($this->mario, NewSegnalazioneNotification::class);
     Notification::assertNotSentTo($this->mario, SegnalazioneResaPubblicaNotification::class);
 });
 
@@ -132,12 +136,12 @@ test('Coda 198 — l\'autore toglie «privata» a una privata in moderazione: ne
 
     $this->actingAs($gino)->put(route('user.segnalazioni.update', $s), avvisaToglieCorpo($s, ['is_private' => false]))
         ->assertSessionHasNoErrors();
-    Notification::assertNotSentTo($this->anna->anagrafica, NewSegnalazioneNotification::class);
+    Notification::assertNotSentTo($this->anna, NewSegnalazioneNotification::class);
 
     $this->actingAs($this->admin)->put(route('admin.segnalazioni.toggle-approval', $s->fresh()))->assertRedirect();
 
-    Notification::assertSentTo($this->anna->anagrafica, NewSegnalazioneNotification::class);
-    Notification::assertNotSentTo($gino->anagrafica, NewSegnalazioneNotification::class);
+    Notification::assertSentTo($this->anna, NewSegnalazioneNotification::class);
+    Notification::assertNotSentTo($gino, NewSegnalazioneNotification::class);
     Notification::assertSentTo($gino, ApprovedSegnalazioneNotification::class);
 });
 

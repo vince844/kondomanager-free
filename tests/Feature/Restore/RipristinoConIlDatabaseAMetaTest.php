@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\Backup\Database\SqliteDumper;
 use App\Services\Backup\Support\StepBudget;
 use App\Services\Restore\DatabaseImporter;
+use App\Services\Restore\Exceptions\RestoreFileException;
 use App\Services\Restore\MessaggiDelRipristino;
 use App\Services\Restore\RestoreMode;
 use App\Services\Restore\RestoreState;
@@ -273,7 +274,7 @@ function rdmPosizioni(string $dump): array
             continue;
         }
         $n++;
-        foreach (['sessions', 'cache', 'cache_locks', 'users', 'aa_righe', 'jobs', 'job_batches', 'failed_jobs', 'password_reset_tokens'] as $tabella) {
+        foreach (['sessions', 'cache', 'cache_locks', 'users', 'aa_righe', 'jobs', 'job_batches', 'failed_jobs', 'password_reset_tokens', 'pianificatore_ore', 'pianificatore_esiti'] as $tabella) {
             if (preg_match('/^CREATE TABLE\s+["`]?'.$tabella.'["`]?\s*\(/i', $sql)) {
                 $pos['crea_'.$tabella] = $n;
             }
@@ -402,6 +403,15 @@ function rdmLogDelServer(): string
         'logging.default' => 'ripristino_di_prova']);
 
     return $file;
+}
+
+/**
+ * Un percorso come si legge nel log del server quando sta nel contesto di `RestoreFileException`: dentro il JSON, con un
+ * separatore solo. Su Windows il separatore è «\», che il JSON scrive «\\» (Coda 1140); altrove il percorso resta com'è.
+ */
+function rdmNelLog(string $percorso): string
+{
+    return substr((string) json_encode(RestoreFileException::conUnSeparatore($percorso), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), 1, -1);
 }
 
 /** La cartella temporanea del ripristino in corso (estrazione e dump). */
@@ -741,6 +751,39 @@ test('i lavori in coda, i lotti, i lavori falliti e i token per reimpostare la p
 
 test('i dati della coda e dei token per reimpostare la password restano fuori dai backup nuovi', function () {
     expect(config('backup.dump_exclude_data'))->toContain('jobs', 'job_batches', 'failed_jobs', 'password_reset_tokens');
+});
+
+// --- Il registro dei giri del pianificatore (decisione 1053) ----------------------------------------------------------
+// Dice quando ha girato questo server: le ore e gli esiti di un backup direbbero «fermo» le ore fra il backup e il ripristino, o le ore di un
+// altro server. I backup nuovi non li hanno, e l'importatore salta quelli di un archivio che li ha; le righe che il battito scrive durante
+// l'import restano (le prova il caso «battito del pianificatore», più sopra).
+
+test('le ore e gli esiti del pianificatore che il backup porta non tornano nel database', function (string $tabella) {
+    rdmInstallazione('file');
+    $admin = rdmAmministratore();
+    $riga = [
+        'pianificatore_ore' => ['ora' => '2026-11-01 03:00:00', 'giri' => 60],
+        'pianificatore_esiti' => ['lavoro' => 'backup:run', 'dovuto_il' => '2026-11-01 04:00:00', 'partito_il' => '2026-11-01 04:00:05',
+            'finito_il' => '2026-11-01 04:02:00', 'esito' => 'riuscito', 'recuperato' => false, 'messaggio' => null],
+    ][$tabella];
+    DB::table($tabella)->insert($riga);
+    [$token, $pos] = rdmRipristinoAvviato($admin);
+    rdmImportatore($pos['dati_'.$tabella] + 1);
+    expect($pos['dati_'.$tabella])->toBeLessThan($pos['totale']);
+
+    $controlli = [];
+    $risposte = rdmGuida($this, $token, 80, function () use ($tabella, &$controlli) {
+        $controlli[] = DB::getSchemaBuilder()->hasTable($tabella) ? DB::table($tabella)->count() : 0;
+    });
+
+    expect(end($risposte))->toBe('200 completed')
+        ->and($controlli)->not->toBe([])
+        ->and(array_filter($controlli))->toBe([])
+        ->and(DB::table($tabella)->count())->toBe(0);
+})->with(['pianificatore_ore', 'pianificatore_esiti']);
+
+test('le ore e gli esiti del pianificatore restano fuori dai backup nuovi', function () {
+    expect(config('backup.dump_exclude_data'))->toContain('pianificatore_ore', 'pianificatore_esiti');
 });
 
 // --- Il recupero con la password dalla 503 -------------------------------------------------------------------------
@@ -1388,6 +1431,10 @@ test('Coda 400 — «Riprendi» con un token che non vale più e la password giu
 // senza i percorsi del server. Il percorso resta nel log del server, per l'assistenza.
 
 test('il dump estratto che non c\'è più o non si legge quando parte l\'import: lo step lo dice senza il percorso, che resta nel log del server', function (string $caso) {
+    if ($caso === 'non si legge' && PHP_OS_FAMILY === 'Windows') {
+        // Prima di toccare qualcosa: la prova non lascia niente a metà per le altre.
+        $this->markTestSkipped('Su Windows chmod() non toglie il permesso di leggere un file: la condizione da provare non si crea (Coda 1140).');
+    }
     rdmInstallazione('file');
     $log = rdmLogDelServer();
     $admin = rdmAmministratore();
@@ -1406,11 +1453,15 @@ test('il dump estratto che non c\'è più o non si legge quando parte l\'import:
     // Nel log del server il percorso e, se il sistema l'ha data, la causa.
     expect($risposte)->toBe(['200 failed'])
         ->and(app(RestoreState::class)->get()['error'])->toBe(__('impostazioni.restore_engine.dump_unreadable'))
-        ->and(File::get($log))->toContain($dump)
+        ->and(File::get($log))->toContain(rdmNelLog($dump))
         ->and(str_contains(File::get($log), 'Permission denied'))->toBe($caso === 'non si legge');
 })->with(['non c\'è più', 'non si legge']);
 
 test('un errore del sistema che porta un percorso del server arriva alla finestra senza il percorso, che resta nel log del server', function (string $caso) {
+    if ($caso === 'il .env dell\'archivio, con i temporanei fuori dall\'installazione' && PHP_OS_FAMILY === 'Windows') {
+        // Prima di toccare qualcosa: la prova non lascia niente a metà per le altre.
+        $this->markTestSkipped('Su Windows chmod() non toglie il permesso di leggere un file: la condizione da provare non si crea (Coda 1140).');
+    }
     rdmInstallazione('file');
     $log = rdmLogDelServer();
     $admin = rdmAmministratore();
@@ -1513,6 +1564,51 @@ test('se l\'espressione della rete non si applica, la rete toglie ogni occorrenz
     }
 
     expect($esito)->toBe('fopen(…/storage/app/x.pdf): Permission denied');
+});
+
+test('Coda 1140 — su Windows la rete toglie le cartelle con «\\» e con «/», anche quando un percorso li ha tutti e due, e il resto del percorso si scrive con «/» soltanto', function () {
+    // L'installazione in C:\km: `storage_path()` seguito da «/app/…» dà «C:\km\storage\app/backups», i percorsi che dà il
+    // sistema hanno solo «\», e una cartella si può trovare scritta con «/».
+    $casi = [
+        'fopen(C:\\km\\storage/app/private/documenti/verbale.pdf): Failed to open stream: Permission denied' => 'fopen(…/storage/app/private/documenti/verbale.pdf): Failed to open stream: Permission denied',
+        'hash_file(C:\\km\\database\\migrations\\2026_01_01_000000_prova.php): Failed to open stream: Permission denied' => 'hash_file(…/database/migrations/2026_01_01_000000_prova.php): Failed to open stream: Permission denied',
+        'copy(C:\\km\\storage\\app/backups/kondomanager-backup-prova.zip): Failed to open stream: Permission denied' => 'copy(…/kondomanager-backup-prova.zip): Failed to open stream: Permission denied',
+        'mkdir(C:\\km\\storage\\app\\backups\\tmp): Permission denied' => 'mkdir(…): Permission denied',
+        'rename(C:\\km\\storage\\app\\public\\x.jpg,C:\\km\\storage\\app/backups/tmp/restore-1\\old\\public\\x.jpg): Permission denied' => 'rename(…/storage/app/public/x.jpg,…/restore-1/old/public/x.jpg): Permission denied',
+        'Unable to create a directory at C:/km/storage/app/backups. mkdir(): Permission denied' => 'Unable to create a directory at …. mkdir(): Permission denied',
+        'opendir(C:\\kmx\\y): Failed to open directory' => 'opendir(C:\\kmx\\y): Failed to open directory',
+    ];
+    $prima = base_path();
+    app()->setBasePath('C:\\km');
+    config(['backup.tmp_path' => 'C:\\km\\storage\\app/backups/tmp', 'filesystems.disks.backups.root' => 'C:\\km\\storage\\app/backups']);
+
+    try {
+        $esiti = array_map(fn (string $messaggio) => MessaggiDelRipristino::senzaPercorsi($messaggio), array_keys($casi));
+        // Anche quando l'espressione non si applica: la cartella con il separatore che la segue, l'uno o l'altro.
+        $limiti = [ini_get('pcre.backtrack_limit'), ini_get('pcre.jit')];
+        ini_set('pcre.jit', '0');
+        ini_set('pcre.backtrack_limit', '1');
+        try {
+            $senzaEspressione = MessaggiDelRipristino::senzaPercorsi('fopen(C:\\km\\storage/app/x.pdf): Permission denied');
+        } finally {
+            ini_set('pcre.backtrack_limit', (string) $limiti[0]);
+            ini_set('pcre.jit', (string) $limiti[1]);
+        }
+    } finally {
+        app()->setBasePath($prima);
+    }
+
+    expect($esiti)->toBe(array_values($casi))
+        ->and($senzaEspressione)->toBe('fopen(…/storage/app/x.pdf): Permission denied');
+});
+
+test('Coda 1140 — il percorso di un file del ripristino va nel log del server con un separatore solo: su Windows «\\», altrove com\'è', function () {
+    expect(RestoreFileException::conUnSeparatore('C:\\km\\storage\\app/backups/tmp/restore-1/extracted', '\\'))->toBe('C:\\km\\storage\\app\\backups\\tmp\\restore-1\\extracted')
+        ->and(RestoreFileException::conUnSeparatore('/var/www/km/storage/app/backups/x.zip', '/'))->toBe('/var/www/km/storage/app/backups/x.zip')
+        // Fuori da Windows «\» può stare nel nome di un file: resta.
+        ->and(RestoreFileException::conUnSeparatore('/var/www/km/storage/app/nome\\strano.zip', '/'))->toBe('/var/www/km/storage/app/nome\\strano.zip')
+        ->and((new RestoreFileException('x', storage_path('app/backups/x.zip')))->context()['percorso'])
+        ->toBe(RestoreFileException::conUnSeparatore(storage_path('app/backups/x.zip')));
 });
 
 // --- Il token della finestra con il tempo che passa ---------------------------------------------------------------
@@ -1697,6 +1793,10 @@ test('il backup di sicurezza che non parte, perché un altro backup risulta in c
 });
 
 test('Coda 400 — il backup di sicurezza con la cartella dei temporanei che non si crea ferma il ripristino prima del database e non resta in corso: a cartella sistemata, «Riprendi» rifà il backup di sicurezza e il ripristino va in fondo', function () {
+    if (PHP_OS_FAMILY === 'Windows') {
+        // Prima di toccare qualcosa: la prova non lascia niente a metà per le altre.
+        $this->markTestSkipped('Su Windows /dev/null non c\'è: la cartella dei temporanei si crea, e la condizione da provare non si crea (Coda 1140).');
+    }
     rdmInstallazione('file');
     $admin = rdmAmministratore();
     rdmRiempi(30);

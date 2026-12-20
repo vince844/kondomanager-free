@@ -29,6 +29,7 @@ use App\Services\Allegati\AllegatoService;
 use App\Services\SegnalazioneService;
 use App\Support\Allegati\RegoleAllegati;
 use App\Support\Commenti\RegoleCommenti;
+use App\Support\PortaleCondomini;
 use App\Support\Segnalazioni\ContatoriElencoSegnalazioni;
 use App\Support\Segnalazioni\AssegnazioneSegnalazioni;
 use App\Traits\HandleFlashMessages;
@@ -82,15 +83,13 @@ class SegnalazioneController extends Controller
             validated: $validated
         );
 
-        // Get stats using the same service
-        $stats = $this->segnalazioneService->getSegnalazioniStats();
-
         // Decisione 453: quanti commenti e allegati ha ogni riga, e quanti da approvare.
         ContatoriElencoSegnalazioni::mettiSulleRighe($request->user(), $segnalazioni->getCollection(), 'admin');
 
         return Inertia::render('segnalazioni/SegnalazioniList', [
-            'segnalazioni' => SegnalazioneResource::collection($segnalazioni)->resolve(),
-            'stats' => $stats, 
+            'segnalazioni' => SegnalazioneResource::raccoltaInTesto($segnalazioni)->resolve(), // l'estratto delle card è testo: senza tag, l'apostrofo non «&#039;»
+            'stats' => fn () => $this->segnalazioneService->getSegnalazioniStats(),
+            'conteggi_stato' => fn () => $this->segnalazioneService->getConteggiStato(),
             'meta' => [
                 'current_page' => $segnalazioni->currentPage(),
                 'last_page'    => $segnalazioni->lastPage(),
@@ -98,10 +97,12 @@ class SegnalazioneController extends Controller
                 'total'        => $segnalazioni->total(),
             ],
             // Filtri per ripristinare lo stato nel frontend
-            'filters' => Arr::only($validated, ['subject', 'priority', 'stato', 'condominio_id', 'visibility', 'assegnazione']),
+            'filters' => Arr::only($validated, ['subject', 'priority', 'stato', 'condominio_id', 'visibility', 'solo_private', 'assegnazione']),
             'sort'      => $validated['sort'] ?? null,
             'direction' => $validated['direction'] ?? null,
-            'assegnatari' => AssegnazioneSegnalazioni::assegnatari(),
+            'assegnatari' => fn () => AssegnazioneSegnalazioni::assegnatari(),
+            // Decisione 1555 (1): a portale spento «Approva», sulla card e in blocco, dice prima che la segnalazione non si pubblica.
+            'portale' => fn () => PortaleCondomini::perLaPagina(PortaleCondomini::SEGNALAZIONE_NON_PUBBLICATA),
         ]);
     }
   
@@ -132,6 +133,8 @@ class SegnalazioneController extends Controller
             // «Commenti in moderazione» la sceglie solo chi modera: per gli altri vale il di serie.
             'puo_scegliere_moderazione' => RegoleCommenti::puoScegliereModerazione(request()->user(), 'segnalazioni'),
             'assegnazione'     => AssegnazioneSegnalazioni::perLaPagina(Auth::user()),
+            // Da «Azioni» della dashboard dello studio (decisione 1469): il condominio scelto in alto, se chi scrive lo vede; altrimenti null.
+            'condominio_gia_scelto' => \App\Support\CondominioGiaScelto::dallaRichiesta(request()),
         ]); 
     }
 
@@ -273,6 +276,8 @@ class SegnalazioneController extends Controller
                 'admin'
             ),
             'allegati_config' => RegoleAllegati::configScheda($user, $segnalazioneCaricata),
+            // Decisione 1555 (1): a portale spento «Approva» della scheda chiede prima, come la card.
+            'portale' => fn () => PortaleCondomini::perLaPagina(PortaleCondomini::SEGNALAZIONE_NON_PUBBLICATA),
         ]);
     }
 
@@ -298,6 +303,8 @@ class SegnalazioneController extends Controller
             'anagrafiche'   => AnagraficaNomeResource::collection(Anagrafica::get(['id', 'nome'])),
             // «Commenti in moderazione» la cambia solo chi modera: per gli altri la pagina non mostra la casella e il server ignora il campo.
             'puo_scegliere_moderazione' => RegoleCommenti::puoImpostareModerazione(request()->user(), $segnalazione),
+            // Decisione 1555 (1): a portale spento il modulo dice, prima di salvare, che approvare o «Pubblicata» non pubblica.
+            'portale' => PortaleCondomini::perLaPagina(PortaleCondomini::SEGNALAZIONE_NON_PUBBLICATA),
         ]);
     }
 
@@ -316,6 +323,20 @@ class SegnalazioneController extends Controller
         $validated = $request->validated(); 
         $eraApprovata = (bool) $segnalazione->is_approved;
         $haApprovatoAdesso = ! $eraApprovata && array_key_exists('is_approved', $validated) && (bool) $validated['is_approved'];
+
+        // Decisione 1555 (1), come le comunicazioni: con il portale dei condòmini spento una segnalazione che i condòmini non vedevano non
+        // diventa pubblica, né approvandola dalla tendina né con «Pubblicata»; una già pubblicata resta com'è. L'email dell'approvazione non parte.
+        $portaleSpento = PortaleCondomini::spento();
+        $eraNelPortale = $eraApprovata && (bool) $segnalazione->is_published;
+        $saraApprovata = array_key_exists('is_approved', $validated) ? (bool) $validated['is_approved'] : $eraApprovata;
+        $restaNonPubblicata = $portaleSpento && ! $eraNelPortale && $saraApprovata && ! empty($validated['is_published']);
+        if ($restaNonPubblicata) {
+            $validated['is_published'] = false;
+        }
+        // E come le comunicazioni nessun avviso dopo la modifica: né «Avvisa i destinatari» a chi c'era, né «nuova» a chi si aggiunge.
+        if ($portaleSpento) {
+            unset($validated['avvisa_destinatari']);
+        }
 
         // «Commenti in moderazione» la cambia solo chi modera: per gli altri il campo si ignora e resta com'era.
         if (! RegoleCommenti::puoImpostareModerazione($request->user(), $segnalazione)) {
@@ -366,10 +387,13 @@ class SegnalazioneController extends Controller
 
         try {
 
-            if ($haApprovatoAdesso) {
-                NotifyUserOfApprovedSegnalazione::dispatch($segnalazione, Auth::user());
-            } else {
-                $this->avvisaDopoLaModifica($segnalazione, $destinatariPrima, $validated);
+            // Portale spento: nessuna email, né dell'approvazione né dopo la modifica (decisione 1555 (1)), come `ComunicazioneController::update`.
+            if (! $portaleSpento) {
+                if ($haApprovatoAdesso) {
+                    NotifyUserOfApprovedSegnalazione::dispatch($segnalazione, Auth::user());
+                } else {
+                    $this->avvisaDopoLaModifica($segnalazione, $destinatariPrima, $validated);
+                }
             }
 
         } catch (\Exception $emailException) {
@@ -382,46 +406,28 @@ class SegnalazioneController extends Controller
 
         }
 
+        // Gialle come dalla card: approvata ma non pubblicata, o «Pubblicata» che a portale spento non pubblica.
+        if ($haApprovatoAdesso && $portaleSpento) {
+            return to_route('admin.segnalazioni.index')->with($this->flashWarning(PortaleCondomini::SEGNALAZIONE_APPROVATA_NON_PUBBLICATA));
+        }
+        if ($restaNonPubblicata) {
+            return to_route('admin.segnalazioni.index')->with($this->flashWarning(PortaleCondomini::SEGNALAZIONE_NON_PUBBLICATA));
+        }
+
         return to_route('admin.segnalazioni.index')->with(
             $this->flashSuccess(__('segnalazioni.success_update_ticket'))
         );
     }
 
     /**
-     * Chi va avvisato dopo una modifica, e con quale dei due avvisi.
-     *
-     * Gemella di `Comunicazioni\ComunicazioneController::avvisaDopoLaModifica()`, dove sta la
-     * spiegazione per esteso: i nuovi arrivati ricevono l'avviso di *creazione* sempre, chi c'era
-     * già riceve quello di *modifica* solo se l'amministratore spunta la casella. L'autore non è mai
-     * fra i nuovi arrivati: non riceve «nuova segnalazione» della propria, come all'approvazione
-     * (`SendApprovedSegnalazioneNotificationToUser`).
+     * Chi va avvisato dopo una modifica: la regola sta in `AvvisiDopoLaModifica`, che usano anche le azioni in blocco dell'elenco (decisione 943).
      *
      * @param  \Illuminate\Support\Collection<int, int>  $destinatariPrima
      * @param  array<string, mixed>  $validated
      */
     private function avvisaDopoLaModifica(Segnalazione $oggetto, $destinatariPrima, array $validated): void
     {
-        $destinatariDopo = app(DestinatariNotifica::class)->perModello($oggetto->fresh());
-
-        $dellAutore = $oggetto->created_by === null
-            ? collect()
-            : Anagrafica::where('user_id', $oggetto->created_by)->pluck('id');
-
-        $nuovi = $destinatariDopo->diff($destinatariPrima)->diff($dellAutore)->values()->all();
-
-        if ($nuovi !== []) {
-            DestinatariDaAvvisare::dispatch($oggetto, $nuovi, 'nuovo');
-        }
-
-        if (! ($validated['avvisa_destinatari'] ?? false)) {
-            return;
-        }
-
-        $giaDestinatari = $destinatariDopo->intersect($destinatariPrima)->values()->all();
-
-        if ($giaDestinatari !== []) {
-            DestinatariDaAvvisare::dispatch($oggetto, $giaDestinatari, 'aggiornato');
-        }
+        \App\Support\Segnalazioni\AvvisiDopoLaModifica::avvisa($oggetto, $destinatariPrima, $validated);
     }
 
     /** Gli stati lavorazione e le priorità che una segnalazione può avere: le colonne di `segnalazioni` (Coda 671). */

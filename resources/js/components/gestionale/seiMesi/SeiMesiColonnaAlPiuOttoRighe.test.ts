@@ -46,8 +46,8 @@ describe('«Sei mesi per agire» nella colonna: al più 8 righe nella card', () 
         const m = monta(8, 8);
         expect(m.righe + m.rendiconti).toBeLessThanOrEqual(8);
         expect(m).toMatchObject({ righe: 3, rendiconti: 2 });
-        expect(m.testo).toContain('e altre 5 righe da seguire');
-        expect(m.testo).toContain('e altri 6 rendiconti');
+        expect(m.testo).toContain('E altre 5 righe da seguire');
+        expect(m.testo).toContain('E altri 6 rendiconti');
     });
 
     test('6 righe e 3 rendiconti (9 in tutto): oltre le 8, 5 in tutto', () => {

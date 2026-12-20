@@ -39,6 +39,7 @@ class ImpostazioniGeneraliController extends Controller
         $user = Auth::user();
 
         $roles = Role::select('id', 'name')->get();
+        $logoOnline = ImpostazioniLogoOnlineController::perLePagine();
         
         return Inertia::render('impostazioni/impostazioniGenerali', [
             'can_register'             => (bool) $settings->user_frontend_registration,
@@ -67,6 +68,10 @@ class ImpostazioniGeneraliController extends Controller
                 'gira' => self::qualcosaFaGirareILavori()],
             'aperture_registrate'      => ComunicazioneLettura::whereNotNull('aperta_il')->count(),
             'default_per_page'         => (int) $settings->default_per_page,
+            // Il logo online (decisione 1341): gli indirizzi per l'anteprima, e il file più grande che il server prende.
+            'logo_online_url'          => $logoOnline['logo'],
+            'icona_online_url'         => $logoOnline['icona'],
+            'limite_logo_online'       => \App\Support\LimiteCaricamento::etichetta(2.0),
             // Il 100 resta fuori: il portale condòmino non ha un selettore per le righe, quindi un
             // valore globale così alto gli darebbe cento schede da scorrere e nessun comando per
             // ridurle. Chi lavora sul gestionale può comunque sceglierlo tabella per tabella.
@@ -199,10 +204,10 @@ class ImpostazioniGeneraliController extends Controller
     }
 
     /**
-     * I controlli «per andare online» col portale acceso: l'indirizzo pubblico, la posta, il pianificatore e la coda. Ognuno dice se è a posto, la frase e, se serve,
-     * l'azione che lo sistema. Accendere il portale non si blocca: si avvisa.
+     * I controlli «per andare online» col portale acceso: l'indirizzo pubblico, la posta, il pianificatore e la coda. Ognuno dice se è a posto, la frase, i consigli
+     * per sistemarlo quando non c'è un pulsante che lo fa e, se serve, l'azione che lo sistema. Accendere il portale non si blocca: si avvisa.
      *
-     * @return list<array{chiave: string, a_posto: bool, frase: string, azione: ?array{etichetta: string, url: string}}>
+     * @return list<array{chiave: string, a_posto: bool, frase: string, consigli: list<string>, azione: ?array{etichetta: string, url: string}}>
      */
     private static function controlliPerAndareOnline(): array
     {
@@ -217,15 +222,15 @@ class ImpostazioniGeneraliController extends Controller
             [
                 'chiave' => 'indirizzo',
                 'a_posto' => ! $indirizzoLocale,
-                'frase' => $indirizzoLocale
-                    ? 'L\'indirizzo «'.$host.'» non si raggiunge da fuori: i link nelle email non si aprono.'
-                    : 'L\'indirizzo «'.$host.'» si raggiunge da internet.',
+                'frase' => $indirizzoLocale ? self::fraseDellIndirizzoLocale($host) : 'L\'indirizzo «'.$host.'» si raggiunge da internet.',
+                'consigli' => $indirizzoLocale ? self::consigliPerLIndirizzo() : [],
                 'azione' => null,
             ],
             [
                 'chiave' => 'posta',
                 'a_posto' => ! $postaSpenta,
                 'frase' => $postaSpenta ? 'La posta non parte: manca il server di posta.' : 'La posta ha il suo server.',
+                'consigli' => [],
                 'azione' => $postaSpenta ? ['etichetta' => 'Configura la posta', 'url' => route('impostazioni.mail')] : null,
             ],
             self::controlloDelPianificatore(),
@@ -233,7 +238,33 @@ class ImpostazioniGeneraliController extends Controller
         ];
     }
 
-    /** @return array{chiave: string, a_posto: bool, frase: string, azione: ?array{etichetta: string, url: string}} */
+    /** Che cosa vuol dire un indirizzo di questo computer o della rete dello studio, per chi accende il portale. */
+    private static function fraseDellIndirizzoLocale(string $host): string
+    {
+        $conseguenza = 'i condòmini non lo raggiungono, e i link nelle email (inviti, recupero della password) non si aprono.';
+
+        return match (true) {
+            $host === '' => 'L\'indirizzo dell\'installazione non è scritto: '.$conseguenza,
+            RilevatoreDelLocale::eLaMacchinaStessa($host) => 'L\'indirizzo «'.$host.'» si apre solo da questo computer: '.$conseguenza,
+            default => 'L\'indirizzo «'.$host.'» vale solo su questo computer o nella rete dello studio: '.$conseguenza,
+        };
+    }
+
+    /**
+     * Come si sistema l'indirizzo: dal pannello non si cambia, sta in `APP_URL` del file `.env` (come dice il README); con Docker il contenitore lo legge
+     * quando si ricrea (come dice la guida del Synology).
+     *
+     * @return list<string>
+     */
+    private static function consigliPerLIndirizzo(): array
+    {
+        return [
+            'Su un server con un dominio: scrivi l\'indirizzo vero in «APP_URL» nel file «.env», per esempio «https://condominio.tuostudio.it», e ricarica questa pagina. Con Docker, prima ricrea il contenitore perché lo legga.',
+            'Su questo computer: per il portale serve un server raggiungibile da internet, con un dominio. Finché non c\'è, il portale si può spegnere: lo studio lavora lo stesso.',
+        ];
+    }
+
+    /** @return array{chiave: string, a_posto: bool, frase: string, consigli: list<string>, azione: ?array{etichetta: string, url: string}} */
     private static function controlloDelPianificatore(): array
     {
         $gira = StatoDelPianificatore::vivo();
@@ -244,6 +275,7 @@ class ImpostazioniGeneraliController extends Controller
             'a_posto' => $aPosto,
             'frase' => $gira ? 'Il pianificatore gira.'
                 : ($aPosto ? 'Il pianificatore gira mentre usi il programma.' : 'Il pianificatore non gira: scadenze e promemoria non si aggiornano.'),
+            'consigli' => [],
             'azione' => ! $aPosto && self::modoDelPianificatoreInterno() === 'interruttore'
                 ? ['etichetta' => 'Accendi il pianificatore interno', 'url' => route('impostazioni.generali').'#pianificatore-interno']
                 : null,
@@ -256,7 +288,7 @@ class ImpostazioniGeneraliController extends Controller
         return StatoDelPianificatore::vivo() || StatoDelPianificatore::pianificatoreInternoAcceso();
     }
 
-    /** @return array{chiave: string, a_posto: bool, frase: string, azione: null} */
+    /** @return array{chiave: string, a_posto: bool, frase: string, consigli: list<string>, azione: null} */
     private static function controlloDellaCoda(): array
     {
         $quanti = StatoDelPianificatore::lavoriInAttesa();
@@ -273,6 +305,7 @@ class ImpostazioniGeneraliController extends Controller
                 $arretrato => $quanti === 1 ? 'Un lavoro aspetta da tempo: non parte.' : "{$quanti} lavori aspettano da tempo: non partono.",
                 default => $quanti === 1 ? 'Un lavoro in attesa, parte fra poco.' : "{$quanti} lavori in attesa, partono fra poco.",
             },
+            'consigli' => [],
             'azione' => null,
         ];
     }

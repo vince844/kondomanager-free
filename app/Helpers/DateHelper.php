@@ -52,6 +52,21 @@ class DateHelper
     }
 
     /**
+     * La mezzanotte di Roma di un giorno scelto in un filtro (`aaaa-mm-gg`), nel fuso in cui il server scrive i suoi istanti (UTC). Per filtrare un
+     * timestamp, `created_at` per esempio, dal giorno X al giorno Y compresi tutti e due: `>= inizioDelGiorno($x)` e `< inizioDelGiorno($y, 1)`.
+     *
+     * `whereDate('created_at', …)` confronta il giorno di Greenwich: ciò che è nato alle 00:30 del primo luglio a Roma (le 22:30 UTC del 30 giugno)
+     * mancava dal filtro «Dal 1° luglio», mentre la pagina lo mostra del primo luglio. Le colonne che sono già un giorno, senza l'ora, non ne hanno bisogno.
+     */
+    public static function inizioDelGiorno(string $giorno, int $piuGiorni = 0): \Carbon\CarbonImmutable
+    {
+        $fuso = (string) config('app.user_timezone', 'Europe/Rome');
+
+        return \Carbon\CarbonImmutable::parse($giorno, $fuso)->setTimezone($fuso)->startOfDay()->addDays($piuGiorni)
+            ->setTimezone((string) config('app.timezone', 'UTC'));
+    }
+
+    /**
      * Lo stesso «oggi» dell'utente, come data immutabile: per `inCorsoIl()` e i confronti fra date. Fra le 00:00 e
      * le 02:00 di Roma `CarbonImmutable::today()` (UTC) è ancora ieri: una titolarità che decorre da oggi
      * risulterebbe non ancora in corso, e una finita ieri ancora in corso.

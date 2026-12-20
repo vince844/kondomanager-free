@@ -168,7 +168,7 @@ it('i testi scritti dentro il codice delle rate scadute e delle lettere, non sol
         'app/Services/Gestionale/Ricevute/AvvisiCompensazione.php', 'app/Http/Controllers/Gestionale/Movimenti/AvvisiCompensazioneController.php',
         'app/Notifications/Gestionale/AvvisoCompensazioneNotification.php', 'resources/views/pdf/gestionale/avviso_compensazione.blade.php',
         // Le frasi delle persone con un accordo che non si cancellano, dei file caricati, degli annullamenti da comunicare.
-        'app/Http/Controllers/Anagrafiche/AnagraficaController.php', 'app/Support/FileComeIlNome.php', 'app/Services/Gestionale/Ricevute/EmissioneRicevute.php',
+        'app/Http/Controllers/Anagrafiche/AnagraficaController.php', 'app/Services/Anagrafiche/DatiDellaPersonaNeiCondomini.php', 'app/Support/FileComeIlNome.php', 'app/Services/Gestionale/Ricevute/EmissioneRicevute.php',
         'app/Http/Controllers/Gestionale/Movimenti/RicevuteIncassiController.php',
         // I modelli delle lettere.
         'app/Services/Gestionale/Lettere/ModelliLettere.php', 'app/Http/Controllers/Impostazioni/ModelliLettereController.php', 'app/Models/ModelloTesto.php',

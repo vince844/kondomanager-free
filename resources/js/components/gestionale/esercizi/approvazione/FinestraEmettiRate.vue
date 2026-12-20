@@ -29,12 +29,12 @@ import { euro as euroIntero } from '@/lib/gestionale/fatture/fatturaRettificata'
 import { fraseDaAprire } from '@/lib/gestionale/esercizi/esercizioDaAprire';
 import { giornoItaliano, oggiDiRoma } from '@/lib/giorno';
 import type { RataMaiEmessa } from '@/lib/gestionale/esercizi/approvazione';
+import { PULSANTE_CHIARO } from '@/components/impostazioni/caselle/classi';
 
 const props = defineProps<{ open: boolean; anno: string; /** L'anno del nuovo esercizio: l'emissione si scrive lì. */ nuovo: string; condominioId: number; rate: RataMaiEmessa[] }>();
 const emit = defineEmits<{ (e: 'update:open', aperta: boolean): void; (e: 'emesse'): void }>();
 
 const euro = (c: number) => euroConMeno(c, euroIntero);
-const PULSANTE_CHIARO = 'inline-flex h-[30px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-neutral-300 bg-card px-2.5 text-xs font-semibold whitespace-nowrap text-foreground shadow-2xs transition-colors hover:bg-muted/70 disabled:cursor-not-allowed disabled:opacity-50 dark:border-border';
 const PULSANTE_NERO = 'inline-flex h-[30px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-neutral-950 px-2.5 text-xs font-semibold whitespace-nowrap text-white shadow-2xs transition-colors hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200';
 
 const page = usePage<{ flash?: { message?: { type?: string; message?: string } } }>();

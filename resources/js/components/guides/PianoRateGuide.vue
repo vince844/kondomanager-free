@@ -175,7 +175,7 @@ watch(() => [props.open, props.scheda] as const, ([aperta, scheda]) => {
                         <section data-testid="guida-includili">
                             <h3 class="mb-2 font-bold text-slate-900 dark:text-slate-100">I saldi di un altro esercizio</h3>
                             <ul class="list-disc space-y-1 pl-5">
-                                <li><!-- prova: resources/js/pages/gestionale/pianiRate/PianiRateNew.vue:1527 «altro.frase» -->Scelta la gestione, i saldi liberi di un altro esercizio compaiono a parte, già spuntati: «€ 100,00 a debito e € 100,00 a credito di saldi dell'«Esercizio 2026», terminato: includili nel piano».</li>
+                                <li><!-- prova: resources/js/pages/gestionale/pianiRate/PianiRateNew.vue:1518 «altro.frase» -->Scelta la gestione, i saldi liberi di un altro esercizio compaiono a parte, già spuntati: «€ 100,00 a debito e € 100,00 a credito di saldi dell'«Esercizio 2026», terminato: includili nel piano».</li>
                                 <li>Spuntati, entrano nel piano con il loro esercizio: la quota dice da quale esercizio vengono.</li>
                                 <li>Senza spunta restano liberi per un altro piano, e la card dei saldi non li conta.</li>
                             </ul>

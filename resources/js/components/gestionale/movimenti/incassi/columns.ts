@@ -5,9 +5,9 @@
 import { h } from 'vue'
 import DropdownAction from './DataTableRowActions.vue'
 import DataTableColumnHeader from './DataTableColumnHeader.vue'
-import { CalendarDays, Info, Banknote, Coins, Building2, CheckCircle, RotateCcw } from 'lucide-vue-next'
+import { CalendarDays, Info, Coins, Building2, CheckCircle, RotateCcw } from 'lucide-vue-next'
 import { useFormat } from '@/composables/useFormat'
-import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import type { ColumnDef } from '@tanstack/vue-table'
 import type { Incasso } from '@/types/gestionale/movimenti'
 
@@ -113,9 +113,9 @@ export const createColumns = (condominioId: number): ColumnDef<Incasso>[] => [
       ])))
 
       const dettaglioBadge = dettagli.length > 0
-        ? h(HoverCard, null, {
+        ? h(TooltipProvider, { delayDuration: 200 }, () => h(Tooltip, null, {
             default: () => [
-              h(HoverCardTrigger, { asChild: false }, {
+              h(TooltipTrigger, { asChild: true }, {
                 default: () => h('span', {
                   class: 'inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded-md uppercase tracking-wider whitespace-nowrap bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-300 border border-blue-200 dark:border-blue-900 cursor-help shrink-0',
                 }, [
@@ -123,48 +123,33 @@ export const createColumns = (condominioId: number): ColumnDef<Incasso>[] => [
                   riassuntoRate,
                 ]),
               }),
-              h(HoverCardContent, { class: 'w-64 p-0 shadow-xl border-gray-200 dark:border-slate-800 z-50', side: 'top', align: 'start', sideOffset: 5 }, {
-                default: () => h('div', { class: 'flex flex-col' }, [
-                  h('div', { class: 'px-3 py-2 bg-gray-50 dark:bg-slate-900 border-b border-gray-100 dark:border-slate-800 rounded-t-md flex items-center justify-between' }, [
-                    h('span', { class: 'text-[10px] font-bold text-gray-500 dark:text-slate-400 uppercase tracking-wider' }, 'Dettaglio Copertura'),
-                    (haCredito && dettagli.some((d: any) => d.tipo === 'contanti'))
-                      ? h('span', { class: 'text-[9px] bg-blue-100 dark:bg-blue-950/60 text-blue-600 dark:text-blue-300 px-1.5 py-0.5 rounded-full font-semibold' }, 'Misto')
-                      : null,
-                  ]),
-                  h('div', { class: 'p-2 space-y-1.5' },
-                    dettagli.map((rata: any) => {
-                      const isCredito = rata.tipo === 'credito'
-                      return h('div', {
-                        class: `flex items-center justify-between text-xs px-2 py-1 rounded-md ${isCredito ? 'bg-blue-50' : 'bg-gray-50'}`,
-                      }, [
-                        h('div', { class: 'flex items-center gap-2' }, [
-                          h(isCredito ? Coins : Banknote, {
-                            class: `w-3 h-3 shrink-0 ${isCredito ? 'text-blue-500' : 'text-emerald-500'}`,
-                          }),
-                          h('div', { class: 'flex flex-col' }, [
-                            h('span', { class: 'font-medium text-gray-700 dark:text-slate-200' },
-                              `Rata n.${rata.numero}` + (rata.immobile ? ` · ${rata.immobile}` : '') // `immobile` è già l'etichetta («Int. 3» o il nome)
-                            ),
-                            h('span', { class: 'text-[9px] text-gray-400 dark:text-slate-400' }, piuGestioni && rata.gestione ? `${rata.gestione} · ${rata.scadenza}` : rata.scadenza),
-                            // Coda 167 (R6): la rata di chi ha versato che riceve la parte in più.
-                            rata.credito_di
-                              ? h('span', { class: 'text-[9px] text-sky-700 dark:text-sky-400' }, `parte in più, sulla rata di ${rata.credito_di}`)
-                              : null,
-                          ]),
-                        ]),
-                        h('div', { class: 'flex flex-col items-end gap-0.5' }, [
-                          h('span', { class: `font-bold ${isCredito ? 'text-blue-600' : 'text-emerald-600'}` }, rata.importo_formatted),
-                          h('span', { class: `text-[9px] font-semibold uppercase tracking-wide ${isCredito ? 'text-blue-400' : 'text-emerald-400'}` },
-                            isCredito ? 'Credito' : 'Contanti'
-                          ),
-                        ]),
-                      ])
-                    })
-                  ),
-                ]),
+              h(TooltipContent, { side: 'top', align: 'start', sideOffset: 5, class: 'space-y-1.5' }, {
+                default: () => [
+                  h('p', { class: 'font-semibold' },
+                    (haCredito && dettagli.some((d: any) => d.tipo === 'contanti')) ? 'Dettaglio copertura · misto' : 'Dettaglio copertura'),
+                  ...dettagli.map((rata: any) => {
+                    const isCredito = rata.tipo === 'credito'
+                    return h('div', { class: 'flex items-start justify-between gap-4' }, [
+                      h('div', { class: 'flex flex-col' }, [
+                        h('span', null,
+                          `Rata n.${rata.numero}` + (rata.immobile ? ` · ${rata.immobile}` : '') // `immobile` è già l'etichetta («Int. 3» o il nome)
+                        ),
+                        h('span', { class: 'text-neutral-300' }, piuGestioni && rata.gestione ? `${rata.gestione} · ${rata.scadenza}` : rata.scadenza),
+                        // Coda 167 (R6): la rata di chi ha versato che riceve la parte in più.
+                        rata.credito_di
+                          ? h('span', { class: 'text-neutral-300' }, `parte in più, sulla rata di ${rata.credito_di}`)
+                          : null,
+                      ]),
+                      h('div', { class: 'flex flex-col items-end' }, [
+                        h('span', { class: `font-semibold ${isCredito ? 'text-sky-300' : 'text-emerald-400'}` }, rata.importo_formatted),
+                        h('span', { class: 'text-neutral-300' }, isCredito ? 'Credito' : 'Contanti'),
+                      ]),
+                    ])
+                  }),
+                ],
               }),
             ],
-          })
+          }))
         : null
 
       // Decisione 1311: il versamento senza rata nella gestione è un acconto, da scalare dalle rate quando nascono.

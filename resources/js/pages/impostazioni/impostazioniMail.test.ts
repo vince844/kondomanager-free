@@ -27,6 +27,7 @@ const post = vi.fn();
 
 vi.mock('@inertiajs/vue3', () => ({
     Head: { template: '<div />' },
+    Link: { props: ['href'], template: '<a :href="href"><slot /></a>' },
     router: { visit, reload },
     usePage: () => ({ props: { flash: {} } }),
     useForm: (dati: Record<string, unknown>) =>

@@ -150,7 +150,7 @@ return [
         ],
         'error_reported' => [
             'label' => 'Erro avisado',
-            'description' => 'Receba um email no primeiro aviso de um erro de um condómino ou de um colaborador: o código, a hora, a página e quem avisou, sem o detalhe técnico. Os avisos seguintes do mesmo erro contam-se na tarefa da Action inbox, sem outro email.',
+            'description' => 'Receba um email no primeiro aviso de um erro de um condómino ou de um colaborador: o código, a hora, a página e quem avisou, sem o detalhe técnico. Os avisos seguintes do mesmo erro contam-se na tarefa de «A fazer», sem outro email.',
         ],
         'ticket_assigned' => [
             'label' => 'Ticket de avaria atribuído',

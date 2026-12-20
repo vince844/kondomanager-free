@@ -5,112 +5,64 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 -->
 <script setup lang="ts">
 /**
- * S5 — Esito: il rapporto, e cosa conviene fare adesso.
+ * S5 — Esito: che cosa è entrato, che cosa resta da controllare, e che cosa conviene fare adesso.
  *
- * Due cose che il §13.3 e il §13.2 rendono obbligatorie:
- *
- * 1. **Il rapporto è il documento di consegna.** Dice cosa è entrato per livello, cosa è stato
- *    saltato e perché. È quello che l'amministratore mostra al suo successore.
- * 2. **L'annullamento dice sempre se è possibile e perché.** Un pulsante grigio senza
- *    spiegazione è un pulsante che genera una email di assistenza.
+ * - Una riga per parte, con dentro le cose da controllare di quella parte: il conto è quello di «Da controllare» nel condominio, e gli avvisi che
+ *   non chiedono niente si leggono a parte, senza contare.
+ * - **L'annullamento dice sempre se è possibile e perché.** Un pulsante grigio senza spiegazione genera una email di assistenza.
  */
-import { computed, ref } from 'vue';
+import { computed, nextTick, ref } from 'vue';
 import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
 import AppLayout from '@/layouts/AppLayout.vue';
-import PageHeaderGuide from '@/components/PageHeaderGuide.vue';
-import ImportGuide from '@/components/guides/ImportGuide.vue';
-import { guideImport } from '@/pages/import/intestazione';
-import BadgeStato from '@/components/import/BadgeStato.vue';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import Alert from '@/components/Alert.vue';
-import { CheckCircle2, CircleAlert, Info, FileDown } from 'lucide-vue-next';
+import ConfirmDialog from '@/components/ConfirmDialog.vue';
+import ImportGuide from '@/components/guides/ImportGuide.vue';
+import BarraIcone, { type Azione } from '@/components/import/BarraIcone.vue';
+import BarraImportazione from '@/components/import/BarraImportazione.vue';
+import CassettoImportazione, { type StatoCassetto } from '@/components/import/CassettoImportazione.vue';
+import DentroLEsito from '@/components/import/DentroLEsito.vue';
+import StradaImportazione from '@/components/import/StradaImportazione.vue';
+import TestaImportazione from '@/components/import/TestaImportazione.vue';
+import CardNumeriElenco, { type CardNumero } from '@/components/moderazione/CardNumeriElenco.vue';
+import { conCifreDiverse, conti, fatteDopo, RIGHE, sparisce, voce, type Controllo, type FattaDopo, type RigaRapporto, type Saltati } from '@/components/import/esito';
+import { PULSANTE_CHIARO, PULSANTE_NERO, RIQUADRO, TESTA_RIQUADRO } from '@/components/impostazioni/caselle/classi';
+import type { TonoBadge } from '@/lib/cardElenco';
+import { Archive, ArrowRight, Building2, ChevronDown, CircleAlert, CircleCheck, FileDown, ListChecks, Minus, Plus, RotateCcw, Undo2, Upload } from 'lucide-vue-next';
 import type { Flash } from '@/types/flash';
 
-interface RigaRapporto {
-  livello: string;
-  etichetta: string;
-  creati: number;
-  uniti: number;
-  saltati: number;
-  riuscito: boolean;
-  gia_a_posto: boolean;
-  /** Saltato perché il dato non c'era: è un'assenza dichiarata, non un guasto. */
-  saltato: boolean;
-  /** I saldi lasciati fuori con «Importa senza i saldi»: la riga porta il perché e il rimedio nei suoi prerequisiti. */
-  per_scelta?: boolean;
-  prerequisiti_mancanti: { codice: string; cosa_manca: string; rimedio: string }[];
-  rilievi: { messaggio: string; rimedio: string | null; riga: number | null }[];
-  avvisi: { codice?: string; messaggio: string; rimedio: string | null; riga: number | null }[];
-}
-
 const props = defineProps<{
-  lotto: {
-    uuid: string; stato: string; condominio: string | null;
-    condominio_id: number | null; url_condominio: string | null;
-    url_controlli: string | null; url_rapporto: string | null;
-    /** Dove si crea il preventivo che l'importazione non porta. Null se non c'è un esercizio aperto. */
-    url_piano_conti: string | null;
-    riferimento: string; completato_at: string | null;
-  };
-  rapporto: {
-    livelli?: RigaRapporto[];
-    saldi?: { scarto: string | null; quadra: boolean } | null;
-    generato_il?: string;
-  };
-  creati: number;
-  /**
-   * Il verdetto dell'annullamento, calcolato dal server **prima** del clic.
-   *
-   * `conteggi` è per livello e conta le entità che esistono davvero, non le righe del registro:
-   * il registro sopravvive alle entità, quindi contarlo darebbe un numero vero e una cosa falsa.
-   */
-  annullamento: {
-    possibile: boolean;
-    motivo: string | null;
-    aiuto: string | null;
-    impedimenti: Record<string, number>;
-    conteggi: Record<string, number>;
-    condominio: string | null;
-  };
+    lotto: {
+        uuid: string; stato: string; condominio: string | null;
+        condominio_id: number | null; url_condominio: string | null;
+        url_controlli: string | null; url_rapporto: string | null;
+        /** Dove si crea il preventivo che l'importazione non porta. Null se non c'è un esercizio aperto. */
+        url_piano_conti: string | null;
+        /** Dove si scrivono a mano i saldi lasciati fuori. */
+        url_saldi: string | null;
+        riferimento: string; completato_at: string | null;
+    };
+    rapporto: {
+        livelli?: RigaRapporto[];
+        saldi?: { scarto: string | null; quadra: boolean } | null;
+        generato_il?: string;
+    };
+    saltati: Record<string, Saltati>;
+    controlli: Controllo[];
+    /**
+     * Il verdetto dell'annullamento, calcolato dal server **prima** del clic. `conteggi` è per livello e conta le entità che esistono davvero,
+     * non le righe del registro: il registro sopravvive alle entità.
+     */
+    annullamento: {
+        possibile: boolean;
+        motivo: string | null;
+        aiuto: string | null;
+        impedimenti: Record<string, number>;
+        conteggi: Record<string, number>;
+        condominio: string | null;
+        /** Le importazioni fatte dopo nello stesso condominio: spariscono con lui, e la finestra le nomina (decisione 1445 (1)). */
+        dopo?: FattaDopo[];
+    };
 }>();
-
-// La conferma è **in linea**, come lo scarto nella hub: la domanda è breve e un modale per due
-// parole è un ostacolo in più su una cosa che l'utente ha già deciso. Qui il booleano basta —
-// a differenza della hub, che ha più lotti in pagina e deve tenere l'uuid di quello giusto.
-const staAnnullando = ref(false);
-const annulla = useForm({});
-
-/**
- * Le etichette dei livelli, al singolare e al plurale.
- *
- * ⚠️ **Le due forme e non una.** La prima stesura aveva la sola forma plurale e a video usciva
- * «1 esercizi», su un elenco che un amministratore legge prima di cancellare qualcosa. Un numero
- * accanto a un plurale sbagliato fa sembrare l'elenco generato invece che scritto — ed è l'ultima
- * cosa che serve nel punto in cui si chiede di fidarsi di un conteggio.
- */
-const NOMI_LIVELLO: Record<string, [singolare: string, plurale: string]> = {
-  esercizi: ['esercizio', 'esercizi'],
-  capitoli: ['capitolo di spesa', 'capitoli di spesa'],
-  soggetti: ['persona', 'persone'],
-  unita: ['unità', 'unità'],
-  titolarita: ['legame persona-unità', 'legami persona-unità'],
-  tabelle: ['tabella millesimale', 'tabelle millesimali'],
-  saldi: ['saldo di apertura', 'saldi di apertura'],
-};
-
-const cosaSparisce = computed(() =>
-  Object.entries(props.annullamento.conteggi)
-    // Il condominio non entra nell'elenco: è il soggetto della frase, non uno degli addendi.
-    .filter(([livello]) => livello !== 'condominio')
-    .map(([livello, n]) => {
-      const forme = NOMI_LIVELLO[livello];
-
-      return `${n} ${forme ? forme[n === 1 ? 0 : 1] : livello}`;
-    }),
-);
 
 const mostraGuida = ref(false);
 
@@ -118,407 +70,317 @@ const mostraGuida = ref(false);
 const page = usePage<{ flash: { message?: Flash } }>();
 const flashMessage = computed(() => page.props.flash?.message);
 
-const headerBreadcrumbs = [{ title: 'Importa dati', href: route('import.index') }, { title: 'Esito' }];
+const num = (n: number, uno: string, piu: string) => `${n} ${n === 1 ? uno : piu}`;
 
 const livelli = computed(() => props.rapporto.livelli ?? []);
-const completato = computed(() => props.lotto.stato === 'completato');
-const avvisi = computed(() => livelli.value.flatMap((l) => l.avvisi ?? []));
-// Un livello **saltato** (il file non c'era, o i saldi lasciati fuori per scelta) non è quello a cui l'importazione si è fermata: a
-// un'importazione completata la card «Si è fermata a…» non va. Quello che manca lo dice la riga sotto la tabella.
-const bloccato = computed(() => livelli.value.find((l) => !l.riuscito && !l.saltato));
+const finita = computed(() => props.lotto.stato === 'completato');
+// Ci si torna con «Indietro» del browser, dopo aver annullato: il condominio non c'è più, e non c'è niente da riprendere.
+const annullata = computed(() => props.lotto.stato === 'annullato');
+const sparito = computed(() => !props.lotto.condominio_id && livelli.value.length > 0 && (finita.value || annullata.value));
+const titoloDi = (l: RigaRapporto) => RIGHE.find(([k]) => k === l.livello)?.[1] ?? l.etichetta;
 
-const nonEntrati = computed(() => livelli.value.filter((l) => l.saltato && l.prerequisiti_mancanti.length));
+// Un livello **saltato** (il file non c'era, o i saldi lasciati fuori per scelta) non è quello a cui l'importazione si è fermata.
+const fermata = computed(() => livelli.value.find((l) => !l.riuscito && !l.saltato));
 
-// ⚠️ **Un livello a zero non è un livello andato male, ed è la differenza che l'amministratore
-// non può dedurre da solo.** «Capitoli di spesa · 0 · 0 · 0» lo lascia a chiedersi se ha saltato
-// un foglio o sbagliato qualcosa. Non ha sbagliato niente: il modello compilabile a mano **non
-// chiede** il preventivo di spesa, ed è una scelta dichiarata — quello lo decide lui, e c'è una
-// schermata fatta apposta. La riga sotto la tabella lo dice, e dice anche da dove si passa.
-const senzaDati = computed(() => livelli.value.filter(
-  (l) => l.riuscito && l.gia_a_posto && !l.creati && !l.uniti && !l.saltati,
-));
+// ── Le cose da controllare: le stesse di «Da controllare» nel condominio, senza quelle già a posto ──
+const voci = (stato: Controllo['stato']) => props.controlli.filter((c) => c.stato === stato).map((c) => voce(c, livelli.value.map((l) => l.livello)));
+const daControllare = computed(() => voci('aperto'));
+const daSapere = computed(() => voci('nota'));
 
-// Saldi che non sono entrati perché la posizione aveva già una cifra diversa (Coda 1040): il livello è passato, ma «era già a posto» o «completo»
-// direbbero che è tutto dentro. L'avviso sotto porta le due cifre.
-const CIFRE_DIVERSE = ['saldi.posto_gia_occupato', 'saldi.posto_occupato_nell_in_corso'];
-const conCifreDiverse = (l: RigaRapporto) => (l.avvisi ?? []).some((a) => CIFRE_DIVERSE.includes(a.codice ?? ''));
+// ── L'elenco ──
+interface Riga {
+    k: string; titolo: string; stato: StatoCassetto; prima: string; conto: string; badge: string; tono: TonoBadge;
+    creati: number; giaPresenti: number; ripetuti: number;
+    perche: RigaRapporto['prerequisiti_mancanti']; totale: { scarto: string; quadra: boolean; entrati: boolean } | null;
+    controllare: ReturnType<typeof voce>[]; note: ReturnType<typeof voce>[];
+}
 
-const capitoliNonImportati = computed(() => senzaDati.value.some((l) => l.livello === 'capitoli'));
+const NIENTE: Saltati = { gia: 0, ripetuti: 0, fuori: 0 };
+/** Nei file non c'era: niente da scrivere, o il file proprio non è stato caricato. */
+const vuoto = (l: RigaRapporto) => !l.per_scelta && (l.saltato || (l.riuscito && !l.creati && !l.uniti && !l.saltati));
+/** Se però c'è una cosa da controllare (il foglio delle tabelle senza nomi), la riga resta: altrimenti sarebbe contata e non si troverebbe. */
+const nonNeiFile = (l: RigaRapporto) => vuoto(l) && !daControllare.value.some((v) => v.riga === l.livello);
 
-// ⚠️ **Il riquadro dello scarto ha quattro stati, non due, e per due di essi non diceva niente.**
-//
-// 1. quadra           → verde, lo scarto è € 0,00 e non c'è altro da dire;
-// 2. NON quadra       → rosso. È lo stato che l'amministratore capisce di meno: i saldi **non
-//                       sono entrati affatto** (`LivelloSaldi` si blocca prima di scrivere), ma
-//                       il riquadro mostrava solo un numero rosso, e un numero non dice né cosa
-//                       è successo né cosa fare;
-// 3. non verificabile → il file non porta un totale: il controllo non è fallito, non c'è stato;
-// 4. nessun saldo     → il riquadro non compare.
-//
-// Il difetto era che 2 e 3 si somigliavano a schermo e sono opposti: uno è «ho controllato ed è
-// sbagliato, non ho scritto niente», l'altro è «non c'era niente da controllare, ho scritto tutto».
-const saldiEntrati = computed(
-  () => livelli.value.find((l) => l.livello === 'saldi')?.riuscito ?? false,
-);
+const righe = computed<Riga[]>(() => RIGHE.flatMap(([k, titolo]) => {
+    const l = livelli.value.find((x) => x.livello === k);
+    if (!l || nonNeiFile(l)) return [];
 
-// La stessa griglia della verifica, con gli stessi numeri: la rima visiva fra le due schermate
-// è metà dell'effetto — si riconosce di essere arrivati in fondo alla stessa procedura.
-const sottotitoloEsito = computed(() => [
-  props.lotto.condominio,
-  props.lotto.completato_at,
-  `${props.creati} record creati`,
-  `lotto ${props.lotto.riferimento}`,
-].filter(Boolean).join(' · '));
+    const s = props.saltati[k] ?? NIENTE;
+    const fermo = !l.riuscito && !l.saltato;
+    const controllare = daControllare.value.filter((v) => v.riga === k);
+    const note = daSapere.value.filter((v) => v.riga === k);
+    const perche = l.per_scelta ? l.prerequisiti_mancanti : [];
+    const saldi = k === 'saldi' ? props.rapporto.saldi : null;
+    // Senza il totale nel file non c'è scarto: allora a dirlo è la cosa da controllare dei saldi.
+    const totale = saldi?.scarto ? { scarto: saldi.scarto, quadra: saldi.quadra, entrati: l.riuscito } : null;
+    const nonTorna = !!totale && !totale.quadra;
 
-// Lo scarto è `null` quando il riparto non portava la riga del totale: non c'era nulla con
-// cui confrontare la somma, quindi non è «sbagliato», è «mai verificato».
-const quadraturaVerificabile = computed(() => props.rapporto.saldi?.scarto != null);
+    const [badge, tono]: [string, TonoBadge] = fermo ? ['fermato', 'rosso']
+        : l.per_scelta ? ['lasciati fuori', 'ambra']
+            // Saldi con una cifra diversa da quella già in archivio (Coda 1040): le stesse parole del rapporto in PDF.
+            : conCifreDiverse(l) ? ['cifre diverse, da controllare', 'ambra']
+            : l.creati && s.fuori ? ['in parte', 'ambra']
+                : l.creati ? ['completo', 'verde']
+                    : vuoto(l) || (s.fuori && !l.uniti && !s.gia) ? [['soggetti', 'unita', 'tabelle'].includes(k) ? 'non entrate' : 'non entrati', 'ambra'] : ['già in archivio', 'neutro'];
 
-const conteggi = computed(() => livelli.value.reduce(
-  (acc, l) => ({
-    creati: acc.creati + l.creati,
-    uniti: acc.uniti + l.uniti,
-    saltati: acc.saltati + l.saltati,
-  }),
-  { creati: 0, uniti: 0, saltati: 0 },
-));
+    return [{
+        k, titolo, badge, tono, perche, totale, controllare, note,
+        stato: fermo || nonTorna ? 'errori' : perche.length || controllare.length ? 'avviso' : 'pronto',
+        prima: l.per_scelta || (fermo && !l.creati) ? '' : conti(l, s),
+        conto: perche.length ? 'vedi perché'
+            : controllare.length ? `${controllare.length} da controllare`
+                : totale ? `scarto ${totale.scarto}` : note.length ? num(note.length, 'nota', 'note') : '',
+        creati: l.creati, giaPresenti: l.uniti + s.gia, ripetuti: s.ripetuti,
+    }];
+}));
+
+const senzaDati = computed(() => livelli.value.filter(nonNeiFile));
+const rimediNonNeiFile = computed(() => senzaDati.value.filter((l) => l.livello !== 'capitoli').flatMap((l) => l.prerequisiti_mancanti.map((p) => p.rimedio)));
+const nonArrivate = computed(() => (finita.value || annullata.value ? [] : RIGHE.filter(([k]) => !livelli.value.some((l) => l.livello === k)).map(([, titolo]) => titolo)));
+
+// All'inizio è tutto chiuso: sono le righe a dire dove c'è qualcosa.
+const aperti = ref<Record<string, boolean>>({});
+const apri = (k: string) => (aperti.value = { ...aperti.value, [k]: !aperti.value[k] });
+
+// ── Le card dei numeri: un clic scende alla prima riga di cui parlano, e la apre ──
+const somma = (c: 'creati' | 'giaPresenti' | 'ripetuti') => righe.value.reduce((t, r) => t + r[c], 0);
+const aggiornati = computed(() => livelli.value.reduce((t, l) => t + l.uniti, 0));
+const restano = computed(() => daControllare.value.length);
+// In un condominio appena creato non c'era niente: ciò che non è entrato era scritto in due file.
+const soloRipetuti = computed(() => !somma('giaPresenti') && somma('ripetuti') > 0);
+
+const card = computed<CardNumero[]>(() => [
+    { chiave: 'creati', etichetta: 'Nuovi in archivio', numero: somma('creati'), attiva: false, icona: Plus },
+    soloRipetuti.value
+        ? { chiave: 'ripetuti', etichetta: 'Ripetuti nei file', numero: somma('ripetuti'), attiva: false, icona: Archive }
+        : {
+            chiave: 'gia', etichetta: 'C\'erano già', numero: somma('giaPresenti'), attiva: false, icona: Archive,
+            nota: aggiornati.value ? num(aggiornati.value, 'aggiornato', 'aggiornati') : undefined, coloreNota: 'text-muted-foreground',
+        },
+    { chiave: 'controllare', etichetta: 'Da controllare', numero: restano.value, attiva: false, icona: ListChecks, colore: 'text-amber-700 dark:text-amber-300' },
+]);
+
+const elenco = ref<HTMLElement | null>(null);
+
+async function porta(chiave: string) {
+    const r = righe.value.find((x) => (chiave === 'controllare' ? x.controllare.length : chiave === 'gia' ? x.giaPresenti : chiave === 'ripetuti' ? x.ripetuti : x.creati) > 0);
+    if (!r) return;
+    if (r.conto) aperti.value = { ...aperti.value, [r.k]: true };
+    await nextTick();
+    const riga = elenco.value?.querySelector<HTMLElement>(`[data-riga="${r.k}"]`);
+    riga?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    riga?.querySelector('button')?.focus({ preventScroll: true });
+}
+
+// ── La barra ──
+const titoloEsito = computed(() => (finita.value ? 'Importazione completata' : annullata.value ? 'Importazione annullata' : 'Importazione interrotta'));
+const sottoEsito = computed(() => {
+    if (sparito.value) return 'Il condominio non è più in archivio';
+    if (!finita.value) return fermata.value ? `Si è fermata a «${titoloDi(fermata.value)}»` : '';
+
+    return restano.value ? `${num(restano.value, 'cosa', 'cose')} da controllare prima del primo piano rate` : 'Niente da controllare';
+});
+
+const icona = computed(() => (finita.value ? CircleCheck : annullata.value ? Undo2 : CircleAlert));
+const coloreIcona = computed(() => (finita.value ? 'text-emerald-600 dark:text-emerald-400' : annullata.value ? 'text-muted-foreground' : 'text-rose-600 dark:text-rose-300'));
+
+/** Che cosa si può fare adesso: pulsanti sul computer, icone in fondo allo schermo su telefono e tablet. */
+const azioni = computed<Azione[]>(() => [
+    props.annullamento.possibile && { chiave: 'annulla', nome: 'Annulla', intero: 'Annulla l\'importazione', icona: Undo2, altro: true },
+    props.lotto.url_rapporto && { chiave: 'rapporto', nome: 'Rapporto', intero: 'Rapporto (PDF)', icona: FileDown, href: props.lotto.url_rapporto, fuori: 'nuova scheda' },
+    { chiave: 'importa', nome: 'Importa', intero: 'Importa un altro condominio', icona: Upload, href: route('import.index'), altro: true },
+    props.lotto.url_controlli && restano.value > 0
+        && { chiave: 'controlla', nome: 'Controlla', intero: `Da controllare (${restano.value})`, icona: ListChecks, href: props.lotto.url_controlli, fuori: 'qui', numero: restano.value },
+    props.lotto.url_condominio && { chiave: 'condominio', nome: 'Condominio', intero: 'Vai al condominio', icona: Building2, href: props.lotto.url_condominio, nera: finita.value },
+    !finita.value && !annullata.value && { chiave: 'riprendi', nome: 'Riprendi', intero: 'Riprendi', icona: RotateCcw, href: route('import.riconoscimento', props.lotto.uuid), nera: true },
+].filter((a) => !!a) as Azione[]);
+
+// ── Annullare ──
+const chiede = ref(false);
+const perche = ref(false);
+const annulla = useForm({});
+const siPerde = computed(() => sparisce(props.annullamento.conteggi));
+const dopo = computed(() => fatteDopo(props.annullamento.dopo ?? []));
+const annullaTutto = () => annulla.delete(route('import.annulla', { uuid: props.lotto.uuid }), { onFinish: () => (chiede.value = false) });
 </script>
 
 <template>
-  <Head title="Esito dell'importazione" />
+    <Head title="Esito dell'importazione" />
 
-  <AppLayout :breadcrumbs="[]">
-    <div class="space-y-6 px-4 py-6">
-      <PageHeaderGuide
-        :page-title="completato ? 'Importazione completata' : 'Importazione interrotta'"
-        :page-subtitle="sottotitoloEsito"
-        :guides="guideImport"
-        :breadcrumbs="headerBreadcrumbs"
-        has-text-guide
-        text-guide-title="Guida"
-        @open-text-guide="mostraGuida = true"
-      />
+    <AppLayout :breadcrumbs="[]" sfondo="grigio">
+        <div class="mx-auto w-full max-w-7xl space-y-5 px-4 pt-4 pb-8 sm:px-6 md:pt-6">
+            <TestaImportazione titolo="Esito dell'importazione" indietro @guida="mostraGuida = true" />
 
-      <Alert v-if="flashMessage" :message="flashMessage.message" :type="flashMessage.type" />
+            <Alert v-if="flashMessage" :message="flashMessage.message" :type="flashMessage.type" />
 
-      <!-- Quando si è fermata, il perché viene prima di tutto -->
-      <Card v-if="bloccato" class="border-amber-300 bg-amber-50 dark:border-amber-900/60 dark:bg-amber-950/30">
-        <CardHeader>
-          <CardTitle class="text-base">Si è fermata a «{{ bloccato.etichetta }}»</CardTitle>
-          <CardDescription>Quello che era già entrato resta: non è stato annullato niente.</CardDescription>
-        </CardHeader>
-        <CardContent class="space-y-2 text-sm">
-          <div v-for="(p, i) in bloccato.prerequisiti_mancanti" :key="'p' + i">
-            <p class="font-medium">{{ p.cosa_manca }}</p>
-            <p class="text-muted-foreground">{{ p.rimedio }}</p>
-          </div>
-          <div v-for="(r, i) in bloccato.rilievi" :key="'r' + i">
-            <p class="font-medium">
-              <template v-if="r.riga">Riga {{ r.riga }} — </template>{{ r.messaggio }}
-            </p>
-            <p v-if="r.rimedio" class="text-muted-foreground">{{ r.rimedio }}</p>
-          </div>
-        </CardContent>
-      </Card>
+            <section :class="RIQUADRO" data-testid="i-passi">
+                <StradaImportazione :passo="4" :uuid="annullata ? undefined : props.lotto.uuid" :esito="finita ? 'completata' : annullata ? undefined : 'interrotta'" />
+            </section>
 
-      <div class="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <!--
-          ⚠️ **Le tre schede dei contatori portavano un numero e basta**, e accanto alla quarta —
-          che spiega cosa fare — sembravano vuote: il confronto le faceva leggere come schede non
-          finite. La soluzione non è rimpicciolirle: è che sotto quel numero c'era qualcosa da
-          dire e non lo stavamo dicendo. «Uniti» e «saltati» non si distinguono da soli, e la
-          differenza è precisamente la promessa dell'importatore — non tocco quello che c'è già.
-        -->
-        <Card :class="conteggi.creati ? 'border-emerald-300 bg-emerald-50 dark:border-emerald-900/60 dark:bg-emerald-950/30' : ''">
-          <CardContent class="pt-6">
-            <p class="text-xs text-muted-foreground">Creati</p>
-            <p class="mt-1 text-3xl font-semibold tabular-nums">{{ conteggi.creati }}</p>
-            <p class="mt-1 text-xs leading-snug text-muted-foreground">
-              Righe nuove, scritte adesso in archivio.
-            </p>
-          </CardContent>
-        </Card>
+            <!-- Su telefono e tablet in fondo ci sono le icone, e com'è andata si legge qui. Se si è fermata lo dice già il riquadro qui sotto. -->
+            <section v-if="!fermata || annullata" :class="[RIQUADRO, 'flex items-center gap-2.5 px-4 py-3 md:px-5 lg:hidden']" data-testid="esito-in-alto">
+                <component :is="icona" class="size-5 shrink-0" :class="coloreIcona" aria-hidden="true" />
+                <div class="min-w-0 leading-snug">
+                    <h2 class="text-[13px] font-semibold text-foreground">{{ titoloEsito }}</h2>
+                    <p v-if="sottoEsito" class="text-xs break-words text-muted-foreground tabular-nums">{{ sottoEsito }}</p>
+                </div>
+            </section>
 
-        <Card>
-          <CardContent class="pt-6">
-            <p class="text-xs text-muted-foreground">Uniti a esistenti</p>
-            <p class="mt-1 text-3xl font-semibold tabular-nums">{{ conteggi.uniti }}</p>
-            <p class="mt-1 text-xs leading-snug text-muted-foreground">
-              C'erano già: li ho aggiornati con i dati del file, come hai scelto con «Unisci».
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent class="pt-6">
-            <p class="text-xs text-muted-foreground">Saltati</p>
-            <p class="mt-1 text-3xl font-semibold tabular-nums">{{ conteggi.saltati }}</p>
-            <p class="mt-1 text-xs leading-snug text-muted-foreground">
-              Identici a quello che c'era: non ho toccato niente.
-            </p>
-          </CardContent>
-        </Card>
-
-        <!-- Il numero che in anteprima toglieva la paura, ritrovato a cose fatte -->
-        <Card
-          v-if="props.rapporto.saldi"
-          :class="quadraturaVerificabile
-            ? (props.rapporto.saldi.quadra
-              ? 'border-emerald-300 bg-emerald-50 dark:border-emerald-900/60 dark:bg-emerald-950/30'
-              : 'border-destructive/50')
-            : 'border-amber-300 bg-amber-50/60 dark:border-amber-900/60 dark:bg-amber-950/20'"
-        >
-          <CardContent class="pt-6">
-            <p class="text-xs text-muted-foreground">Scarto sui saldi</p>
-            <!--
-              Tre stati, non due: `quadra` è falso sia quando lo scarto non è zero sia quando
-              non è mai stato calcolato. Con due soli rami il riquadro usciva rosso — cioè
-              «verificato e sbagliato» — su un file che semplicemente non portava il totale.
-            -->
-            <template v-if="quadraturaVerificabile">
-              <p class="mt-1 text-2xl font-semibold tabular-nums">
-                {{ props.rapporto.saldi.scarto }}
-              </p>
-              <p v-if="!props.rapporto.saldi.quadra" class="mt-1 text-xs leading-snug text-muted-foreground">
-                <strong class="text-foreground">I saldi non sono entrati</strong>: la somma delle
-                righe non corrisponde al totale scritto nel file, e un pregresso sbagliato si
-                trascina in ogni riparto. Riesporta il riparto completo — senza filtri e senza
-                righe cancellate a mano — e ricaricalo: il resto è già in archivio e non si perde.
-              </p>
-              <p v-else-if="saldiEntrati" class="mt-1 text-xs leading-snug text-muted-foreground">
-                La somma delle righe corrisponde al totale scritto nel tuo file. Non devi
-                ricontrollare niente.
-              </p>
-            </template>
-            <!--
-              ⚠️ «Non verificabile» da solo è un verdetto senza seguito: dice che non abbiamo
-              controllato e lascia l'amministratore a chiedersi se deve fare qualcosa. Deve fare
-              qualcosa, ed è una cosa sola e precisa — confrontare il totale con l'ultimo
-              rendiconto approvato **prima** di emettere il primo piano rate, perché dopo quel
-              momento un saldo sbagliato si trascina in ogni riparto.
-            -->
-            <template v-else>
-              <p class="mt-1 text-base font-semibold">Da confrontare tu</p>
-              <p class="mt-1 text-xs leading-snug text-muted-foreground">
-                Il file non porta un totale di controllo. Apri
-                <strong>Saldi</strong> e confronta il totale con l'ultimo rendiconto approvato:
-                falla adesso, prima del primo piano rate.
-              </p>
-            </template>
-          </CardContent>
-        </Card>
-      </div>
-
-      <Card>
-        <CardHeader class="flex-row items-center justify-between space-y-0">
-          <CardTitle class="text-base">Cosa ho importato</CardTitle>
-          <!-- Il rapporto è il documento di consegna: senza un file da allegare vive dentro
-               questa pagina e basta, e chi deve darne conto non ha niente in mano. -->
-          <a v-if="props.lotto.url_rapporto" :href="props.lotto.url_rapporto" target="_blank">
-            <Button variant="outline" size="sm">
-              <FileDown class="mr-1 h-3.5 w-3.5" /> Scarica il rapporto (PDF)
-            </Button>
-          </a>
-        </CardHeader>
-        <CardContent>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Livello</TableHead>
-                <TableHead class="text-right">Creati</TableHead>
-                <TableHead class="text-right">Uniti</TableHead>
-                <TableHead class="text-right">Saltati</TableHead>
-                <TableHead>Esito</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              <TableRow v-for="l in livelli" :key="l.livello">
-                <TableCell>{{ l.etichetta }}</TableCell>
-                <TableCell class="text-right tabular-nums">{{ l.creati }}</TableCell>
-                <TableCell class="text-right tabular-nums">{{ l.uniti }}</TableCell>
-                <TableCell class="text-right tabular-nums">{{ l.saltati }}</TableCell>
-                <TableCell>
-                  <!--
-                    ⚠️ **«Era già a posto» su un livello che non aveva niente da importare è una
-                    frase che non si capisce.** Chi compila il modello a mano non porta i capitoli
-                    di spesa — è una scelta dichiarata, il preventivo lo decide lui dopo — e si
-                    trovava la riga «Capitoli di spesa · 0 · 0 · 0 · era già a posto», che sembra
-                    dire che il piano dei conti c'era già.
-
-                    Le due cose sono diverse e vanno dette diverse: «l'avevi già» (qualcosa nei
-                    file, niente da scrivere) e «non c'era nei tuoi file» (niente da nessuna parte).
-                  -->
-                  <!--
-                    ⚠️ **«Saltato» prima di «fermato».** Un livello che non ha eseguito perché il
-                    file non c'era usciva in rosso con scritto «fermato»: chi non carica le tabelle
-                    millesimali — che è una scelta, non un errore — si vedeva un allarme addosso.
-                    La distinzione esiste dalla beta.5 su `PrerequisitoMancante::$bloccante`, ma
-                    non arrivava fin qui.
-                  -->
-                  <BadgeStato v-if="l.per_scelta" stato="warn">non importati, per tua scelta</BadgeStato>
-                  <BadgeStato v-else-if="l.saltato" stato="neutro">non fornito</BadgeStato>
-                  <Badge v-else-if="!l.riuscito" variant="destructive">fermato</Badge>
-                  <BadgeStato v-else-if="conCifreDiverse(l)" stato="warn">cifre diverse, da controllare</BadgeStato>
-                  <BadgeStato v-else-if="l.gia_a_posto && !l.creati && !l.uniti && !l.saltati" stato="neutro">
-                    non nei tuoi file
-                  </BadgeStato>
-                  <BadgeStato v-else-if="l.gia_a_posto" stato="neutro">era già a posto</BadgeStato>
-                  <BadgeStato v-else stato="ok">completo</BadgeStato>
-                </TableCell>
-              </TableRow>
-            </TableBody>
-          </Table>
-
-          <!-- Quello che non è entrato perché il file non c'era o per scelta: che cosa manca e chi lo scrive, sotto la tabella. -->
-          <div
-            v-if="nonEntrati.length"
-            class="mt-4 space-y-3 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm dark:border-amber-900/60 dark:bg-amber-950/30"
-            data-non-entrati
-          >
-            <div v-for="l in nonEntrati" :key="'ne' + l.livello" class="space-y-1">
-              <p class="font-medium">{{ l.etichetta }}</p>
-              <div v-for="(p, i) in l.prerequisiti_mancanti" :key="'ne' + l.livello + i">
-                <p>{{ p.cosa_manca }}</p>
-                <p class="text-muted-foreground">{{ p.rimedio }}</p>
-              </div>
-            </div>
-          </div>
-
-          <div
-            v-if="senzaDati.length"
-            class="mt-4 space-y-2 rounded-lg border bg-muted/40 p-4 text-sm text-muted-foreground"
-          >
-            <p v-if="capitoliNonImportati">
-              <strong class="text-foreground">I capitoli di spesa non li ho importati, e non è un
-              errore tuo.</strong>
-              Nel modello compilabile a mano il preventivo non te lo chiedo: è l'unica cosa che
-              stai per decidere tu, e chiedertela in un foglio Excel ti farebbe fare due volte un
-              lavoro che il prodotto sa già ospitare. Lo crei dal menu del condominio,
-              <strong class="text-foreground">Piani conti</strong>, aggiungendo i capitoli e sotto
-              le loro voci.
-            </p>
-            <p v-if="capitoliNonImportati && props.lotto.url_piano_conti">
-              <Link :href="props.lotto.url_piano_conti" class="font-medium text-foreground underline">
-                Vai al piano dei conti di {{ props.lotto.condominio }}
-              </Link>
-            </p>
-            <p v-if="senzaDati.some((l) => l.livello !== 'capitoli')">
-              Le altre righe segnate «non nei tuoi file» sono dati che i file caricati non
-              contenevano: puoi aggiungerli quando vuoi dalle schermate del condominio, oppure
-              ricaricare un file che li porti.
-            </p>
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card v-if="avvisi.length">
-        <CardHeader>
-          <CardTitle class="flex items-center gap-2 text-base">
-            <Info class="h-4 w-4" /> Cosa conviene controllare
-          </CardTitle>
-          <CardDescription>
-            Non hanno impedito niente, ma è meglio saperle.
-            <template v-if="props.lotto.url_controlli">
-              Non serve annotarle: le ritrovi sempre in
-              <a :href="props.lotto.url_controlli" class="underline">Da controllare</a>,
-              dentro il condominio — e quelle che il sistema sa ricontrollare si chiudono da sole.
-            </template>
-          </CardDescription>
-        </CardHeader>
-        <CardContent class="space-y-2 text-sm">
-          <div v-for="(a, i) in avvisi" :key="'a' + i" class="rounded-md bg-muted/50 p-3">
-            <p><template v-if="a.riga">Riga {{ a.riga }} — </template>{{ a.messaggio }}</p>
-            <p v-if="a.rimedio" class="mt-1 text-muted-foreground">{{ a.rimedio }}</p>
-          </div>
-        </CardContent>
-      </Card>
-
-      <!--
-        L'annullamento non ha una scadenza: ha una condizione, e va spiegata.
-        Il percorso che la valuta non esiste ancora, quindi qui si dice cosa sarà — senza un
-        pulsante che finge di poterlo fare.
-      -->
-      <Card class="border-dashed">
-        <CardContent class="space-y-1 pt-6">
-          <h2 class="font-medium text-muted-foreground">Annullare questa importazione</h2>
-
-          <!-- ✅ Si può: si dice cosa sparisce, con i numeri, e poi si chiede conferma. -->
-          <template v-if="props.annullamento.possibile">
-            <p class="text-sm text-muted-foreground">
-              Questa importazione ha creato
-              <strong class="text-foreground">{{ props.annullamento.condominio }}</strong>, e nessuno
-              ci ha ancora lavorato sopra: si può disfare per intero.
-            </p>
-            <p v-if="cosaSparisce.length" class="text-sm text-muted-foreground">
-              Spariranno il condominio e tutto quello che è entrato con lui —
-              {{ cosaSparisce.join(', ') }}. Le persone restano in rubrica se appartengono anche a
-              un altro condominio o se hanno un accesso al programma.
-            </p>
-
-            <p v-if="staAnnullando" class="pt-2 text-sm font-medium text-foreground">
-              Sicuro? Non si torna indietro: per riaverli dovrai importare di nuovo i file.
-            </p>
-
-            <div class="flex flex-wrap gap-2 pt-2">
-              <template v-if="staAnnullando">
-                <!--
-                  ⚠️ **`outline` e non `ghost`.** Con `ghost` era testo nudo accanto a un pulsante
-                  rosso pieno: la via d'uscita sembrava un'etichetta e l'unica cosa che si leggeva
-                  come premibile era quella distruttiva. È lo stesso difetto che questo percorso
-                  aveva già corretto sul pulsante «Escludi» del riconoscimento, con la stessa
-                  motivazione scritta lì accanto — e l'ho rifatto uguale. Il bordo la fa leggere
-                  per quello che è, restando comunque più discreta della conferma.
-                -->
-                <Button variant="outline" size="sm" @click="staAnnullando = false">Lascia stare</Button>
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  :disabled="annulla.processing"
-                  @click="annulla.delete(route('import.annulla', { uuid: props.lotto.uuid }))"
+            <!-- Quando si è fermata, il perché viene prima di tutto. -->
+            <section v-if="fermata" :class="[RIQUADRO, 'space-y-2 px-4 py-3.5 md:px-5']" data-testid="dove-si-e-fermata">
+                <h2 class="text-sm font-semibold text-foreground">Si è fermata a «{{ titoloDi(fermata) }}»</h2>
+                <div
+                    v-for="(m, i) in [...fermata.prerequisiti_mancanti.map((p) => ({ messaggio: p.cosa_manca, rimedio: p.rimedio, riga: null })), ...fermata.rilievi]"
+                    :key="i"
+                    class="flex gap-2 rounded-md border border-border bg-muted/30 px-3 py-2 text-[13px] leading-snug"
                 >
-                  Sì, annulla l'importazione
-                </Button>
-              </template>
-              <Button v-else variant="outline" size="sm" @click="staAnnullando = true">
-                Annulla questa importazione
-              </Button>
+                    <CircleAlert class="mt-0.5 size-3.5 shrink-0 text-rose-600 dark:text-rose-300" aria-hidden="true" />
+                    <div class="min-w-0 break-words">
+                        <p class="font-medium text-foreground"><template v-if="m.riga">Riga {{ m.riga }}: </template>{{ m.messaggio }}</p>
+                        <p v-if="m.rimedio" class="mt-0.5 text-xs text-muted-foreground">{{ m.rimedio }}</p>
+                    </div>
+                </div>
+                <p v-if="!annullata" class="text-xs text-muted-foreground">Quello che era già entrato resta: non è stato annullato niente.</p>
+            </section>
+
+            <CardNumeriElenco :card="card" nome="esito" aria-label="Vai a" porta @scegli="porta" />
+
+            <div class="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+                <div class="min-w-0 space-y-5">
+                    <section ref="elenco" :class="[RIQUADRO, 'divide-y divide-border']" data-testid="cosa-e-entrato">
+                        <div :class="TESTA_RIQUADRO"><h2 class="text-sm font-semibold text-foreground">{{ sparito ? 'Cosa era entrato' : 'Cosa è entrato' }}</h2></div>
+
+                        <CassettoImportazione
+                            v-for="r in righe"
+                            :key="r.k"
+                            class="scroll-mt-6"
+                            :data-riga="r.k"
+                            :nome="r.k"
+                            :stato="r.stato"
+                            :titolo="r.titolo"
+                            :prima="r.prima"
+                            :conto="r.conto"
+                            :badge="r.badge"
+                            :tono="r.tono"
+                            :aperto="!!aperti[r.k]"
+                            @apri="apri(r.k)"
+                        >
+                            <DentroLEsito :perche="r.perche" :url-saldi="props.lotto.url_saldi" :totale="r.totale" :controllare="r.controllare" :note="r.note" />
+                        </CassettoImportazione>
+
+                        <!--
+                            «Non nei file» non è un errore: il modello compilabile a mano il preventivo non lo chiede apposta, e chi non carica i
+                            millesimi ha scelto di non caricarli. Si dice che cosa manca, e da dove si passa.
+                        -->
+                        <div v-if="senzaDati.length" class="flex gap-3 px-4 py-3 md:px-5" data-testid="non-nei-file">
+                            <span class="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-muted/40 text-muted-foreground"><Minus class="size-4" aria-hidden="true" /></span>
+                            <div class="min-w-0 flex-1 text-xs leading-snug text-muted-foreground">
+                                <h3 class="text-[13px] font-semibold">Non nei file</h3>
+                                <p class="mt-0.5 break-words">{{ senzaDati.map(titoloDi).join(', ') }}</p>
+                                <p v-if="senzaDati.some((l) => l.livello === 'capitoli')" class="mt-1">
+                                    I capitoli di spesa li crei dal piano dei conti: non è un errore tuo.
+                                    <Link v-if="props.lotto.url_piano_conti" :href="props.lotto.url_piano_conti" class="font-medium text-foreground underline underline-offset-2">Vai al piano dei conti</Link>
+                                </p>
+                                <p v-for="(t, i) in rimediNonNeiFile" :key="i" class="mt-1 break-words">{{ t }}</p>
+                            </div>
+                        </div>
+
+                        <div v-if="nonArrivate.length" class="flex gap-3 px-4 py-3 md:px-5" data-testid="non-arrivate">
+                            <span class="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-muted/40 text-muted-foreground"><Minus class="size-4" aria-hidden="true" /></span>
+                            <div class="min-w-0 flex-1 text-xs leading-snug text-muted-foreground">
+                                <h3 class="text-[13px] font-semibold">Non ci sono arrivato</h3>
+                                <p class="mt-0.5 break-words">{{ nonArrivate.join(', ') }}</p>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- Non si può annullare: il perché si apre. Mai un pulsante grigio senza spiegazione. -->
+                    <section v-if="!sparito && !props.annullamento.possibile && props.annullamento.motivo" :class="[RIQUADRO, 'px-4 py-3 text-[13px] leading-snug md:px-5']" data-testid="non-si-annulla">
+                        <button
+                            type="button"
+                            class="inline-flex cursor-pointer items-center gap-1 rounded-sm text-left font-medium text-foreground underline-offset-2 hover:underline"
+                            :aria-expanded="perche ? 'true' : 'false'"
+                            aria-controls="perche-non-si-annulla"
+                            @click="perche = !perche"
+                        >
+                            Non si può annullare: perché?
+                            <ChevronDown class="size-3.5 shrink-0 text-muted-foreground transition-transform" :class="{ 'rotate-180': perche }" aria-hidden="true" />
+                        </button>
+                        <div v-if="perche" id="perche-non-si-annulla" class="mt-1.5 break-words">
+                            <p class="font-medium text-foreground">{{ props.annullamento.motivo }}</p>
+                            <p v-if="props.annullamento.aiuto" class="mt-0.5 text-xs text-muted-foreground">{{ props.annullamento.aiuto }}</p>
+                            <ul v-if="Object.keys(props.annullamento.impedimenti).length" class="mt-1.5 list-inside list-disc text-xs text-foreground tabular-nums">
+                                <li v-for="(quante, cosa) in props.annullamento.impedimenti" :key="cosa">{{ cosa }}: {{ quante }}</li>
+                            </ul>
+                        </div>
+                    </section>
+                </div>
+
+                <section :class="[RIQUADRO, 'min-w-0']" data-testid="questa-importazione">
+                    <div :class="TESTA_RIQUADRO"><h2 class="text-sm font-semibold text-foreground">Questa importazione</h2></div>
+                    <dl class="space-y-1 px-4 pb-3.5 text-[13px] leading-snug md:px-5">
+                        <div v-if="props.lotto.condominio" class="flex items-baseline justify-between gap-3">
+                            <dt class="text-muted-foreground">Condominio</dt><dd class="min-w-0 text-right font-medium break-words text-foreground">{{ props.lotto.condominio }}</dd>
+                        </div>
+                        <div v-if="props.lotto.completato_at" class="flex items-baseline justify-between gap-3">
+                            <dt class="text-muted-foreground">{{ finita || annullata ? 'Finita il' : 'Interrotta il' }}</dt><dd class="text-right font-medium text-foreground tabular-nums">{{ props.lotto.completato_at }}</dd>
+                        </div>
+                        <div class="flex items-baseline justify-between gap-3">
+                            <dt class="text-muted-foreground">Lotto</dt><dd class="text-right font-medium text-foreground tabular-nums">{{ props.lotto.riferimento }}</dd>
+                        </div>
+                    </dl>
+                </section>
             </div>
-          </template>
 
-          <!--
-            ⛔ Non si può: si dice **perché**, e cosa fare al posto suo. Mai un pulsante grigio
-            senza spiegazione — una diagnosi senza cura lascia l'amministratore peggio di prima.
-          -->
-          <template v-else>
-            <p class="text-sm text-muted-foreground">
-              <strong class="text-foreground">{{ props.annullamento.motivo }}</strong>
-              {{ props.annullamento.aiuto }}
-            </p>
-            <ul
-              v-if="Object.keys(props.annullamento.impedimenti).length"
-              class="list-inside list-disc pt-1 text-sm text-muted-foreground"
-            >
-              <li v-for="(quante, cosa) in props.annullamento.impedimenti" :key="cosa">
-                {{ quante }} {{ cosa }}
-              </li>
-            </ul>
-          </template>
-        </CardContent>
-      </Card>
+            <BarraIcone :azioni="azioni" @scegli="chiede = true" />
 
-      <div class="flex flex-wrap gap-2 border-t pt-4">
-        <Link v-if="props.lotto.url_condominio" :href="props.lotto.url_condominio">
-          <Button>Vai al condominio</Button>
-        </Link>
-        <a v-if="props.lotto.url_controlli && avvisi.length" :href="props.lotto.url_controlli">
-          <Button variant="outline">Da controllare ({{ avvisi.length }})</Button>
-        </a>
-        <Link :href="route('import.index')">
-          <Button variant="outline">Importa un altro condominio</Button>
-        </Link>
-      </div>
-    </div>
+            <BarraImportazione class="max-lg:hidden">
+                <div class="flex min-w-0 flex-1 items-center gap-2.5" data-testid="esito">
+                    <component :is="icona" class="size-5 shrink-0" :class="coloreIcona" aria-hidden="true" />
+                    <div class="min-w-0 leading-snug">
+                        <h2 class="text-[13px] font-semibold text-foreground">{{ titoloEsito }}</h2>
+                        <p v-if="sottoEsito" class="text-xs break-words text-muted-foreground tabular-nums">{{ sottoEsito }}</p>
+                    </div>
+                </div>
+                <div class="flex flex-wrap gap-2" data-testid="prossimi-passi">
+                    <component
+                        :is="!a.href ? 'button' : a.fuori ? 'a' : Link"
+                        v-for="a in azioni"
+                        :key="a.chiave"
+                        :type="a.href ? undefined : 'button'"
+                        :href="a.href"
+                        :target="a.fuori === 'nuova scheda' ? '_blank' : undefined"
+                        :class="a.nera ? PULSANTE_NERO : PULSANTE_CHIARO"
+                        @click="!a.href && (chiede = true)"
+                    >
+                        <component :is="a.icona" v-if="a.chiave !== 'condominio'" class="size-3.5 shrink-0" aria-hidden="true" />
+                        {{ a.intero }}
+                        <ArrowRight v-if="a.chiave === 'condominio' && a.nera" class="size-3.5 shrink-0" aria-hidden="true" />
+                    </component>
+                </div>
+            </BarraImportazione>
+        </div>
 
-    <ImportGuide v-model:open="mostraGuida" />
-  </AppLayout>
+        <ConfirmDialog
+            v-model="chiede"
+            title="Annullare l'importazione?"
+            confirm-text="Annulla l'importazione"
+            cancel-text="Lascia stare"
+            variant="destructive"
+            :loading="annulla.processing"
+            @confirm="annullaTutto"
+        >
+            <span class="block text-foreground">Sparisce «{{ props.annullamento.condominio ?? props.lotto.condominio }}»{{ siPerde.length ? ', con:' : '.' }}</span>
+            <span v-if="siPerde.length" class="block text-foreground tabular-nums">
+                <span v-for="x in siPerde" :key="x" class="mt-1 block" data-sparisce>• {{ x }}</span>
+            </span>
+            <span v-if="dopo" class="mt-2 block text-foreground tabular-nums" data-testid="fatte-dopo">
+                <span class="block">{{ dopo.titolo }}</span>
+                <span v-for="(x, i) in dopo.righe" :key="i" class="mt-1 block" data-sparisce-dopo>• {{ x }}</span>
+            </span>
+            <span class="mt-2 block">Le persone restano in rubrica se sono anche in un altro condominio o se hanno un accesso al programma. Non si torna indietro: per riaverli dovrai importare di nuovo i file.</span>
+        </ConfirmDialog>
+
+        <ImportGuide v-model:open="mostraGuida" />
+    </AppLayout>
 </template>

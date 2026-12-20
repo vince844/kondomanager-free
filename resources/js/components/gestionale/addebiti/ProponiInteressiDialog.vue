@@ -302,11 +302,11 @@ async function registra() {
                                             <Tooltip>
                                                 <TooltipTrigger as-child>
                                                     <span tabindex="0" role="img" :aria-label="ESEMPIO_CAMBIA" data-testid="info-cambia"
-                                                        class="inline-flex items-center text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300 cursor-help rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400">
-                                                        <Info class="w-3.5 h-3.5" />
+                                                        class="inline-flex items-center cursor-help rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 text-muted-foreground transition-colors hover:text-foreground">
+                                                        <Info class="h-3.5 w-3.5" />
                                                     </span>
                                                 </TooltipTrigger>
-                                                <TooltipContent class="max-w-80 text-xs leading-snug"><p>{{ ESEMPIO_CAMBIA }}</p></TooltipContent>
+                                                <TooltipContent><p>{{ ESEMPIO_CAMBIA }}</p></TooltipContent>
                                             </Tooltip>
                                         </TooltipProvider>
                                         <Input v-if="!conTasso(r.chiave)" v-model="cambiate[r.chiave]" inputmode="decimal" class="h-6 w-[80px] text-xs" :aria-label="`La cifra da registrare per ${r.rata}`" data-testid="cifra-cambiata" />

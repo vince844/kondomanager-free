@@ -7,6 +7,28 @@ e il progetto adotta il [Versionamento Semantico](https://semver.org/lang/it/).
 
 ---
 
+## [1.13.0-beta.5] - Lo studio nella grafica nuova e il portale dei condòmini rifatto, con «La mia posizione», le assemblee e la delega
+
+**Tocca il database.** L'aggiornamento esegue da solo undici migrazioni nuove e due delle impostazioni; nessuna cifra registrata cambia.
+- **Tre registri nuovi, vuoti**: le richieste dei condòmini allo studio, i giri del pianificatore degli ultimi 30 giorni e i documenti aperti dal portale.
+- **Colonne vuote** per «Dove» e per i giorni di presa in carico e di chiusura delle segnalazioni, e per il giorno dell'email delle comunicazioni lette: le righe di prima restano senza.
+- **Le sette categorie di serie dell'agenda** prendono una chiave e un colore; i nomi restano, la descrizione «Auto» diventa una frase, e gli eventi di una categoria «scadenze_amministrative» passano a «Scadenze amministrative».
+- **Che cosa nasce spento**: «I condòmini vedono la loro posizione» nei condomini, «Mostra l'assemblea ai convocati» nelle assemblee, anche già convocate, «Pubblica nel portale» nei verbali e «Mostra i recapiti nella pagina iniziale». Nasce acceso «Deleghe dal portale». Subito dopo l'aggiornamento il portale non mostra l'importo delle rate né le assemblee, finché lo studio non li accende.
+- Nessun permesso nuovo; i requisiti non cambiano. Dopo l'aggiornamento ricarica le pagine già aperte.
+
+**Che cosa fa la beta.**
+- **Le cifre nel portale si accendono per condominio**, nella sezione «Il portale dei condòmini» delle «Impostazioni» del condominio, con «Il conto per i bonifici» da mostrare in «Come pagare». Il credito vale per gestione, come nello studio, e quando il credito di una gestione copre tutto ciò che resta delle sue rate emesse, quelle rate non chiedono il bonifico.
+- **Gli avvisi per email del portale** partono verso l'email con cui il condòmino entra; chi non ha mai scelto riceve l'essenziale: la comunicazione da confermare, la risposta dello studio, la delega e l'esito del bonifico. «Nuova assemblea nel portale» e «Verbale pubblicato» partono una volta per persona, a chi le ha accese.
+- **Con il portale spento** i documenti e le segnalazioni approvati non si pubblicano e non mandano email, come le comunicazioni; per le comunicazioni e le segnalazioni le finestre lo dicono prima del clic.
+- **«Blocca segnalazione»** ferma anche il portale, e un documento del condòmino torna da approvare quando lui ne cambia il file.
+- **Il portale dei condòmini rifatto**: la Casa; «La mia posizione» con rate, versamenti, credito, la copia delle ricevute e l'estratto conto in PDF; la bacheca; le segnalazioni con «Dove»; i documenti nelle cartelle; l'agenda con «Nel mio calendario»; il profilo con «Avvisi per email», «Chiedi una correzione» e «Chiedi di eliminare l'account».
+- **Le assemblee nel portale e la delega**: l'elenco, la convocazione e il verbale pubblicato; la delega data, cambiata o revocata, firmata con l'accesso, con il suo PDF, o a mano.
+- **Lo studio nella grafica nuova**: le pagine fuori dal gestionale; «Da fare» al posto di «Action inbox»; il menu «In alto» o «Di lato»; la dashboard con «Panoramica», «Finanze», «Scadenze», «Monitoraggio», «Pianificatore» e «Azioni»; le azioni sulle righe scelte ed «Esporta» in Excel, CSV e stampa; l'agenda come calendario, con il colore delle categorie; la pagina iniziale con lo studio e «Il logo online».
+- **Le librerie PHP aggiornate per la sicurezza**, proposto e scritto da `SamueleFederici02`: grazie.
+- **Corretto**: le frasi dell'estratto conto e dell'incasso fra due esercizi; le «Scadenze imminenti» con l'ora dello studio e le serie lunghe dell'agenda; il backup fatto su Windows e il percorso dell'installazione nel rapporto dell'errore, segnalati da `SamueleFederici02`; la finestra «Annulla l'importazione» e il rapporto dell'importazione; il filtro per condominio dei commenti; «Benvenuto» che non si salvava la seconda volta; la cancellazione di una data di una serie con un valore che non è una data, proposto e scritto da `SamueleFederici02`: grazie.
+
+---
+
 ## [1.13.0-beta.4] - I versamenti seguono l'ordine delle date con «Rimetti in ordine»; alla chiusura le unità della stessa persona si compensano
 
 **Tocca il database.** L'aggiornamento esegue da solo le due migrazioni nuove: una colonna vuota sulle registrazioni, che lega un versamento registrato di nuovo da «Rimetti in ordine» a quello che sostituisce, e la causale delle righe di fattura che arriva a 1000 caratteri. Nessuna riga che c'è cambia e nessuna cifra registrata cambia. Nessun permesso e nessuna impostazione nuova; i requisiti non cambiano. Dopo l'aggiornamento ricarica le pagine già aperte.

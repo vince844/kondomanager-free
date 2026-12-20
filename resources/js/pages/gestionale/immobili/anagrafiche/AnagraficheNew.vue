@@ -15,15 +15,12 @@ import Alert from '@/components/Alert.vue';
 import PageHeaderGuide from '@/components/PageHeaderGuide.vue';
 import RipartoUsufruttoGuide from '@/components/guides/RipartoUsufruttoGuide.vue';
 import { Button } from '@/components/ui/button';
-import { Plus, LoaderCircle, Info, UserCheck, CalendarDays, Coins, UserPlus, Building2 } from 'lucide-vue-next';
+import { Plus, LoaderCircle, UserCheck, CalendarDays, Coins, UserPlus, Building2 } from 'lucide-vue-next';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import InputError from '@/components/InputError.vue';
 import { Textarea } from '@/components/ui/textarea';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
-import { Separator } from '@/components/ui/separator';
-import { useDateConverter } from '@/composables/useDateConverter';
-import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
 import VueDatePicker from '@vuepic/vue-datepicker';
 import '@vuepic/vue-datepicker/dist/main.css';
 import vSelect from "vue-select";
@@ -33,6 +30,8 @@ import type { Flash } from '@/types/flash';
 import type { Immobile } from '@/types/gestionale/immobili';
 import type { Anagrafica } from '@/types/anagrafiche';
 import type { DropdownType } from '@/types/dropdown';
+import { useDateConverter } from '@/composables/useDateConverter';
+import SuggerimentoDellaI from '@/components/assemblee/convocazione/SuggerimentoDellaI.vue';
 
 const props = defineProps<{
   condominio: Building;
@@ -164,33 +163,18 @@ const submit = (nextRoute: NextRoute = null) => {
                   <div class="sm:col-span-6">
                     <div class="flex items-center gap-1 mb-1.5">
                       <Label for="anagrafica_id">Anagrafica</Label>
-                      <HoverCard>
-                        <HoverCardTrigger as-child>
-                          <button type="button" class="cursor-pointer flex items-center">
-                            <Info class="w-3.5 h-3.5 text-slate-400 hover:text-indigo-500 transition-colors" />
-                          </button>
-                        </HoverCardTrigger>
-                        <HoverCardContent class="w-80 z-50">
-                          <div class="space-y-3">
-                            <h4 class="text-sm font-semibold flex items-center gap-2">
-                              <Info class="w-4 h-4" /> Chi vedi qui?
-                            </h4>
-                            <div class="text-sm space-y-2 text-slate-500">
-                              <p>Mostra le anagrafiche del condominio <strong>senza una titolarità in corso</strong> su questo immobile: chi ha solo periodi chiusi torna selezionabile (vende e ricompra, o resta con un altro ruolo).</p>
-                              <Separator class="my-2"/>
-                              <div class="text-xs">
-                                <span class="font-semibold text-slate-700">Manca qualcuno?</span><br>
-                                <template v-if="puoCreareAnagrafiche">
-                                  Vai in <Link :href="generatePath('anagrafiche')" class="text-indigo-600 hover:underline">gestione anagrafiche</Link> per crearlo e associare il condominio.
-                                </template>
-                                <template v-else>
-                                  Qui compaiono solo le anagrafiche legate a questo condominio.
-                                </template>
-                              </div>
-                            </div>
-                          </div>
-                        </HoverCardContent>
-                      </HoverCard>
+                      <SuggerimentoDellaI titolo="Chi vedi qui?" testo="Mostra le anagrafiche del condominio senza una titolarità in corso su questo immobile: chi ha solo periodi chiusi torna selezionabile (vende e ricompra, o resta con un altro ruolo).">
+                        <p>Mostra le anagrafiche del condominio <strong class="font-semibold">senza una titolarità in corso</strong> su questo immobile: chi ha solo periodi chiusi torna selezionabile (vende e ricompra, o resta con un altro ruolo).</p>
+                        <p class="text-neutral-300">
+                          <span class="font-semibold text-white">Manca qualcuno?</span>
+                          <template v-if="puoCreareAnagrafiche">
+                            Vai in <Link :href="generatePath('anagrafiche')" class="text-white underline underline-offset-2">gestione anagrafiche</Link> per crearlo e associare il condominio.
+                          </template>
+                          <template v-else>
+                            Qui compaiono solo le anagrafiche legate a questo condominio.
+                          </template>
+                        </p>
+                      </SuggerimentoDellaI>
                     </div>
                     
                     <v-select
@@ -229,32 +213,14 @@ const submit = (nextRoute: NextRoute = null) => {
                     <div class="flex items-center gap-1 mb-1.5">
                       <Label for="quota">Quota competenza (%)</Label>
                       
-                      <HoverCard>
-                        <HoverCardTrigger as-child>
-                          <button type="button" class="cursor-pointer flex items-center">
-                            <Info class="w-3.5 h-3.5 text-slate-400 hover:text-indigo-500 transition-colors" />
-                          </button>
-                        </HoverCardTrigger>
-                        <HoverCardContent class="w-80 z-50">
-                          <div class="space-y-3">
-                            <h4 class="text-sm font-semibold flex items-center gap-2">
-                              <Info class="w-4 h-4" /> Quota percentuale interna
-                            </h4>
-                            <div class="text-sm space-y-2 text-slate-500">
-                              <p>
-                                <strong class="text-red-500 dark:text-red-400">Attenzione:</strong> Non inserire qui i millesimi dell'immobile.
-                              </p>
-                              <p>
-                                Questa è la percentuale (da 0 a 100) che indica il "peso" di questo soggetto all'interno dell'appartamento.
-                              </p>
-                              <ul class="list-disc pl-4 space-y-1 text-xs">
-                                <li><strong>Proprietario unico:</strong> 100%</li>
-                                <li><strong>Comproprietari (es. 2 coniugi):</strong> 50% ciascuno</li>
-                              </ul>
-                            </div>
-                          </div>
-                        </HoverCardContent>
-                      </HoverCard>
+                      <SuggerimentoDellaI titolo="Quota percentuale interna" testo="Attenzione: non inserire qui i millesimi dell'immobile. Questa è la percentuale (da 0 a 100) che indica il peso di questo soggetto all'interno dell'appartamento. Proprietario unico: 100%. Comproprietari (es. 2 coniugi): 50% ciascuno.">
+                        <p><strong class="font-semibold text-red-400">Attenzione:</strong> Non inserire qui i millesimi dell'immobile.</p>
+                        <p>Questa è la percentuale (da 0 a 100) che indica il "peso" di questo soggetto all'interno dell'appartamento.</p>
+                        <ul class="list-disc space-y-1 pl-4 text-neutral-300">
+                          <li><strong class="font-semibold text-white">Proprietario unico:</strong> 100%</li>
+                          <li><strong class="font-semibold text-white">Comproprietari (es. 2 coniugi):</strong> 50% ciascuno</li>
+                        </ul>
+                      </SuggerimentoDellaI>
                     </div>
 
                     <Input
@@ -298,32 +264,11 @@ const submit = (nextRoute: NextRoute = null) => {
                     <div class="flex items-center gap-1 mb-1.5">
                       <Label for="data_fine">Data fine competenza (Opzionale)</Label>
                       
-                      <HoverCard>
-                        <HoverCardTrigger as-child>
-                          <button type="button" class="cursor-pointer flex items-center">
-                            <Info class="w-3.5 h-3.5 text-slate-400 hover:text-indigo-500 transition-colors" />
-                          </button>
-                        </HoverCardTrigger>
-                        <HoverCardContent class="w-80 z-50">
-                          <div class="space-y-3">
-                            <h4 class="text-sm font-semibold flex items-center gap-2">
-                              <Info class="w-4 h-4" /> Date di competenza
-                            </h4>
-                            <div class="text-sm space-y-2 text-slate-500">
-                              <p>
-                                Le date servono a documentare il periodo di questa associazione — una compravendita, un cambio inquilino.
-                              </p>
-                              <p>
-                                <strong>Il riparto le legge.</strong> Una data di fine ferma l'addebito a quel giorno; una data di inizio conta solo se c'è un predecessore chiuso sulla stessa unità (senza, la riga vale «da sempre»). Se nel periodo qualcuno cambia, la quota si divide per giorni; per lo straordinario conta invece il giorno della delibera. Un cambio di titolare si registra da «Registra passaggio», non a mano qui.
-                              </p>
-                              <Separator class="my-2"/>
-                              <div class="text-xs text-slate-400 italic">
-                                Lascia il campo vuoto se la persona vive ancora qui.
-                              </div>
-                            </div>
-                          </div>
-                        </HoverCardContent>
-                      </HoverCard>
+                      <SuggerimentoDellaI titolo="Date di competenza" testo="Le date servono a documentare il periodo di questa associazione: una compravendita, un cambio inquilino. Il riparto le legge. Lascia il campo vuoto se la persona vive ancora qui.">
+                        <p>Le date servono a documentare il periodo di questa associazione — una compravendita, un cambio inquilino.</p>
+                        <p><strong class="font-semibold">Il riparto le legge.</strong> Una data di fine ferma l'addebito a quel giorno; una data di inizio conta solo se c'è un predecessore chiuso sulla stessa unità (senza, la riga vale «da sempre»). Se nel periodo qualcuno cambia, la quota si divide per giorni; per lo straordinario conta invece il giorno della delibera. Un cambio di titolare si registra da «Registra passaggio», non a mano qui.</p>
+                        <p class="text-neutral-300">Lascia il campo vuoto se la persona vive ancora qui.</p>
+                      </SuggerimentoDellaI>
                     </div>
 
                     <VueDatePicker

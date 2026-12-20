@@ -94,9 +94,12 @@ test('i filtri uno per uno: tipo, condominio, autore, periodo', function () {
     expect(cpIds($this, $this->admin, ['tipo' => 'segnalazioni']))->toEqualCanonicalizing([$id['s_pub'], $id['s_att'], $id['s_nas']])
         ->and(cpIds($this, $this->admin, ['tipo' => 'comunicazioni']))->toHaveCount(6);
 
-    // Condominio: la segnalazione di Aurora, le comunicazioni a tutti e due i palazzi.
+    // Condominio: il condominio del commento, quello della riga (decisione 1457). Le due comunicazioni sono mandate a tutti e due
+    // i palazzi, ma con Borea restano solo i commenti scritti da Borea; prima venivano anche quelli di Aurora.
     expect(cpIds($this, $this->admin, ['condominio_id' => $this->borea->id]))->toEqualCanonicalizing(
-        [$id['c_aur'], $id['c_aur_att'], $id['c_bor'], $id['c_bor_att'], $id['p_mario'], $id['p_lucia']]
+        [$id['c_bor'], $id['c_bor_att'], $id['p_lucia']]
+    )->and(cpIds($this, $this->admin, ['condominio_id' => $this->aurora->id]))->toEqualCanonicalizing(
+        [$id['s_pub'], $id['s_att'], $id['s_nas'], $id['c_aur'], $id['c_aur_att'], $id['p_mario']]
     );
 
     // Autore: per nome utente.
@@ -109,11 +112,25 @@ test('i filtri uno per uno: tipo, condominio, autore, periodo', function () {
         ->and(cpIds($this, $this->admin, ['dal' => now()->subDays(5)->toDateString()]))->not->toContain($id['s_pub']);
 });
 
-test('la pagina dice i filtri in uso e i condomini', function () {
+test('«Dal» e «Al» contano i giorni di Roma, gli stessi che la riga mostra: un commento delle 00:30 è di quel giorno', function () {
+    $id = cpScenario($this)['id'];
+    $scritto = fn (string $chiave, string $utc) => DB::table('commenti')->where('id', $id[$chiave])->update(['created_at' => $utc]);
+    $scritto('s_pub', '2026-06-30 21:59:59');   // a Roma il 30 giugno, un secondo prima di mezzanotte
+    $scritto('s_att', '2026-06-30 22:30:00');   // a Roma le 00:30 del primo luglio
+    $scritto('s_nas', '2026-07-31 22:00:00');   // a Roma la mezzanotte del primo agosto
+    $delleSegnalazioni = fn (array $date) => cpIds($this, $this->admin, ['tipo' => 'segnalazioni'] + $date);
+
+    expect($delleSegnalazioni(['dal' => '2026-07-01', 'al' => '2026-07-31']))->toBe([$id['s_att']])
+        ->and($delleSegnalazioni(['dal' => '2026-07-01']))->toEqualCanonicalizing([$id['s_att'], $id['s_nas']])
+        ->and($delleSegnalazioni(['al' => '2026-06-30']))->toBe([$id['s_pub']])
+        ->and(collect(cpRighe($this, $this->admin, ['dal' => '2026-07-01', 'al' => '2026-07-01']))->pluck('creato_il')->all())->toBe(['2026-07-01 00:30']);
+});
+
+test('la pagina dice i filtri in uso e i condomini; i parametri di prima diventano linguetta, voci e ricerca (decisioni 940 e 971)', function () {
     cpScenario($this);
     $props = cpProps($this, $this->admin, ['stato' => 'in_attesa', 'tipo' => 'segnalazioni', 'condominio_id' => $this->aurora->id, 'autore' => 'Mario']);
 
-    expect($props['filtri'])->toMatchArray(['stato' => 'in_attesa', 'tipo' => 'segnalazioni', 'condominio_id' => $this->aurora->id, 'autore' => 'Mario'])
+    expect($props['filtri'])->toMatchArray(['stato' => 'in_attesa', 'card' => '', 'filtri' => ['segnalazioni'], 'tipo' => '', 'condominio_id' => $this->aurora->id, 'cerca' => 'Mario'])
         ->and(collect($props['condomini'])->pluck('nome')->all())->toContain('Condominio Aurora', 'Condominio Borea');
 });
 
@@ -141,6 +158,34 @@ test('in una discussione a persone, se il commento non porta un condominio, la c
     $riga = collect(cpRighe($this, $this->admin))->keyBy('id')[$id];
 
     expect($riga)->toMatchArray(['condominio' => 'Condominio Borea', 'discussione_con' => 'Lucia Verdi', 'autore' => $riga['autore']]);
+});
+
+test('il filtro per condominio tiene i commenti che la colonna dice di quel condominio, anche quando il commento non lo porta (decisione 1457)', function () {
+    $sc = cpScenario($this);
+    // La discussione unica di una comunicazione a un palazzo solo: il commento dello studio non porta il condominio.
+    $soloBorea = ccmComunicazione([$this->borea], $this->admin, ['subject' => 'Solo Borea']);
+    $unica = ccmCommentoSalvato($soloBorea, $this->admin, 'Lo studio scrive a Borea', null);
+    // La discussione unica di una comunicazione a due palazzi, senza il condominio: la colonna non ne dice nessuno.
+    $nessuno = ccmCommentoSalvato($sc['c'], $this->admin, 'Lo studio scrive a tutti', null);
+    // La discussione con Lucia (di Borea), senza il condominio: la colonna dice Borea, che è fra i destinatari.
+    $lucia = ccmCommentoSalvato($sc['p'], $this->admin, 'Lo studio risponde a Lucia', null, $this->lucia);
+    // Una comunicazione ad Aurora con Lucia fra le persone: nessun palazzo di Lucia è fra i destinatari, la colonna dice i suoi.
+    $soloAurora = ccmComunicazione([$this->aurora], $this->admin, ['subject' => 'Ad Aurora, anche a Lucia'], [$this->lucia]);
+    $fuori = ccmCommentoSalvato($soloAurora, $this->admin, 'Lo studio risponde a Lucia, fuori dai suoi palazzi', null, $this->lucia);
+
+    $righe = collect(cpRighe($this, $this->admin, ['per_page' => 100]));
+    foreach ([$this->aurora, $this->borea] as $palazzo) {
+        $secondoLaColonna = $righe->filter(fn (array $r) => in_array($palazzo->nome, explode(', ', (string) $r['condominio']), true))->pluck('id')->all();
+
+        expect(cpIds($this, $this->admin, ['condominio_id' => $palazzo->id, 'per_page' => 100]))->toEqualCanonicalizing($secondoLaColonna);
+    }
+
+    $conBorea = cpIds($this, $this->admin, ['condominio_id' => $this->borea->id, 'per_page' => 100]);
+    $conAurora = cpIds($this, $this->admin, ['condominio_id' => $this->aurora->id, 'per_page' => 100]);
+    expect($conBorea)->toContain($unica, $lucia, $fuori)
+        ->and($conAurora)->not->toContain($unica)->not->toContain($lucia)->not->toContain($fuori)
+        ->and($conBorea)->not->toContain($nessuno)
+        ->and($conAurora)->not->toContain($nessuno);
 });
 
 /** Chi vede quali commenti: la regola della scheda, commento per commento. */

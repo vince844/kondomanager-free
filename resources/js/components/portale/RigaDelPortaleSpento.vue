@@ -32,7 +32,7 @@ const puoAccenderlo = computed(() => hasPermission([Permission.MANAGE_GENERAL_SE
             <p class="text-sm leading-snug text-amber-950 dark:text-amber-100">{{ props.testo ?? props.portale.riga }}</p>
         </div>
         <Link v-if="puoAccenderlo" :href="`${props.portale.url_interruttore}#portale-condomini`"
-            class="inline-flex h-8 shrink-0 items-center justify-center rounded-md border border-amber-300 bg-white px-3 text-xs font-medium text-amber-900 shadow-sm hover:bg-amber-100 dark:border-amber-800 dark:bg-slate-900 dark:text-amber-200 dark:hover:bg-slate-800"
+            class="inline-flex h-8 shrink-0 items-center justify-center rounded-md border border-amber-300 bg-white px-3 text-xs font-medium text-amber-900 shadow-sm hover:bg-amber-100 dark:border-amber-800 dark:bg-neutral-900 dark:text-amber-200 dark:hover:bg-neutral-800"
             data-testid="accendi-il-portale">Accendi il portale</Link>
         <p v-else class="shrink-0 text-xs text-amber-800 dark:text-amber-300" data-testid="chi-accende-il-portale">Lo accende chi gestisce le impostazioni dello studio.</p>
     </div>

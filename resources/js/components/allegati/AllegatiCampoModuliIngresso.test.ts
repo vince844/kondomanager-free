@@ -12,9 +12,9 @@
  *   (una foto da 12 megapixel decodificata occupa circa 48 MB, e un telefono con poca memoria chiude la scheda del browser).
  * - F2: dove il puntatore è un dito i pulsanti sono alti almeno 40 px (`pointer-coarse:h-10` / `pointer-coarse:min-h-10`).
  * - F3: «Preparo le foto…» sta in una regione `role="status"`, che i lettori di schermo annunciano.
- * - Decisione 484: nella forma «zona» (il riquadro «Allegati» della scheda) accanto alla barra «Aggiungi allegati» c'è un tasto
- *   «Foto», solo dove lo schermo si tocca, con il nome «Scatta una foto» per chi non vede, che apre il campo della fotocamera e
- *   passa dalla stessa preparazione. La barra resta un pulsante a sé: niente pulsanti dentro pulsanti. Al computer non c'è.
+ * - Decisione 484: nella forma «zona» c'è il pulsante «Scatta una foto», solo dove lo schermo si tocca, che apre il campo della fotocamera e
+ *   passa dalla stessa preparazione. Dalla 1.13.0-beta.5 (decisione 1462 (2)) sta dentro il riquadro comune «Seleziona i file», sotto l'etichetta
+ *   e fuori da lei: niente pulsanti dentro l'etichetta che apre la scelta dei file. Al computer non c'è.
  *
  * Che cosa non copre: l'altezza vera in pixel (jsdom non disegna: si guardano le classi), la fotocamera vera e la ricodifica
  * (`preparaImmagine()` qui è finta; la prova `resources/js/lib/allegati/preparaImmagine.test.ts`), l'annuncio vero di un lettore
@@ -148,23 +148,20 @@ describe('F3 — «Preparo le foto…» si annuncia', () => {
     });
 });
 
-describe('Decisione 484 — il tasto «Foto» accanto alla barra del riquadro della scheda', () => {
-    test('con lo schermo touch c\'è, accanto alla barra e fuori da lei, con il nome «Scatta una foto», e apre la fotocamera', async () => {
+describe('Decisione 484 — «Scatta una foto» dentro il riquadro «Seleziona i file»', () => {
+    test('con lo schermo touch c\'è, dentro il riquadro e fuori dalla sua etichetta, con la scritta «Scatta una foto», e apre la fotocamera', async () => {
         const w = monta({ aspetto: 'zona' });
-        const barra = w.get('[data-zona-allegati]');
+        const riquadro = w.get('[data-zona-allegati]');
         const tasto = tastoFotoZona(w);
 
         expect(tasto.exists()).toBe(true);
         expect(tasto.attributes('type')).toBe('button');
-        expect(tasto.attributes('aria-label')).toBe('allegati.upload.take_photo');
-        expect(tasto.text()).toContain('allegati.upload.photo_short');
-        // Niente pulsanti dentro pulsanti: la barra e il tasto sono fratelli nella stessa riga.
-        expect(barra.find('button').exists()).toBe(false);
-        expect(tasto.element.parentElement).toBe(barra.element.parentElement);
-        // Alto quanto la barra (la riga li stira insieme), almeno 40 px, con lo stesso tratteggio.
-        expect(tasto.classes()).toEqual(expect.arrayContaining(['border-dashed', 'min-h-10']));
-        expect(barra.classes()).toContain('min-h-10');
-        expect(barra.element.parentElement!.className).toContain('items-stretch');
+        expect(tasto.text()).toBe('allegati.upload.take_photo');
+        // Dentro il riquadro, ma niente pulsanti dentro l'etichetta che apre la scelta dei file: toccarlo apre solo la fotocamera.
+        expect(riquadro.element.contains(tasto.element)).toBe(true);
+        expect(riquadro.get('label').find('button').exists()).toBe(false);
+        // Dove il puntatore è un dito, almeno 40 px (decisione 296, F2).
+        expect(tasto.classes()).toContain('pointer-coarse:h-10');
 
         expect(campoFoto(w).exists()).toBe(true);
         expect(campoFoto(w).attributes('accept')).toBe('image/*');
@@ -194,11 +191,14 @@ describe('Decisione 484 — il tasto «Foto» accanto alla barra del riquadro de
         await flushPromises();
 
         expect(preparazione.fn).toHaveBeenCalledTimes(1);
-        expect(w.get('[data-zona-allegati]').attributes('disabled')).toBeDefined();
+        // Mentre si prepara, il riquadro è spento (e il suo campo file) e il tasto pure.
+        expect(w.get('[data-zona-allegati]').attributes('aria-disabled')).toBe('true');
+        expect(campoFile(w).attributes('disabled')).toBeDefined();
         expect(tastoFotoZona(w).attributes('disabled')).toBeDefined();
         finisci(file('pronta.jpg'));
         await flushPromises();
-        expect(w.get('[data-zona-allegati]').attributes('disabled')).toBeUndefined();
+        expect(w.get('[data-zona-allegati]').attributes('aria-disabled')).toBeUndefined();
+        expect(campoFile(w).attributes('disabled')).toBeUndefined();
         expect(emessi(w)[0].map((f) => f.name)).toEqual(['pronta.jpg']);
     });
 
@@ -206,13 +206,14 @@ describe('Decisione 484 — il tasto «Foto» accanto alla barra del riquadro de
         expect(tastoFotoZona(monta({ aspetto: 'zona', rimasti: 0 })).attributes('disabled')).toBeDefined();
     });
 
-    test('al computer non c\'è: la barra resta com\'è', () => {
+    test('al computer non c\'è: il riquadro ha il titolo e niente sotto l\'etichetta', () => {
         dispositivo(false);
         const w = monta({ aspetto: 'zona' });
 
         expect(tastoFotoZona(w).exists()).toBe(false);
         expect(campoFoto(w).exists()).toBe(false);
-        expect(w.get('[data-zona-allegati]').text()).toContain('allegati.upload.label');
+        expect(w.get('[data-zona-allegati] [data-titolo]').text()).toBe('allegati.upload.zona_titolo');
+        expect(w.find('[data-sotto-al-riquadro]').exists()).toBe(false);
     });
 
     test('senza le immagini fra i formati non c\'è', () => {

@@ -7,6 +7,7 @@ namespace App\Http\Requests\Segnalazione;
 
 use App\Traits\OrdinaElenco;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\DB;
 
 class SegnalazioneIndexRequest extends FormRequest
 {
@@ -23,8 +24,8 @@ class SegnalazioneIndexRequest extends FormRequest
             'created_at'   => 'created_at',
             'condominio'   => fn () => \App\Models\Condominio::select('nome')
                 ->whereColumn('condomini.id', 'segnalazioni.condominio_id'),
-            'stato'        => 'stato',
-            'priority'     => 'priority',
+            'stato'        => fn () => DB::raw("CASE stato WHEN 'aperta' THEN 3 WHEN 'in lavorazione' THEN 2 WHEN 'chiusa' THEN 1 ELSE 0 END"),
+            'priority'     => fn () => DB::raw("CASE priority WHEN 'urgente' THEN 4 WHEN 'alta' THEN 3 WHEN 'media' THEN 2 WHEN 'bassa' THEN 1 ELSE 0 END"),
             'is_published' => 'is_published',
             'assegnata_a'  => fn () => \App\Models\User::select('name')
                 ->whereColumn('users.id', 'segnalazioni.assigned_to'),
@@ -58,6 +59,7 @@ class SegnalazioneIndexRequest extends FormRequest
             'condominio_id.*'   => ['integer'],
             'visibility'        => ['nullable', 'array'],
             'visibility.*'      => ['string', 'in:published,draft,pending,private'],
+            'solo_private'      => ['sometimes', 'boolean'],
             'assegnazione'      => ['sometimes', 'array'],
             'assegnazione.*'    => ['string', 'regex:/^(mie|nessuno|[0-9]+)$/'],
             'search'            => ['nullable', 'string'],

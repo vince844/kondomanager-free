@@ -75,7 +75,8 @@ final class ImportVerificaService
      *     esiti: array<string, EsitoVerifica>,
      *     letture: list<array{file: string, tipo: string, righe: int}>,
      *     dichiaratoDaiFile: bool,
-     *     saldiDaAssegnare: list<array{chiave: string, saldo: CanonicalSaldo, candidate: array<string, list<string>>, consigliata: string|null, compare_in: int}>
+     *     saldiDaAssegnare: list<array{chiave: string, saldo: CanonicalSaldo, candidate: array<string, list<string>>, consigliata: string|null, compare_in: int}>,
+     *     nomiDivisi: list<array{chiave: string, nome: string, pezzi: list<string>}>
      * }
      */
     public function verifica(ImportBatch $batch): array
@@ -177,7 +178,9 @@ final class ImportVerificaService
         $dichiaratoDaiFile = ($canonici[LivelloCondominio::CHIAVE] ?? null) !== null;
 
         $canonici = $this->applicaDestinazione($batch, $canonici);
-        $canonici = $this->applicaDecisioni($batch, $canonici);
+        // I nomi doppi già divisi: dopo la divisione nel file non ci sono più, e la schermata di conferma deve poter tornare indietro.
+        $nomiDivisi = [];
+        $canonici = $this->applicaDecisioni($batch, $canonici, $nomiDivisi);
 
         // I saldi il cui numero corrisponde a più unità: l'amministratore sceglie l'unità nella schermata di conferma, e la scelta presa
         // porta il saldo sull'unità scelta prima che lo legga chiunque altro (la ricerca dei saldi che non entrano, la conferma).
@@ -224,7 +227,7 @@ final class ImportVerificaService
                     'Nessuno dei file caricati dice a quale condominio appartengono.',
                     'Il nome del condominio e il codice fiscale stanno nella testata delle stampe '
                     .'esportate da Danea, non negli export «Import/Export tramite Excel», che sono '
-                    .'elenchi senza intestazione. Puoi indicare qui sotto in quale condominio '
+                    .'elenchi senza intestazione. Puoi indicare in questa pagina in quale condominio '
                     .'importarli, oppure aggiungere una stampa che porti la testata — il '
                     .'«Consuntivo ripartizioni per unità» è quella giusta, e serve anche per i saldi.',
                 ));
@@ -311,7 +314,7 @@ final class ImportVerificaService
 
         $esiti = $this->togliDecisioniPrese($batch, $esiti);
 
-        return compact('canonici', 'esiti', 'letture', 'dichiaratoDaiFile', 'saldiDaAssegnare');
+        return compact('canonici', 'esiti', 'letture', 'dichiaratoDaiFile', 'saldiDaAssegnare', 'nomiDivisi');
     }
 
     /** I codici delle cose che esistono già in archivio: gli stessi che i livelli danno scrivendo, quando la decisione manca. */
@@ -1017,7 +1020,12 @@ final class ImportVerificaService
         return $canonici;
     }
 
-    private function applicaDecisioni(ImportBatch $batch, array $canonici): array
+    /**
+     * @param  array<string, mixed>  $canonici
+     * @param  list<array{chiave: string, nome: string, pezzi: list<string>}>  $nomiDivisi  i nomi doppi che la decisione «Dividi in due» ha diviso
+     * @return array<string, mixed>
+     */
+    private function applicaDecisioni(ImportBatch $batch, array $canonici, array &$nomiDivisi): array
     {
         $decisioni = $batch->decisioni ?? [];
 
@@ -1049,6 +1057,7 @@ final class ImportVerificaService
             }
 
             unset($soggetti[$chiaveSoggetto]);
+            $nomiDivisi[] = ['chiave' => $chiaveSoggetto, 'nome' => $originale->nome, 'pezzi' => $pezzi];
             $nuove = [];
 
             foreach ($pezzi as $i => $nome) {

@@ -12,6 +12,7 @@ use App\Http\Requests\Fornitore\Anagrafica\CreateFornitoreAnagraficaRequest;
 use App\Http\Resources\Anagrafica\AnagraficaConIndirizzoResource;
 use App\Models\Anagrafica;
 use App\Models\Fornitore;
+use App\Support\Fornitori\TestaDelFornitore;
 use App\Traits\HandleFlashMessages;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Inertia\Inertia;
@@ -31,13 +32,11 @@ class FornitoreAnagraficaController extends Controller
     use HandleFlashMessages;
 
     /**
-     * Display a listing of anagrafiche associated with a supplier.
+     * I referenti del fornitore, con la finestra «Aggiungi un referente» chiusa (decisione 947).
      *
-     * Loads all references (anagrafiche) linked to the specified supplier
-     * through the many-to-many relationship in the anagrafica_fornitore pivot table.
+     * Le persone che si possono scegliere e i ruoli arrivano solo quando la finestra si apre: la pagina li chiede con
+     * `router.reload({ only: ['anagrafiche'] })`, e la rubrica intera non viaggia con ogni apertura della linguetta.
      *
-     * @param Fornitore $fornitore The supplier whose references to display
-     * @return Response The Inertia view with the list of anagrafiche
      * @since v1.8.0
      */
     public function index(Fornitore $fornitore): Response
@@ -45,41 +44,58 @@ class FornitoreAnagraficaController extends Controller
         // I referenti si leggono con la scheda del fornitore, e si aggiungono e si tolgono modificandolo (Coda 402).
         Gate::authorize('view', $fornitore);
 
-        $fornitore->loadMissing(['referenti' => function($query) use ($fornitore) {
-            $query->where('fornitore_id', $fornitore->id);
-        }]);
-
-        return Inertia::render('fornitori/anagrafiche/AnagraficheList', [
-            'fornitore' => $fornitore,
-        ]);
+        return $this->pagina($fornitore, aggiunta: false);
     }
 
     /**
-     * Show the form for associating a new anagrafica with the supplier.
+     * L'indirizzo di «Aggiungi referente» di prima: apre la stessa pagina dei referenti con la finestra già aperta
+     * (decisione 947 (2)), così un segnalibro o un collegamento vecchio continua a portare dove serve.
      *
-     * Retrieves all anagrafiche that are NOT yet associated with the current
-     * supplier, allowing the user to select and associate new references.
-     *
-     * @param Fornitore $fornitore The supplier to associate the anagrafica with
-     * @return Response The Inertia view with the creation form
      * @since v1.8.0
      */
     public function create(Fornitore $fornitore): Response
     {
         Gate::authorize('update', $fornitore);
 
-        // Get all anagrafiche that are NOT associated with this supplier
-        $availableAnagrafiche = Anagrafica::whereDoesntHave('fornitori', function($query) use ($fornitore) {
-            $query->where('fornitore_id', $fornitore->id);
-        })->get(['id', 'nome', 'indirizzo']);
+        return $this->pagina($fornitore, aggiunta: true);
+    }
 
-        return Inertia::render('fornitori/anagrafiche/AnagraficheNew', [
-            'fornitore'   => $fornitore,
-            // La tendina mostra il nome e, sotto, l'indirizzo (Coda 408).
-            'anagrafiche' => AnagraficaConIndirizzoResource::collection($availableAnagrafiche),
-            // Dall'enum e non da una lista scritta a mano nella pagina: la stessa lista serve anche
-            // alla creazione del fornitore, e due copie che divergono le nota qualcuno, tre no.
+    /**
+     * La pagina «Referenti»: le persone legate al fornitore con il loro ruolo, i recapiti e se hanno un accesso.
+     */
+    private function pagina(Fornitore $fornitore, bool $aggiunta): Response
+    {
+        $referenti = $fornitore->referenti()
+            ->orderBy('nome')
+            ->get(['anagrafiche.id', 'anagrafiche.nome', 'anagrafiche.email', 'anagrafiche.telefono', 'anagrafiche.cellulare', 'anagrafiche.user_id'])
+            ->map(fn (Anagrafica $persona) => [
+                'id'        => $persona->id,
+                'nome'      => $persona->nome,
+                'ruolo'     => RuoloRappresentanteFornitore::tryFrom((string) $persona->pivot->ruolo)?->label()
+                    ?? ($persona->pivot->ruolo ?: null),
+                'email'     => $persona->email,
+                'telefono'  => $persona->telefono,
+                'cellulare' => $persona->cellulare,
+                'ha_accesso' => $persona->user_id !== null,
+            ])
+            ->values();
+
+        // Chi è già referente non compare fra le scelte; la tendina mostra il nome e, sotto, l'indirizzo (Coda 408).
+        $scelte = fn () => AnagraficaConIndirizzoResource::collection(
+            Anagrafica::whereDoesntHave('fornitori', fn ($query) => $query->where('fornitore_id', $fornitore->id))
+                ->orderBy('nome')
+                ->get(['id', 'nome', 'indirizzo'])
+        );
+
+        return Inertia::render('fornitori/anagrafiche/AnagraficheList', [
+            'fornitore'   => ['id' => $fornitore->id, 'ragione_sociale' => $fornitore->ragione_sociale],
+            'testa'       => TestaDelFornitore::per($fornitore),
+            'referenti'   => $referenti,
+            // Dall'enum e non da una lista scritta a mano nella pagina: la stessa lista serve anche alla creazione del
+            // fornitore.
             'ruoli'       => RuoloRappresentanteFornitore::opzioni(),
+            'anagrafiche' => $aggiunta ? $scelte() : Inertia::optional($scelte),
+            'apriAggiunta' => $aggiunta,
         ]);
     }
 

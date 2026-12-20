@@ -7,14 +7,18 @@
  * La scheda «Errori» della pagina «Registri» (1.12.0-beta.14, decisione 698; bozza approvata docs/design/beta14_pagine_errore_grafica_bozza.html, scene
  * 7–9), con le props come le manda `LogsController`:
  * - il cartellino dei nuovi sulla scheda; una riga per errore con lo stato in un badge `rounded-md` con la scritta, il codice, chi ha avvisato;
- * - «Stato» e «Righe» sono menu vSelect, mai un `<select>` del browser;
+ * - «Stato» è il menu dell'elenco delle segnalazioni (decisione 1050 (5); prima vSelect), mai un `<select>` del browser;
  * - «Apri» chiede solo il dettaglio (visita parziale), con l'id nell'indirizzo; il codice intero nella ricerca chiede anche il dettaglio;
  * - la finestra del dettaglio: gli avvisi in cima con la nota, «Copia il rapporto» copia il testo del rapporto, «Scarica il rapporto» porta al file;
+ *   la frase su che cosa resta nel rapporto è l'ultima sezione del corpo, il piede ha solo i pulsanti (decisione 1453);
  * - il codice che non c'è dice dove cercarlo.
  */
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
-import vSelect from 'vue-select';
+import MenuFiltroSelect from '@/components/MenuFiltroSelect.vue';
+import CampoGiorno from '@/components/CampoGiorno.vue';
+import BarraPaginazioneElenco from '@/components/BarraPaginazioneElenco.vue';
 
 const get = vi.fn();
 vi.mock('@inertiajs/vue3', async (importOriginal) => ({
@@ -88,14 +92,17 @@ describe('la scheda «Errori»', () => {
         apri();
         expect(pagina!.text()).toContain('Registri');
         expect(pagina!.find('[data-testid="errori-nuovi"]').text()).toBe('2 nuovi');
-        expect(pagina!.find('[data-testid="scheda-errori"]').classes().join(' ')).toContain('bg-white');
+        expect(pagina!.find('[data-testid="scheda-errori"]').attributes('aria-selected')).toBe('true');
+        expect(pagina!.find('[data-testid="scheda-email"]').attributes('aria-selected')).toBe('false');
     });
 
-    test('la card «Il rapporto» dice ciò che è garantito: niente «dati personali»', () => {
+    test('il rapporto dice ciò che è garantito, niente «dati personali»: dalla decisione 1046 lo dice la guida, non più una card', () => {
         apri();
-        const testo = pagina!.text().replace(/\s+/g, ' ');
-        expect(testo).toContain('Senza password, senza i dati dei moduli e i valori delle query; i nomi scritti nei messaggi possono restare: rileggilo prima di mandarlo.');
-        expect(testo).not.toContain('dati personali');
+        expect(pagina!.text()).not.toContain('dati personali');
+        const guida = readFileSync('resources/js/components/guides/RegistriGuide.vue', 'utf8');
+        expect(guida).toContain('<span>Senza password, senza i dati dei moduli e i valori delle query, senza la nota di chi ha avvisato.</span>');
+        expect(guida).toContain('<span>I nomi scritti nei messaggi possono restare: rileggilo prima di mandarlo.</span>');
+        expect(guida).not.toContain('dati personali');
     });
 
     test('una riga per errore: lo stato in un badge rounded-md con la scritta, il codice, chi ha avvisato, dove è successo', () => {
@@ -113,10 +120,31 @@ describe('la scheda «Errori»', () => {
         expect(righe[1].text()).toContain('Lavoro in background: InviaComunicazione');
     });
 
-    test('«Stato» e «Righe» sono menu vSelect; niente <select> del browser', () => {
+    test('«Stato» è il menu dell\'elenco delle segnalazioni (decisione 1050 (5)): «Tutti gli stati» è il menu vuoto; i giorni nel campo del programma', () => {
         apri();
-        expect(pagina!.findAllComponents(vSelect).length).toBeGreaterThanOrEqual(2);
+        const menu = pagina!.findAllComponents(MenuFiltroSelect);
+        expect(menu.map((m) => m.props('id'))).toEqual(['errori-stato']);
+        expect((menu[0].props('options') as { label: string }[]).map((o) => o.label)).toEqual(['Avvisati', 'Nuovi', 'Visti']);
+        expect(menu[0].props('placeholder')).toBe('Tutti gli stati');
+        expect(menu[0].props('modelValue')).toBeNull();
+        expect(pagina!.findAllComponents(CampoGiorno).map((c) => c.props('id'))).toEqual(['errori-dal', 'errori-al']);
+        expect(pagina!.find('.v-select').exists()).toBe(false);
         expect(pagina!.html()).not.toContain('<select');
+    });
+
+    test('il piede è la barra delle altre pagine (decisione 1046): le righe che il server accetta, le frecce chiedono solo l\'elenco', async () => {
+        apri({ errori: { data: RIGHE, total: 33, current_page: 1, last_page: 4, links: [] } });
+        const barra = pagina!.findComponent(BarraPaginazioneElenco);
+        expect(barra.props('righe')).toEqual([10, 25, 50, 100]);
+        expect(barra.props('meta')).toEqual({ current_page: 1, last_page: 4, total: 33, per_page: 10 });
+        expect(barra.attributes('aria-label')).toBe('Pagine degli errori');
+        await pagina!.find('[data-testid="pagine-errori"] [data-paginazione="successiva"]').trigger('click');
+        const [, dati, opzioni] = get.mock.calls[0];
+        expect(dati).toMatchObject({ scheda: 'errori', errori_page: 2 });
+        expect(opzioni.only).toEqual(['errori', 'erroriFiltri']);
+        barra.vm.$emit('cambia-righe', 25);
+        expect(get.mock.calls[1][1]).toMatchObject({ scheda: 'errori', errori_per_page: 25 });
+        expect(get.mock.calls[1][1].errori_page).toBeUndefined();
     });
 
     test('«Apri» chiede solo il dettaglio, con l\'id nell\'indirizzo, senza ricaricare la pagina', () => {
@@ -166,6 +194,26 @@ describe('la finestra del dettaglio', () => {
         expect(testo).not.toContain('dati personali');
         expect(finestra.querySelectorAll('[data-testid="volta"]')).toHaveLength(2);
         expect(finestra.querySelector('[data-testid="scarica-rapporto"]')!.getAttribute('href')).toBe('/logs/errori/41/rapporto');
+    });
+
+    test('la frase sul rapporto è l\'ultima sezione del corpo, «Il rapporto» dopo «La traccia»; il piede ha solo i tre pulsanti, a destra (decisione 1453)', async () => {
+        apri({ dettaglio: DETTAGLIO });
+        await flushPromises();
+        const finestra = document.body.querySelector('[data-testid="finestra-errore"]')!;
+        const gruppi = [...finestra.querySelectorAll('section[data-gruppo]')].map((s) => s.getAttribute('data-gruppo'));
+        expect(gruppi.at(-1)).toBe('rapporto');
+        expect(gruppi.at(-2)).toBe('traccia');
+        const rapporto = finestra.querySelector('section[data-gruppo="rapporto"]')!;
+        const traccia = finestra.querySelector('section[data-gruppo="traccia"]')!;
+        expect(rapporto.querySelector('h3')!.textContent).toBe('Il rapporto');
+        expect(rapporto.querySelector('h3')!.className).toBe(traccia.querySelector('h3')!.className);
+        expect(rapporto.textContent).toContain('Senza password, senza i dati dei moduli e i valori delle query');
+        expect(rapporto.querySelector('svg')).not.toBeNull();
+
+        const piede = finestra.querySelector('[data-piede-errore]')!;
+        expect(piede.textContent).not.toContain('Senza password');
+        expect(piede.className).toContain('sm:justify-end');
+        expect(piede.querySelectorAll('button, a')).toHaveLength(3);
     });
 
     test('«Copia il rapporto» copia il testo del rapporto e lo dice', async () => {

@@ -13,7 +13,11 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 import { ref, watch } from 'vue';
 import { router } from '@inertiajs/vue3';
 import { Switch } from '@/components/ui/switch';
+import SuggerimentoDellaI from '@/components/assemblee/convocazione/SuggerimentoDellaI.vue';
+import { ADESSO, RIGA, RIQUADRO, SOPRA_INTERRUTTORE, SPIEGAZIONE_RIGA, TESTA_RIQUADRO, TITOLO_RIGA } from './classi';
 import type { PromemoriaDelleConvocazioni } from './tipi';
+
+const ESEMPIO = 'Esempio: con le raccomandate da spedire entro giovedì 03/12, l\'email arriva martedì 01/12 e giovedì 03/12, la mattina.';
 
 const props = defineProps<{ promemoria: PromemoriaDelleConvocazioni }>();
 
@@ -32,21 +36,24 @@ function cambia(v: boolean) {
 </script>
 
 <template>
-    <div class="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950" data-testid="promemoria-convocazioni">
-        <div class="border-b border-slate-100 px-4 py-3.5 sm:px-5 dark:border-slate-800">
-            <h3 class="text-[15px] font-semibold text-slate-900 dark:text-slate-100">I promemoria per email</h3>
-            <p class="mt-0.5 text-sm text-slate-500 dark:text-slate-400">Il programma ti ricorda per email ciò che hai da fare entro un giorno; il compito resta
-                nell'Action inbox.</p>
+    <section :class="RIQUADRO" data-testid="promemoria-convocazioni">
+        <div :class="TESTA_RIQUADRO">
+            <h2 class="text-sm font-semibold text-foreground">I promemoria per email</h2>
+            <p class="text-xs text-muted-foreground">Il programma ti ricorda per email ciò che hai da fare entro un giorno; il compito resta in «Da fare».</p>
         </div>
-        <div class="flex items-start justify-between gap-4 px-4 py-3.5 sm:px-5">
-            <div class="min-w-0 flex-1">
-                <label for="interruttore-promemoria" class="text-sm font-medium text-slate-900 dark:text-slate-100">Promemoria per email delle convocazioni da spedire</label>
-                <p class="mt-0.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">Esempio: con le raccomandate da spedire entro giovedì 03/12, l'email arriva
-                    martedì 01/12 e giovedì 03/12, la mattina.</p>
-                <p class="mt-2 rounded-md bg-slate-50 px-2.5 py-1.5 text-xs leading-snug text-slate-700 dark:bg-slate-800/50 dark:text-slate-300" data-testid="adesso-promemoria">
-                    {{ promemoria.adesso }}</p>
+        <div class="border-t border-border" :class="RIGA">
+            <div :class="SOPRA_INTERRUTTORE">
+                <div class="min-w-0 flex-1">
+                    <div class="mb-1 flex items-center gap-1.5">
+                        <label for="interruttore-promemoria" :class="TITOLO_RIGA">Promemoria per email delle convocazioni da spedire</label>
+                        <SuggerimentoDellaI :testo="ESEMPIO" testid="info-promemoria" />
+                    </div>
+                    <p :class="SPIEGAZIONE_RIGA">Si salva da solo, appena lo muovi: non serve «Salva».</p>
+                </div>
+                <Switch id="interruttore-promemoria" :model-value="acceso" size="sm" class="mt-0.5 shrink-0" data-testid="interruttore-promemoria"
+                    @update:model-value="(v: boolean) => cambia(v)" />
             </div>
-            <Switch id="interruttore-promemoria" :model-value="acceso" data-testid="interruttore-promemoria" @update:model-value="(v: boolean) => cambia(v)" />
+            <p :class="ADESSO" data-testid="adesso-promemoria">{{ promemoria.adesso }}</p>
         </div>
-    </div>
+    </section>
 </template>

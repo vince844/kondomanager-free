@@ -262,6 +262,14 @@ it('chi ha il permesso disfa davvero, e il lotto resta come traccia', function (
         // fondo, `annullato_at` solo una disfatta. Un lotto abbandonato ha la seconda e non la prima.
         ->and($lotto->fresh()->completato_at)->not->toBeNull()
         ->and($lotto->fresh()->annullato_at)->not->toBeNull();
+
+    // Con «Indietro» del browser si torna all'esito: il condominio non c'è più, e da controllare non resta niente.
+    $lotto->fresh()->update(['rapporto' => ['livelli' => [[
+        'livello' => 'soggetti', 'etichetta' => 'Persone', 'creati' => 1, 'uniti' => 0, 'saltati' => 0, 'riuscito' => true, 'saltato' => false, 'prerequisiti_mancanti' => [], 'rilievi' => [],
+        'avvisi' => [['codice' => 'soggetto.cf_mancante', 'messaggio' => 'Senza codice fiscale.', 'rimedio' => null, 'riga' => 1, 'origine' => 'lettura']],
+    ]]]]);
+    $this->get(route('import.esito', $lotto->uuid))->assertOk()
+        ->assertInertia(fn ($p) => $p->where('lotto.stato', 'annullato')->where('lotto.condominio_id', null)->where('controlli', []));
 });
 
 it('distingue «il condominio non c\'è più» da «il condominio esisteva già»', function () {
@@ -371,9 +379,10 @@ it('il verdetto costa lo stesso su un lotto grande e su uno piccolo', function (
     $verdetto = app(AnnullamentoImportazione::class)->verdetto($lotto->fresh());
 
     expect($verdetto->conteggi['soggetti'])->toBe(60)
-        // Una query per ogni segno di lavoro: con le tre tabelle del verbale (1.12.0-beta.13) sono 27, e la soglia sale a 30. Sessanta righe una alla volta
-        // non ci starebbero comunque.
-        ->and($query)->toBeLessThan(30,
+        // Una query per ogni segno di lavoro: con le tre tabelle del verbale (1.12.0-beta.13) sono 27, e la soglia sale a 30. Una in più cerca le
+        // importazioni fatte dopo nello stesso condominio (decisione 1445 (1)), e la soglia sale a 31. Sessanta righe una alla volta non ci
+        // starebbero comunque.
+        ->and($query)->toBeLessThan(31,
             "Il verdetto è costato {$query} query su 61 item: sta risolvendo una riga alla volta."
         );
 });

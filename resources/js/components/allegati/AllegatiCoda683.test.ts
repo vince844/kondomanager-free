@@ -45,7 +45,6 @@ const PAGINE = {
     'comunicazioni/ComunicazioniNew': () => import('@/pages/comunicazioni/ComunicazioniNew.vue'),
     'comunicazioni/user/ComunicazioniNew': () => import('@/pages/comunicazioni/user/ComunicazioniNew.vue'),
     'segnalazioni/SegnalazioniNew': () => import('@/pages/segnalazioni/SegnalazioniNew.vue'),
-    'segnalazioni/user/SegnalazioniNew': () => import('@/pages/segnalazioni/user/SegnalazioniNew.vue'),
 };
 
 describe('Coda 683 (1) — i moduli di creazione dicono il limite vero', () => {

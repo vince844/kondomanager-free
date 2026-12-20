@@ -1,0 +1,1839 @@
+{
+  "_nota": "Dati di prova delle assemblee del portale (compito 2). Persone, palazzi, assemblee e deleghe sono inventati (le segnalazioni, dal compito 5, stanno in segnalazioni.casi.json); gli indirizzi portano all'anteprima (routes/anteprima_portale.php) o a file che il core scriverà, con id da 990000 in su che non esistono in nessun database. I palazzi sono quelli di posizione.casi.json, con gli stessi id. Il mondo dei dati è al 22/11/2026: l'assemblea di Via Roma 12 del 15/12 è convocata. «delegabili» è dell'anteprima: la ricerca restituisce solo id, nome e scala; «pieno» dice quale delegato ha già il quinto, e non arriva mai al browser. Dalla tappa 15 (1.13.0-beta.5) le righe dell'elenco e i passi seguono il contratto del server: `passi` con `fatto`, `tu`, `puo_delegare`; i documenti, le segnalazioni dei punti, «Per farti un'idea» e il seguito restano nei dati ma il server per ora manda null o vuoto.",
+  "palazzi": {
+    "1": {
+      "nome": "Condominio dei Tigli",
+      "in_arrivo": [],
+      "anni": [],
+      "delegabili": []
+    },
+    "2": {
+      "nome": "Condominio delle Magnolie",
+      "in_arrivo": [
+        {
+          "id": 990802,
+          "tipo": "straordinaria",
+          "stato": "convocata",
+          "giorno": "2027-01-09",
+          "prima": {
+            "giorno": "2027-01-08",
+            "ora": "10:00"
+          },
+          "seconda": {
+            "giorno": "2027-01-09",
+            "ora": "10:00"
+          },
+          "luogo": "sala condominiale, Via delle Magnolie 3",
+          "convocazione": null,
+          "punti": [
+            {
+              "numero": 1,
+              "titolo": "Sostituzione della caldaia centrale",
+              "breve": "Caldaia",
+              "riservato": false,
+              "documenti": [
+                {
+                  "id": 99080211,
+                  "nome": "Preventivo Termotecnica (PDF)",
+                  "url": "/user/assemblee/990802/documenti/99080211"
+                }
+              ],
+              "segnalazione": null
+            },
+            {
+              "numero": 2,
+              "titolo": "Ripartizione della spesa della caldaia",
+              "breve": "Riparto",
+              "riservato": false,
+              "documenti": [],
+              "segnalazione": null
+            }
+          ],
+          "passi": [
+            {
+              "chiave": "convocata",
+              "giorno": null,
+              "fatto": true
+            },
+            {
+              "chiave": "svolta",
+              "giorno": null,
+              "fatto": false
+            },
+            {
+              "chiave": "verbale",
+              "giorno": null,
+              "fatto": false
+            }
+          ],
+          "tu": {
+            "come": "non_accettata",
+            "delegato": "Lucia Bianchi"
+          },
+          "puo_delegare": true,
+          "href": "/user/assemblee/990802",
+          "delega_href": "/user/assemblee/990802?delega=1"
+        }
+      ],
+      "anni": [
+        {
+          "anno": "2026",
+          "assemblee": [
+            {
+              "id": 990803,
+              "tipo": "ordinaria",
+              "stato": "chiusa",
+              "giorno": "2026-10-20",
+              "punti": 4,
+              "tenuta_in": "seconda",
+              "prima_deserta": false,
+              "passi": [
+                {
+                  "chiave": "convocata",
+                  "giorno": "2026-10-02",
+                  "fatto": true
+                },
+                {
+                  "chiave": "svolta",
+                  "giorno": "2026-10-20",
+                  "fatto": true
+                },
+                {
+                  "chiave": "verbale",
+                  "giorno": "2026-10-27",
+                  "fatto": true
+                }
+              ],
+              "tu": {
+                "come": "in_sala",
+                "delegato": null
+              },
+              "href": "/user/assemblee/990803"
+            }
+          ]
+        }
+      ],
+      "delegabili": [
+        {
+          "id": 990866,
+          "nome": "Lucia Bianchi",
+          "scala": "scala A",
+          "pieno": true
+        },
+        {
+          "id": 990867,
+          "nome": "Paolo Bianco",
+          "scala": "scala B",
+          "pieno": false
+        },
+        {
+          "id": 990868,
+          "nome": "Giulia Esposito",
+          "scala": null,
+          "pieno": false
+        }
+      ]
+    },
+    "3": {
+      "nome": "Condominio degli Oleandri",
+      "in_arrivo": [],
+      "anni": [],
+      "delegabili": []
+    },
+    "4": {
+      "nome": "Condominio dei Pini",
+      "in_arrivo": [],
+      "anni": [
+        {
+          "anno": "2026",
+          "assemblee": [
+            {
+              "id": 990804,
+              "tipo": "straordinaria",
+              "stato": "chiusa",
+              "giorno": "2026-11-05",
+              "punti": 2,
+              "tenuta_in": "seconda",
+              "prima_deserta": false,
+              "passi": [
+                {
+                  "chiave": "convocata",
+                  "giorno": "2026-10-20",
+                  "fatto": true
+                },
+                {
+                  "chiave": "svolta",
+                  "giorno": "2026-11-05",
+                  "fatto": true
+                },
+                {
+                  "chiave": "verbale",
+                  "giorno": "2026-11-12",
+                  "fatto": true
+                }
+              ],
+              "tu": {
+                "come": "per_delega",
+                "delegato": "Carlo Ferri"
+              },
+              "href": "/user/assemblee/990804"
+            }
+          ]
+        }
+      ],
+      "delegabili": []
+    },
+    "5": {
+      "nome": "Condominio dei Cedri",
+      "in_arrivo": [],
+      "anni": [],
+      "delegabili": []
+    },
+    "6": {
+      "nome": "Condominio Via Roma 12",
+      "in_arrivo": [
+        {
+          "id": 990801,
+          "tipo": "ordinaria",
+          "stato": "convocata",
+          "giorno": "2026-12-15",
+          "prima": {
+            "giorno": "2026-12-14",
+            "ora": "08:00"
+          },
+          "seconda": {
+            "giorno": "2026-12-15",
+            "ora": "18:30"
+          },
+          "luogo": "sala condominiale, Via Roma 12",
+          "convocazione": {
+            "mezzo": "pec",
+            "spedita": "2026-11-20",
+            "consegnata_il": "2026-11-20",
+            "consegnata_alle": "10:42",
+            "avviso_url": "/user/assemblee/990801/avviso"
+          },
+          "punti": [
+            {
+              "numero": 1,
+              "titolo": "Approvazione del rendiconto dell'esercizio 2025/2026",
+              "breve": "Rendiconto",
+              "riservato": false,
+              "documenti": [
+                {
+                  "id": 99080111,
+                  "nome": "Rendiconto (PDF)",
+                  "url": "/user/assemblee/990801/documenti/99080111"
+                },
+                {
+                  "id": 99080112,
+                  "nome": "Riparto (PDF)",
+                  "url": "/user/assemblee/990801/documenti/99080112"
+                },
+                {
+                  "id": 99080113,
+                  "nome": "Nota sintetica (PDF)",
+                  "url": "/user/assemblee/990801/documenti/99080113"
+                }
+              ],
+              "segnalazione": null
+            },
+            {
+              "numero": 2,
+              "titolo": "Approvazione del preventivo dell'esercizio 2026/2027",
+              "breve": "Preventivo",
+              "riservato": false,
+              "documenti": [
+                {
+                  "id": 99080121,
+                  "nome": "Preventivo (PDF)",
+                  "url": "/user/assemblee/990801/documenti/99080121"
+                }
+              ],
+              "segnalazione": null
+            },
+            {
+              "numero": 3,
+              "titolo": "Rifacimento del manto del tetto: scelta del preventivo",
+              "breve": "Tetto",
+              "riservato": false,
+              "documenti": [
+                {
+                  "id": 99080131,
+                  "nome": "Preventivo Edil Rossi (PDF)",
+                  "url": "/user/assemblee/990801/documenti/99080131"
+                },
+                {
+                  "id": 99080132,
+                  "nome": "Preventivo Tetti Sicuri (PDF)",
+                  "url": "/user/assemblee/990801/documenti/99080132"
+                }
+              ],
+              "segnalazione": null
+            },
+            {
+              "numero": 4,
+              "titolo": "Riparazione del portone d'ingresso",
+              "breve": "Portone",
+              "riservato": false,
+              "documenti": [],
+              "segnalazione": {
+                "id": 990933,
+                "titolo": "Il portone non chiude",
+                "giorno": "2026-11-03",
+                "href": "/user/segnalazioni/990933"
+              }
+            },
+            {
+              "numero": 5,
+              "titolo": "Regole per l'uso del cortile",
+              "breve": "Cortile",
+              "riservato": false,
+              "documenti": [],
+              "segnalazione": null
+            },
+            {
+              "numero": 6,
+              "titolo": "Una questione legale del condominio",
+              "breve": "Questione legale",
+              "riservato": true,
+              "documenti": [],
+              "segnalazione": null
+            },
+            {
+              "numero": 7,
+              "titolo": "Conferma dell'amministratore",
+              "breve": "Amministratore",
+              "riservato": false,
+              "documenti": [],
+              "segnalazione": null
+            },
+            {
+              "numero": 8,
+              "titolo": "Varie ed eventuali",
+              "breve": "Varie",
+              "riservato": false,
+              "documenti": [],
+              "segnalazione": null
+            }
+          ],
+          "passi": [
+            {
+              "chiave": "convocata",
+              "giorno": "2026-11-20",
+              "fatto": true
+            },
+            {
+              "chiave": "svolta",
+              "giorno": null,
+              "fatto": false
+            },
+            {
+              "chiave": "verbale",
+              "giorno": null,
+              "fatto": false
+            }
+          ],
+          "tu": {
+            "come": "non_data",
+            "delegato": null
+          },
+          "puo_delegare": true,
+          "href": "/user/assemblee/990801",
+          "delega_href": "/user/assemblee/990801?delega=1"
+        }
+      ],
+      "anni": [
+        {
+          "anno": "2026",
+          "assemblee": [
+            {
+              "id": 990811,
+              "tipo": "straordinaria",
+              "stato": "chiusa",
+              "giorno": "2026-05-12",
+              "punti": 3,
+              "tenuta_in": "seconda",
+              "prima_deserta": false,
+              "passi": [
+                {
+                  "chiave": "convocata",
+                  "giorno": "2026-04-24",
+                  "fatto": true
+                },
+                {
+                  "chiave": "svolta",
+                  "giorno": "2026-05-12",
+                  "fatto": true
+                },
+                {
+                  "chiave": "verbale",
+                  "giorno": "2026-05-18",
+                  "fatto": true
+                }
+              ],
+              "tu": {
+                "come": "in_sala",
+                "delegato": null
+              },
+              "href": "/user/assemblee/990811"
+            },
+            {
+              "id": 990812,
+              "tipo": "ordinaria",
+              "stato": "chiusa",
+              "giorno": "2026-03-20",
+              "punti": 6,
+              "tenuta_in": "seconda",
+              "prima_deserta": false,
+              "passi": [
+                {
+                  "chiave": "convocata",
+                  "giorno": "2026-03-05",
+                  "fatto": true
+                },
+                {
+                  "chiave": "svolta",
+                  "giorno": "2026-03-20",
+                  "fatto": true
+                },
+                {
+                  "chiave": "verbale",
+                  "giorno": "2026-03-27",
+                  "fatto": true
+                }
+              ],
+              "tu": {
+                "come": "per_delega",
+                "delegato": "Lucia Bianchi"
+              },
+              "href": "/user/assemblee/990812"
+            }
+          ]
+        },
+        {
+          "anno": "2025",
+          "assemblee": [
+            {
+              "id": 990813,
+              "tipo": "ordinaria",
+              "stato": "chiusa",
+              "giorno": "2025-04-10",
+              "punti": 5,
+              "tenuta_in": "seconda",
+              "prima_deserta": true,
+              "passi": [
+                {
+                  "chiave": "convocata",
+                  "giorno": "2025-03-20",
+                  "fatto": true
+                },
+                {
+                  "chiave": "svolta",
+                  "giorno": "2025-04-10",
+                  "fatto": true
+                },
+                {
+                  "chiave": "verbale",
+                  "giorno": "2025-04-15",
+                  "fatto": true
+                }
+              ],
+              "tu": {
+                "come": "assente",
+                "delegato": null
+              },
+              "href": "/user/assemblee/990813"
+            }
+          ]
+        }
+      ],
+      "delegabili": [
+        {
+          "id": 990861,
+          "nome": "Lucia Bianchi",
+          "scala": "scala A",
+          "pieno": false
+        },
+        {
+          "id": 990862,
+          "nome": "Paolo Bianco",
+          "scala": "scala B",
+          "pieno": true
+        },
+        {
+          "id": 990863,
+          "nome": "Giulia Esposito",
+          "scala": "scala A",
+          "pieno": false
+        },
+        {
+          "id": 990864,
+          "nome": "Anna Verdi",
+          "scala": "scala C",
+          "pieno": false
+        },
+        {
+          "id": 990865,
+          "nome": "Marco Neri",
+          "scala": "scala B",
+          "pieno": false
+        }
+      ]
+    },
+    "7": {
+      "nome": "Condominio dei Larici",
+      "in_arrivo": [],
+      "anni": [
+        {
+          "anno": "2026",
+          "assemblee": [
+            {
+              "id": 990814,
+              "tipo": "ordinaria",
+              "stato": "tenuta",
+              "giorno": "2026-11-18",
+              "punti": 2,
+              "tenuta_in": "seconda",
+              "prima_deserta": false,
+              "passi": [
+                {
+                  "chiave": "convocata",
+                  "giorno": "2026-11-02",
+                  "fatto": true
+                },
+                {
+                  "chiave": "svolta",
+                  "giorno": "2026-11-18",
+                  "fatto": true
+                },
+                {
+                  "chiave": "verbale",
+                  "giorno": null,
+                  "fatto": false
+                }
+              ],
+              "tu": null,
+              "href": "/user/assemblee/990814"
+            },
+            {
+              "id": 990815,
+              "tipo": "straordinaria",
+              "stato": "annullata",
+              "giorno": "2026-10-30",
+              "punti": 1,
+              "tenuta_in": null,
+              "prima_deserta": false,
+              "passi": [
+                {
+                  "chiave": "convocata",
+                  "giorno": "2026-10-10",
+                  "fatto": true
+                },
+                {
+                  "chiave": "annullata",
+                  "giorno": "2026-10-26",
+                  "fatto": true
+                }
+              ],
+              "tu": null,
+              "href": "/user/assemblee/990815"
+            }
+          ]
+        }
+      ],
+      "delegabili": []
+    }
+  },
+  "assemblee": {
+    "990801": {
+      "palazzo": 6,
+      "assemblea": {
+        "id": 990801,
+        "tipo": "ordinaria",
+        "stato": "convocata",
+        "giorno": "2026-12-15",
+        "prima": {
+          "giorno": "2026-12-14",
+          "ora": "08:00"
+        },
+        "seconda": {
+          "giorno": "2026-12-15",
+          "ora": "18:30"
+        },
+        "luogo": "sala condominiale, Via Roma 12",
+        "tenuta_in": null,
+        "annullata_il": null,
+        "convocazione": {
+          "mezzo": "pec",
+          "spedita": "2026-11-20",
+          "consegnata_il": "2026-11-20",
+          "consegnata_alle": "10:42",
+          "avviso_url": "/user/assemblee/990801/avviso"
+        },
+        "punti": [
+          {
+            "numero": 1,
+            "titolo": "Approvazione del rendiconto dell'esercizio 2025/2026",
+            "breve": "Rendiconto",
+            "riservato": false,
+            "documenti": [
+              {
+                "id": 99080111,
+                "nome": "Rendiconto (PDF)",
+                "url": "/user/assemblee/990801/documenti/99080111"
+              },
+              {
+                "id": 99080112,
+                "nome": "Riparto (PDF)",
+                "url": "/user/assemblee/990801/documenti/99080112"
+              },
+              {
+                "id": 99080113,
+                "nome": "Nota sintetica (PDF)",
+                "url": "/user/assemblee/990801/documenti/99080113"
+              }
+            ],
+            "segnalazione": null
+          },
+          {
+            "numero": 2,
+            "titolo": "Approvazione del preventivo dell'esercizio 2026/2027",
+            "breve": "Preventivo",
+            "riservato": false,
+            "documenti": [
+              {
+                "id": 99080121,
+                "nome": "Preventivo (PDF)",
+                "url": "/user/assemblee/990801/documenti/99080121"
+              }
+            ],
+            "segnalazione": null
+          },
+          {
+            "numero": 3,
+            "titolo": "Rifacimento del manto del tetto: scelta del preventivo",
+            "breve": "Tetto",
+            "riservato": false,
+            "documenti": [
+              {
+                "id": 99080131,
+                "nome": "Preventivo Edil Rossi (PDF)",
+                "url": "/user/assemblee/990801/documenti/99080131"
+              },
+              {
+                "id": 99080132,
+                "nome": "Preventivo Tetti Sicuri (PDF)",
+                "url": "/user/assemblee/990801/documenti/99080132"
+              }
+            ],
+            "segnalazione": null
+          },
+          {
+            "numero": 4,
+            "titolo": "Riparazione del portone d'ingresso",
+            "breve": "Portone",
+            "riservato": false,
+            "documenti": [],
+            "segnalazione": {
+              "id": 990933,
+              "titolo": "Il portone non chiude",
+              "giorno": "2026-11-03",
+              "href": "/user/segnalazioni/990933"
+            }
+          },
+          {
+            "numero": 5,
+            "titolo": "Regole per l'uso del cortile",
+            "breve": "Cortile",
+            "riservato": false,
+            "documenti": [],
+            "segnalazione": null
+          },
+          {
+            "numero": 6,
+            "titolo": "Una questione legale del condominio",
+            "breve": "Questione legale",
+            "riservato": true,
+            "documenti": [],
+            "segnalazione": null
+          },
+          {
+            "numero": 7,
+            "titolo": "Conferma dell'amministratore",
+            "breve": "Amministratore",
+            "riservato": false,
+            "documenti": [],
+            "segnalazione": null
+          },
+          {
+            "numero": 8,
+            "titolo": "Varie ed eventuali",
+            "breve": "Varie",
+            "riservato": false,
+            "documenti": [],
+            "segnalazione": null
+          }
+        ],
+        "documenti_url": "/user/assemblee/990801/documenti",
+        "calendario_url": "/user/assemblee/990801/calendario.ics",
+        "delega": {
+          "stato": "non_data",
+          "modificabile": true,
+          "chiusa": null,
+          "firme": [
+            "accesso",
+            "mano"
+          ],
+          "mandata_il": null,
+          "delegato": null,
+          "punti": null,
+          "firma": null,
+          "motivo": null,
+          "delega_url": null,
+          "modulo_url": "/user/assemblee/990801/delega/modulo",
+          "email_al_delegato": false,
+          "nel_portale_del_delegato": false,
+          "manda_url": "/user/assemblee/990801/delega",
+          "revoca_url": null,
+          "cerca_url": "/user/assemblee/990801/delegabili"
+        },
+        "deleghe_ricevute": [],
+        "idea": {
+          "millesimi": 38.5,
+          "da_pagare": 31200
+        },
+        "presenti": null,
+        "passi": [
+          {
+            "chiave": "convocata",
+            "giorno": "2026-11-20",
+            "fatto": true
+          },
+          {
+            "chiave": "svolta",
+            "giorno": null,
+            "fatto": false
+          },
+          {
+            "chiave": "verbale",
+            "giorno": null,
+            "fatto": false
+          }
+        ],
+        "verbale": null,
+        "delibere": null,
+        "come_c_eri": null,
+        "seguito": [],
+        "tu": {
+          "come": "non_data",
+          "delegato": null
+        }
+      }
+    },
+    "990802": {
+      "palazzo": 2,
+      "assemblea": {
+        "id": 990802,
+        "tipo": "straordinaria",
+        "stato": "convocata",
+        "giorno": "2027-01-09",
+        "prima": {
+          "giorno": "2027-01-08",
+          "ora": "10:00"
+        },
+        "seconda": {
+          "giorno": "2027-01-09",
+          "ora": "10:00"
+        },
+        "luogo": "sala condominiale, Via delle Magnolie 3",
+        "tenuta_in": null,
+        "annullata_il": null,
+        "convocazione": null,
+        "punti": [
+          {
+            "numero": 1,
+            "titolo": "Sostituzione della caldaia centrale",
+            "breve": "Caldaia",
+            "riservato": false,
+            "documenti": [
+              {
+                "id": 99080211,
+                "nome": "Preventivo Termotecnica (PDF)",
+                "url": "/user/assemblee/990802/documenti/99080211"
+              }
+            ],
+            "segnalazione": null
+          },
+          {
+            "numero": 2,
+            "titolo": "Ripartizione della spesa della caldaia",
+            "breve": "Riparto",
+            "riservato": false,
+            "documenti": [],
+            "segnalazione": null
+          }
+        ],
+        "documenti_url": null,
+        "calendario_url": "/user/assemblee/990802/calendario.ics",
+        "delega": {
+          "stato": "non_accettata",
+          "modificabile": true,
+          "chiusa": null,
+          "firme": [
+            "accesso",
+            "mano"
+          ],
+          "mandata_il": "2026-11-21 18:32",
+          "delegato": "Lucia Bianchi",
+          "punti": null,
+          "firma": "accesso",
+          "motivo": "quinto",
+          "delega_url": null,
+          "modulo_url": "/user/assemblee/990802/delega/modulo",
+          "email_al_delegato": false,
+          "nel_portale_del_delegato": false,
+          "manda_url": "/user/assemblee/990802/delega",
+          "revoca_url": null,
+          "cerca_url": "/user/assemblee/990802/delegabili"
+        },
+        "deleghe_ricevute": [
+          {
+            "id": 990871,
+            "delegante": "Giulia Esposito",
+            "scala": "scala A",
+            "punti": null,
+            "dal": "2026-11-19",
+            "firma": "mano",
+            "delega_url": "/user/assemblee/990802/deleghe/990871"
+          }
+        ],
+        "idea": null,
+        "presenti": null,
+        "passi": [
+          {
+            "chiave": "convocata",
+            "giorno": null,
+            "fatto": true
+          },
+          {
+            "chiave": "svolta",
+            "giorno": null,
+            "fatto": false
+          },
+          {
+            "chiave": "verbale",
+            "giorno": null,
+            "fatto": false
+          }
+        ],
+        "verbale": null,
+        "delibere": null,
+        "come_c_eri": null,
+        "seguito": [],
+        "tu": {
+          "come": "non_accettata",
+          "delegato": "Lucia Bianchi"
+        }
+      }
+    },
+    "990803": {
+      "palazzo": 2,
+      "assemblea": {
+        "id": 990803,
+        "tipo": "ordinaria",
+        "stato": "chiusa",
+        "giorno": "2026-10-20",
+        "prima": {
+          "giorno": "2026-10-19",
+          "ora": "08:00"
+        },
+        "seconda": {
+          "giorno": "2026-10-20",
+          "ora": "18:00"
+        },
+        "luogo": "sala condominiale, Via delle Magnolie 3",
+        "tenuta_in": "seconda",
+        "annullata_il": null,
+        "convocazione": {
+          "mezzo": "raccomandata",
+          "spedita": "2026-10-02",
+          "consegnata_il": "2026-10-06",
+          "consegnata_alle": null,
+          "avviso_url": "/user/assemblee/990803/avviso"
+        },
+        "punti": [
+          {
+            "numero": 1,
+            "titolo": "Approvazione del rendiconto dell'esercizio 2025/2026",
+            "breve": "Rendiconto",
+            "riservato": false,
+            "documenti": [
+              {
+                "id": 99080311,
+                "nome": "Rendiconto (PDF)",
+                "url": "/user/assemblee/990803/documenti/99080311"
+              }
+            ],
+            "segnalazione": null
+          },
+          {
+            "numero": 2,
+            "titolo": "Approvazione del preventivo dell'esercizio 2026/2027",
+            "breve": "Preventivo",
+            "riservato": false,
+            "documenti": [
+              {
+                "id": 99080321,
+                "nome": "Preventivo (PDF)",
+                "url": "/user/assemblee/990803/documenti/99080321"
+              }
+            ],
+            "segnalazione": null
+          },
+          {
+            "numero": 3,
+            "titolo": "Pulizia delle scale: scelta dell'impresa",
+            "breve": "Pulizie",
+            "riservato": false,
+            "documenti": [],
+            "segnalazione": null
+          },
+          {
+            "numero": 4,
+            "titolo": "Varie ed eventuali",
+            "breve": "Varie",
+            "riservato": false,
+            "documenti": [],
+            "segnalazione": null
+          }
+        ],
+        "documenti_url": null,
+        "calendario_url": null,
+        "delega": null,
+        "deleghe_ricevute": [],
+        "idea": null,
+        "presenti": {
+          "condomini": 14,
+          "millesimi": 655
+        },
+        "passi": [
+          {
+            "chiave": "convocata",
+            "giorno": "2026-10-02",
+            "fatto": true
+          },
+          {
+            "chiave": "svolta",
+            "giorno": "2026-10-20",
+            "fatto": true
+          },
+          {
+            "chiave": "verbale",
+            "giorno": "2026-10-27",
+            "fatto": true
+          }
+        ],
+        "verbale": {
+          "registrato_il": "2026-10-27",
+          "numero": "8",
+          "impronta": "7c1d…90ab",
+          "per_alcuni_punti": false,
+          "apri_url": "/user/assemblee/990803/verbale.pdf",
+          "scarica_url": "/user/assemblee/990803/verbale.pdf?scarica=1"
+        },
+        "delibere": [
+          {
+            "numero": 1,
+            "titolo": "Approvazione del rendiconto dell'esercizio 2025/2026",
+            "esito": "approvata",
+            "voto": "favorevole",
+            "per_delega": false,
+            "assente": false,
+            "nota": null,
+            "segnalazione": null
+          },
+          {
+            "numero": 2,
+            "titolo": "Approvazione del preventivo dell'esercizio 2026/2027",
+            "esito": "approvata",
+            "voto": "favorevole",
+            "per_delega": false,
+            "assente": false,
+            "nota": null,
+            "segnalazione": null
+          },
+          {
+            "numero": 3,
+            "titolo": "Pulizia delle scale: scelta dell'impresa",
+            "esito": "approvata_con_modifiche",
+            "voto": "astenuto",
+            "per_delega": false,
+            "assente": false,
+            "nota": "scelta Pulito Sì, con due passaggi al mese",
+            "segnalazione": null
+          },
+          {
+            "numero": 4,
+            "titolo": "Varie ed eventuali",
+            "esito": "senza_voto",
+            "voto": null,
+            "per_delega": false,
+            "assente": false,
+            "nota": null,
+            "segnalazione": null
+          }
+        ],
+        "come_c_eri": {
+          "presenza": "in_sala",
+          "dalle": "18:15",
+          "delegato": null,
+          "punti_votati": 3,
+          "punti_presente": 3
+        },
+        "seguito": [
+          {
+            "punto": 3,
+            "titolo": "Le pulizie",
+            "testo": "Contratto firmato il 05/11 con Pulito Sì",
+            "stato": "eseguita"
+          },
+          {
+            "punto": 2,
+            "titolo": "Il preventivo 2026/2027",
+            "testo": "Le rate nuove arrivano con l'emissione",
+            "stato": "in_corso"
+          }
+        ],
+        "tu": {
+          "come": "in_sala",
+          "delegato": null
+        }
+      }
+    },
+    "990804": {
+      "palazzo": 4,
+      "assemblea": {
+        "id": 990804,
+        "tipo": "straordinaria",
+        "stato": "chiusa",
+        "giorno": "2026-11-05",
+        "prima": null,
+        "seconda": {
+          "giorno": "2026-11-05",
+          "ora": "19:00"
+        },
+        "luogo": "sala condominiale, Via dei Pini 9",
+        "tenuta_in": "seconda",
+        "annullata_il": null,
+        "convocazione": {
+          "mezzo": "a_mano",
+          "spedita": "2026-10-20",
+          "consegnata_il": "2026-10-20",
+          "consegnata_alle": null,
+          "avviso_url": "/user/assemblee/990804/avviso"
+        },
+        "punti": [
+          {
+            "numero": 1,
+            "titolo": "Rifacimento della facciata: scelta del preventivo",
+            "breve": "Facciata",
+            "riservato": false,
+            "documenti": [
+              {
+                "id": 99080411,
+                "nome": "Preventivo Edilnord (PDF)",
+                "url": "/user/assemblee/990804/documenti/99080411"
+              }
+            ],
+            "segnalazione": null
+          },
+          {
+            "numero": 2,
+            "titolo": "Ripartizione della spesa della facciata",
+            "breve": "Riparto",
+            "riservato": false,
+            "documenti": [],
+            "segnalazione": null
+          }
+        ],
+        "documenti_url": null,
+        "calendario_url": null,
+        "delega": null,
+        "deleghe_ricevute": [],
+        "idea": null,
+        "presenti": {
+          "condomini": 9,
+          "millesimi": 702
+        },
+        "passi": [
+          {
+            "chiave": "convocata",
+            "giorno": "2026-10-20",
+            "fatto": true
+          },
+          {
+            "chiave": "svolta",
+            "giorno": "2026-11-05",
+            "fatto": true
+          },
+          {
+            "chiave": "verbale",
+            "giorno": "2026-11-12",
+            "fatto": true
+          }
+        ],
+        "verbale": {
+          "registrato_il": "2026-11-12",
+          "numero": "3",
+          "impronta": "b2e4…11f0",
+          "per_alcuni_punti": false,
+          "apri_url": "/user/assemblee/990804/verbale.pdf",
+          "scarica_url": "/user/assemblee/990804/verbale.pdf?scarica=1"
+        },
+        "delibere": [
+          {
+            "numero": 1,
+            "titolo": "Rifacimento della facciata: scelta del preventivo",
+            "esito": "approvata",
+            "voto": "favorevole",
+            "per_delega": true,
+            "assente": false,
+            "nota": "scelto il preventivo di Edilnord",
+            "segnalazione": null
+          },
+          {
+            "numero": 2,
+            "titolo": "Ripartizione della spesa della facciata",
+            "esito": "approvata",
+            "voto": "contrario",
+            "per_delega": true,
+            "assente": false,
+            "nota": null,
+            "segnalazione": null
+          }
+        ],
+        "come_c_eri": {
+          "presenza": "per_delega",
+          "dalle": null,
+          "delegato": "Carlo Ferri",
+          "punti_votati": 2,
+          "punti_presente": 2
+        },
+        "seguito": [
+          {
+            "punto": 1,
+            "titolo": "La facciata",
+            "testo": "In attesa della firma del contratto",
+            "stato": "da_eseguire"
+          }
+        ],
+        "tu": {
+          "come": "per_delega",
+          "delegato": "Carlo Ferri"
+        }
+      }
+    },
+    "990811": {
+      "palazzo": 6,
+      "assemblea": {
+        "id": 990811,
+        "tipo": "straordinaria",
+        "stato": "chiusa",
+        "giorno": "2026-05-12",
+        "prima": {
+          "giorno": "2026-05-11",
+          "ora": "08:00"
+        },
+        "seconda": {
+          "giorno": "2026-05-12",
+          "ora": "18:30"
+        },
+        "luogo": "sala condominiale, Via Roma 12",
+        "tenuta_in": "seconda",
+        "annullata_il": null,
+        "convocazione": {
+          "mezzo": "pec",
+          "spedita": "2026-04-24",
+          "consegnata_il": "2026-04-24",
+          "consegnata_alle": "09:12",
+          "avviso_url": "/user/assemblee/990811/avviso"
+        },
+        "punti": [
+          {
+            "numero": 1,
+            "titolo": "Rifacimento del manto del tetto: scelta del preventivo",
+            "breve": "Tetto",
+            "riservato": false,
+            "documenti": [
+              {
+                "id": 99081111,
+                "nome": "Preventivo Edil Rossi (PDF)",
+                "url": "/user/assemblee/990811/documenti/99081111"
+              },
+              {
+                "id": 99081112,
+                "nome": "Preventivo Tetti Sicuri (PDF)",
+                "url": "/user/assemblee/990811/documenti/99081112"
+              }
+            ],
+            "segnalazione": null
+          },
+          {
+            "numero": 2,
+            "titolo": "Piano delle rate straordinarie del tetto",
+            "breve": "Rate del tetto",
+            "riservato": false,
+            "documenti": [],
+            "segnalazione": null
+          },
+          {
+            "numero": 3,
+            "titolo": "Fondo per i lavori straordinari",
+            "breve": "Fondo lavori",
+            "riservato": false,
+            "documenti": [],
+            "segnalazione": null
+          }
+        ],
+        "documenti_url": null,
+        "calendario_url": null,
+        "delega": null,
+        "deleghe_ricevute": [],
+        "idea": null,
+        "presenti": {
+          "condomini": 17,
+          "millesimi": 712
+        },
+        "passi": [
+          {
+            "chiave": "convocata",
+            "giorno": "2026-04-24",
+            "fatto": true
+          },
+          {
+            "chiave": "svolta",
+            "giorno": "2026-05-12",
+            "fatto": true
+          },
+          {
+            "chiave": "verbale",
+            "giorno": "2026-05-18",
+            "fatto": true
+          }
+        ],
+        "verbale": {
+          "registrato_il": "2026-05-18",
+          "numero": "12",
+          "impronta": "3f9a…c21e",
+          "per_alcuni_punti": false,
+          "apri_url": "/user/assemblee/990811/verbale.pdf",
+          "scarica_url": "/user/assemblee/990811/verbale.pdf?scarica=1"
+        },
+        "delibere": [
+          {
+            "numero": 1,
+            "titolo": "Rifacimento del manto del tetto: scelta del preventivo",
+            "esito": "approvata_con_modifiche",
+            "voto": "astenuto",
+            "per_delega": false,
+            "assente": false,
+            "nota": "scelto il preventivo di Tetti Sicuri",
+            "segnalazione": null
+          },
+          {
+            "numero": 2,
+            "titolo": "Piano delle rate straordinarie del tetto",
+            "esito": "approvata",
+            "voto": "favorevole",
+            "per_delega": false,
+            "assente": false,
+            "nota": null,
+            "segnalazione": null
+          },
+          {
+            "numero": 3,
+            "titolo": "Fondo per i lavori straordinari",
+            "esito": "respinta",
+            "voto": "contrario",
+            "per_delega": false,
+            "assente": false,
+            "nota": null,
+            "segnalazione": null
+          }
+        ],
+        "come_c_eri": {
+          "presenza": "in_sala",
+          "dalle": "18:40",
+          "delegato": null,
+          "punti_votati": 3,
+          "punti_presente": 3
+        },
+        "seguito": [
+          {
+            "punto": 2,
+            "titolo": "Le rate del tetto",
+            "testo": "Il piano delle rate straordinarie è nella tua posizione",
+            "stato": "eseguita"
+          },
+          {
+            "punto": 1,
+            "titolo": "Il tetto",
+            "testo": "Lavori affidati il 03/06 a Tetti Sicuri",
+            "stato": "eseguita"
+          },
+          {
+            "punto": 3,
+            "titolo": "Il fondo per i lavori",
+            "testo": "Da riproporre alla prossima assemblea",
+            "stato": "in_corso"
+          }
+        ],
+        "tu": {
+          "come": "in_sala",
+          "delegato": null
+        }
+      }
+    },
+    "990812": {
+      "palazzo": 6,
+      "assemblea": {
+        "id": 990812,
+        "tipo": "ordinaria",
+        "stato": "chiusa",
+        "giorno": "2026-03-20",
+        "prima": {
+          "giorno": "2026-03-19",
+          "ora": "08:00"
+        },
+        "seconda": {
+          "giorno": "2026-03-20",
+          "ora": "18:30"
+        },
+        "luogo": "sala condominiale, Via Roma 12",
+        "tenuta_in": "seconda",
+        "annullata_il": null,
+        "convocazione": {
+          "mezzo": "pec",
+          "spedita": "2026-03-05",
+          "consegnata_il": "2026-03-05",
+          "consegnata_alle": "11:20",
+          "avviso_url": "/user/assemblee/990812/avviso"
+        },
+        "punti": [
+          {
+            "numero": 1,
+            "titolo": "Approvazione del rendiconto dell'esercizio 2024/2025",
+            "breve": "Rendiconto",
+            "riservato": false,
+            "documenti": [
+              {
+                "id": 99081211,
+                "nome": "Rendiconto (PDF)",
+                "url": "/user/assemblee/990812/documenti/99081211"
+              },
+              {
+                "id": 99081212,
+                "nome": "Riparto (PDF)",
+                "url": "/user/assemblee/990812/documenti/99081212"
+              }
+            ],
+            "segnalazione": null
+          },
+          {
+            "numero": 2,
+            "titolo": "Approvazione del preventivo dell'esercizio 2025/2026",
+            "breve": "Preventivo",
+            "riservato": false,
+            "documenti": [
+              {
+                "id": 99081221,
+                "nome": "Preventivo (PDF)",
+                "url": "/user/assemblee/990812/documenti/99081221"
+              }
+            ],
+            "segnalazione": null
+          },
+          {
+            "numero": 3,
+            "titolo": "Riparazione del cancello del cortile",
+            "breve": "Cancello",
+            "riservato": false,
+            "documenti": [],
+            "segnalazione": {
+              "id": 990936,
+              "titolo": "Il cancello del cortile cigola",
+              "giorno": "2026-02-10",
+              "href": "/user/segnalazioni/990936"
+            }
+          },
+          {
+            "numero": 4,
+            "titolo": "Regole per l'uso del cortile",
+            "breve": "Cortile",
+            "riservato": false,
+            "documenti": [],
+            "segnalazione": null
+          },
+          {
+            "numero": 5,
+            "titolo": "Una questione legale del condominio",
+            "breve": "Questione legale",
+            "riservato": true,
+            "documenti": [],
+            "segnalazione": null
+          },
+          {
+            "numero": 6,
+            "titolo": "Varie ed eventuali",
+            "breve": "Varie",
+            "riservato": false,
+            "documenti": [],
+            "segnalazione": null
+          }
+        ],
+        "documenti_url": null,
+        "calendario_url": null,
+        "delega": null,
+        "deleghe_ricevute": [],
+        "idea": null,
+        "presenti": {
+          "condomini": 19,
+          "millesimi": 734
+        },
+        "passi": [
+          {
+            "chiave": "convocata",
+            "giorno": "2026-03-05",
+            "fatto": true
+          },
+          {
+            "chiave": "svolta",
+            "giorno": "2026-03-20",
+            "fatto": true
+          },
+          {
+            "chiave": "verbale",
+            "giorno": "2026-03-27",
+            "fatto": true
+          }
+        ],
+        "verbale": {
+          "registrato_il": "2026-03-27",
+          "numero": "7",
+          "impronta": "a41b…5d07",
+          "per_alcuni_punti": false,
+          "apri_url": "/user/assemblee/990812/verbale.pdf",
+          "scarica_url": "/user/assemblee/990812/verbale.pdf?scarica=1"
+        },
+        "delibere": [
+          {
+            "numero": 1,
+            "titolo": "Approvazione del rendiconto dell'esercizio 2024/2025",
+            "esito": "approvata",
+            "voto": "favorevole",
+            "per_delega": true,
+            "assente": false,
+            "nota": null,
+            "segnalazione": null
+          },
+          {
+            "numero": 2,
+            "titolo": "Approvazione del preventivo dell'esercizio 2025/2026",
+            "esito": "approvata",
+            "voto": "favorevole",
+            "per_delega": true,
+            "assente": false,
+            "nota": null,
+            "segnalazione": null
+          },
+          {
+            "numero": 3,
+            "titolo": "Riparazione del cancello del cortile",
+            "esito": "approvata",
+            "voto": "favorevole",
+            "per_delega": true,
+            "assente": false,
+            "nota": "incaricata Serramenti Marino",
+            "segnalazione": {
+              "id": 990936,
+              "titolo": "Il cancello del cortile cigola",
+              "giorno": "2026-02-10",
+              "href": "/user/segnalazioni/990936"
+            }
+          },
+          {
+            "numero": 4,
+            "titolo": "Regole per l'uso del cortile",
+            "esito": "respinta",
+            "voto": "contrario",
+            "per_delega": true,
+            "assente": false,
+            "nota": null,
+            "segnalazione": null
+          },
+          {
+            "numero": 5,
+            "titolo": "Una questione legale del condominio",
+            "esito": "rinviata",
+            "voto": null,
+            "per_delega": false,
+            "assente": false,
+            "nota": null,
+            "segnalazione": null
+          },
+          {
+            "numero": 6,
+            "titolo": "Varie ed eventuali",
+            "esito": "senza_voto",
+            "voto": null,
+            "per_delega": false,
+            "assente": false,
+            "nota": null,
+            "segnalazione": null
+          }
+        ],
+        "come_c_eri": {
+          "presenza": "per_delega",
+          "dalle": null,
+          "delegato": "Lucia Bianchi",
+          "punti_votati": 4,
+          "punti_presente": 4
+        },
+        "seguito": [
+          {
+            "punto": 3,
+            "titolo": "Il cancello",
+            "testo": "Lavori ordinati il 02/04 a Serramenti Marino",
+            "stato": "eseguita"
+          },
+          {
+            "punto": 2,
+            "titolo": "Il preventivo 2025/2026",
+            "testo": "Le rate sono nella tua posizione",
+            "stato": "eseguita"
+          }
+        ],
+        "tu": {
+          "come": "per_delega",
+          "delegato": "Lucia Bianchi"
+        }
+      }
+    },
+    "990813": {
+      "palazzo": 6,
+      "assemblea": {
+        "id": 990813,
+        "tipo": "ordinaria",
+        "stato": "chiusa",
+        "giorno": "2025-04-10",
+        "prima": {
+          "giorno": "2025-04-09",
+          "ora": "08:00"
+        },
+        "seconda": {
+          "giorno": "2025-04-10",
+          "ora": "18:30"
+        },
+        "luogo": "sala condominiale, Via Roma 12",
+        "tenuta_in": "seconda",
+        "annullata_il": null,
+        "convocazione": {
+          "mezzo": "raccomandata",
+          "spedita": "2025-03-20",
+          "consegnata_il": "2025-03-24",
+          "consegnata_alle": null,
+          "avviso_url": "/user/assemblee/990813/avviso"
+        },
+        "punti": [
+          {
+            "numero": 1,
+            "titolo": "Approvazione del rendiconto dell'esercizio 2023/2024",
+            "breve": "Rendiconto",
+            "riservato": false,
+            "documenti": [
+              {
+                "id": 99081311,
+                "nome": "Rendiconto (PDF)",
+                "url": "/user/assemblee/990813/documenti/99081311"
+              }
+            ],
+            "segnalazione": null
+          },
+          {
+            "numero": 2,
+            "titolo": "Approvazione del preventivo dell'esercizio 2024/2025",
+            "breve": "Preventivo",
+            "riservato": false,
+            "documenti": [
+              {
+                "id": 99081321,
+                "nome": "Preventivo (PDF)",
+                "url": "/user/assemblee/990813/documenti/99081321"
+              }
+            ],
+            "segnalazione": null
+          },
+          {
+            "numero": 3,
+            "titolo": "Nomina del revisore dei conti",
+            "breve": "Revisore",
+            "riservato": false,
+            "documenti": [],
+            "segnalazione": null
+          },
+          {
+            "numero": 4,
+            "titolo": "Tinteggiatura del vano scale",
+            "breve": "Scale",
+            "riservato": false,
+            "documenti": [],
+            "segnalazione": null
+          },
+          {
+            "numero": 5,
+            "titolo": "Varie ed eventuali",
+            "breve": "Varie",
+            "riservato": false,
+            "documenti": [],
+            "segnalazione": null
+          }
+        ],
+        "documenti_url": null,
+        "calendario_url": null,
+        "delega": null,
+        "deleghe_ricevute": [],
+        "idea": null,
+        "presenti": {
+          "condomini": 15,
+          "millesimi": 590
+        },
+        "passi": [
+          {
+            "chiave": "convocata",
+            "giorno": "2025-03-20",
+            "fatto": true
+          },
+          {
+            "chiave": "svolta",
+            "giorno": "2025-04-10",
+            "fatto": true
+          },
+          {
+            "chiave": "verbale",
+            "giorno": "2025-04-15",
+            "fatto": true
+          }
+        ],
+        "verbale": {
+          "registrato_il": "2025-04-15",
+          "numero": "4",
+          "impronta": "0d7e…aa31",
+          "per_alcuni_punti": false,
+          "apri_url": "/user/assemblee/990813/verbale.pdf",
+          "scarica_url": "/user/assemblee/990813/verbale.pdf?scarica=1"
+        },
+        "delibere": [
+          {
+            "numero": 1,
+            "titolo": "Approvazione del rendiconto dell'esercizio 2023/2024",
+            "esito": "approvata",
+            "voto": null,
+            "per_delega": false,
+            "assente": true,
+            "nota": null,
+            "segnalazione": null
+          },
+          {
+            "numero": 2,
+            "titolo": "Approvazione del preventivo dell'esercizio 2024/2025",
+            "esito": "approvata",
+            "voto": null,
+            "per_delega": false,
+            "assente": true,
+            "nota": null,
+            "segnalazione": null
+          },
+          {
+            "numero": 3,
+            "titolo": "Nomina del revisore dei conti",
+            "esito": "respinta",
+            "voto": null,
+            "per_delega": false,
+            "assente": true,
+            "nota": null,
+            "segnalazione": null
+          },
+          {
+            "numero": 4,
+            "titolo": "Tinteggiatura del vano scale",
+            "esito": "rinviata",
+            "voto": null,
+            "per_delega": false,
+            "assente": true,
+            "nota": null,
+            "segnalazione": null
+          },
+          {
+            "numero": 5,
+            "titolo": "Varie ed eventuali",
+            "esito": "senza_voto",
+            "voto": null,
+            "per_delega": false,
+            "assente": false,
+            "nota": null,
+            "segnalazione": null
+          }
+        ],
+        "come_c_eri": {
+          "presenza": "assente",
+          "dalle": null,
+          "delegato": null,
+          "punti_votati": 3,
+          "punti_presente": 0
+        },
+        "seguito": [],
+        "tu": {
+          "come": "assente",
+          "delegato": null
+        }
+      }
+    },
+    "990814": {
+      "palazzo": 7,
+      "assemblea": {
+        "id": 990814,
+        "tipo": "ordinaria",
+        "stato": "tenuta",
+        "giorno": "2026-11-18",
+        "prima": {
+          "giorno": "2026-11-17",
+          "ora": "08:00"
+        },
+        "seconda": {
+          "giorno": "2026-11-18",
+          "ora": "18:00"
+        },
+        "luogo": "sala condominiale, Via dei Larici 2",
+        "tenuta_in": "seconda",
+        "annullata_il": null,
+        "convocazione": {
+          "mezzo": "pec",
+          "spedita": "2026-11-02",
+          "consegnata_il": "2026-11-02",
+          "consegnata_alle": "08:55",
+          "avviso_url": "/user/assemblee/990814/avviso"
+        },
+        "punti": [
+          {
+            "numero": 1,
+            "titolo": "Approvazione del rendiconto dell'esercizio 2025/2026",
+            "breve": "Rendiconto",
+            "riservato": false,
+            "documenti": [
+              {
+                "id": 99081411,
+                "nome": "Rendiconto (PDF)",
+                "url": "/user/assemblee/990814/documenti/99081411"
+              }
+            ],
+            "segnalazione": null
+          },
+          {
+            "numero": 2,
+            "titolo": "Varie ed eventuali",
+            "breve": "Varie",
+            "riservato": false,
+            "documenti": [],
+            "segnalazione": null
+          }
+        ],
+        "documenti_url": null,
+        "calendario_url": null,
+        "delega": null,
+        "deleghe_ricevute": [],
+        "idea": null,
+        "presenti": null,
+        "passi": [
+          {
+            "chiave": "convocata",
+            "giorno": "2026-11-02",
+            "fatto": true
+          },
+          {
+            "chiave": "svolta",
+            "giorno": "2026-11-18",
+            "fatto": true
+          },
+          {
+            "chiave": "verbale",
+            "giorno": null,
+            "fatto": false
+          }
+        ],
+        "verbale": null,
+        "delibere": null,
+        "come_c_eri": null,
+        "seguito": [],
+        "tu": null
+      }
+    },
+    "990815": {
+      "palazzo": 7,
+      "assemblea": {
+        "id": 990815,
+        "tipo": "straordinaria",
+        "stato": "annullata",
+        "giorno": "2026-10-30",
+        "prima": null,
+        "seconda": {
+          "giorno": "2026-10-30",
+          "ora": "18:00"
+        },
+        "luogo": "sala condominiale, Via dei Larici 2",
+        "tenuta_in": null,
+        "annullata_il": "2026-10-26",
+        "convocazione": {
+          "mezzo": "raccomandata",
+          "spedita": "2026-10-10",
+          "consegnata_il": "2026-10-13",
+          "consegnata_alle": null,
+          "avviso_url": "/user/assemblee/990815/avviso"
+        },
+        "punti": [
+          {
+            "numero": 1,
+            "titolo": "Installazione delle colonnine di ricarica nel cortile",
+            "breve": "Colonnine",
+            "riservato": false,
+            "documenti": [],
+            "segnalazione": null
+          }
+        ],
+        "documenti_url": null,
+        "calendario_url": null,
+        "delega": null,
+        "deleghe_ricevute": [],
+        "idea": null,
+        "presenti": null,
+        "passi": [
+          {
+            "chiave": "convocata",
+            "giorno": "2026-10-10",
+            "fatto": true
+          },
+          {
+            "chiave": "annullata",
+            "giorno": "2026-10-26",
+            "fatto": true
+          }
+        ],
+        "verbale": null,
+        "delibere": null,
+        "come_c_eri": null,
+        "seguito": [],
+        "tu": null
+      }
+    }
+  }
+}

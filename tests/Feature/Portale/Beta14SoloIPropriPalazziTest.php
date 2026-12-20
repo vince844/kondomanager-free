@@ -99,11 +99,12 @@ function sppProps($test, User $user, string $url): string
 it('la comunicazione per due palazzi: l\'elenco e la dashboard di Ugo hanno solo il suo, la scheda nessuno', function () {
     $c = sppComunicazione($this->admin, [$this->roma, $this->italia]);
 
+    // La dashboard è la Casa del portale (1.13.0-beta.5, tappa 12): la comunicazione sta nel riquadro della bacheca, il palazzo nel telaio.
     foreach ([
-        'elenco' => route('user.comunicazioni.index'),
-        'dashboard' => route('user.dashboard'),
-    ] as $dove => $url) {
-        $json = sppProps($this, $this->ugo, $url);
+        'elenco' => fn () => sppProps($this, $this->ugo, route('user.comunicazioni.index')),
+        'dashboard' => fn () => sppProps($this, $this->ugo, route('user.dashboard')),
+    ] as $dove => $leggi) {
+        $json = $leggi();
         expect($json)->toContain('Lavori alla rete del gas')
             ->and($json)->toContain('Via Roma 12')
             ->and(str_contains($json, 'Corso Italia 3'))->toBeFalse("{$dove}: c'è «Corso Italia 3»");
@@ -115,11 +116,12 @@ it('la comunicazione per due palazzi: l\'elenco e la dashboard di Ugo hanno solo
 it('il documento per due palazzi: l\'archivio e la dashboard di Ugo hanno solo il suo', function () {
     sppDocumento($this->admin, $this->categoria, [$this->roma, $this->italia]);
 
+    // La dashboard: il documento è fra i nuovi del riquadro dei documenti della Casa (tappa 12).
     foreach ([
-        'archivio' => route('user.categorie-documenti.show', $this->categoria),
-        'dashboard' => route('user.dashboard'),
-    ] as $dove => $url) {
-        $json = sppProps($this, $this->ugo, $url);
+        'archivio' => fn () => sppProps($this, $this->ugo, route('user.categorie-documenti.show', $this->categoria)),
+        'dashboard' => fn () => sppProps($this, $this->ugo, route('user.dashboard')),
+    ] as $dove => $leggi) {
+        $json = $leggi();
         expect($json)->toContain('Regolamento del gas')
             ->and($json)->toContain('Via Roma 12')
             ->and(str_contains($json, 'Corso Italia 3'))->toBeFalse("{$dove}: c'è «Corso Italia 3»");

@@ -1,0 +1,2833 @@
+{
+  "_nota": "Dati di prova per le pagine di «La mia posizione» e della Casa del portale. Palazzi, persone, conti, promemoria, versamenti e ricevute sono inventati. Importi in centesimi interi. La forma è quella di resources/js/types/portale.ts: palazzi e posizioni per id, e i casi che li combinano (gli stessi di casa.casi.json). Ogni rata porta il suo promemoria (o null): gli id dei promemoria, da 990000 in su, non esistono in nessun database. I totali delle gestioni e delle unità sono le somme delle rate (quanto resta, delle sole rate chieste); versato_anno è la somma dei versamenti; i mesi sono dodici, l'ultimo è quello di riepilogo.alla. Dalla tappa 14: il credito al netto dello scaduto nei riepiloghi, «Da pagare adesso» e la riga sotto «Totale» in ogni posizione, scritte come le scrive il server; la linea del tempo della posizione è quella della Casa (casa.casi.json).",
+  "palazzi": {
+    "1": {
+      "id": 1,
+      "nome": "Condominio dei Tigli",
+      "qualifica": "Proprietario",
+      "disponibile": true,
+      "motivo": null,
+      "riepilogo": {
+        "alla": "2026-11-14",
+        "scaduto": 0,
+        "giorni_ritardo": null,
+        "da_pagare": 24500,
+        "credito": 6000,
+        "credito_netto": 6000,
+        "in_regola": true,
+        "rate_pagate": 3,
+        "rate_totali": 5,
+        "prossima_rata": {
+          "numero": 4,
+          "titolo": "Rata 4",
+          "scadenza": "2026-11-30",
+          "importo": 24500,
+          "emessa": true
+        }
+      }
+    },
+    "2": {
+      "id": 2,
+      "nome": "Condominio delle Magnolie",
+      "qualifica": "Inquilino",
+      "disponibile": true,
+      "motivo": null,
+      "riepilogo": {
+        "alla": "2026-11-14",
+        "scaduto": 67000,
+        "giorni_ritardo": 60,
+        "da_pagare": 97000,
+        "credito": 0,
+        "credito_netto": 0,
+        "in_regola": false,
+        "rate_pagate": 1,
+        "rate_totali": 5,
+        "prossima_rata": {
+          "numero": 4,
+          "titolo": "Rata 4",
+          "scadenza": "2026-11-30",
+          "importo": 30000,
+          "emessa": true
+        }
+      }
+    },
+    "3": {
+      "id": 3,
+      "nome": "Condominio degli Oleandri",
+      "qualifica": "Proprietario",
+      "disponibile": false,
+      "motivo": "spenta",
+      "riepilogo": null
+    },
+    "4": {
+      "id": 4,
+      "nome": "Condominio dei Pini",
+      "qualifica": null,
+      "disponibile": false,
+      "motivo": "senza_piano",
+      "riepilogo": null
+    },
+    "5": {
+      "id": 5,
+      "nome": "Condominio dei Cedri",
+      "qualifica": "Usufruttuario",
+      "disponibile": true,
+      "motivo": null,
+      "riepilogo": {
+        "alla": "2026-11-14",
+        "scaduto": 0,
+        "giorni_ritardo": null,
+        "da_pagare": 10000,
+        "credito": 0,
+        "credito_netto": 0,
+        "in_regola": true,
+        "rate_pagate": 0,
+        "rate_totali": 2,
+        "prossima_rata": {
+          "numero": 1,
+          "titolo": "Rata 1",
+          "scadenza": "2026-12-15",
+          "importo": 10000,
+          "emessa": true
+        }
+      }
+    },
+    "6": {
+      "id": 6,
+      "nome": "Condominio Via Roma 12",
+      "qualifica": "Proprietario",
+      "disponibile": true,
+      "motivo": null,
+      "riepilogo": {
+        "alla": "2026-11-22",
+        "scaduto": 0,
+        "giorni_ritardo": null,
+        "da_pagare": 31200,
+        "credito": 0,
+        "credito_netto": 0,
+        "in_regola": true,
+        "rate_pagate": 4,
+        "rate_totali": 6,
+        "prossima_rata": {
+          "numero": 4,
+          "titolo": "Rata 4",
+          "scadenza": "2026-12-31",
+          "importo": 31200,
+          "emessa": true
+        }
+      }
+    },
+    "7": {
+      "id": 7,
+      "nome": "Condominio dei Larici",
+      "qualifica": "Proprietario",
+      "disponibile": true,
+      "motivo": null,
+      "riepilogo": {
+        "alla": "2026-11-22",
+        "scaduto": 0,
+        "giorni_ritardo": null,
+        "da_pagare": 0,
+        "credito": 0,
+        "credito_netto": 0,
+        "in_regola": true,
+        "rate_pagate": 2,
+        "rate_totali": 3,
+        "prossima_rata": {
+          "numero": 3,
+          "titolo": "Rata 3",
+          "scadenza": "2027-02-28",
+          "importo": 20000,
+          "emessa": false
+        }
+      }
+    }
+  },
+  "posizioni": {
+    "1": {
+      "come_pagare": {
+        "intestatario": "Condominio dei Tigli",
+        "iban": "IT60 X054 2811 1010 0000 0123 456",
+        "banca": "Banca di prova",
+        "causale": "Bianchi, int. 8 e box 12, rata 4"
+      },
+      "unita": [
+        {
+          "id": 11,
+          "nome": "Scala A, interno 8",
+          "rate": [
+            {
+              "id": "0-11",
+              "numero": 0,
+              "titolo": "Situazione a inizio gestione",
+              "sigla": "Inizio",
+              "nota": "Il credito della gestione 2025/2026, da usare con le prossime rate",
+              "gestione": "Gestione ordinaria 2026/2027",
+              "gestione_chiave": "ordinaria-2026-2027",
+              "scadenza": null,
+              "dovuto": 0,
+              "versato": 0,
+              "residuo": 0,
+              "credito": 6000,
+              "stato": "credito",
+              "giorni_ritardo": null,
+              "pregresso": true,
+              "segnalazione": null,
+              "promemoria": {
+                "id": 990100,
+                "title": "Saldo Iniziale - Preventivo 2026/2027",
+                "description": "Gentile Anna Bianchi, questa voce rappresenta un credito a tuo favore registrato nella rata n. 0.\n\nNon è richiesto alcun pagamento: il credito resta a tuo favore. L'amministratore può usarlo per compensare una tua quota da pagare o restituirtelo.",
+                "start_time": "2026-07-01T00:00:00.000000Z",
+                "meta": {
+                  "type": "scadenza_rata_condomino",
+                  "is_emitted": true,
+                  "requires_action": false,
+                  "status": "paid",
+                  "importo_originale": -6000,
+                  "importo_pagato": 0,
+                  "importo_versato": 0,
+                  "importo_restante": -6000,
+                  "da_compensare": 0,
+                  "dettaglio_quote": [
+                    {
+                      "descrizione": "Int. 8 (Appartamento 8)",
+                      "importo": -6000,
+                      "componente_spesa": 0,
+                      "componente_saldo": -6000
+                    }
+                  ],
+                  "gestione": "Gestione ordinaria 2026/2027",
+                  "condominio_nome": "Condominio dei Tigli",
+                  "numero_rata": 0,
+                  "piano_nome": "Preventivo 2026/2027",
+                  "credito_rata_zero": 6000,
+                  "context": {
+                    "piano_rate_id": 9901,
+                    "rata_id": 890100
+                  },
+                  "is_published": true,
+                  "storico_arretrati": 0,
+                  "storico_crediti": 0,
+                  "storico_rate_rif": ""
+                }
+              },
+              "segnalabile": false
+            },
+            {
+              "id": "1-11",
+              "numero": 1,
+              "titolo": "Rata 1",
+              "sigla": "R1",
+              "nota": null,
+              "gestione": "Gestione ordinaria 2026/2027",
+              "gestione_chiave": "ordinaria-2026-2027",
+              "scadenza": "2026-08-15",
+              "dovuto": 22000,
+              "versato": 22000,
+              "residuo": 0,
+              "credito": 0,
+              "stato": "pagata",
+              "giorni_ritardo": null,
+              "pregresso": false,
+              "segnalazione": null,
+              "promemoria": {
+                "id": 990101,
+                "title": "Scadenza rata 1 - Preventivo 2026/2027",
+                "description": "Gentile Anna Bianchi, ti ricordiamo la scadenza della rata condominiale n. 1.\n\nVerifica il dettaglio quote e il netto da versare nello scontrino qui sotto. Dopo aver effettuato il versamento, potrai segnalarlo all'amministratore cliccando sul pulsante corrispondente.",
+                "start_time": "2026-08-15T00:00:00.000000Z",
+                "meta": {
+                  "type": "scadenza_rata_condomino",
+                  "is_emitted": true,
+                  "requires_action": false,
+                  "status": "paid",
+                  "importo_originale": 24500,
+                  "importo_pagato": 24500,
+                  "importo_restante": 0,
+                  "dettaglio_quote": [
+                    {
+                      "descrizione": "Int. 8 (Appartamento 8)",
+                      "importo": 22000,
+                      "componente_spesa": 22000,
+                      "componente_saldo": 0
+                    },
+                    {
+                      "descrizione": "Int. 12 (Box 12)",
+                      "importo": 2500,
+                      "componente_spesa": 2500,
+                      "componente_saldo": 0
+                    }
+                  ],
+                  "gestione": "Gestione ordinaria 2026/2027",
+                  "condominio_nome": "Condominio dei Tigli",
+                  "numero_rata": 1,
+                  "piano_nome": "Preventivo 2026/2027",
+                  "credito_rata_zero": 6000,
+                  "context": {
+                    "piano_rate_id": 9901,
+                    "rata_id": 890101
+                  },
+                  "is_published": true,
+                  "storico_arretrati": 0,
+                  "storico_crediti": 6000,
+                  "storico_rate_rif": ""
+                }
+              },
+              "segnalabile": false
+            },
+            {
+              "id": "2-11",
+              "numero": 2,
+              "titolo": "Rata 2",
+              "sigla": "R2",
+              "nota": null,
+              "gestione": "Gestione ordinaria 2026/2027",
+              "gestione_chiave": "ordinaria-2026-2027",
+              "scadenza": "2026-09-15",
+              "dovuto": 22000,
+              "versato": 22000,
+              "residuo": 0,
+              "credito": 0,
+              "stato": "pagata",
+              "giorni_ritardo": null,
+              "pregresso": false,
+              "segnalazione": null,
+              "promemoria": {
+                "id": 990102,
+                "title": "Scadenza rata 2 - Preventivo 2026/2027",
+                "description": "Gentile Anna Bianchi, ti ricordiamo la scadenza della rata condominiale n. 2.\n\nVerifica il dettaglio quote e il netto da versare nello scontrino qui sotto. Dopo aver effettuato il versamento, potrai segnalarlo all'amministratore cliccando sul pulsante corrispondente.",
+                "start_time": "2026-09-15T00:00:00.000000Z",
+                "meta": {
+                  "type": "scadenza_rata_condomino",
+                  "is_emitted": true,
+                  "requires_action": false,
+                  "status": "paid",
+                  "importo_originale": 24500,
+                  "importo_pagato": 24500,
+                  "importo_versato": 24500,
+                  "importo_restante": 0,
+                  "da_compensare": 0,
+                  "dettaglio_quote": [
+                    {
+                      "descrizione": "Int. 8 (Appartamento 8)",
+                      "importo": 22000,
+                      "componente_spesa": 22000,
+                      "componente_saldo": 0
+                    },
+                    {
+                      "descrizione": "Int. 12 (Box 12)",
+                      "importo": 2500,
+                      "componente_spesa": 2500,
+                      "componente_saldo": 0
+                    }
+                  ],
+                  "gestione": "Gestione ordinaria 2026/2027",
+                  "condominio_nome": "Condominio dei Tigli",
+                  "numero_rata": 2,
+                  "piano_nome": "Preventivo 2026/2027",
+                  "credito_rata_zero": 6000,
+                  "context": {
+                    "piano_rate_id": 9901,
+                    "rata_id": 890102
+                  },
+                  "is_published": true,
+                  "storico_arretrati": 0,
+                  "storico_crediti": 6000,
+                  "storico_rate_rif": ""
+                }
+              },
+              "segnalabile": false
+            },
+            {
+              "id": "3-11",
+              "numero": 3,
+              "titolo": "Rata 3",
+              "sigla": "R3",
+              "nota": null,
+              "gestione": "Gestione ordinaria 2026/2027",
+              "gestione_chiave": "ordinaria-2026-2027",
+              "scadenza": "2026-10-15",
+              "dovuto": 22000,
+              "versato": 22000,
+              "residuo": 0,
+              "credito": 0,
+              "stato": "pagata",
+              "giorni_ritardo": null,
+              "pregresso": false,
+              "segnalazione": null,
+              "promemoria": {
+                "id": 990103,
+                "title": "Scadenza rata 3 - Preventivo 2026/2027",
+                "description": "Gentile Anna Bianchi, ti ricordiamo la scadenza della rata condominiale n. 3.\n\nVerifica il dettaglio quote e il netto da versare nello scontrino qui sotto. Dopo aver effettuato il versamento, potrai segnalarlo all'amministratore cliccando sul pulsante corrispondente.",
+                "start_time": "2026-10-15T00:00:00.000000Z",
+                "meta": {
+                  "type": "scadenza_rata_condomino",
+                  "is_emitted": true,
+                  "requires_action": false,
+                  "status": "paid",
+                  "importo_originale": 24500,
+                  "importo_pagato": 24500,
+                  "importo_versato": 24500,
+                  "importo_restante": 0,
+                  "da_compensare": 0,
+                  "dettaglio_quote": [
+                    {
+                      "descrizione": "Int. 8 (Appartamento 8)",
+                      "importo": 22000,
+                      "componente_spesa": 22000,
+                      "componente_saldo": 0
+                    },
+                    {
+                      "descrizione": "Int. 12 (Box 12)",
+                      "importo": 2500,
+                      "componente_spesa": 2500,
+                      "componente_saldo": 0
+                    }
+                  ],
+                  "gestione": "Gestione ordinaria 2026/2027",
+                  "condominio_nome": "Condominio dei Tigli",
+                  "numero_rata": 3,
+                  "piano_nome": "Preventivo 2026/2027",
+                  "credito_rata_zero": 6000,
+                  "context": {
+                    "piano_rate_id": 9901,
+                    "rata_id": 890103
+                  },
+                  "is_published": true,
+                  "storico_arretrati": 0,
+                  "storico_crediti": 6000,
+                  "storico_rate_rif": ""
+                }
+              },
+              "segnalabile": false
+            },
+            {
+              "id": "4-11",
+              "numero": 4,
+              "titolo": "Rata 4",
+              "sigla": "R4",
+              "nota": null,
+              "gestione": "Gestione ordinaria 2026/2027",
+              "gestione_chiave": "ordinaria-2026-2027",
+              "scadenza": "2026-11-30",
+              "dovuto": 22000,
+              "versato": 0,
+              "residuo": 22000,
+              "credito": 0,
+              "stato": "da_pagare",
+              "giorni_ritardo": null,
+              "pregresso": false,
+              "segnalazione": null,
+              "promemoria": {
+                "id": 990104,
+                "title": "Scadenza rata 4 - Preventivo 2026/2027",
+                "description": "Gentile Anna Bianchi, ti ricordiamo la scadenza della rata condominiale n. 4.\n\nVerifica il dettaglio quote e il netto da versare nello scontrino qui sotto. Dopo aver effettuato il versamento, potrai segnalarlo all'amministratore cliccando sul pulsante corrispondente.",
+                "start_time": "2026-11-30T00:00:00.000000Z",
+                "meta": {
+                  "type": "scadenza_rata_condomino",
+                  "is_emitted": true,
+                  "requires_action": false,
+                  "status": "pending",
+                  "importo_originale": 24500,
+                  "importo_pagato": 0,
+                  "importo_versato": 0,
+                  "importo_restante": 24500,
+                  "da_compensare": 0,
+                  "dettaglio_quote": [
+                    {
+                      "descrizione": "Int. 8 (Appartamento 8)",
+                      "importo": 22000,
+                      "componente_spesa": 22000,
+                      "componente_saldo": 0
+                    },
+                    {
+                      "descrizione": "Int. 12 (Box 12)",
+                      "importo": 2500,
+                      "componente_spesa": 2500,
+                      "componente_saldo": 0
+                    }
+                  ],
+                  "gestione": "Gestione ordinaria 2026/2027",
+                  "condominio_nome": "Condominio dei Tigli",
+                  "numero_rata": 4,
+                  "piano_nome": "Preventivo 2026/2027",
+                  "credito_rata_zero": 6000,
+                  "context": {
+                    "piano_rate_id": 9901,
+                    "rata_id": 890104
+                  },
+                  "is_published": true,
+                  "storico_arretrati": 0,
+                  "storico_crediti": 6000,
+                  "storico_rate_rif": ""
+                }
+              },
+              "segnalabile": true
+            },
+            {
+              "id": "5-11",
+              "numero": 5,
+              "titolo": "Rata 5",
+              "sigla": "R5",
+              "nota": null,
+              "gestione": "Gestione ordinaria 2026/2027",
+              "gestione_chiave": "ordinaria-2026-2027",
+              "scadenza": "2026-12-30",
+              "dovuto": 22000,
+              "versato": 0,
+              "residuo": 22000,
+              "credito": 0,
+              "stato": "non_emessa",
+              "giorni_ritardo": null,
+              "pregresso": false,
+              "segnalazione": null,
+              "promemoria": {
+                "id": 990105,
+                "title": "Scadenza rata 5 - Preventivo 2026/2027",
+                "description": "Gentile Anna Bianchi, ti ricordiamo la scadenza della rata condominiale n. 5.\n\nVerifica il dettaglio quote e il netto da versare nello scontrino qui sotto. Dopo aver effettuato il versamento, potrai segnalarlo all'amministratore cliccando sul pulsante corrispondente.",
+                "start_time": "2026-12-30T00:00:00.000000Z",
+                "meta": {
+                  "type": "scadenza_rata_condomino",
+                  "is_emitted": false,
+                  "requires_action": false,
+                  "status": "pending",
+                  "importo_originale": 24500,
+                  "importo_pagato": 0,
+                  "importo_versato": 0,
+                  "importo_restante": 24500,
+                  "da_compensare": 0,
+                  "dettaglio_quote": [
+                    {
+                      "descrizione": "Int. 8 (Appartamento 8)",
+                      "importo": 22000,
+                      "componente_spesa": 22000,
+                      "componente_saldo": 0
+                    },
+                    {
+                      "descrizione": "Int. 12 (Box 12)",
+                      "importo": 2500,
+                      "componente_spesa": 2500,
+                      "componente_saldo": 0
+                    }
+                  ],
+                  "gestione": "Gestione ordinaria 2026/2027",
+                  "condominio_nome": "Condominio dei Tigli",
+                  "numero_rata": 5,
+                  "piano_nome": "Preventivo 2026/2027",
+                  "credito_rata_zero": 6000,
+                  "context": {
+                    "piano_rate_id": 9901,
+                    "rata_id": 890105
+                  },
+                  "storico_arretrati": 18500,
+                  "storico_crediti": 0,
+                  "storico_rate_rif": "#4"
+                }
+              },
+              "segnalabile": false
+            }
+          ],
+          "gestioni": [
+            {
+              "chiave": "ordinaria-2026-2027",
+              "nome": "Gestione ordinaria 2026/2027",
+              "nota": null,
+              "numero_rate": 6,
+              "totale": 110000,
+              "assemblea_href": null
+            }
+          ],
+          "totali": {
+            "dovuto": 110000,
+            "versato": 66000,
+            "residuo": 22000
+          }
+        },
+        {
+          "id": 12,
+          "nome": "Box 12",
+          "rate": [
+            {
+              "id": "1-12",
+              "numero": 1,
+              "titolo": "Rata 1",
+              "sigla": "R1",
+              "nota": null,
+              "gestione": "Gestione ordinaria 2026/2027",
+              "gestione_chiave": "ordinaria-2026-2027",
+              "scadenza": "2026-08-15",
+              "dovuto": 2500,
+              "versato": 2500,
+              "residuo": 0,
+              "credito": 0,
+              "stato": "pagata",
+              "giorni_ritardo": null,
+              "pregresso": false,
+              "segnalazione": null,
+              "promemoria": {
+                "id": 990101,
+                "title": "Scadenza rata 1 - Preventivo 2026/2027",
+                "description": "Gentile Anna Bianchi, ti ricordiamo la scadenza della rata condominiale n. 1.\n\nVerifica il dettaglio quote e il netto da versare nello scontrino qui sotto. Dopo aver effettuato il versamento, potrai segnalarlo all'amministratore cliccando sul pulsante corrispondente.",
+                "start_time": "2026-08-15T00:00:00.000000Z",
+                "meta": {
+                  "type": "scadenza_rata_condomino",
+                  "is_emitted": true,
+                  "requires_action": false,
+                  "status": "paid",
+                  "importo_originale": 24500,
+                  "importo_pagato": 24500,
+                  "importo_restante": 0,
+                  "dettaglio_quote": [
+                    {
+                      "descrizione": "Int. 8 (Appartamento 8)",
+                      "importo": 22000,
+                      "componente_spesa": 22000,
+                      "componente_saldo": 0
+                    },
+                    {
+                      "descrizione": "Int. 12 (Box 12)",
+                      "importo": 2500,
+                      "componente_spesa": 2500,
+                      "componente_saldo": 0
+                    }
+                  ],
+                  "gestione": "Gestione ordinaria 2026/2027",
+                  "condominio_nome": "Condominio dei Tigli",
+                  "numero_rata": 1,
+                  "piano_nome": "Preventivo 2026/2027",
+                  "credito_rata_zero": 6000,
+                  "context": {
+                    "piano_rate_id": 9901,
+                    "rata_id": 890101
+                  },
+                  "is_published": true,
+                  "storico_arretrati": 0,
+                  "storico_crediti": 6000,
+                  "storico_rate_rif": ""
+                }
+              },
+              "segnalabile": false
+            },
+            {
+              "id": "2-12",
+              "numero": 2,
+              "titolo": "Rata 2",
+              "sigla": "R2",
+              "nota": null,
+              "gestione": "Gestione ordinaria 2026/2027",
+              "gestione_chiave": "ordinaria-2026-2027",
+              "scadenza": "2026-09-15",
+              "dovuto": 2500,
+              "versato": 2500,
+              "residuo": 0,
+              "credito": 0,
+              "stato": "pagata",
+              "giorni_ritardo": null,
+              "pregresso": false,
+              "segnalazione": null,
+              "promemoria": {
+                "id": 990102,
+                "title": "Scadenza rata 2 - Preventivo 2026/2027",
+                "description": "Gentile Anna Bianchi, ti ricordiamo la scadenza della rata condominiale n. 2.\n\nVerifica il dettaglio quote e il netto da versare nello scontrino qui sotto. Dopo aver effettuato il versamento, potrai segnalarlo all'amministratore cliccando sul pulsante corrispondente.",
+                "start_time": "2026-09-15T00:00:00.000000Z",
+                "meta": {
+                  "type": "scadenza_rata_condomino",
+                  "is_emitted": true,
+                  "requires_action": false,
+                  "status": "paid",
+                  "importo_originale": 24500,
+                  "importo_pagato": 24500,
+                  "importo_versato": 24500,
+                  "importo_restante": 0,
+                  "da_compensare": 0,
+                  "dettaglio_quote": [
+                    {
+                      "descrizione": "Int. 8 (Appartamento 8)",
+                      "importo": 22000,
+                      "componente_spesa": 22000,
+                      "componente_saldo": 0
+                    },
+                    {
+                      "descrizione": "Int. 12 (Box 12)",
+                      "importo": 2500,
+                      "componente_spesa": 2500,
+                      "componente_saldo": 0
+                    }
+                  ],
+                  "gestione": "Gestione ordinaria 2026/2027",
+                  "condominio_nome": "Condominio dei Tigli",
+                  "numero_rata": 2,
+                  "piano_nome": "Preventivo 2026/2027",
+                  "credito_rata_zero": 6000,
+                  "context": {
+                    "piano_rate_id": 9901,
+                    "rata_id": 890102
+                  },
+                  "is_published": true,
+                  "storico_arretrati": 0,
+                  "storico_crediti": 6000,
+                  "storico_rate_rif": ""
+                }
+              },
+              "segnalabile": false
+            },
+            {
+              "id": "3-12",
+              "numero": 3,
+              "titolo": "Rata 3",
+              "sigla": "R3",
+              "nota": null,
+              "gestione": "Gestione ordinaria 2026/2027",
+              "gestione_chiave": "ordinaria-2026-2027",
+              "scadenza": "2026-10-15",
+              "dovuto": 2500,
+              "versato": 2500,
+              "residuo": 0,
+              "credito": 0,
+              "stato": "pagata",
+              "giorni_ritardo": null,
+              "pregresso": false,
+              "segnalazione": null,
+              "promemoria": {
+                "id": 990103,
+                "title": "Scadenza rata 3 - Preventivo 2026/2027",
+                "description": "Gentile Anna Bianchi, ti ricordiamo la scadenza della rata condominiale n. 3.\n\nVerifica il dettaglio quote e il netto da versare nello scontrino qui sotto. Dopo aver effettuato il versamento, potrai segnalarlo all'amministratore cliccando sul pulsante corrispondente.",
+                "start_time": "2026-10-15T00:00:00.000000Z",
+                "meta": {
+                  "type": "scadenza_rata_condomino",
+                  "is_emitted": true,
+                  "requires_action": false,
+                  "status": "paid",
+                  "importo_originale": 24500,
+                  "importo_pagato": 24500,
+                  "importo_versato": 24500,
+                  "importo_restante": 0,
+                  "da_compensare": 0,
+                  "dettaglio_quote": [
+                    {
+                      "descrizione": "Int. 8 (Appartamento 8)",
+                      "importo": 22000,
+                      "componente_spesa": 22000,
+                      "componente_saldo": 0
+                    },
+                    {
+                      "descrizione": "Int. 12 (Box 12)",
+                      "importo": 2500,
+                      "componente_spesa": 2500,
+                      "componente_saldo": 0
+                    }
+                  ],
+                  "gestione": "Gestione ordinaria 2026/2027",
+                  "condominio_nome": "Condominio dei Tigli",
+                  "numero_rata": 3,
+                  "piano_nome": "Preventivo 2026/2027",
+                  "credito_rata_zero": 6000,
+                  "context": {
+                    "piano_rate_id": 9901,
+                    "rata_id": 890103
+                  },
+                  "is_published": true,
+                  "storico_arretrati": 0,
+                  "storico_crediti": 6000,
+                  "storico_rate_rif": ""
+                }
+              },
+              "segnalabile": false
+            },
+            {
+              "id": "4-12",
+              "numero": 4,
+              "titolo": "Rata 4",
+              "sigla": "R4",
+              "nota": null,
+              "gestione": "Gestione ordinaria 2026/2027",
+              "gestione_chiave": "ordinaria-2026-2027",
+              "scadenza": "2026-11-30",
+              "dovuto": 2500,
+              "versato": 0,
+              "residuo": 2500,
+              "credito": 0,
+              "stato": "da_pagare",
+              "giorni_ritardo": null,
+              "pregresso": false,
+              "segnalazione": null,
+              "promemoria": {
+                "id": 990104,
+                "title": "Scadenza rata 4 - Preventivo 2026/2027",
+                "description": "Gentile Anna Bianchi, ti ricordiamo la scadenza della rata condominiale n. 4.\n\nVerifica il dettaglio quote e il netto da versare nello scontrino qui sotto. Dopo aver effettuato il versamento, potrai segnalarlo all'amministratore cliccando sul pulsante corrispondente.",
+                "start_time": "2026-11-30T00:00:00.000000Z",
+                "meta": {
+                  "type": "scadenza_rata_condomino",
+                  "is_emitted": true,
+                  "requires_action": false,
+                  "status": "pending",
+                  "importo_originale": 24500,
+                  "importo_pagato": 0,
+                  "importo_versato": 0,
+                  "importo_restante": 24500,
+                  "da_compensare": 0,
+                  "dettaglio_quote": [
+                    {
+                      "descrizione": "Int. 8 (Appartamento 8)",
+                      "importo": 22000,
+                      "componente_spesa": 22000,
+                      "componente_saldo": 0
+                    },
+                    {
+                      "descrizione": "Int. 12 (Box 12)",
+                      "importo": 2500,
+                      "componente_spesa": 2500,
+                      "componente_saldo": 0
+                    }
+                  ],
+                  "gestione": "Gestione ordinaria 2026/2027",
+                  "condominio_nome": "Condominio dei Tigli",
+                  "numero_rata": 4,
+                  "piano_nome": "Preventivo 2026/2027",
+                  "credito_rata_zero": 6000,
+                  "context": {
+                    "piano_rate_id": 9901,
+                    "rata_id": 890104
+                  },
+                  "is_published": true,
+                  "storico_arretrati": 0,
+                  "storico_crediti": 6000,
+                  "storico_rate_rif": ""
+                }
+              },
+              "segnalabile": true
+            },
+            {
+              "id": "5-12",
+              "numero": 5,
+              "titolo": "Rata 5",
+              "sigla": "R5",
+              "nota": null,
+              "gestione": "Gestione ordinaria 2026/2027",
+              "gestione_chiave": "ordinaria-2026-2027",
+              "scadenza": "2026-12-30",
+              "dovuto": 2500,
+              "versato": 0,
+              "residuo": 2500,
+              "credito": 0,
+              "stato": "non_emessa",
+              "giorni_ritardo": null,
+              "pregresso": false,
+              "segnalazione": null,
+              "promemoria": {
+                "id": 990105,
+                "title": "Scadenza rata 5 - Preventivo 2026/2027",
+                "description": "Gentile Anna Bianchi, ti ricordiamo la scadenza della rata condominiale n. 5.\n\nVerifica il dettaglio quote e il netto da versare nello scontrino qui sotto. Dopo aver effettuato il versamento, potrai segnalarlo all'amministratore cliccando sul pulsante corrispondente.",
+                "start_time": "2026-12-30T00:00:00.000000Z",
+                "meta": {
+                  "type": "scadenza_rata_condomino",
+                  "is_emitted": false,
+                  "requires_action": false,
+                  "status": "pending",
+                  "importo_originale": 24500,
+                  "importo_pagato": 0,
+                  "importo_versato": 0,
+                  "importo_restante": 24500,
+                  "da_compensare": 0,
+                  "dettaglio_quote": [
+                    {
+                      "descrizione": "Int. 8 (Appartamento 8)",
+                      "importo": 22000,
+                      "componente_spesa": 22000,
+                      "componente_saldo": 0
+                    },
+                    {
+                      "descrizione": "Int. 12 (Box 12)",
+                      "importo": 2500,
+                      "componente_spesa": 2500,
+                      "componente_saldo": 0
+                    }
+                  ],
+                  "gestione": "Gestione ordinaria 2026/2027",
+                  "condominio_nome": "Condominio dei Tigli",
+                  "numero_rata": 5,
+                  "piano_nome": "Preventivo 2026/2027",
+                  "credito_rata_zero": 6000,
+                  "context": {
+                    "piano_rate_id": 9901,
+                    "rata_id": 890105
+                  },
+                  "storico_arretrati": 18500,
+                  "storico_crediti": 0,
+                  "storico_rate_rif": "#4"
+                }
+              },
+              "segnalabile": false
+            }
+          ],
+          "gestioni": [
+            {
+              "chiave": "ordinaria-2026-2027",
+              "nome": "Gestione ordinaria 2026/2027",
+              "nota": null,
+              "numero_rate": 5,
+              "totale": 12500,
+              "assemblea_href": null
+            }
+          ],
+          "totali": {
+            "dovuto": 12500,
+            "versato": 7500,
+            "residuo": 2500
+          }
+        }
+      ],
+      "versamenti": [
+        {
+          "id": "v-1-3",
+          "giorno": "2026-10-13",
+          "importo": 24500,
+          "descrizione": "Bonifico · rata 3",
+          "ricevuta_url": "/user/ricevute/990913"
+        },
+        {
+          "id": "v-1-2",
+          "giorno": "2026-09-14",
+          "importo": 24500,
+          "descrizione": "Bonifico · rata 2",
+          "ricevuta_url": "/user/ricevute/990912"
+        },
+        {
+          "id": "v-1-1",
+          "giorno": "2026-08-12",
+          "importo": 24500,
+          "descrizione": "Bonifico · rata 1",
+          "ricevuta_url": null
+        }
+      ],
+      "mesi": [
+        {
+          "mese": "2025-12",
+          "etichetta": "dic",
+          "importo": 0
+        },
+        {
+          "mese": "2026-01",
+          "etichetta": "gen",
+          "importo": 0
+        },
+        {
+          "mese": "2026-02",
+          "etichetta": "feb",
+          "importo": 0
+        },
+        {
+          "mese": "2026-03",
+          "etichetta": "mar",
+          "importo": 0
+        },
+        {
+          "mese": "2026-04",
+          "etichetta": "apr",
+          "importo": 0
+        },
+        {
+          "mese": "2026-05",
+          "etichetta": "mag",
+          "importo": 0
+        },
+        {
+          "mese": "2026-06",
+          "etichetta": "giu",
+          "importo": 0
+        },
+        {
+          "mese": "2026-07",
+          "etichetta": "lug",
+          "importo": 0
+        },
+        {
+          "mese": "2026-08",
+          "etichetta": "ago",
+          "importo": 24500
+        },
+        {
+          "mese": "2026-09",
+          "etichetta": "set",
+          "importo": 24500
+        },
+        {
+          "mese": "2026-10",
+          "etichetta": "ott",
+          "importo": 24500
+        },
+        {
+          "mese": "2026-11",
+          "etichetta": "nov",
+          "importo": 0
+        }
+      ],
+      "versato_anno": 73500,
+      "anno": "2026/2027",
+      "estratto_conto_url": "/user/estratto-conto/990991.pdf",
+      "da_pagare_adesso": {
+        "rate": [
+          {
+            "id": "rata-4",
+            "titolo": "Rata 4",
+            "unita": "Scala A, interno 8 e Box 12",
+            "gestione": "Gestione ordinaria 2026/2027",
+            "scadenza": "2026-11-30",
+            "scaduta": false,
+            "giorni_ritardo": null,
+            "residuo": 24500,
+            "segnalazione": null,
+            "promemoria": {
+              "id": 990104,
+              "title": "Scadenza rata 4 - Preventivo 2026/2027",
+              "description": "Gentile Anna Bianchi, ti ricordiamo la scadenza della rata condominiale n. 4.\n\nVerifica il dettaglio quote e il netto da versare nello scontrino qui sotto. Dopo aver effettuato il versamento, potrai segnalarlo all'amministratore cliccando sul pulsante corrispondente.",
+              "start_time": "2026-11-30T00:00:00.000000Z",
+              "meta": {
+                "type": "scadenza_rata_condomino",
+                "is_emitted": true,
+                "requires_action": false,
+                "status": "pending",
+                "importo_originale": 24500,
+                "importo_pagato": 0,
+                "importo_versato": 0,
+                "importo_restante": 24500,
+                "da_compensare": 0,
+                "dettaglio_quote": [
+                  {
+                    "descrizione": "Int. 8 (Appartamento 8)",
+                    "importo": 22000,
+                    "componente_spesa": 22000,
+                    "componente_saldo": 0
+                  },
+                  {
+                    "descrizione": "Int. 12 (Box 12)",
+                    "importo": 2500,
+                    "componente_spesa": 2500,
+                    "componente_saldo": 0
+                  }
+                ],
+                "gestione": "Gestione ordinaria 2026/2027",
+                "condominio_nome": "Condominio dei Tigli",
+                "numero_rata": 4,
+                "piano_nome": "Preventivo 2026/2027",
+                "credito_rata_zero": 6000,
+                "context": {
+                  "piano_rate_id": 9901,
+                  "rata_id": 890104
+                },
+                "is_published": true,
+                "storico_arretrati": 0,
+                "storico_crediti": 6000,
+                "storico_rate_rif": ""
+              }
+            },
+            "segnalabile": true
+          }
+        ],
+        "scadute": 0,
+        "scaduto": 0,
+        "totale": 24500,
+        "copre": "parte",
+        "credito": 6000,
+        "gestione": null
+      },
+      "differenza_versato": null
+    },
+    "2": {
+      "come_pagare": {
+        "intestatario": "Condominio delle Magnolie",
+        "iban": "IT02 L123 4512 3451 2345 6789 012",
+        "banca": null,
+        "causale": null
+      },
+      "unita": [
+        {
+          "id": 21,
+          "nome": "Scala B, interno 3",
+          "rate": [
+            {
+              "id": "0-21",
+              "numero": 0,
+              "titolo": "Situazione a inizio gestione",
+              "sigla": "Inizio",
+              "nota": "Il debito della gestione 2025/2026",
+              "gestione": "Gestione ordinaria 2026/2027",
+              "gestione_chiave": "ordinaria-2026-2027",
+              "scadenza": "2026-08-15",
+              "dovuto": 12000,
+              "versato": 0,
+              "residuo": 12000,
+              "credito": 0,
+              "stato": "scaduta",
+              "giorni_ritardo": null,
+              "pregresso": true,
+              "segnalazione": null,
+              "promemoria": {
+                "id": 990200,
+                "title": "Saldo Iniziale - Preventivo 2026/2027",
+                "description": "Gentile Anna Bianchi, ti ricordiamo la scadenza della rata condominiale n. 0.\n\nVerifica il dettaglio quote e il netto da versare nello scontrino qui sotto. Dopo aver effettuato il versamento, potrai segnalarlo all'amministratore cliccando sul pulsante corrispondente.",
+                "start_time": "2026-08-15T00:00:00.000000Z",
+                "meta": {
+                  "type": "scadenza_rata_condomino",
+                  "is_emitted": true,
+                  "requires_action": false,
+                  "status": "pending",
+                  "importo_originale": 12000,
+                  "importo_pagato": 0,
+                  "importo_versato": 0,
+                  "importo_restante": 12000,
+                  "da_compensare": 0,
+                  "dettaglio_quote": [
+                    {
+                      "descrizione": "Int. 3 (Appartamento 3)",
+                      "importo": 12000,
+                      "componente_spesa": 0,
+                      "componente_saldo": 12000
+                    }
+                  ],
+                  "gestione": "Gestione ordinaria 2026/2027",
+                  "condominio_nome": "Condominio delle Magnolie",
+                  "numero_rata": 0,
+                  "piano_nome": "Preventivo 2026/2027",
+                  "credito_rata_zero": 0,
+                  "context": {
+                    "piano_rate_id": 9902,
+                    "rata_id": 890200
+                  },
+                  "is_published": true,
+                  "storico_arretrati": 0,
+                  "storico_crediti": 0,
+                  "storico_rate_rif": ""
+                }
+              },
+              "segnalabile": true
+            },
+            {
+              "id": "1-21",
+              "numero": 1,
+              "titolo": "Rata 1",
+              "sigla": "R1",
+              "nota": null,
+              "gestione": "Gestione ordinaria 2026/2027",
+              "gestione_chiave": "ordinaria-2026-2027",
+              "scadenza": "2026-08-15",
+              "dovuto": 30000,
+              "versato": 30000,
+              "residuo": 0,
+              "credito": 0,
+              "stato": "pagata",
+              "giorni_ritardo": null,
+              "pregresso": false,
+              "segnalazione": null,
+              "promemoria": {
+                "id": 990201,
+                "title": "Scadenza rata 1 - Preventivo 2026/2027",
+                "description": "Gentile Anna Bianchi, ti ricordiamo la scadenza della rata condominiale n. 1.\n\nVerifica il dettaglio quote e il netto da versare nello scontrino qui sotto. Dopo aver effettuato il versamento, potrai segnalarlo all'amministratore cliccando sul pulsante corrispondente.",
+                "start_time": "2026-08-15T00:00:00.000000Z",
+                "meta": {
+                  "type": "scadenza_rata_condomino",
+                  "is_emitted": true,
+                  "requires_action": false,
+                  "status": "paid",
+                  "importo_originale": 30000,
+                  "importo_pagato": 30000,
+                  "importo_versato": 30000,
+                  "importo_restante": 0,
+                  "da_compensare": 0,
+                  "dettaglio_quote": [
+                    {
+                      "descrizione": "Int. 3 (Appartamento 3)",
+                      "importo": 30000,
+                      "componente_spesa": 30000,
+                      "componente_saldo": 0
+                    }
+                  ],
+                  "gestione": "Gestione ordinaria 2026/2027",
+                  "condominio_nome": "Condominio delle Magnolie",
+                  "numero_rata": 1,
+                  "piano_nome": "Preventivo 2026/2027",
+                  "credito_rata_zero": 0,
+                  "context": {
+                    "piano_rate_id": 9902,
+                    "rata_id": 890201
+                  },
+                  "is_published": true,
+                  "storico_arretrati": 12000,
+                  "storico_crediti": 0,
+                  "storico_rate_rif": "#0"
+                }
+              },
+              "segnalabile": false
+            },
+            {
+              "id": "2-21",
+              "numero": 2,
+              "titolo": "Rata 2",
+              "sigla": "R2",
+              "nota": null,
+              "gestione": "Gestione ordinaria 2026/2027",
+              "gestione_chiave": "ordinaria-2026-2027",
+              "scadenza": "2026-09-15",
+              "dovuto": 30000,
+              "versato": 5000,
+              "residuo": 25000,
+              "credito": 0,
+              "stato": "scaduta",
+              "giorni_ritardo": 60,
+              "pregresso": false,
+              "segnalazione": "in_verifica",
+              "promemoria": {
+                "id": 990202,
+                "title": "Scadenza rata 2 - Preventivo 2026/2027",
+                "description": "Gentile Anna Bianchi, ti ricordiamo la scadenza della rata condominiale n. 2.\n\nVerifica il dettaglio quote e il netto da versare nello scontrino qui sotto. Dopo aver effettuato il versamento, potrai segnalarlo all'amministratore cliccando sul pulsante corrispondente.",
+                "start_time": "2026-09-15T00:00:00.000000Z",
+                "meta": {
+                  "type": "scadenza_rata_condomino",
+                  "is_emitted": true,
+                  "requires_action": false,
+                  "status": "reported",
+                  "importo_originale": 30000,
+                  "importo_pagato": 5000,
+                  "importo_versato": 5000,
+                  "importo_restante": 25000,
+                  "da_compensare": 0,
+                  "dettaglio_quote": [
+                    {
+                      "descrizione": "Int. 3 (Appartamento 3)",
+                      "importo": 30000,
+                      "componente_spesa": 30000,
+                      "componente_saldo": 0
+                    }
+                  ],
+                  "gestione": "Gestione ordinaria 2026/2027",
+                  "condominio_nome": "Condominio delle Magnolie",
+                  "numero_rata": 2,
+                  "piano_nome": "Preventivo 2026/2027",
+                  "credito_rata_zero": 0,
+                  "context": {
+                    "piano_rate_id": 9902,
+                    "rata_id": 890202
+                  },
+                  "is_published": true,
+                  "reported_at": "2026-11-10T09:12:00+00:00",
+                  "storico_arretrati": 12000,
+                  "storico_crediti": 0,
+                  "storico_rate_rif": "#0"
+                }
+              },
+              "segnalabile": false
+            },
+            {
+              "id": "3-21",
+              "numero": 3,
+              "titolo": "Rata 3",
+              "sigla": "R3",
+              "nota": null,
+              "gestione": "Gestione ordinaria 2026/2027",
+              "gestione_chiave": "ordinaria-2026-2027",
+              "scadenza": "2026-10-15",
+              "dovuto": 30000,
+              "versato": 0,
+              "residuo": 30000,
+              "credito": 0,
+              "stato": "scaduta",
+              "giorni_ritardo": 30,
+              "pregresso": false,
+              "segnalazione": "rifiutata",
+              "promemoria": {
+                "id": 990203,
+                "title": "Scadenza rata 3 - Preventivo 2026/2027",
+                "description": "Gentile Anna Bianchi, ti ricordiamo la scadenza della rata condominiale n. 3.\n\nVerifica il dettaglio quote e il netto da versare nello scontrino qui sotto. Dopo aver effettuato il versamento, potrai segnalarlo all'amministratore cliccando sul pulsante corrispondente.",
+                "start_time": "2026-10-15T00:00:00.000000Z",
+                "meta": {
+                  "type": "scadenza_rata_condomino",
+                  "is_emitted": true,
+                  "requires_action": false,
+                  "status": "rejected",
+                  "importo_originale": 30000,
+                  "importo_pagato": 0,
+                  "importo_versato": 0,
+                  "importo_restante": 30000,
+                  "da_compensare": 0,
+                  "dettaglio_quote": [
+                    {
+                      "descrizione": "Int. 3 (Appartamento 3)",
+                      "importo": 30000,
+                      "componente_spesa": 30000,
+                      "componente_saldo": 0
+                    }
+                  ],
+                  "gestione": "Gestione ordinaria 2026/2027",
+                  "condominio_nome": "Condominio delle Magnolie",
+                  "numero_rata": 3,
+                  "piano_nome": "Preventivo 2026/2027",
+                  "credito_rata_zero": 0,
+                  "context": {
+                    "piano_rate_id": 9902,
+                    "rata_id": 890203
+                  },
+                  "is_published": true,
+                  "reported_at": "2026-11-03T18:40:00+00:00",
+                  "rejected_at": "2026-11-05T08:30:00+00:00",
+                  "rejection_reason": "Il bonifico non risulta sul conto del condominio: controlla l'IBAN e la data.",
+                  "storico_arretrati": 37000,
+                  "storico_crediti": 0,
+                  "storico_rate_rif": "#0, #2"
+                }
+              },
+              "segnalabile": true
+            },
+            {
+              "id": "4-21",
+              "numero": 4,
+              "titolo": "Rata 4",
+              "sigla": "R4",
+              "nota": null,
+              "gestione": "Gestione ordinaria 2026/2027",
+              "gestione_chiave": "ordinaria-2026-2027",
+              "scadenza": "2026-11-30",
+              "dovuto": 30000,
+              "versato": 0,
+              "residuo": 30000,
+              "credito": 0,
+              "stato": "da_pagare",
+              "giorni_ritardo": null,
+              "pregresso": false,
+              "segnalazione": null,
+              "promemoria": {
+                "id": 990204,
+                "title": "Scadenza rata 4 - Preventivo 2026/2027",
+                "description": "Gentile Anna Bianchi, ti ricordiamo la scadenza della rata condominiale n. 4.\n\nVerifica il dettaglio quote e il netto da versare nello scontrino qui sotto. Dopo aver effettuato il versamento, potrai segnalarlo all'amministratore cliccando sul pulsante corrispondente.",
+                "start_time": "2026-11-30T00:00:00.000000Z",
+                "meta": {
+                  "type": "scadenza_rata_condomino",
+                  "is_emitted": true,
+                  "requires_action": false,
+                  "status": "pending",
+                  "importo_originale": 30000,
+                  "importo_pagato": 0,
+                  "importo_versato": 0,
+                  "importo_restante": 30000,
+                  "da_compensare": 0,
+                  "dettaglio_quote": [
+                    {
+                      "descrizione": "Int. 3 (Appartamento 3)",
+                      "importo": 30000,
+                      "componente_spesa": 30000,
+                      "componente_saldo": 0
+                    }
+                  ],
+                  "gestione": "Gestione ordinaria 2026/2027",
+                  "condominio_nome": "Condominio delle Magnolie",
+                  "numero_rata": 4,
+                  "piano_nome": "Preventivo 2026/2027",
+                  "credito_rata_zero": 0,
+                  "context": {
+                    "piano_rate_id": 9902,
+                    "rata_id": 890204
+                  },
+                  "is_published": true,
+                  "storico_arretrati": 67000,
+                  "storico_crediti": 0,
+                  "storico_rate_rif": "#0, #2, #3"
+                }
+              },
+              "segnalabile": true
+            },
+            {
+              "id": "5-21",
+              "numero": 5,
+              "titolo": "Rata 5",
+              "sigla": "R5",
+              "nota": null,
+              "gestione": "Gestione ordinaria 2026/2027",
+              "gestione_chiave": "ordinaria-2026-2027",
+              "scadenza": "2026-12-30",
+              "dovuto": 30000,
+              "versato": 0,
+              "residuo": 30000,
+              "credito": 0,
+              "stato": "non_emessa",
+              "giorni_ritardo": null,
+              "pregresso": false,
+              "segnalazione": null,
+              "promemoria": {
+                "id": 990205,
+                "title": "Scadenza rata 5 - Preventivo 2026/2027",
+                "description": "Gentile Anna Bianchi, ti ricordiamo la scadenza della rata condominiale n. 5.\n\nVerifica il dettaglio quote e il netto da versare nello scontrino qui sotto. Dopo aver effettuato il versamento, potrai segnalarlo all'amministratore cliccando sul pulsante corrispondente.",
+                "start_time": "2026-12-30T00:00:00.000000Z",
+                "meta": {
+                  "type": "scadenza_rata_condomino",
+                  "is_emitted": false,
+                  "requires_action": false,
+                  "status": "pending",
+                  "importo_originale": 30000,
+                  "importo_pagato": 0,
+                  "importo_versato": 0,
+                  "importo_restante": 30000,
+                  "da_compensare": 0,
+                  "dettaglio_quote": [
+                    {
+                      "descrizione": "Int. 3 (Appartamento 3)",
+                      "importo": 30000,
+                      "componente_spesa": 30000,
+                      "componente_saldo": 0
+                    }
+                  ],
+                  "gestione": "Gestione ordinaria 2026/2027",
+                  "condominio_nome": "Condominio delle Magnolie",
+                  "numero_rata": 5,
+                  "piano_nome": "Preventivo 2026/2027",
+                  "credito_rata_zero": 0,
+                  "context": {
+                    "piano_rate_id": 9902,
+                    "rata_id": 890205
+                  },
+                  "storico_arretrati": 97000,
+                  "storico_crediti": 0,
+                  "storico_rate_rif": "#0, #2, #3, #4"
+                }
+              },
+              "segnalabile": false
+            }
+          ],
+          "gestioni": [
+            {
+              "chiave": "ordinaria-2026-2027",
+              "nome": "Gestione ordinaria 2026/2027",
+              "nota": null,
+              "numero_rate": 6,
+              "totale": 162000,
+              "assemblea_href": null
+            }
+          ],
+          "totali": {
+            "dovuto": 162000,
+            "versato": 35000,
+            "residuo": 97000
+          }
+        }
+      ],
+      "versamenti": [
+        {
+          "id": "v-2-2",
+          "giorno": "2026-09-20",
+          "importo": 5000,
+          "descrizione": "Bonifico · acconto sulla rata 2",
+          "ricevuta_url": "/user/ricevute/990922"
+        },
+        {
+          "id": "v-2-1",
+          "giorno": "2026-08-10",
+          "importo": 30000,
+          "descrizione": "Bonifico · rata 1",
+          "ricevuta_url": "/user/ricevute/990921"
+        }
+      ],
+      "mesi": [
+        {
+          "mese": "2025-12",
+          "etichetta": "dic",
+          "importo": 0
+        },
+        {
+          "mese": "2026-01",
+          "etichetta": "gen",
+          "importo": 0
+        },
+        {
+          "mese": "2026-02",
+          "etichetta": "feb",
+          "importo": 0
+        },
+        {
+          "mese": "2026-03",
+          "etichetta": "mar",
+          "importo": 0
+        },
+        {
+          "mese": "2026-04",
+          "etichetta": "apr",
+          "importo": 0
+        },
+        {
+          "mese": "2026-05",
+          "etichetta": "mag",
+          "importo": 0
+        },
+        {
+          "mese": "2026-06",
+          "etichetta": "giu",
+          "importo": 0
+        },
+        {
+          "mese": "2026-07",
+          "etichetta": "lug",
+          "importo": 0
+        },
+        {
+          "mese": "2026-08",
+          "etichetta": "ago",
+          "importo": 30000
+        },
+        {
+          "mese": "2026-09",
+          "etichetta": "set",
+          "importo": 5000
+        },
+        {
+          "mese": "2026-10",
+          "etichetta": "ott",
+          "importo": 0
+        },
+        {
+          "mese": "2026-11",
+          "etichetta": "nov",
+          "importo": 0
+        }
+      ],
+      "versato_anno": 35000,
+      "anno": "2026/2027",
+      "estratto_conto_url": "/user/estratto-conto/990992.pdf",
+      "da_pagare_adesso": {
+        "rate": [
+          {
+            "id": "rata-0",
+            "titolo": "Situazione a inizio gestione",
+            "unita": "Scala B, interno 3",
+            "gestione": "Gestione ordinaria 2026/2027",
+            "scadenza": "2026-08-15",
+            "scaduta": true,
+            "giorni_ritardo": 91,
+            "residuo": 12000,
+            "segnalazione": null,
+            "promemoria": {
+              "id": 990200,
+              "title": "Saldo Iniziale - Preventivo 2026/2027",
+              "description": "Gentile Anna Bianchi, ti ricordiamo la scadenza della rata condominiale n. 0.\n\nVerifica il dettaglio quote e il netto da versare nello scontrino qui sotto. Dopo aver effettuato il versamento, potrai segnalarlo all'amministratore cliccando sul pulsante corrispondente.",
+              "start_time": "2026-08-15T00:00:00.000000Z",
+              "meta": {
+                "type": "scadenza_rata_condomino",
+                "is_emitted": true,
+                "requires_action": false,
+                "status": "pending",
+                "importo_originale": 12000,
+                "importo_pagato": 0,
+                "importo_versato": 0,
+                "importo_restante": 12000,
+                "da_compensare": 0,
+                "dettaglio_quote": [
+                  {
+                    "descrizione": "Int. 3 (Appartamento 3)",
+                    "importo": 12000,
+                    "componente_spesa": 0,
+                    "componente_saldo": 12000
+                  }
+                ],
+                "gestione": "Gestione ordinaria 2026/2027",
+                "condominio_nome": "Condominio delle Magnolie",
+                "numero_rata": 0,
+                "piano_nome": "Preventivo 2026/2027",
+                "credito_rata_zero": 0,
+                "context": {
+                  "piano_rate_id": 9902,
+                  "rata_id": 890200
+                },
+                "is_published": true,
+                "storico_arretrati": 0,
+                "storico_crediti": 0,
+                "storico_rate_rif": ""
+              }
+            },
+            "segnalabile": true
+          },
+          {
+            "id": "rata-2",
+            "titolo": "Rata 2",
+            "unita": "Scala B, interno 3",
+            "gestione": "Gestione ordinaria 2026/2027",
+            "scadenza": "2026-09-15",
+            "scaduta": true,
+            "giorni_ritardo": 60,
+            "residuo": 25000,
+            "segnalazione": "in_verifica",
+            "promemoria": {
+              "id": 990202,
+              "title": "Scadenza rata 2 - Preventivo 2026/2027",
+              "description": "Gentile Anna Bianchi, ti ricordiamo la scadenza della rata condominiale n. 2.\n\nVerifica il dettaglio quote e il netto da versare nello scontrino qui sotto. Dopo aver effettuato il versamento, potrai segnalarlo all'amministratore cliccando sul pulsante corrispondente.",
+              "start_time": "2026-09-15T00:00:00.000000Z",
+              "meta": {
+                "type": "scadenza_rata_condomino",
+                "is_emitted": true,
+                "requires_action": false,
+                "status": "reported",
+                "importo_originale": 30000,
+                "importo_pagato": 5000,
+                "importo_versato": 5000,
+                "importo_restante": 25000,
+                "da_compensare": 0,
+                "dettaglio_quote": [
+                  {
+                    "descrizione": "Int. 3 (Appartamento 3)",
+                    "importo": 30000,
+                    "componente_spesa": 30000,
+                    "componente_saldo": 0
+                  }
+                ],
+                "gestione": "Gestione ordinaria 2026/2027",
+                "condominio_nome": "Condominio delle Magnolie",
+                "numero_rata": 2,
+                "piano_nome": "Preventivo 2026/2027",
+                "credito_rata_zero": 0,
+                "context": {
+                  "piano_rate_id": 9902,
+                  "rata_id": 890202
+                },
+                "is_published": true,
+                "reported_at": "2026-11-10T09:12:00+00:00",
+                "storico_arretrati": 12000,
+                "storico_crediti": 0,
+                "storico_rate_rif": "#0"
+              }
+            },
+            "segnalabile": false
+          },
+          {
+            "id": "rata-3",
+            "titolo": "Rata 3",
+            "unita": "Scala B, interno 3",
+            "gestione": "Gestione ordinaria 2026/2027",
+            "scadenza": "2026-10-15",
+            "scaduta": true,
+            "giorni_ritardo": 30,
+            "residuo": 30000,
+            "segnalazione": "rifiutata",
+            "promemoria": {
+              "id": 990203,
+              "title": "Scadenza rata 3 - Preventivo 2026/2027",
+              "description": "Gentile Anna Bianchi, ti ricordiamo la scadenza della rata condominiale n. 3.\n\nVerifica il dettaglio quote e il netto da versare nello scontrino qui sotto. Dopo aver effettuato il versamento, potrai segnalarlo all'amministratore cliccando sul pulsante corrispondente.",
+              "start_time": "2026-10-15T00:00:00.000000Z",
+              "meta": {
+                "type": "scadenza_rata_condomino",
+                "is_emitted": true,
+                "requires_action": false,
+                "status": "rejected",
+                "importo_originale": 30000,
+                "importo_pagato": 0,
+                "importo_versato": 0,
+                "importo_restante": 30000,
+                "da_compensare": 0,
+                "dettaglio_quote": [
+                  {
+                    "descrizione": "Int. 3 (Appartamento 3)",
+                    "importo": 30000,
+                    "componente_spesa": 30000,
+                    "componente_saldo": 0
+                  }
+                ],
+                "gestione": "Gestione ordinaria 2026/2027",
+                "condominio_nome": "Condominio delle Magnolie",
+                "numero_rata": 3,
+                "piano_nome": "Preventivo 2026/2027",
+                "credito_rata_zero": 0,
+                "context": {
+                  "piano_rate_id": 9902,
+                  "rata_id": 890203
+                },
+                "is_published": true,
+                "reported_at": "2026-11-03T18:40:00+00:00",
+                "rejected_at": "2026-11-05T08:30:00+00:00",
+                "rejection_reason": "Il bonifico non risulta sul conto del condominio: controlla l'IBAN e la data.",
+                "storico_arretrati": 37000,
+                "storico_crediti": 0,
+                "storico_rate_rif": "#0, #2"
+              }
+            },
+            "segnalabile": true
+          },
+          {
+            "id": "rata-4",
+            "titolo": "Rata 4",
+            "unita": "Scala B, interno 3",
+            "gestione": "Gestione ordinaria 2026/2027",
+            "scadenza": "2026-11-30",
+            "scaduta": false,
+            "giorni_ritardo": null,
+            "residuo": 30000,
+            "segnalazione": null,
+            "promemoria": {
+              "id": 990204,
+              "title": "Scadenza rata 4 - Preventivo 2026/2027",
+              "description": "Gentile Anna Bianchi, ti ricordiamo la scadenza della rata condominiale n. 4.\n\nVerifica il dettaglio quote e il netto da versare nello scontrino qui sotto. Dopo aver effettuato il versamento, potrai segnalarlo all'amministratore cliccando sul pulsante corrispondente.",
+              "start_time": "2026-11-30T00:00:00.000000Z",
+              "meta": {
+                "type": "scadenza_rata_condomino",
+                "is_emitted": true,
+                "requires_action": false,
+                "status": "pending",
+                "importo_originale": 30000,
+                "importo_pagato": 0,
+                "importo_versato": 0,
+                "importo_restante": 30000,
+                "da_compensare": 0,
+                "dettaglio_quote": [
+                  {
+                    "descrizione": "Int. 3 (Appartamento 3)",
+                    "importo": 30000,
+                    "componente_spesa": 30000,
+                    "componente_saldo": 0
+                  }
+                ],
+                "gestione": "Gestione ordinaria 2026/2027",
+                "condominio_nome": "Condominio delle Magnolie",
+                "numero_rata": 4,
+                "piano_nome": "Preventivo 2026/2027",
+                "credito_rata_zero": 0,
+                "context": {
+                  "piano_rate_id": 9902,
+                  "rata_id": 890204
+                },
+                "is_published": true,
+                "storico_arretrati": 67000,
+                "storico_crediti": 0,
+                "storico_rate_rif": "#0, #2, #3"
+              }
+            },
+            "segnalabile": true
+          }
+        ],
+        "scadute": 3,
+        "scaduto": 67000,
+        "totale": 97000,
+        "copre": null,
+        "credito": 0,
+        "gestione": null
+      },
+      "differenza_versato": null
+    },
+    "5": {
+      "come_pagare": null,
+      "unita": [
+        {
+          "id": 51,
+          "nome": "Interno 2",
+          "rate": [
+            {
+              "id": "1-51",
+              "numero": 1,
+              "titolo": "Rata 1",
+              "sigla": "R1",
+              "nota": null,
+              "gestione": "Gestione ordinaria 2026/2027",
+              "gestione_chiave": "ordinaria-2026-2027",
+              "scadenza": "2026-12-15",
+              "dovuto": 18000,
+              "versato": 8000,
+              "residuo": 10000,
+              "credito": 0,
+              "stato": "parziale",
+              "giorni_ritardo": null,
+              "pregresso": false,
+              "segnalazione": null,
+              "promemoria": {
+                "id": 990501,
+                "title": "Scadenza rata 1 - Preventivo 2026/2027",
+                "description": "Gentile Anna Bianchi, ti ricordiamo la scadenza della rata condominiale n. 1.\n\nVerifica il dettaglio quote e il netto da versare nello scontrino qui sotto. Dopo aver effettuato il versamento, potrai segnalarlo all'amministratore cliccando sul pulsante corrispondente.",
+                "start_time": "2026-12-15T00:00:00.000000Z",
+                "meta": {
+                  "type": "scadenza_rata_condomino",
+                  "is_emitted": true,
+                  "requires_action": false,
+                  "status": "partial",
+                  "importo_originale": 18000,
+                  "importo_pagato": 8000,
+                  "importo_versato": 8000,
+                  "importo_restante": 10000,
+                  "da_compensare": 0,
+                  "dettaglio_quote": [
+                    {
+                      "descrizione": "Int. 2 (Appartamento 2)",
+                      "importo": 18000,
+                      "componente_spesa": 18000,
+                      "componente_saldo": 0
+                    }
+                  ],
+                  "gestione": "Gestione ordinaria 2026/2027",
+                  "condominio_nome": "Condominio dei Cedri",
+                  "numero_rata": 1,
+                  "piano_nome": "Preventivo 2026/2027",
+                  "credito_rata_zero": 0,
+                  "context": {
+                    "piano_rate_id": 9905,
+                    "rata_id": 890501
+                  },
+                  "is_published": true,
+                  "storico_arretrati": 0,
+                  "storico_crediti": 0,
+                  "storico_rate_rif": ""
+                }
+              },
+              "segnalabile": true
+            },
+            {
+              "id": "2-51",
+              "numero": 2,
+              "titolo": "Rata 2",
+              "sigla": "R2",
+              "nota": null,
+              "gestione": "Gestione ordinaria 2026/2027",
+              "gestione_chiave": "ordinaria-2026-2027",
+              "scadenza": "2027-01-15",
+              "dovuto": 18000,
+              "versato": 0,
+              "residuo": 18000,
+              "credito": 0,
+              "stato": "non_emessa",
+              "giorni_ritardo": null,
+              "pregresso": false,
+              "segnalazione": null,
+              "promemoria": null,
+              "segnalabile": false
+            }
+          ],
+          "gestioni": [
+            {
+              "chiave": "ordinaria-2026-2027",
+              "nome": "Gestione ordinaria 2026/2027",
+              "nota": null,
+              "numero_rate": 2,
+              "totale": 36000,
+              "assemblea_href": null
+            }
+          ],
+          "totali": {
+            "dovuto": 36000,
+            "versato": 8000,
+            "residuo": 10000
+          }
+        }
+      ],
+      "versamenti": [
+        {
+          "id": "v-5-1",
+          "giorno": "2026-11-05",
+          "importo": 8000,
+          "descrizione": "Contanti · acconto sulla rata 1",
+          "ricevuta_url": null
+        }
+      ],
+      "mesi": [
+        {
+          "mese": "2025-12",
+          "etichetta": "dic",
+          "importo": 0
+        },
+        {
+          "mese": "2026-01",
+          "etichetta": "gen",
+          "importo": 0
+        },
+        {
+          "mese": "2026-02",
+          "etichetta": "feb",
+          "importo": 0
+        },
+        {
+          "mese": "2026-03",
+          "etichetta": "mar",
+          "importo": 0
+        },
+        {
+          "mese": "2026-04",
+          "etichetta": "apr",
+          "importo": 0
+        },
+        {
+          "mese": "2026-05",
+          "etichetta": "mag",
+          "importo": 0
+        },
+        {
+          "mese": "2026-06",
+          "etichetta": "giu",
+          "importo": 0
+        },
+        {
+          "mese": "2026-07",
+          "etichetta": "lug",
+          "importo": 0
+        },
+        {
+          "mese": "2026-08",
+          "etichetta": "ago",
+          "importo": 0
+        },
+        {
+          "mese": "2026-09",
+          "etichetta": "set",
+          "importo": 0
+        },
+        {
+          "mese": "2026-10",
+          "etichetta": "ott",
+          "importo": 0
+        },
+        {
+          "mese": "2026-11",
+          "etichetta": "nov",
+          "importo": 8000
+        }
+      ],
+      "versato_anno": 8000,
+      "anno": "2026/2027",
+      "estratto_conto_url": null,
+      "da_pagare_adesso": {
+        "rate": [
+          {
+            "id": "rata-1",
+            "titolo": "Rata 1",
+            "unita": "Interno 2",
+            "gestione": "Gestione ordinaria 2026/2027",
+            "scadenza": "2026-12-15",
+            "scaduta": false,
+            "giorni_ritardo": null,
+            "residuo": 10000,
+            "segnalazione": null,
+            "promemoria": {
+              "id": 990501,
+              "title": "Scadenza rata 1 - Preventivo 2026/2027",
+              "description": "Gentile Anna Bianchi, ti ricordiamo la scadenza della rata condominiale n. 1.\n\nVerifica il dettaglio quote e il netto da versare nello scontrino qui sotto. Dopo aver effettuato il versamento, potrai segnalarlo all'amministratore cliccando sul pulsante corrispondente.",
+              "start_time": "2026-12-15T00:00:00.000000Z",
+              "meta": {
+                "type": "scadenza_rata_condomino",
+                "is_emitted": true,
+                "requires_action": false,
+                "status": "partial",
+                "importo_originale": 18000,
+                "importo_pagato": 8000,
+                "importo_versato": 8000,
+                "importo_restante": 10000,
+                "da_compensare": 0,
+                "dettaglio_quote": [
+                  {
+                    "descrizione": "Int. 2 (Appartamento 2)",
+                    "importo": 18000,
+                    "componente_spesa": 18000,
+                    "componente_saldo": 0
+                  }
+                ],
+                "gestione": "Gestione ordinaria 2026/2027",
+                "condominio_nome": "Condominio dei Cedri",
+                "numero_rata": 1,
+                "piano_nome": "Preventivo 2026/2027",
+                "credito_rata_zero": 0,
+                "context": {
+                  "piano_rate_id": 9905,
+                  "rata_id": 890501
+                },
+                "is_published": true,
+                "storico_arretrati": 0,
+                "storico_crediti": 0,
+                "storico_rate_rif": ""
+              }
+            },
+            "segnalabile": true
+          }
+        ],
+        "scadute": 0,
+        "scaduto": 0,
+        "totale": 10000,
+        "copre": null,
+        "credito": 0,
+        "gestione": null
+      },
+      "differenza_versato": null
+    },
+    "6": {
+      "come_pagare": {
+        "intestatario": "Condominio Via Roma 12",
+        "iban": "IT75 K030 6909 6061 0000 0012 345",
+        "banca": "Banca di Esempio",
+        "causale": "Rossi, int. 4, rata 4/2026"
+      },
+      "unita": [
+        {
+          "id": 61,
+          "nome": "Scala B, interno 4",
+          "rate": [
+            {
+              "id": "o1-61",
+              "numero": 1,
+              "titolo": "Rata 1",
+              "sigla": "R1",
+              "nota": null,
+              "gestione": "Gestione ordinaria 2026",
+              "gestione_chiave": "ordinaria-2026",
+              "scadenza": "2026-03-31",
+              "dovuto": 31200,
+              "versato": 31200,
+              "residuo": 0,
+              "credito": 0,
+              "stato": "pagata",
+              "giorni_ritardo": null,
+              "pregresso": false,
+              "segnalazione": null,
+              "promemoria": {
+                "id": 990601,
+                "title": "Scadenza rata 1 - Preventivo 2026",
+                "description": "Gentile Mario Rossi, ti ricordiamo la scadenza della rata condominiale n. 1.\n\nVerifica il dettaglio quote e il netto da versare nello scontrino qui sotto. Dopo aver effettuato il versamento, potrai segnalarlo all'amministratore cliccando sul pulsante corrispondente.",
+                "start_time": "2026-03-31T00:00:00.000000Z",
+                "meta": {
+                  "type": "scadenza_rata_condomino",
+                  "is_emitted": true,
+                  "requires_action": false,
+                  "status": "paid",
+                  "importo_originale": 31200,
+                  "importo_pagato": 31200,
+                  "importo_versato": 31200,
+                  "importo_restante": 0,
+                  "da_compensare": 0,
+                  "dettaglio_quote": [
+                    {
+                      "descrizione": "Int. 4 (Appartamento, scala B)",
+                      "importo": 31200,
+                      "componente_spesa": 31200,
+                      "componente_saldo": 0
+                    }
+                  ],
+                  "gestione": "Gestione ordinaria 2026",
+                  "condominio_nome": "Condominio Via Roma 12",
+                  "numero_rata": 1,
+                  "piano_nome": "Preventivo 2026",
+                  "credito_rata_zero": 0,
+                  "context": {
+                    "piano_rate_id": 9906,
+                    "rata_id": 890601
+                  },
+                  "is_published": true,
+                  "storico_arretrati": 0,
+                  "storico_crediti": 0,
+                  "storico_rate_rif": ""
+                }
+              },
+              "segnalabile": false
+            },
+            {
+              "id": "o2-61",
+              "numero": 2,
+              "titolo": "Rata 2",
+              "sigla": "R2",
+              "nota": null,
+              "gestione": "Gestione ordinaria 2026",
+              "gestione_chiave": "ordinaria-2026",
+              "scadenza": "2026-06-30",
+              "dovuto": 31200,
+              "versato": 31200,
+              "residuo": 0,
+              "credito": 0,
+              "stato": "pagata",
+              "giorni_ritardo": null,
+              "pregresso": false,
+              "segnalazione": null,
+              "promemoria": {
+                "id": 990602,
+                "title": "Scadenza rata 2 - Preventivo 2026",
+                "description": "Gentile Mario Rossi, ti ricordiamo la scadenza della rata condominiale n. 2.\n\nVerifica il dettaglio quote e il netto da versare nello scontrino qui sotto. Dopo aver effettuato il versamento, potrai segnalarlo all'amministratore cliccando sul pulsante corrispondente.",
+                "start_time": "2026-06-30T00:00:00.000000Z",
+                "meta": {
+                  "type": "scadenza_rata_condomino",
+                  "is_emitted": true,
+                  "requires_action": false,
+                  "status": "paid",
+                  "importo_originale": 31200,
+                  "importo_pagato": 31200,
+                  "importo_versato": 31200,
+                  "importo_restante": 0,
+                  "da_compensare": 0,
+                  "dettaglio_quote": [
+                    {
+                      "descrizione": "Int. 4 (Appartamento, scala B)",
+                      "importo": 31200,
+                      "componente_spesa": 31200,
+                      "componente_saldo": 0
+                    }
+                  ],
+                  "gestione": "Gestione ordinaria 2026",
+                  "condominio_nome": "Condominio Via Roma 12",
+                  "numero_rata": 2,
+                  "piano_nome": "Preventivo 2026",
+                  "credito_rata_zero": 0,
+                  "context": {
+                    "piano_rate_id": 9906,
+                    "rata_id": 890602
+                  },
+                  "is_published": true,
+                  "storico_arretrati": 0,
+                  "storico_crediti": 0,
+                  "storico_rate_rif": ""
+                }
+              },
+              "segnalabile": false
+            },
+            {
+              "id": "o3-61",
+              "numero": 3,
+              "titolo": "Rata 3",
+              "sigla": "R3",
+              "nota": null,
+              "gestione": "Gestione ordinaria 2026",
+              "gestione_chiave": "ordinaria-2026",
+              "scadenza": "2026-09-30",
+              "dovuto": 31200,
+              "versato": 31200,
+              "residuo": 0,
+              "credito": 0,
+              "stato": "pagata",
+              "giorni_ritardo": null,
+              "pregresso": false,
+              "segnalazione": null,
+              "promemoria": {
+                "id": 990603,
+                "title": "Scadenza rata 3 - Preventivo 2026",
+                "description": "Gentile Mario Rossi, ti ricordiamo la scadenza della rata condominiale n. 3.\n\nVerifica il dettaglio quote e il netto da versare nello scontrino qui sotto. Dopo aver effettuato il versamento, potrai segnalarlo all'amministratore cliccando sul pulsante corrispondente.",
+                "start_time": "2026-09-30T00:00:00.000000Z",
+                "meta": {
+                  "type": "scadenza_rata_condomino",
+                  "is_emitted": true,
+                  "requires_action": false,
+                  "status": "paid",
+                  "importo_originale": 31200,
+                  "importo_pagato": 31200,
+                  "importo_versato": 31200,
+                  "importo_restante": 0,
+                  "da_compensare": 0,
+                  "dettaglio_quote": [
+                    {
+                      "descrizione": "Int. 4 (Appartamento, scala B)",
+                      "importo": 31200,
+                      "componente_spesa": 31200,
+                      "componente_saldo": 0
+                    }
+                  ],
+                  "gestione": "Gestione ordinaria 2026",
+                  "condominio_nome": "Condominio Via Roma 12",
+                  "numero_rata": 3,
+                  "piano_nome": "Preventivo 2026",
+                  "credito_rata_zero": 0,
+                  "context": {
+                    "piano_rate_id": 9906,
+                    "rata_id": 890603
+                  },
+                  "is_published": true,
+                  "storico_arretrati": 0,
+                  "storico_crediti": 0,
+                  "storico_rate_rif": ""
+                }
+              },
+              "segnalabile": false
+            },
+            {
+              "id": "o4-61",
+              "numero": 4,
+              "titolo": "Rata 4",
+              "sigla": "R4",
+              "nota": "fra 39 giorni",
+              "gestione": "Gestione ordinaria 2026",
+              "gestione_chiave": "ordinaria-2026",
+              "scadenza": "2026-12-31",
+              "dovuto": 31200,
+              "versato": 0,
+              "residuo": 31200,
+              "credito": 0,
+              "stato": "da_pagare",
+              "giorni_ritardo": null,
+              "pregresso": false,
+              "segnalazione": null,
+              "promemoria": {
+                "id": 990604,
+                "title": "Scadenza rata 4 - Preventivo 2026",
+                "description": "Gentile Mario Rossi, ti ricordiamo la scadenza della rata condominiale n. 4.\n\nVerifica il dettaglio quote e il netto da versare nello scontrino qui sotto. Dopo aver effettuato il versamento, potrai segnalarlo all'amministratore cliccando sul pulsante corrispondente.",
+                "start_time": "2026-12-31T00:00:00.000000Z",
+                "meta": {
+                  "type": "scadenza_rata_condomino",
+                  "is_emitted": true,
+                  "requires_action": false,
+                  "status": "pending",
+                  "importo_originale": 31200,
+                  "importo_pagato": 0,
+                  "importo_restante": 31200,
+                  "dettaglio_quote": [
+                    {
+                      "descrizione": "Int. 4 (Appartamento, scala B)",
+                      "importo": 31200,
+                      "componente_spesa": 31200,
+                      "componente_saldo": 0
+                    }
+                  ],
+                  "gestione": "Gestione ordinaria 2026",
+                  "condominio_nome": "Condominio Via Roma 12",
+                  "numero_rata": 4,
+                  "piano_nome": "Preventivo 2026",
+                  "credito_rata_zero": 0,
+                  "context": {
+                    "piano_rate_id": 9906,
+                    "rata_id": 890604
+                  },
+                  "is_published": true,
+                  "storico_arretrati": 0,
+                  "storico_crediti": 0,
+                  "storico_rate_rif": ""
+                }
+              },
+              "segnalabile": true
+            },
+            {
+              "id": "t1-61",
+              "numero": 1,
+              "titolo": "Rata 1",
+              "sigla": "T1",
+              "nota": null,
+              "gestione": "Lavori al tetto · straordinaria",
+              "gestione_chiave": "tetto-2026",
+              "scadenza": "2026-07-15",
+              "dovuto": 45000,
+              "versato": 45000,
+              "residuo": 0,
+              "credito": 0,
+              "stato": "pagata",
+              "giorni_ritardo": null,
+              "pregresso": false,
+              "segnalazione": null,
+              "promemoria": {
+                "id": 990611,
+                "title": "Scadenza rata 1 - Lavori al tetto",
+                "description": "Gentile Mario Rossi, ti ricordiamo la scadenza della rata condominiale n. 1.\n\nVerifica il dettaglio quote e il netto da versare nello scontrino qui sotto. Dopo aver effettuato il versamento, potrai segnalarlo all'amministratore cliccando sul pulsante corrispondente.",
+                "start_time": "2026-07-15T00:00:00.000000Z",
+                "meta": {
+                  "type": "scadenza_rata_condomino",
+                  "is_emitted": true,
+                  "requires_action": false,
+                  "status": "paid",
+                  "importo_originale": 45000,
+                  "importo_pagato": 45000,
+                  "importo_versato": 45000,
+                  "importo_restante": 0,
+                  "da_compensare": 0,
+                  "dettaglio_quote": [
+                    {
+                      "descrizione": "Int. 4 (Appartamento, scala B)",
+                      "importo": 45000,
+                      "componente_spesa": 45000,
+                      "componente_saldo": 0
+                    }
+                  ],
+                  "gestione": "Lavori al tetto · straordinaria",
+                  "condominio_nome": "Condominio Via Roma 12",
+                  "numero_rata": 1,
+                  "piano_nome": "Lavori al tetto",
+                  "credito_rata_zero": 0,
+                  "context": {
+                    "piano_rate_id": 9916,
+                    "rata_id": 890611
+                  },
+                  "is_published": true,
+                  "storico_arretrati": 0,
+                  "storico_crediti": 0,
+                  "storico_rate_rif": ""
+                }
+              },
+              "segnalabile": false
+            },
+            {
+              "id": "t2-61",
+              "numero": 2,
+              "titolo": "Rata 2",
+              "sigla": "T2",
+              "nota": "lo studio la chiederà più avanti",
+              "gestione": "Lavori al tetto · straordinaria",
+              "gestione_chiave": "tetto-2026",
+              "scadenza": "2027-01-15",
+              "dovuto": 45000,
+              "versato": 0,
+              "residuo": 45000,
+              "credito": 0,
+              "stato": "non_emessa",
+              "giorni_ritardo": null,
+              "pregresso": false,
+              "segnalazione": null,
+              "promemoria": {
+                "id": 990612,
+                "title": "Scadenza rata 2 - Lavori al tetto",
+                "description": "Gentile Mario Rossi, ti ricordiamo la scadenza della rata condominiale n. 2.\n\nVerifica il dettaglio quote e il netto da versare nello scontrino qui sotto. Dopo aver effettuato il versamento, potrai segnalarlo all'amministratore cliccando sul pulsante corrispondente.",
+                "start_time": "2027-01-15T00:00:00.000000Z",
+                "meta": {
+                  "type": "scadenza_rata_condomino",
+                  "is_emitted": false,
+                  "requires_action": false,
+                  "status": "pending",
+                  "importo_originale": 45000,
+                  "importo_pagato": 0,
+                  "importo_versato": 0,
+                  "importo_restante": 45000,
+                  "da_compensare": 0,
+                  "dettaglio_quote": [
+                    {
+                      "descrizione": "Int. 4 (Appartamento, scala B)",
+                      "importo": 45000,
+                      "componente_spesa": 45000,
+                      "componente_saldo": 0
+                    }
+                  ],
+                  "gestione": "Lavori al tetto · straordinaria",
+                  "condominio_nome": "Condominio Via Roma 12",
+                  "numero_rata": 2,
+                  "piano_nome": "Lavori al tetto",
+                  "credito_rata_zero": 0,
+                  "context": {
+                    "piano_rate_id": 9916,
+                    "rata_id": 890612
+                  },
+                  "is_published": true,
+                  "storico_arretrati": 0,
+                  "storico_crediti": 0,
+                  "storico_rate_rif": ""
+                }
+              },
+              "segnalabile": false
+            }
+          ],
+          "gestioni": [
+            {
+              "chiave": "ordinaria-2026",
+              "nome": "Gestione ordinaria 2026",
+              "nota": null,
+              "numero_rate": 4,
+              "totale": 124800,
+              "assemblea_href": null
+            },
+            {
+              "chiave": "tetto-2026",
+              "nome": "Lavori al tetto · straordinaria",
+              "nota": "deliberata il 12/05",
+              "numero_rate": 2,
+              "totale": 90000,
+              "assemblea_href": "/user/assemblee/990805"
+            }
+          ],
+          "totali": {
+            "dovuto": 214800,
+            "versato": 138600,
+            "residuo": 31200
+          }
+        }
+      ],
+      "versamenti": [
+        {
+          "id": "v-6-4",
+          "giorno": "2026-09-30",
+          "importo": 31200,
+          "descrizione": "Bonifico · rata 3 ordinaria",
+          "ricevuta_url": "/user/ricevute/990964"
+        },
+        {
+          "id": "v-6-3",
+          "giorno": "2026-07-15",
+          "importo": 45000,
+          "descrizione": "Bonifico · rata 1 del tetto",
+          "ricevuta_url": "/user/ricevute/990963"
+        },
+        {
+          "id": "v-6-2",
+          "giorno": "2026-06-27",
+          "importo": 31200,
+          "descrizione": "Bonifico · rata 2 ordinaria",
+          "ricevuta_url": "/user/ricevute/990962"
+        },
+        {
+          "id": "v-6-1",
+          "giorno": "2026-03-28",
+          "importo": 31200,
+          "descrizione": "Bonifico · rata 1 ordinaria",
+          "ricevuta_url": null
+        }
+      ],
+      "mesi": [
+        {
+          "mese": "2025-12",
+          "etichetta": "dic",
+          "importo": 0
+        },
+        {
+          "mese": "2026-01",
+          "etichetta": "gen",
+          "importo": 0
+        },
+        {
+          "mese": "2026-02",
+          "etichetta": "feb",
+          "importo": 0
+        },
+        {
+          "mese": "2026-03",
+          "etichetta": "mar",
+          "importo": 31200
+        },
+        {
+          "mese": "2026-04",
+          "etichetta": "apr",
+          "importo": 0
+        },
+        {
+          "mese": "2026-05",
+          "etichetta": "mag",
+          "importo": 0
+        },
+        {
+          "mese": "2026-06",
+          "etichetta": "giu",
+          "importo": 31200
+        },
+        {
+          "mese": "2026-07",
+          "etichetta": "lug",
+          "importo": 45000
+        },
+        {
+          "mese": "2026-08",
+          "etichetta": "ago",
+          "importo": 0
+        },
+        {
+          "mese": "2026-09",
+          "etichetta": "set",
+          "importo": 31200
+        },
+        {
+          "mese": "2026-10",
+          "etichetta": "ott",
+          "importo": 0
+        },
+        {
+          "mese": "2026-11",
+          "etichetta": "nov",
+          "importo": 0
+        }
+      ],
+      "versato_anno": 138600,
+      "anno": "2026",
+      "estratto_conto_url": "/user/estratto-conto/990996.pdf",
+      "da_pagare_adesso": {
+        "rate": [
+          {
+            "id": "rata-o4",
+            "titolo": "Rata 4",
+            "unita": "Scala B, interno 4",
+            "gestione": "Gestione ordinaria 2026",
+            "scadenza": "2026-12-31",
+            "scaduta": false,
+            "giorni_ritardo": null,
+            "residuo": 31200,
+            "segnalazione": null,
+            "promemoria": {
+              "id": 990604,
+              "title": "Scadenza rata 4 - Preventivo 2026",
+              "description": "Gentile Mario Rossi, ti ricordiamo la scadenza della rata condominiale n. 4.\n\nVerifica il dettaglio quote e il netto da versare nello scontrino qui sotto. Dopo aver effettuato il versamento, potrai segnalarlo all'amministratore cliccando sul pulsante corrispondente.",
+              "start_time": "2026-12-31T00:00:00.000000Z",
+              "meta": {
+                "type": "scadenza_rata_condomino",
+                "is_emitted": true,
+                "requires_action": false,
+                "status": "pending",
+                "importo_originale": 31200,
+                "importo_pagato": 0,
+                "importo_restante": 31200,
+                "dettaglio_quote": [
+                  {
+                    "descrizione": "Int. 4 (Appartamento, scala B)",
+                    "importo": 31200,
+                    "componente_spesa": 31200,
+                    "componente_saldo": 0
+                  }
+                ],
+                "gestione": "Gestione ordinaria 2026",
+                "condominio_nome": "Condominio Via Roma 12",
+                "numero_rata": 4,
+                "piano_nome": "Preventivo 2026",
+                "credito_rata_zero": 0,
+                "context": {
+                  "piano_rate_id": 9906,
+                  "rata_id": 890604
+                },
+                "is_published": true,
+                "storico_arretrati": 0,
+                "storico_crediti": 0,
+                "storico_rate_rif": ""
+              }
+            },
+            "segnalabile": true
+          }
+        ],
+        "scadute": 0,
+        "scaduto": 0,
+        "totale": 31200,
+        "copre": null,
+        "credito": 0,
+        "gestione": null
+      },
+      "differenza_versato": null
+    },
+    "7": {
+      "come_pagare": {
+        "intestatario": "Condominio dei Larici",
+        "iban": "IT40 S054 2811 1010 0000 0098 765",
+        "banca": null,
+        "causale": "Verdi, int. 1, rata 3"
+      },
+      "unita": [
+        {
+          "id": 71,
+          "nome": "Interno 1",
+          "rate": [
+            {
+              "id": "1-71",
+              "numero": 1,
+              "titolo": "Rata 1",
+              "sigla": "R1",
+              "nota": null,
+              "gestione": "Gestione ordinaria 2026/2027",
+              "gestione_chiave": "ordinaria-2026-2027",
+              "scadenza": "2026-09-30",
+              "dovuto": 20000,
+              "versato": 20000,
+              "residuo": 0,
+              "credito": 0,
+              "stato": "pagata",
+              "giorni_ritardo": null,
+              "pregresso": false,
+              "segnalazione": null,
+              "promemoria": {
+                "id": 990701,
+                "title": "Scadenza rata 1 - Preventivo 2026/2027",
+                "description": "Gentile Luca Verdi, ti ricordiamo la scadenza della rata condominiale n. 1.\n\nVerifica il dettaglio quote e il netto da versare nello scontrino qui sotto. Dopo aver effettuato il versamento, potrai segnalarlo all'amministratore cliccando sul pulsante corrispondente.",
+                "start_time": "2026-09-30T00:00:00.000000Z",
+                "meta": {
+                  "type": "scadenza_rata_condomino",
+                  "is_emitted": true,
+                  "requires_action": false,
+                  "status": "paid",
+                  "importo_originale": 20000,
+                  "importo_pagato": 20000,
+                  "importo_versato": 20000,
+                  "importo_restante": 0,
+                  "da_compensare": 0,
+                  "dettaglio_quote": [
+                    {
+                      "descrizione": "Int. 1 (Appartamento 1)",
+                      "importo": 20000,
+                      "componente_spesa": 20000,
+                      "componente_saldo": 0
+                    }
+                  ],
+                  "gestione": "Gestione ordinaria 2026/2027",
+                  "condominio_nome": "Condominio dei Larici",
+                  "numero_rata": 1,
+                  "piano_nome": "Preventivo 2026/2027",
+                  "credito_rata_zero": 0,
+                  "context": {
+                    "piano_rate_id": 9907,
+                    "rata_id": 890701
+                  },
+                  "is_published": true,
+                  "storico_arretrati": 0,
+                  "storico_crediti": 0,
+                  "storico_rate_rif": ""
+                }
+              },
+              "segnalabile": false
+            },
+            {
+              "id": "2-71",
+              "numero": 2,
+              "titolo": "Rata 2",
+              "sigla": "R2",
+              "nota": null,
+              "gestione": "Gestione ordinaria 2026/2027",
+              "gestione_chiave": "ordinaria-2026-2027",
+              "scadenza": "2026-11-15",
+              "dovuto": 20000,
+              "versato": 20000,
+              "residuo": 0,
+              "credito": 0,
+              "stato": "pagata",
+              "giorni_ritardo": null,
+              "pregresso": false,
+              "segnalazione": null,
+              "promemoria": {
+                "id": 990702,
+                "title": "Scadenza rata 2 - Preventivo 2026/2027",
+                "description": "Gentile Luca Verdi, ti ricordiamo la scadenza della rata condominiale n. 2.\n\nVerifica il dettaglio quote e il netto da versare nello scontrino qui sotto. Dopo aver effettuato il versamento, potrai segnalarlo all'amministratore cliccando sul pulsante corrispondente.",
+                "start_time": "2026-11-15T00:00:00.000000Z",
+                "meta": {
+                  "type": "scadenza_rata_condomino",
+                  "is_emitted": true,
+                  "requires_action": false,
+                  "status": "paid",
+                  "importo_originale": 20000,
+                  "importo_pagato": 20000,
+                  "importo_versato": 20000,
+                  "importo_restante": 0,
+                  "da_compensare": 0,
+                  "dettaglio_quote": [
+                    {
+                      "descrizione": "Int. 1 (Appartamento 1)",
+                      "importo": 20000,
+                      "componente_spesa": 20000,
+                      "componente_saldo": 0
+                    }
+                  ],
+                  "gestione": "Gestione ordinaria 2026/2027",
+                  "condominio_nome": "Condominio dei Larici",
+                  "numero_rata": 2,
+                  "piano_nome": "Preventivo 2026/2027",
+                  "credito_rata_zero": 0,
+                  "context": {
+                    "piano_rate_id": 9907,
+                    "rata_id": 890702
+                  },
+                  "is_published": true,
+                  "storico_arretrati": 0,
+                  "storico_crediti": 0,
+                  "storico_rate_rif": ""
+                }
+              },
+              "segnalabile": false
+            },
+            {
+              "id": "3-71",
+              "numero": 3,
+              "titolo": "Rata 3",
+              "sigla": "R3",
+              "nota": null,
+              "gestione": "Gestione ordinaria 2026/2027",
+              "gestione_chiave": "ordinaria-2026-2027",
+              "scadenza": "2027-02-28",
+              "dovuto": 20000,
+              "versato": 0,
+              "residuo": 20000,
+              "credito": 0,
+              "stato": "non_emessa",
+              "giorni_ritardo": null,
+              "pregresso": false,
+              "segnalazione": null,
+              "promemoria": {
+                "id": 990703,
+                "title": "Scadenza rata 3 - Preventivo 2026/2027",
+                "description": "Gentile Luca Verdi, ti ricordiamo la scadenza della rata condominiale n. 3.\n\nVerifica il dettaglio quote e il netto da versare nello scontrino qui sotto. Dopo aver effettuato il versamento, potrai segnalarlo all'amministratore cliccando sul pulsante corrispondente.",
+                "start_time": "2027-02-28T00:00:00.000000Z",
+                "meta": {
+                  "type": "scadenza_rata_condomino",
+                  "is_emitted": false,
+                  "requires_action": false,
+                  "status": "pending",
+                  "importo_originale": 20000,
+                  "importo_pagato": 0,
+                  "importo_versato": 0,
+                  "importo_restante": 20000,
+                  "da_compensare": 0,
+                  "dettaglio_quote": [
+                    {
+                      "descrizione": "Int. 1 (Appartamento 1)",
+                      "importo": 20000,
+                      "componente_spesa": 20000,
+                      "componente_saldo": 0
+                    }
+                  ],
+                  "gestione": "Gestione ordinaria 2026/2027",
+                  "condominio_nome": "Condominio dei Larici",
+                  "numero_rata": 3,
+                  "piano_nome": "Preventivo 2026/2027",
+                  "credito_rata_zero": 0,
+                  "context": {
+                    "piano_rate_id": 9907,
+                    "rata_id": 890703
+                  },
+                  "is_published": true,
+                  "storico_arretrati": 0,
+                  "storico_crediti": 0,
+                  "storico_rate_rif": ""
+                }
+              },
+              "segnalabile": false
+            }
+          ],
+          "gestioni": [
+            {
+              "chiave": "ordinaria-2026-2027",
+              "nome": "Gestione ordinaria 2026/2027",
+              "nota": null,
+              "numero_rate": 3,
+              "totale": 60000,
+              "assemblea_href": null
+            }
+          ],
+          "totali": {
+            "dovuto": 60000,
+            "versato": 40000,
+            "residuo": 0
+          }
+        }
+      ],
+      "versamenti": [
+        {
+          "id": "v-7-2",
+          "giorno": "2026-11-10",
+          "importo": 20000,
+          "descrizione": "Bonifico · rata 2",
+          "ricevuta_url": "/user/ricevute/990972"
+        },
+        {
+          "id": "v-7-1",
+          "giorno": "2026-09-25",
+          "importo": 20000,
+          "descrizione": "Bonifico · rata 1",
+          "ricevuta_url": "/user/ricevute/990971"
+        }
+      ],
+      "mesi": [
+        {
+          "mese": "2025-12",
+          "etichetta": "dic",
+          "importo": 0
+        },
+        {
+          "mese": "2026-01",
+          "etichetta": "gen",
+          "importo": 0
+        },
+        {
+          "mese": "2026-02",
+          "etichetta": "feb",
+          "importo": 0
+        },
+        {
+          "mese": "2026-03",
+          "etichetta": "mar",
+          "importo": 0
+        },
+        {
+          "mese": "2026-04",
+          "etichetta": "apr",
+          "importo": 0
+        },
+        {
+          "mese": "2026-05",
+          "etichetta": "mag",
+          "importo": 0
+        },
+        {
+          "mese": "2026-06",
+          "etichetta": "giu",
+          "importo": 0
+        },
+        {
+          "mese": "2026-07",
+          "etichetta": "lug",
+          "importo": 0
+        },
+        {
+          "mese": "2026-08",
+          "etichetta": "ago",
+          "importo": 0
+        },
+        {
+          "mese": "2026-09",
+          "etichetta": "set",
+          "importo": 20000
+        },
+        {
+          "mese": "2026-10",
+          "etichetta": "ott",
+          "importo": 0
+        },
+        {
+          "mese": "2026-11",
+          "etichetta": "nov",
+          "importo": 20000
+        }
+      ],
+      "versato_anno": 40000,
+      "anno": "2026/2027",
+      "estratto_conto_url": "/user/estratto-conto/990997.pdf",
+      "da_pagare_adesso": {
+        "rate": [],
+        "scadute": 0,
+        "scaduto": 0,
+        "totale": 0,
+        "copre": null,
+        "credito": 0,
+        "gestione": null
+      },
+      "differenza_versato": null
+    }
+  },
+  "casi": {
+    "in_regola": {
+      "palazzi": [
+        1
+      ],
+      "scelto": 1
+    },
+    "scaduto": {
+      "palazzi": [
+        2
+      ],
+      "scelto": 2
+    },
+    "due_palazzi": {
+      "palazzi": [
+        1,
+        2
+      ],
+      "scelto": 1
+    },
+    "spenta": {
+      "palazzi": [
+        3
+      ],
+      "scelto": 3
+    },
+    "senza_piano": {
+      "palazzi": [
+        4
+      ],
+      "scelto": 4
+    },
+    "senza_conto": {
+      "palazzi": [
+        5
+      ],
+      "scelto": 5
+    },
+    "tutti": {
+      "palazzi": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "scelto": 1
+    },
+    "niente_da_fare": {
+      "palazzi": [
+        7
+      ],
+      "scelto": 7
+    },
+    "con_assemblea": {
+      "palazzi": [
+        6
+      ],
+      "scelto": 6
+    }
+  }
+}

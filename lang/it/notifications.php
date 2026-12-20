@@ -93,6 +93,29 @@ return [
         'action'    => 'Visualizza comunicazione',
     ],
 
+    // La comunicazione nuova che chiede la conferma di lettura (1.13.0-beta.5, tappa 12): parte al posto di `new_communication`.
+    'communication_to_confirm' => [
+        'subject'   => 'Comunicazione da confermare',
+        'greeting'  => 'Salve :name',
+        'line_1'    => 'L\'utente :user ha pubblicato una comunicazione nella bacheca del condominio e chiede di confermare di averla letta.',
+        'object'    => 'Oggetto',
+        'priority'  => 'Priorità',
+        'line_2'    => 'Apri la comunicazione e premi «Confermo di aver letto».',
+        'action'    => 'Apri la comunicazione',
+    ],
+
+    // L'esito del bonifico segnalato dal portale (1.13.0-beta.5, tappa 12): lo studio l'ha registrato, o non l'ha trovato.
+    'transfer_reviewed' => [
+        'subject_registrato' => 'Il tuo bonifico è stato registrato',
+        'subject_rifiutato'  => 'Il bonifico che hai segnalato non risulta',
+        'greeting'           => 'Salve :name',
+        'line_registrato'    => 'Lo studio ha registrato il bonifico che hai segnalato per «:rata».',
+        'line_rifiutato'     => 'Lo studio non ha trovato il bonifico che hai segnalato per «:rata».',
+        'motivo'             => 'Motivo',
+        'line_di_nuovo'      => 'Quando hai fatto il bonifico, puoi segnalarlo di nuovo dall\'agenda del portale.',
+        'action'             => 'Apri l\'agenda',
+    ],
+
     // Documento approvato (ApprovedDocumentoNotification)
     'approved_document' => [
         'subject'     => 'Nuovo documento approvato',
@@ -108,6 +131,9 @@ return [
         'subject'     => 'Nuovo documento archivio da approvare',
         'greeting'    => 'Salve :name',
         'line_1'      => "L'utente :user ha creato un nuovo documento in archivio del condominio.",
+        // Il documento tornato da approvare per un file nuovo cambiato dal portale (19/12/2026).
+        'subject_file' => 'Documento archivio da approvare di nuovo: il file è cambiato',
+        'line_1_file' => "L'utente :user ha cambiato il file di un documento in archivio che era già approvato: è tornato da approvare.",
         'line_2'      => "Il documento è in attesa di essere approvato perché l'utente che l'ha inviato non ha permessi sufficienti per pubblicarlo.",
         'title'       => 'Titolo',
         'description' => 'Descrizione',
@@ -182,7 +208,7 @@ return [
     // Nuovo commento
     'new_ticket_comment' => [
         'subject'  => 'Nuovo commento su: :entity',
-        'greeting' => 'Salve!',
+        'greeting' => 'Salve :name',
         'line_1'   => ':user ha lasciato un nuovo commento:',
         'action'   => 'Visualizza la segnalazione',
         'line_2'   => 'Ricevi questa email perché sei coinvolto in questa segnalazione.',
@@ -238,7 +264,7 @@ return [
     // Commenti alle comunicazioni
     'new_communication_comment' => [
         'subject'  => 'Nuovo commento su: :entity',
-        'greeting' => 'Salve!',
+        'greeting' => 'Salve :name',
         'line_1'   => ':user ha lasciato un nuovo commento:',
         'action'   => 'Visualizza la comunicazione',
         'line_2'   => 'Ricevi questa email perché sei coinvolto in questa comunicazione.',
@@ -389,5 +415,69 @@ return [
         'line_1_nobody' => ':user ha tolto l\'assegnazione della segnalazione ":title", che seguivi tu.',
         'line_1_self' => ':user ha preso per sé la segnalazione ":title", che seguivi tu.',
         'action' => 'Visualizza segnalazione',
+    ],
+    // La delega data dal portale (1.13.0-beta.5, tappa 15, decisione 1541): l'email al delegato e allo studio, con la delega allegata.
+    'delega_portale' => [
+        'delegato' => [
+            'subject' => ':delegante ti ha dato la delega per l\'assemblea',
+            'greeting' => 'Gentile :nome,',
+            'line_data' => ':delegante ti ha dato la delega per :assemblea, :punti.',
+            'line_allegata' => 'La delega è allegata: portala con te in sala, stampata o sul telefono.',
+            'line_cambia' => 'Se la delega cambia o viene revocata, ti scriviamo di nuovo.',
+            'subject_revocata' => 'La delega di :delegante non vale più',
+            'line_revocata' => 'La delega che :delegante ti aveva dato per :assemblea non vale più: in sala non la rappresenti.',
+            'action' => 'Apri l\'assemblea',
+        ],
+        'studio' => [
+            'subject' => 'Delega dal portale: :delegante a :delegato',
+            'line_data' => ':delegante ha dato dal portale la delega a :delegato per :assemblea, :punti, :firma.',
+            'firma_accesso' => 'firmata con l\'accesso',
+            'firma_mano' => 'firmata a mano (il file è allegato)',
+            'line_valida' => 'È fra le deleghe ricevute dell\'assemblea, con il conto del quinto.',
+            'line_da_decidere' => 'Supera il quinto: la decide il presidente all\'apertura della sala.',
+            'line_rifiutata' => 'Non è stata accettata: :motivo',
+            'line_email_si' => 'L\'email con la delega è partita anche a :delegato.',
+            'line_email_no' => ':delegato non ha ricevuto l\'email: lo avvisa chi delega.',
+            // Il delegato con l'account che ha spento «Aggiornamento delega» (decisione 1554 (2)).
+            'line_email_portale' => ':delegato ha scelto di non ricevere le email delle deleghe: la trova nel portale, in «Rappresenti anche».',
+            // La delega oltre il quinto da decidere dal presidente non parte al delegato (tappa 16, dopo la decisione 1554).
+            'line_email_da_decidere' => 'A :delegato l\'email con la delega non è partita, perché la delega aspetta la decisione del presidente.',
+            'subject_revocata' => 'Delega revocata dal portale: :delegante',
+            'line_revocata' => ':delegante ha revocato dal portale la delega a :delegato per :assemblea.',
+            'action' => 'Apri l\'assemblea',
+        ],
+        'tutti_i_punti' => 'per tutti i punti',
+        'il_punto' => 'per il punto :punti',
+        'i_punti' => 'per i punti :punti',
+        'assemblea' => 'l\'assemblea :tipo del :condominio del :giorno',
+        // Il :tipo di «assemblea» nella lingua dell'email (tappa 16, dopo la decisione 1554).
+        'tipi' => [
+            'ordinaria' => 'ordinaria',
+            'straordinaria' => 'straordinaria',
+        ],
+    ],
+    // Le due email del portale sulle assemblee (1.13.0-beta.5, tappa 16, decisione 1554 (3)): «Nuova assemblea nel portale» quando lo studio mostra
+    // l'assemblea ai convocati, «Verbale pubblicato» quando pubblica nel portale la copia registrata; la prima volta sola.
+    'assemblee_portale' => [
+        'nuova' => [
+            'subject' => 'Nuova assemblea nel portale: :condominio, :giorno',
+            'greeting' => 'Salve :name',
+            'line_1' => 'Lo studio ha messo nel portale dei condòmini l\'assemblea :tipo del :condominio del :giorno.',
+            'line_pagina' => 'Nella pagina dell\'assemblea trovi le date, il luogo e i punti all\'ordine del giorno per cui sei convocato.',
+            'line_delega' => 'Se non puoi esserci, da lì puoi dare la delega.',
+            'line_convocazione' => 'Questa email è un avviso: la convocazione vale solo se arriva per PEC, raccomandata, fax o a mano.',
+            'action' => 'Apri l\'assemblea',
+        ],
+        'verbale' => [
+            'subject' => 'Verbale pubblicato: :condominio, assemblea del :giorno',
+            'greeting' => 'Salve :name',
+            'line_1' => 'Lo studio ha pubblicato nel portale dei condòmini il verbale dell\'assemblea :tipo del :condominio del :giorno.',
+            'line_pagina' => 'Nella pagina dell\'assemblea trovi la copia registrata, l\'esito di ogni punto e come hai partecipato.',
+            'action' => 'Apri l\'assemblea',
+        ],
+        'tipi' => [
+            'ordinaria' => 'ordinaria',
+            'straordinaria' => 'straordinaria',
+        ],
     ],
 ];

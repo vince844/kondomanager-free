@@ -329,7 +329,7 @@ const nomeRata = (r: { numero_rata: number; piano: string; unita: string | null;
 
 <template>
     <Dialog :open="open" @update:open="(v: boolean) => emit('update:open', v)">
-        <DialogContent class="sm:max-w-3xl max-h-[90vh] overflow-y-auto">
+        <DialogContent class="sm:max-w-3xl max-h-[90vh] overflow-y-auto" @open-auto-focus.prevent>
             <DialogHeader>
                 <DialogTitle>Accordo di rientro{{ persona ? ` di ${persona.nome}` : '' }}</DialogTitle>
                 <DialogDescription>{{ FRASE_REGISTRO }}</DialogDescription>
@@ -396,11 +396,11 @@ const nomeRata = (r: { numero_rata: number; piano: string; unita: string | null;
                                     <Tooltip>
                                         <TooltipTrigger as-child>
                                             <span tabindex="0" role="img" :aria-label="ESEMPIO_PARTE_FUORI" data-testid="info-cambia-parte-fuori"
-                                                class="inline-flex items-center text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300 cursor-help rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400">
-                                                <Info class="w-3.5 h-3.5" />
+                                                class="inline-flex items-center cursor-help rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 text-muted-foreground transition-colors hover:text-foreground">
+                                                <Info class="h-3.5 w-3.5" />
                                             </span>
                                         </TooltipTrigger>
-                                        <TooltipContent class="max-w-80 text-xs leading-snug"><p>{{ ESEMPIO_PARTE_FUORI }}</p></TooltipContent>
+                                        <TooltipContent><p>{{ ESEMPIO_PARTE_FUORI }}</p></TooltipContent>
                                     </Tooltip>
                                 </TooltipProvider>
                             </p>
@@ -494,11 +494,11 @@ const nomeRata = (r: { numero_rata: number; piano: string; unita: string | null;
                                 <Tooltip>
                                     <TooltipTrigger as-child>
                                         <span tabindex="0" role="img" :aria-label="ESEMPIO_PARTE_FUORI" data-testid="info-parte-fuori"
-                                            class="inline-flex items-center text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300 cursor-help rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400">
-                                            <Info class="w-3.5 h-3.5" />
+                                            class="inline-flex items-center cursor-help rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 text-muted-foreground transition-colors hover:text-foreground">
+                                            <Info class="h-3.5 w-3.5" />
                                         </span>
                                     </TooltipTrigger>
-                                    <TooltipContent class="max-w-80 text-xs leading-snug"><p>{{ ESEMPIO_PARTE_FUORI }}</p></TooltipContent>
+                                    <TooltipContent><p>{{ ESEMPIO_PARTE_FUORI }}</p></TooltipContent>
                                 </Tooltip>
                             </TooltipProvider>
                         </legend>

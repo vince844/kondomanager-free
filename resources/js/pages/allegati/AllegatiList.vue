@@ -4,86 +4,43 @@ Copyright (C) Vincenzo Vecchio — KondoManager, https://github.com/vince844/kon
 Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 -->
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue';
-import { watchDebounced } from '@vueuse/core';
-import { Head, Link, router, usePage } from '@inertiajs/vue3';
-import AppLayout from '@/layouts/AppLayout.vue';
-import PageHeaderGuide from '@/components/PageHeaderGuide.vue';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Input } from '@/components/ui/input';
-import { Checkbox } from '@/components/ui/checkbox';
-import {
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
-} from '@/components/ui/table';
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from '@/components/ui/select';
-import {
-    Popover,
-    PopoverContent,
-    PopoverTrigger,
-} from '@/components/ui/popover';
-import {
-    HoverCard,
-    HoverCardContent,
-    HoverCardTrigger,
-} from '@/components/ui/hover-card';
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuLabel,
-    DropdownMenuSeparator,
-    DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import { Calendar } from '@/components/ui/calendar';
-import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle,
-} from '@/components/ui/dialog';
-import {
-    Empty,
-    EmptyDescription,
-    EmptyHeader,
-    EmptyMedia,
-    EmptyTitle,
-} from '@/components/ui/empty';
+/**
+ * La pagina «Allegati» dello studio a card (decisione 940), sul modello dell'archivio dei documenti.
+ *
+ * - In alto le linguette dello stato, come nei documenti (decisione 971): «Tutti», «Pubblicati», «Da approvare» (parametro
+ *   `stato`, una alla volta); a destra «Scarica in ZIP» (tutti, o quelli della ricerca) e la Guida, ultima.
+ * - Le card: «Nelle segnalazioni» e «Nelle comunicazioni» (la voce del gruppo «Dove» del menu, scelta da sola) e «Questo
+ *   mese» (parametro `card`). Valgono insieme alla linguetta.
+ * - La barra: ricerca, «Tutti i condomini», il menu «Filtri» con le date, il conteggio; sotto, le etichette.
+ * - La selezione: «Approva» ed «Elimina» se valgono per tutti i scelti, «Scarica in ZIP» per i scelti.
+ * - Ogni allegato è una `CardAllegatoStudio`; sotto l'elenco lo spazio degli allegati e la paginazione.
+ *
+ * Le regole delle card e dei filtri sono nel server (`App\Services\Allegati\CardElencoAllegati`): la pagina manda le
+ * scelte e mostra i numeri che riceve. Il collegamento «Modera» dell'Action inbox arriva già tradotto in card ed elemento.
+ */
+import { computed, onMounted, ref, watch } from 'vue';
+import { Head, router, usePage } from '@inertiajs/vue3';
+import { Archive, BookOpen, CircleCheck, HardDrive, Megaphone, Paperclip, Search, Trash2, Wrench } from 'lucide-vue-next';
 import Alert from '@/components/Alert.vue';
-import {
-    Archive,
-    Calendar as CalendarIcon,
-    Check,
-    ChevronLeft,
-    ChevronRight,
-    ChevronsLeft,
-    ChevronsRight,
-    Download,
-    ExternalLink,
-    Files,
-    Info,
-    MoreHorizontal,
-    SearchX,
-    ShieldCheck,
-    Trash2,
-    X,
-} from 'lucide-vue-next';
-import { parseDate, type DateValue } from '@internationalized/date';
-import { trans, wTrans } from 'laravel-vue-i18n';
+import ElencoInCaricamento from '@/components/ElencoInCaricamento.vue';
+import BarraPaginazioneElenco from '@/components/BarraPaginazioneElenco.vue';
+import ConfirmDialog from '@/components/ConfirmDialog.vue';
+import LinguetteStatoElenco, { type Linguetta } from '@/components/LinguetteStatoElenco.vue';
+import type { GruppoFiltri } from '@/components/MenuFiltriAGruppi.vue';
+import CardAllegatoStudio from '@/components/allegati/CardAllegatoStudio.vue';
+import BarraFiltriModerazione from '@/components/moderazione/BarraFiltriModerazione.vue';
+import BarraSceltaElenco from '@/components/moderazione/BarraSceltaElenco.vue';
+import CasellaTuttiElenco from '@/components/moderazione/CasellaTuttiElenco.vue';
+import CardNumeriElenco, { type CardNumero } from '@/components/moderazione/CardNumeriElenco.vue';
+import GuidaModerazioneStudio from '@/components/moderazione/GuidaModerazioneStudio.vue';
+import { useConfermaEliminazione } from '@/composables/useConfermaEliminazione';
+import { useElencoModerazione } from '@/composables/useElencoModerazione';
+import { formatBytesUnDecimale } from '@/utils/formatBytes';
+import { doveDaSola, vociDopoLaCard, type VoceDove } from '@/lib/moderazione/cardDove';
+import AppLayout from '@/layouts/AppLayout.vue';
+import { rigaSubito, spostaNelConteggio } from '@/lib/rigaSubito';
 import type { AllegatiFiltri, AllegatoRigaPagina } from '@/types/allegati';
+import type { Flash } from '@/types/flash';
 
 interface PaginatedAllegati {
     data: AllegatoRigaPagina[];
@@ -91,47 +48,254 @@ interface PaginatedAllegati {
     last_page: number;
     per_page: number;
     total: number;
-    links: Array<{ url: string | null; label: string; active: boolean }>;
 }
 
-interface CondominioOption {
-    id: number;
-    nome: string;
+const props = withDefaults(
+    defineProps<{
+        allegati: PaginatedAllegati;
+        filtri: AllegatiFiltri;
+        condomini: Array<{ id: number; nome: string }>;
+        conteggi_card?: { tutti: number; pubblicati?: number; da_approvare: number; questo_mese: number } | null;
+        conteggi_filtri?: Record<string, number> | null;
+        spazio?: { byte: number; allegati: number } | null;
+        allegati_per_condominio?: Record<string, number> | null;
+    }>(),
+    {
+        conteggi_card: null,
+        conteggi_filtri: null,
+        spazio: null,
+        allegati_per_condominio: null,
+    },
+);
+
+const page = usePage<{ flash?: { message?: Flash } }>();
+const flashMessage = computed(() => page.props.flash?.message);
+const guidaAperta = ref(false);
+
+const scelti = ref<number[]>([]);
+
+const { inCorso, caricamentoVisibile, precarica, filtroMostrato, parametri, vai, vaiAPagina, cambiaRighe } = useElencoModerazione({
+    rotta: 'admin.allegati.index',
+    filtri: () => props.filtri,
+    perPage: () => props.allegati.per_page,
+    only: ['allegati', 'filtri', 'flash'],
+    primaDiAndare: () => {
+        scelti.value = [];
+    },
+});
+
+const tutti = computed(() => props.conteggi_card?.tutti ?? props.allegati.total);
+
+// ── Le linguette dello stato (decisione 971) ─────────────────────────────────────────────────────────────────────────
+// I valori sono quelli del server e dei collegamenti di prima: `pubblicato` e `in_attesa`. Si escludono, quindi niente riga.
+// La linguetta e le card si accendono al clic, prima che il server risponda (`filtroMostrato`).
+const statoAttivo = computed(() => filtroMostrato('stato') || 'tutti');
+
+const linguette = computed<Linguetta[]>(() => {
+    const daApprovare = props.conteggi_card?.da_approvare ?? 0;
+    return [
+        { chiave: 'tutti', etichetta: 'Tutti', numero: tutti.value },
+        { chiave: 'pubblicato', etichetta: 'Pubblicati', numero: props.conteggi_card?.pubblicati ?? 0 },
+        { chiave: 'in_attesa', etichetta: 'Da approvare', numero: daApprovare, evidenzia: daApprovare > 0 },
+    ];
+});
+
+function scegliStato(chiave: string): void {
+    vai({ stato: chiave === 'tutti' ? null : chiave });
 }
 
-interface Props {
-    allegati: PaginatedAllegati;
-    filtri: AllegatiFiltri;
-    condomini: CondominioOption[];
+/** Passando sopra una linguetta la risposta del server si prepara: al clic l'elenco cambia senza attesa. */
+function preparaStato(chiave: string): void {
+    precarica({ stato: chiave === 'tutti' ? null : chiave });
 }
 
-const props = defineProps<Props>();
-const page = usePage();
-const flashMessage = computed(() => (page.props.flash as { message?: { message: string; type: string } })?.message);
+// ── Le card: dove sono e «Questo mese» ───────────────────────────────────────────────────────────────────────────────
+const questoMese = computed(() => filtroMostrato('card') === 'questo_mese');
 
-// Array vuoto per forzare l'header in modalità compatta, allineato agli altri elenchi
-const breadcrumbs: never[] = [];
+const card = computed<CardNumero[]>(() => {
+    const dove = doveDaSola(filtroMostrato('filtri'));
+    return [
+        { chiave: 'segnalazioni', etichetta: 'Nelle segnalazioni', icona: Wrench, numero: props.conteggi_filtri?.segnalazioni ?? 0, attiva: dove === 'segnalazioni' },
+        { chiave: 'comunicazioni', etichetta: 'Nelle comunicazioni', icona: Megaphone, numero: props.conteggi_filtri?.comunicazioni ?? 0, attiva: dove === 'comunicazioni' },
+        { chiave: 'questo_mese', etichetta: 'Questo mese', pallino: 'bg-sky-500', numero: props.conteggi_card?.questo_mese ?? 0, attiva: questoMese.value },
+    ];
+});
 
-const pageGuides = computed(() => [
-    {
-        title: trans('allegati.guides.overview_title'),
-        description: trans('allegati.guides.overview_desc'),
-        icon: Files,
-        colorVariant: 'blue' as const,
-    },
-    {
-        title: trans('allegati.guides.moderation_title'),
-        description: trans('allegati.guides.moderation_desc'),
-        icon: ShieldCheck,
-        colorVariant: 'amber' as const,
-    },
-    {
-        title: trans('allegati.guides.export_title'),
-        description: trans('allegati.guides.export_desc'),
-        icon: Archive,
-        colorVariant: 'emerald' as const,
-    },
-]);
+/** Il cambio di un clic su una card: «Questo mese» si accende e si spegne, le altre tolgono o mettono la loro voce. */
+function cambioDellaCard(chiave: string): { card: string | null } | { filtri: string[] } {
+    if (chiave === 'questo_mese') return { card: questoMese.value ? null : 'questo_mese' };
+    return { filtri: vociDopoLaCard(filtroMostrato('filtri'), chiave as VoceDove) };
+}
+
+function scegliCard(chiave: string): void {
+    vai(cambioDellaCard(chiave));
+}
+
+/** Passando sopra una card (o toccandola) si prepara la stessa richiesta che farà il clic. */
+function preparaCard(chiave: string): void {
+    precarica(cambioDellaCard(chiave));
+}
+
+// ── Il menu «Filtri» ─────────────────────────────────────────────────────────────────────────────────────────────────
+const gruppiFiltri = computed<GruppoFiltri[]>(() => {
+    const n = (voce: string) => props.conteggi_filtri?.[voce] ?? null;
+    return [
+        {
+            chiave: 'dove',
+            titolo: 'Dove',
+            voci: [
+                { valore: 'segnalazioni', etichetta: 'Nelle segnalazioni', numero: n('segnalazioni') },
+                { valore: 'comunicazioni', etichetta: 'Nelle comunicazioni', numero: n('comunicazioni') },
+            ],
+        },
+        {
+            chiave: 'tipo_file',
+            titolo: 'Tipo di file',
+            voci: [
+                { valore: 'immagini', etichetta: 'Immagini', numero: n('immagini') },
+                { valore: 'pdf', etichetta: 'PDF', numero: n('pdf') },
+                { valore: 'altri_file', etichetta: 'Altri file', numero: n('altri_file') },
+            ],
+        },
+        {
+            chiave: 'chi',
+            titolo: 'Caricati da',
+            voci: [
+                { valore: 'studio', etichetta: 'Lo studio', numero: n('studio') },
+                { valore: 'portale', etichetta: 'I condòmini, dal portale', numero: n('portale') },
+            ],
+        },
+        { chiave: 'dimensione', titolo: 'Dimensione', voci: [{ valore: 'pesanti', etichetta: 'Più di 5 MB', numero: n('pesanti') }] },
+    ];
+});
+
+const elemento = computed(() => {
+    if (!props.filtri.elemento) return null;
+    const tipo = props.filtri.tipo === 'comunicazioni' ? 'Comunicazione' : 'Segnalazione';
+    return `${tipo}: ${props.filtri.elemento_nome || `n. ${props.filtri.elemento}`}`;
+});
+
+const haFiltri = computed(
+    () =>
+        props.filtri.cerca !== '' ||
+        statoAttivo.value !== 'tutti' ||
+        questoMese.value ||
+        props.filtri.filtri.length > 0 ||
+        props.filtri.condominio_id !== null ||
+        !!props.filtri.elemento ||
+        props.filtri.dal !== '' ||
+        props.filtri.al !== '',
+);
+
+function azzera(): void {
+    vai({ cerca: null, stato: null, card: null, filtri: null, condominio_id: null, elemento: null, tipo: null, dal: null, al: null });
+}
+
+const conteggio = computed(() => (props.allegati.total === 1 ? '1 allegato' : `${props.allegati.total} allegati`));
+
+// ── Lo ZIP ───────────────────────────────────────────────────────────────────────────────────────────────────────────
+const urlZip = computed(() => route('admin.allegati.zip', parametri()));
+const urlZipScelti = computed(() => route('admin.allegati.zip', { ids: scelti.value }));
+
+// ── La selezione ─────────────────────────────────────────────────────────────────────────────────────────────────────
+const righeScelte = computed(() => props.allegati.data.filter((r) => scelti.value.includes(r.id)));
+// Come prima: «Approva» ed «Elimina» ci sono solo se valgono per tutti i scelti.
+const approvaScelti = computed(() => righeScelte.value.length > 0 && righeScelte.value.every((r) => r.puo_approvare && r.stato === 'in_attesa'));
+const eliminaScelti = computed(() => righeScelte.value.length > 0 && righeScelte.value.every((r) => r.puo_eliminare));
+
+function alternaScelta(riga: AllegatoRigaPagina): void {
+    scelti.value = scelti.value.includes(riga.id) ? scelti.value.filter((id) => id !== riga.id) : [...scelti.value, riga.id];
+}
+
+// ── Approvazione ed eliminazione ─────────────────────────────────────────────────────────────────────────────────────
+// Standard 16: dopo un'azione tornano l'elenco e i numeri, che un'approvazione o un'eliminazione cambiano.
+const PROPS_DOPO_AZIONE = ['allegati', 'flash', 'conteggi_card', 'conteggi_filtri', 'spazio', 'allegati_per_condominio', 'allegati_in_attesa', 'inbox_count'];
+const azioneInCorso = ref(false);
+
+// La riga approvata cambia subito (`rigaSubito`) ed esce da «Da approvare»; con lei i numeri delle linguette e quello accanto ad
+// «Allegati» nel menu in alto. La risposta porta quelli veri.
+function approva(riga: AllegatoRigaPagina): void {
+    azioneInCorso.value = true;
+    router.post(route('admin.allegati.approva', riga.id), {}, {
+        ...rigaSubito<AllegatoRigaPagina>({
+            prop: 'allegati',
+            id: riga.id,
+            cambia: () => ({ stato: 'pubblicato', puo_approvare: false }),
+            esce: (dopo, pagina) => {
+                const stato = (pagina.filtri as AllegatiFiltri | undefined)?.stato;
+                return Boolean(stato) && stato !== dopo.stato;
+            },
+            altro: (prima, dopo, pagina) =>
+                prima.stato === 'in_attesa' && dopo.stato === 'pubblicato'
+                    ? {
+                          conteggi_card: spostaNelConteggio(pagina.conteggi_card, 'da_approvare', 'pubblicati'),
+                          ...(typeof pagina.allegati_in_attesa === 'number' ? { allegati_in_attesa: Math.max(0, pagina.allegati_in_attesa - 1) } : {}),
+                      }
+                    : {},
+        }),
+        only: PROPS_DOPO_AZIONE,
+        onFinish: () => {
+            azioneInCorso.value = false;
+        },
+    });
+}
+
+function approvaInBlocco(): void {
+    if (!approvaScelti.value) return;
+    azioneInCorso.value = true;
+    router.post(route('admin.allegati.approva-in-blocco'), { ids: scelti.value }, {
+        preserveScroll: true,
+        only: PROPS_DOPO_AZIONE,
+        onSuccess: () => {
+            scelti.value = [];
+        },
+        onFinish: () => {
+            azioneInCorso.value = false;
+        },
+    });
+}
+
+const eliminazione = useConfermaEliminazione<AllegatoRigaPagina>();
+
+function confermaEliminazione(): void {
+    eliminazione.conferma((riga) => {
+        router.delete(route('admin.allegati.destroy', riga.id), {
+            preserveScroll: true,
+            only: PROPS_DOPO_AZIONE,
+            onSuccess: () => {
+                scelti.value = scelti.value.filter((id) => id !== riga.id);
+            },
+            onFinish: () => eliminazione.conclusa(),
+        });
+    });
+}
+
+const confermaBlocco = ref(false);
+
+function eliminaInBlocco(): void {
+    if (!eliminaScelti.value) return;
+    azioneInCorso.value = true;
+    router.post(route('admin.allegati.elimina-in-blocco'), { ids: scelti.value }, {
+        preserveScroll: true,
+        only: PROPS_DOPO_AZIONE,
+        onSuccess: () => {
+            scelti.value = [];
+        },
+        onFinish: () => {
+            azioneInCorso.value = false;
+            confermaBlocco.value = false;
+        },
+    });
+}
+
+// ── Lo spazio, sotto l'elenco ────────────────────────────────────────────────────────────────────────────────────────
+const spazioAllegati = computed(() => {
+    const byte = Number(props.spazio?.byte ?? 0);
+    const quanti = Number(props.spazio?.allegati ?? 0);
+    if (quanti === 0 || byte <= 0) return null;
+    // Sempre un decimale, come lo spazio dell'archivio dei documenti (11/12): «425,2 KB · 106,3 KB».
+    return { totale: formatBytesUnDecimale(byte), media: formatBytesUnDecimale(Math.round(byte / quanti)) };
+});
 
 const scrollToTop = () => window.scrollTo({ top: 0, behavior: 'smooth' });
 
@@ -139,869 +303,219 @@ onMounted(() => {
     if (flashMessage.value) scrollToTop();
 });
 
-watch(flashMessage, (newValue) => {
-    if (newValue) scrollToTop();
+watch(flashMessage, (nuovo) => {
+    if (nuovo) scrollToTop();
 });
 
-const statoFiltro = reactive({
-    stato: props.filtri?.stato || 'tutti',
-    tipo: props.filtri?.tipo || 'tutti',
-    condominio_id: props.filtri?.condominio_id ? String(props.filtri.condominio_id) : 'tutti',
-    autore: props.filtri?.autore || '',
-    // Un elemento solo (la segnalazione o la comunicazione), da «Modera» dell'Action inbox: si vede come un'etichetta e si toglie da sé.
-    elemento: (props.filtri?.elemento ? Number(props.filtri.elemento) : null) as number | null,
-    dal: props.filtri?.dal || '',
-    al: props.filtri?.al || '',
-});
-
-// L'elemento è una coppia con il suo tipo (il server lo vuole con il tipo: una segnalazione e una comunicazione possono avere lo
-// stesso numero). Cambiando «Tipo» l'etichetta si toglie; subito, prima che la visita parta.
-watch(
-    () => statoFiltro.tipo,
-    (nuovo, vecchio) => {
-        if (nuovo !== vecchio) statoFiltro.elemento = null;
-    },
-    { flush: 'sync' }
-);
-
-const selezionati = ref<number[]>([]);
-const rigaDaEliminare = ref<AllegatoRigaPagina | null>(null);
-const mostraConfermaSingola = ref(false);
-const mostraConfermaBlocco = ref(false);
-const azioneInCorso = ref(false);
-const apertoDal = ref(false);
-const apertoAl = ref(false);
-
-function parseIsoDate(iso: string): DateValue | undefined {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return undefined;
-    try {
-        return parseDate(iso);
-    } catch {
-        return undefined;
-    }
-}
-
-function formattaDataBreve(iso: string): string {
-    const parti = iso.split('-');
-    if (parti.length !== 3) return iso;
-    return `${parti[2]}/${parti[1]}/${parti[0]}`;
-}
-
-function selezionaDal(valore: DateValue | undefined) {
-    statoFiltro.dal = valore ? valore.toString() : '';
-    apertoDal.value = false;
-    applicaFiltri();
-}
-
-function selezionaAl(valore: DateValue | undefined) {
-    statoFiltro.al = valore ? valore.toString() : '';
-    apertoAl.value = false;
-    applicaFiltri();
-}
-
-function parametriFiltro(): Record<string, string | number> {
-    const params: Record<string, string | number> = {};
-    if (statoFiltro.stato && statoFiltro.stato !== 'tutti') {
-        params.stato = statoFiltro.stato;
-    }
-    if (statoFiltro.tipo && statoFiltro.tipo !== 'tutti') {
-        params.tipo = statoFiltro.tipo;
-    }
-    if (statoFiltro.condominio_id && statoFiltro.condominio_id !== 'tutti') {
-        params.condominio_id = Number(statoFiltro.condominio_id);
-    }
-    if (statoFiltro.autore.trim() !== '') {
-        params.autore = statoFiltro.autore.trim();
-    }
-    if (statoFiltro.elemento !== null) {
-        params.elemento = statoFiltro.elemento;
-    }
-    if (statoFiltro.dal !== '') {
-        params.dal = statoFiltro.dal;
-    }
-    if (statoFiltro.al !== '') {
-        params.al = statoFiltro.al;
-    }
-    return params;
-}
-
-const urlZip = computed(() => {
-    return route('admin.allegati.zip', parametriFiltro());
-});
-
-const etichettaStato = computed(() => {
-    if (statoFiltro.stato === 'in_attesa') return wTrans('allegati.filters.status_pending').value;
-    if (statoFiltro.stato === 'pubblicato') return wTrans('allegati.filters.status_published').value;
-    return wTrans('allegati.filters.status_all').value;
-});
-
-const etichettaTipo = computed(() => {
-    if (statoFiltro.tipo === 'segnalazioni') return wTrans('allegati.filters.type_segnalazioni').value;
-    if (statoFiltro.tipo === 'comunicazioni') return wTrans('allegati.filters.type_comunicazioni').value;
-    return wTrans('allegati.filters.type_all').value;
-});
-
-const etichettaCondominio = computed(() => {
-    if (statoFiltro.condominio_id !== 'tutti') {
-        const trovato = props.condomini.find((c) => String(c.id) === statoFiltro.condominio_id);
-        if (trovato) return trovato.nome;
-    }
-    return wTrans('allegati.filters.condominio_all').value;
-});
-
-const haFiltriAttivi = computed(
-    () =>
-        statoFiltro.stato !== 'tutti' ||
-        statoFiltro.tipo !== 'tutti' ||
-        statoFiltro.condominio_id !== 'tutti' ||
-        statoFiltro.autore.trim() !== '' ||
-        statoFiltro.elemento !== null ||
-        statoFiltro.dal !== '' ||
-        statoFiltro.al !== ''
-);
-
-watchDebounced(
-    () => statoFiltro.autore,
-    () => {
-        applicaFiltri();
-    },
-    { debounce: 300 }
-);
-
-const opzioniPerPage = computed<number[]>(() => {
-    const consentite = page.props.paginazione?.consentite ?? [10, 15, 25, 50, 100];
-    const inUso = props.allegati.per_page;
-    return consentite.includes(inUso) ? consentite : [...consentite, inUso].sort((a, b) => a - b);
-});
-
-function cambiaPerPage(nuovo: number | string) {
-    const perPage = Number(nuovo);
-    selezionati.value = [];
-    router.get(
-        route('admin.allegati.index'),
-        {
-            ...parametriFiltro(),
-            per_page: perPage,
-            page: 1,
-        },
-        {
-            preserveState: true,
-            preserveScroll: true,
-        }
-    );
-}
-
-function vaiAPagina(pagina: number) {
-    if (pagina < 1 || pagina > props.allegati.last_page || pagina === props.allegati.current_page) {
-        return;
-    }
-    selezionati.value = [];
-    router.get(
-        route('admin.allegati.index'),
-        {
-            ...parametriFiltro(),
-            per_page: props.allegati.per_page,
-            page: pagina,
-        },
-        {
-            preserveState: true,
-            preserveScroll: true,
-        }
-    );
-}
-
-function applicaFiltri() {
-    selezionati.value = [];
-    router.get(
-        route('admin.allegati.index'),
-        {
-            ...parametriFiltro(),
-            per_page: props.allegati.per_page,
-            page: 1,
-        },
-        {
-            preserveState: true,
-            preserveScroll: true,
-        }
-    );
-}
-
-function azzeraFiltri() {
-    statoFiltro.stato = 'tutti';
-    statoFiltro.tipo = 'tutti';
-    statoFiltro.condominio_id = 'tutti';
-    statoFiltro.autore = '';
-    statoFiltro.elemento = null;
-    statoFiltro.dal = '';
-    statoFiltro.al = '';
-    applicaFiltri();
-}
-
-const righeSelezionate = computed(() =>
-    props.allegati.data.filter((r) => selezionati.value.includes(r.id))
-);
-
-const tuttiSelezionati = computed(
-    () =>
-        props.allegati.data.length > 0 &&
-        props.allegati.data.every((r) => selezionati.value.includes(r.id))
-);
-
-const puoApprovareSelezionati = computed(
-    () =>
-        righeSelezionate.value.length > 0 &&
-        righeSelezionate.value.every((r) => r.puo_approvare && r.stato === 'in_attesa')
-);
-
-const puoEliminareSelezionati = computed(
-    () =>
-        righeSelezionate.value.length > 0 &&
-        righeSelezionate.value.every((r) => r.puo_eliminare)
-);
-
-function alternaTutti(valore: boolean | 'indeterminate') {
-    if (valore === true) {
-        selezionati.value = props.allegati.data.map((r) => r.id);
-    } else {
-        selezionati.value = [];
-    }
-}
-
-function alternaRiga(id: number, valore: boolean | 'indeterminate') {
-    if (valore === true) {
-        if (!selezionati.value.includes(id)) {
-            selezionati.value = [...selezionati.value, id];
-        }
-    } else {
-        selezionati.value = selezionati.value.filter((x) => x !== id);
-    }
-}
-
-function formattaDimensione(bytes: number): string {
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1).replace('.', ',')} KB`;
-    return `${(bytes / (1024 * 1024)).toFixed(2).replace('.', ',')} MB`;
-}
-
-function formattaData(iso: string | null): string {
-    if (!iso) return '';
-    const d = new Date(iso);
-    if (Number.isNaN(d.getTime())) return iso;
-    return d.toLocaleDateString('it-IT', {
-        day: '2-digit',
-        month: '2-digit',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-    });
-}
-
-function approvaSingolo(riga: AllegatoRigaPagina) {
-    azioneInCorso.value = true;
-    router.post(
-        route('admin.allegati.approva', riga.id),
-        {},
-        {
-            preserveScroll: true,
-            onFinish: () => {
-                azioneInCorso.value = false;
-            },
-        }
-    );
-}
-
-function approvaInBlocco() {
-    if (!puoApprovareSelezionati.value) return;
-    azioneInCorso.value = true;
-    router.post(
-        route('admin.allegati.approva-in-blocco'),
-        { ids: selezionati.value },
-        {
-            preserveScroll: true,
-            onSuccess: () => {
-                selezionati.value = [];
-            },
-            onFinish: () => {
-                azioneInCorso.value = false;
-            },
-        }
-    );
-}
-
-function chiediEliminaSingolo(riga: AllegatoRigaPagina) {
-    rigaDaEliminare.value = riga;
-    mostraConfermaSingola.value = true;
-}
-
-function confermaEliminaSingolo() {
-    if (!rigaDaEliminare.value) return;
-    const id = rigaDaEliminare.value.id;
-    azioneInCorso.value = true;
-    router.delete(route('admin.allegati.destroy', id), {
-        preserveScroll: true,
-        onSuccess: () => {
-            selezionati.value = selezionati.value.filter((x) => x !== id);
-        },
-        onFinish: () => {
-            azioneInCorso.value = false;
-            mostraConfermaSingola.value = false;
-            rigaDaEliminare.value = null;
-        },
-    });
-}
-
-function confermaEliminaInBlocco() {
-    if (!puoEliminareSelezionati.value) return;
-    azioneInCorso.value = true;
-    router.post(
-        route('admin.allegati.elimina-in-blocco'),
-        { ids: selezionati.value },
-        {
-            preserveScroll: true,
-            onSuccess: () => {
-                selezionati.value = [];
-            },
-            onFinish: () => {
-                azioneInCorso.value = false;
-                mostraConfermaBlocco.value = false;
-            },
-        }
-    );
-}
+defineExpose({ vai, scelti, approva, approvaInBlocco });
 </script>
 
 <template>
-    <Head :title="trans('allegati.header.list_head')" />
+    <Head title="Allegati" />
 
-    <AppLayout :breadcrumbs="breadcrumbs">
-        <div class="px-6 py-8 space-y-6">
-            <PageHeaderGuide
-                :page-title="trans('allegati.header.list_title')"
-                :page-subtitle="trans('allegati.header.list_description')"
-                :guides="pageGuides"
-                :breadcrumbs="breadcrumbs"
-                :video-url="null"
-            />
+    <AppLayout :breadcrumbs="[]" sfondo="grigio">
+        <div class="min-h-full">
+            <div class="mx-auto w-full max-w-7xl space-y-5 px-4 py-6 sm:px-6">
+                <h1 class="sr-only">Allegati</h1>
 
-            <div class="w-full">
-                <section class="w-full">
-                    <div v-if="flashMessage" class="py-3">
-                        <Alert :message="flashMessage.message" :type="flashMessage.type" />
-                    </div>
+                <!-- RIGA 1: le linguette dello stato; a destra Scarica in ZIP e la Guida (ultima). Al telefono le azioni sopra e
+                     le linguette sotto, come nei documenti -->
+                <div class="flex flex-col-reverse gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+                    <LinguetteStatoElenco :linguette="linguette" :attiva="statoAttivo" aria-label="Stato degli allegati" @scegli="scegliStato" @prepara="preparaStato" />
 
-                    <div class="border border-slate-200 dark:border-slate-800 rounded-2xl bg-white dark:bg-slate-950 overflow-hidden shadow-sm p-4 mt-2 space-y-4">
-                        <!-- Barra filtri e azione ZIP -->
-                        <div class="flex flex-col gap-3 w-full lg:flex-row lg:items-end lg:justify-between">
-                            <form
-                                class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 items-end flex-1"
-                                @submit.prevent="applicaFiltri"
-                            >
-                                <div class="space-y-1">
-                                    <label class="text-xs font-medium text-muted-foreground">{{ trans('allegati.filters.status') }}</label>
-                                    <Select v-model="statoFiltro.stato" @update:model-value="applicaFiltri">
-                                        <SelectTrigger class="w-full h-8 text-xs">
-                                            <SelectValue>{{ etichettaStato }}</SelectValue>
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            <SelectItem value="tutti">{{ trans('allegati.filters.status_all') }}</SelectItem>
-                                            <SelectItem value="in_attesa">{{ trans('allegati.filters.status_pending') }}</SelectItem>
-                                            <SelectItem value="pubblicato">{{ trans('allegati.filters.status_published') }}</SelectItem>
-                                        </SelectContent>
-                                    </Select>
-                                </div>
-
-                                <div class="space-y-1">
-                                    <label class="text-xs font-medium text-muted-foreground">{{ trans('allegati.filters.type') }}</label>
-                                    <Select v-model="statoFiltro.tipo" @update:model-value="applicaFiltri">
-                                        <SelectTrigger class="w-full h-8 text-xs">
-                                            <SelectValue>{{ etichettaTipo }}</SelectValue>
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            <SelectItem value="tutti">{{ trans('allegati.filters.type_all') }}</SelectItem>
-                                            <SelectItem value="segnalazioni">{{ trans('allegati.filters.type_segnalazioni') }}</SelectItem>
-                                            <SelectItem value="comunicazioni">{{ trans('allegati.filters.type_comunicazioni') }}</SelectItem>
-                                        </SelectContent>
-                                    </Select>
-                                </div>
-
-                                <div class="space-y-1">
-                                    <label class="text-xs font-medium text-muted-foreground">{{ trans('allegati.filters.condominio') }}</label>
-                                    <Select v-model="statoFiltro.condominio_id" @update:model-value="applicaFiltri">
-                                        <SelectTrigger class="w-full h-8 text-xs">
-                                            <SelectValue>{{ etichettaCondominio }}</SelectValue>
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            <SelectItem value="tutti">{{ trans('allegati.filters.condominio_all') }}</SelectItem>
-                                            <SelectItem
-                                                v-for="c in condomini"
-                                                :key="c.id"
-                                                :value="String(c.id)"
-                                            >
-                                                {{ c.nome }}
-                                            </SelectItem>
-                                        </SelectContent>
-                                    </Select>
-                                </div>
-
-                                <div class="space-y-1">
-                                    <div class="flex items-center gap-1.5">
-                                        <label class="text-xs font-medium text-muted-foreground">{{ trans('allegati.filters.author') }}</label>
-                                        <HoverCard>
-                                            <HoverCardTrigger as-child>
-                                                <button type="button" class="text-slate-400 hover:text-primary outline-none cursor-pointer">
-                                                    <Info class="w-3.5 h-3.5" />
-                                                </button>
-                                            </HoverCardTrigger>
-                                            <HoverCardContent class="w-80 p-4 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 shadow-xl">
-                                                <h4 class="text-sm font-bold mb-1.5">{{ trans('allegati.filters.author') }}</h4>
-                                                <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">{{ trans('allegati.filters.author_tooltip') }}</p>
-                                            </HoverCardContent>
-                                        </HoverCard>
-                                    </div>
-                                    <Input
-                                        v-model="statoFiltro.autore"
-                                        type="text"
-                                        :placeholder="trans('allegati.filters.author_placeholder')"
-                                        class="h-8 text-xs"
-                                    />
-                                </div>
-
-                                <div class="space-y-1">
-                                    <label class="text-xs font-medium text-muted-foreground">{{ trans('allegati.filters.date_from') }}</label>
-                                    <Popover v-model:open="apertoDal">
-                                        <PopoverTrigger as-child>
-                                            <button
-                                                type="button"
-                                                class="flex h-8 w-full items-center justify-between rounded-md border border-input bg-background px-3 py-1 text-xs ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 text-start tabular-nums"
-                                                :class="!statoFiltro.dal && 'text-muted-foreground'"
-                                            >
-                                                <span class="truncate">{{ statoFiltro.dal ? formattaDataBreve(statoFiltro.dal) : 'gg/mm/aaaa' }}</span>
-                                                <CalendarIcon class="h-3.5 w-3.5 opacity-50 shrink-0 ml-1.5" />
-                                            </button>
-                                        </PopoverTrigger>
-                                        <PopoverContent class="w-auto p-0" align="start">
-                                            <Calendar
-                                                :model-value="parseIsoDate(statoFiltro.dal)"
-                                                locale="it-IT"
-                                                initial-focus
-                                                @update:model-value="selezionaDal"
-                                            />
-                                        </PopoverContent>
-                                    </Popover>
-                                </div>
-
-                                <div class="space-y-1">
-                                    <label class="text-xs font-medium text-muted-foreground">{{ trans('allegati.filters.date_to') }}</label>
-                                    <Popover v-model:open="apertoAl">
-                                        <PopoverTrigger as-child>
-                                            <button
-                                                type="button"
-                                                class="flex h-8 w-full items-center justify-between rounded-md border border-input bg-background px-3 py-1 text-xs ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 text-start tabular-nums"
-                                                :class="!statoFiltro.al && 'text-muted-foreground'"
-                                            >
-                                                <span class="truncate">{{ statoFiltro.al ? formattaDataBreve(statoFiltro.al) : 'gg/mm/aaaa' }}</span>
-                                                <CalendarIcon class="h-3.5 w-3.5 opacity-50 shrink-0 ml-1.5" />
-                                            </button>
-                                        </PopoverTrigger>
-                                        <PopoverContent class="w-auto p-0" align="start">
-                                            <Calendar
-                                                :model-value="parseIsoDate(statoFiltro.al)"
-                                                locale="it-IT"
-                                                initial-focus
-                                                @update:model-value="selezionaAl"
-                                            />
-                                        </PopoverContent>
-                                    </Popover>
-                                </div>
-                            </form>
-
-                            <div class="flex items-center gap-2 shrink-0 lg:ml-2">
-                                <Button
-                                    v-if="haFiltriAttivi"
-                                    type="button"
-                                    variant="ghost"
-                                    size="sm"
-                                    class="h-8 px-2.5 text-xs text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
-                                    @click="azzeraFiltri"
-                                >
-                                    <X class="h-3.5 w-3.5 mr-1" />
-                                    {{ trans('allegati.filters.reset') }}
-                                </Button>
-
-                                <a
-                                    :href="urlZip"
-                                    class="inline-flex h-8 items-center justify-center gap-2 px-3 py-2 rounded-lg bg-slate-900 dark:bg-slate-700 border border-slate-800 shadow-sm text-xs font-medium text-white hover:bg-slate-800 dark:hover:bg-slate-600 transition-colors"
-                                >
-                                    <Archive class="w-3.5 h-3.5 text-emerald-400" />
-                                    <span>{{ trans('allegati.actions.download_zip') }}</span>
-                                </a>
-                            </div>
-                        </div>
-
-                        <!-- L'elemento scelto da «Modera» dell'Action inbox: un'etichetta che si toglie da sé. -->
-                        <div v-if="statoFiltro.elemento !== null" class="flex flex-wrap items-center gap-2" data-testid="filtro-elemento">
-                            <button
-                                type="button"
-                                class="inline-flex items-center gap-1 rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-900 dark:bg-indigo-950/40 dark:text-indigo-300"
-                                :aria-label="trans('allegati.filters.element_remove')"
-                                @click="statoFiltro.elemento = null; applicaFiltri()"
-                            >
-                                {{ trans('allegati.filters.element', { nome: props.filtri?.elemento_nome || '#' + statoFiltro.elemento }) }}
-                                <X class="h-3 w-3" />
-                            </button>
-                        </div>
-
-                        <!-- Barra azioni in blocco -->
-                        <div
-                            v-if="selezionati.length > 0"
-                            class="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/40 px-4 py-2.5"
+                    <div class="flex shrink-0 items-center gap-2 sm:justify-end">
+                        <a
+                            v-if="allegati.total > 0"
+                            :href="urlZip"
+                            data-azione="scarica-zip"
+                            class="inline-flex h-[30px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-neutral-300 dark:border-neutral-700 dark:bg-neutral-800 dark:hover:bg-neutral-700 bg-card px-3 text-xs font-semibold whitespace-nowrap text-foreground shadow-2xs transition-colors hover:bg-muted/70 sm:flex-none"
                         >
-                            <span class="text-sm font-medium tabular-nums">
-                                {{ selezionati.length }} selezionati
-                            </span>
-
-                            <div class="flex flex-wrap items-center gap-2">
-                                <Button
-                                    v-if="puoApprovareSelezionati"
-                                    type="button"
-                                    size="sm"
-                                    :disabled="azioneInCorso"
-                                    @click="approvaInBlocco"
-                                >
-                                    <Check class="h-4 w-4 mr-1.5" />
-                                    {{ trans('allegati.actions.approve_selected') }}
-                                </Button>
-
-                                <Button
-                                    v-if="puoEliminareSelezionati"
-                                    type="button"
-                                    variant="destructive"
-                                    size="sm"
-                                    :disabled="azioneInCorso"
-                                    @click="mostraConfermaBlocco = true"
-                                >
-                                    <Trash2 class="h-4 w-4 mr-1.5" />
-                                    {{ trans('allegati.actions.delete_selected') }}
-                                </Button>
-                            </div>
-                        </div>
-
-                        <!-- Tabella allegati -->
-                        <div v-if="allegati.data.length > 0" class="border rounded-md">
-                            <Table>
-                                <TableHeader>
-                                    <TableRow>
-                                        <TableHead class="w-10">
-                                            <Checkbox
-                                                :model-value="tuttiSelezionati"
-                                                @update:model-value="alternaTutti"
-                                            />
-                                        </TableHead>
-                                        <TableHead>{{ trans('allegati.table.name') }}</TableHead>
-                                        <TableHead>{{ trans('allegati.table.element') }}</TableHead>
-                                        <TableHead class="whitespace-nowrap">{{ trans('allegati.table.condominio') }}</TableHead>
-                                        <TableHead class="whitespace-nowrap">
-                                            <div class="inline-flex items-center gap-1.5">
-                                                <span>{{ trans('allegati.table.author') }}</span>
-                                                <HoverCard>
-                                                    <HoverCardTrigger as-child>
-                                                        <button type="button" class="text-slate-400 hover:text-primary outline-none cursor-pointer">
-                                                            <Info class="w-3.5 h-3.5" />
-                                                        </button>
-                                                    </HoverCardTrigger>
-                                                    <HoverCardContent class="w-80 p-4 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 shadow-xl font-normal">
-                                                        <h4 class="text-sm font-bold mb-1.5 text-slate-900 dark:text-slate-100">{{ trans('allegati.table.author') }}</h4>
-                                                        <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">{{ trans('allegati.filters.author_tooltip') }}</p>
-                                                    </HoverCardContent>
-                                                </HoverCard>
-                                            </div>
-                                        </TableHead>
-                                        <TableHead class="whitespace-nowrap">{{ trans('allegati.table.date') }}</TableHead>
-                                        <TableHead class="whitespace-nowrap">{{ trans('allegati.table.status') }}</TableHead>
-                                        <TableHead class="text-right w-12">{{ trans('allegati.table.actions') }}</TableHead>
-                                    </TableRow>
-                                </TableHeader>
-
-                                <TableBody>
-                                    <TableRow
-                                        v-for="riga in allegati.data"
-                                        :key="riga.id"
-                                        :data-state="selezionati.includes(riga.id) ? 'selected' : undefined"
-                                    >
-                                        <TableCell>
-                                            <Checkbox
-                                                :model-value="selezionati.includes(riga.id)"
-                                                @update:model-value="(val) => alternaRiga(riga.id, val)"
-                                            />
-                                        </TableCell>
-                                        <TableCell>
-                                            <div class="flex flex-col gap-0.5">
-                                                <span class="font-medium break-words">{{ riga.nome }}</span>
-                                                <span class="text-xs text-muted-foreground tabular-nums">
-                                                    {{ formattaDimensione(riga.dimensione) }}
-                                                </span>
-                                            </div>
-                                        </TableCell>
-                                        <TableCell>
-                                            <div class="flex flex-col gap-0.5">
-                                                <Link
-                                                    :href="riga.url_elemento"
-                                                    class="font-medium text-primary hover:underline"
-                                                >
-                                                    {{ riga.elemento }}
-                                                </Link>
-                                                <span class="text-xs text-muted-foreground">
-                                                    {{
-                                                        riga.tipo === 'segnalazioni'
-                                                            ? trans('allegati.filters.type_segnalazioni')
-                                                            : trans('allegati.filters.type_comunicazioni')
-                                                    }}
-                                                </span>
-                                            </div>
-                                        </TableCell>
-                                        <TableCell class="text-xs text-muted-foreground whitespace-nowrap">
-                                            {{ riga.condomini.join(', ') }}
-                                        </TableCell>
-                                        <TableCell class="text-xs text-muted-foreground whitespace-nowrap">
-                                            {{ riga.autore }}
-                                        </TableCell>
-                                        <TableCell class="text-xs text-muted-foreground tabular-nums whitespace-nowrap">
-                                            {{ formattaData(riga.caricato_il) }}
-                                        </TableCell>
-                                        <TableCell class="whitespace-nowrap">
-                                            <Badge
-                                                v-if="riga.stato === 'in_attesa'"
-                                                variant="secondary"
-                                                class="bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30 text-xs whitespace-nowrap"
-                                            >
-                                                {{ trans('allegati.pending_badge') }}
-                                            </Badge>
-                                            <Badge v-else variant="outline" class="text-xs whitespace-nowrap">
-                                                {{ trans('allegati.published_badge') }}
-                                            </Badge>
-                                        </TableCell>
-                                        <TableCell class="text-right w-12">
-                                            <DropdownMenu>
-                                                <DropdownMenuTrigger as-child>
-                                                    <Button
-                                                        variant="ghost"
-                                                        class="w-8 h-8 p-0"
-                                                        :aria-label="trans('allegati.table.actions')"
-                                                    >
-                                                        <MoreHorizontal class="w-4 h-4" />
-                                                    </Button>
-                                                </DropdownMenuTrigger>
-                                                <DropdownMenuContent align="end">
-                                                    <DropdownMenuLabel>{{ trans('allegati.table.actions') }}</DropdownMenuLabel>
-
-                                                    <DropdownMenuItem as-child>
-                                                        <a
-                                                            :href="riga.url_apri"
-                                                            target="_blank"
-                                                            rel="noopener"
-                                                            class="flex items-center gap-2 cursor-pointer"
-                                                        >
-                                                            <ExternalLink class="w-4 h-4 text-xs" />
-                                                            {{ trans('allegati.actions.open') }}
-                                                        </a>
-                                                    </DropdownMenuItem>
-
-                                                    <DropdownMenuItem as-child>
-                                                        <a
-                                                            :href="riga.url_scarica"
-                                                            class="flex items-center gap-2 cursor-pointer"
-                                                        >
-                                                            <Download class="w-4 h-4 text-xs" />
-                                                            {{ trans('allegati.actions.download') }}
-                                                        </a>
-                                                    </DropdownMenuItem>
-
-                                                    <DropdownMenuItem
-                                                        v-if="riga.puo_approvare && riga.stato === 'in_attesa'"
-                                                        :disabled="azioneInCorso"
-                                                        class="flex items-center gap-2 cursor-pointer"
-                                                        @click="approvaSingolo(riga)"
-                                                    >
-                                                        <Check class="w-4 h-4 text-xs text-emerald-600 dark:text-emerald-400" />
-                                                        {{ trans('allegati.actions.approve') }}
-                                                    </DropdownMenuItem>
-
-                                                    <DropdownMenuSeparator v-if="riga.puo_eliminare" />
-
-                                                    <DropdownMenuItem
-                                                        v-if="riga.puo_eliminare"
-                                                        :disabled="azioneInCorso"
-                                                        class="flex items-center gap-2 cursor-pointer text-destructive focus:text-destructive"
-                                                        @click="chiediEliminaSingolo(riga)"
-                                                    >
-                                                        <Trash2 class="w-4 h-4 text-xs" />
-                                                        {{ trans('allegati.actions.delete') }}
-                                                    </DropdownMenuItem>
-                                                </DropdownMenuContent>
-                                            </DropdownMenu>
-                                        </TableCell>
-                                    </TableRow>
-                                </TableBody>
-                            </Table>
-                        </div>
-
-                        <Empty v-else class="border border-dashed py-12">
-                            <EmptyHeader class="max-w-4xl">
-                                <EmptyMedia
-                                    variant="icon"
-                                    :class="
-                                        haFiltriAttivi
-                                            ? 'bg-slate-100/70 dark:bg-slate-800/50 text-slate-500'
-                                            : 'bg-indigo-50/50 dark:bg-indigo-900/20 text-indigo-500'
-                                    "
-                                >
-                                    <component :is="haFiltriAttivi ? SearchX : Files" class="w-8 h-8" />
-                                </EmptyMedia>
-                                <EmptyTitle>
-                                    {{
-                                        haFiltriAttivi
-                                            ? trans('allegati.empty_filtered_title')
-                                            : trans('allegati.empty')
-                                    }}
-                                </EmptyTitle>
-                                <EmptyDescription>
-                                    {{
-                                        haFiltriAttivi
-                                            ? trans('allegati.empty_filtered_description')
-                                            : trans('allegati.empty_description')
-                                    }}
-                                </EmptyDescription>
-                            </EmptyHeader>
-                        </Empty>
-
-                        <!-- Riepilogo e paginazione stile altre tabelle -->
-                        <div v-if="allegati.data.length > 0" class="flex items-center justify-end py-4 space-x-2">
-                            <div class="flex items-center justify-between">
-                                <div class="flex items-center space-x-2 lg:space-x-2">
-                                    <div class="flex items-center space-x-2">
-                                        <!-- Selettore righe per pagina -->
-                                        <Select
-                                            :model-value="String(allegati.per_page)"
-                                            @update:model-value="cambiaPerPage"
-                                        >
-                                            <SelectTrigger class="h-8 w-[70px]">
-                                                <SelectValue :placeholder="String(allegati.per_page)" />
-                                            </SelectTrigger>
-                                            <SelectContent side="top">
-                                                <SelectItem
-                                                    v-for="pageSize in opzioniPerPage"
-                                                    :key="pageSize"
-                                                    :value="String(pageSize)"
-                                                >
-                                                    {{ pageSize }}
-                                                </SelectItem>
-                                            </SelectContent>
-                                        </Select>
-                                    </div>
-
-                                    <!-- Controlli paginazione -->
-                                    <div class="flex items-center space-x-2">
-                                        <Button
-                                            variant="outline"
-                                            class="hidden w-8 h-8 p-0 lg:flex"
-                                            :disabled="allegati.current_page === 1"
-                                            @click="vaiAPagina(1)"
-                                        >
-                                            <span class="sr-only">Vai alla prima pagina</span>
-                                            <ChevronsLeft class="w-4 h-4" />
-                                        </Button>
-
-                                        <Button
-                                            variant="outline"
-                                            class="w-8 h-8 p-0"
-                                            :disabled="allegati.current_page === 1"
-                                            @click="vaiAPagina(allegati.current_page - 1)"
-                                        >
-                                            <span class="sr-only">Vai alla pagina precedente</span>
-                                            <ChevronLeft class="w-4 h-4" />
-                                        </Button>
-
-                                        <Button
-                                            variant="outline"
-                                            class="w-8 h-8 p-0"
-                                            :disabled="allegati.current_page === allegati.last_page"
-                                            @click="vaiAPagina(allegati.current_page + 1)"
-                                        >
-                                            <span class="sr-only">Vai alla prossima pagina</span>
-                                            <ChevronRight class="w-4 h-4" />
-                                        </Button>
-
-                                        <Button
-                                            variant="outline"
-                                            class="hidden w-8 h-8 p-0 lg:flex"
-                                            :disabled="allegati.current_page === allegati.last_page"
-                                            @click="vaiAPagina(allegati.last_page)"
-                                        >
-                                            <span class="sr-only">Vai all'ultima pagina</span>
-                                            <ChevronsRight class="w-4 h-4" />
-                                        </Button>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
+                            <Archive class="size-3.5 shrink-0" aria-hidden="true" />
+                            <span>Scarica in ZIP{{ haFiltri ? ` (${allegati.total})` : '' }}</span>
+                        </a>
+                        <button
+                            type="button"
+                            data-azione="guida"
+                            class="inline-flex h-[30px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-neutral-950 px-2.5 text-xs font-semibold whitespace-nowrap text-white shadow-2xs transition-colors hover:bg-neutral-800 dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200"
+                            @click="guidaAperta = true"
+                        >
+                            <BookOpen class="size-3.5 shrink-0" aria-hidden="true" />
+                            <span>Guida</span>
+                        </button>
                     </div>
-                </section>
+                </div>
+
+                <!-- RIGA 2: le card, dove sono e «Questo mese» -->
+                <CardNumeriElenco v-if="tutti > 0" :card="card" nome="allegati" aria-label="Dove sono e allegati di questo mese" @scegli="scegliCard" @prepara="preparaCard" />
+
+                <!-- RIGA 3: ricerca, condomini, «Filtri», conteggio; sotto le etichette -->
+                <BarraFiltriModerazione
+                    :in-selezione="scelti.length > 0"
+                    :cerca="filtri.cerca"
+                    segnaposto-ricerca="Cerca file, elemento o autore…"
+                    etichetta-ricerca="Cerca negli allegati"
+                    :condomini="condomini"
+                    :per-condominio="allegati_per_condominio"
+                    :condominio="filtri.condominio_id"
+                    :gruppi="gruppiFiltri"
+                    :voci="filtri.filtri"
+                    titolo-date="Caricati"
+                    :dal="filtri.dal"
+                    :al="filtri.al"
+                    :elemento="elemento"
+                    :conteggio="conteggio"
+                    :con-card="statoAttivo !== 'tutti' || questoMese"
+                    @cerca="vai({ cerca: $event || null })"
+                    @condominio="vai({ condominio_id: $event })"
+                    @voci="vai({ filtri: $event.length > 0 ? $event : null })"
+                    @date="vai({ dal: $event.dal || null, al: $event.al || null })"
+                    @togli-elemento="vai({ elemento: null, tipo: null })"
+                    @azzera="azzera"
+                >
+                    <!-- La selezione (decisione 944): la casella accanto alla ricerca; con qualcosa di scelto le azioni al posto dei filtri -->
+                    <template #casella>
+                        <CasellaTuttiElenco
+                            :scelti="scelti.length"
+                            :righe="allegati.data.length"
+                            @tutti="scelti = allegati.data.map((r) => r.id)"
+                            @nessuno="scelti = []"
+                        />
+                    </template>
+                    <template #selezione>
+                        <BarraSceltaElenco
+                            :scelti="scelti.length"
+                            :righe="allegati.data.length"
+                            @tutti="scelti = allegati.data.map((r) => r.id)"
+                            @nessuno="scelti = []"
+                        >
+                            <button
+                                v-if="approvaScelti"
+                                type="button"
+                                data-azione-blocco="approva"
+                                :disabled="azioneInCorso"
+                                class="inline-flex h-[30px] shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-neutral-300 dark:border-neutral-700 dark:bg-neutral-800 dark:hover:bg-neutral-700 bg-card px-2.5 text-xs font-semibold whitespace-nowrap text-foreground shadow-2xs transition-colors hover:bg-muted/70 disabled:opacity-60"
+                                @click="approvaInBlocco"
+                            >
+                                <CircleCheck class="size-3.5 shrink-0" aria-hidden="true" />
+                                <span>Approva</span>
+                            </button>
+                            <a
+                                :href="urlZipScelti"
+                                data-azione-blocco="zip"
+                                class="inline-flex h-[30px] shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-neutral-300 dark:border-neutral-700 dark:bg-neutral-800 dark:hover:bg-neutral-700 bg-card px-2.5 text-xs font-semibold whitespace-nowrap text-foreground shadow-2xs transition-colors hover:bg-muted/70"
+                            >
+                                <Archive class="size-3.5 shrink-0" aria-hidden="true" />
+                                <span>Scarica in ZIP</span>
+                            </a>
+                            <button
+                                v-if="eliminaScelti"
+                                type="button"
+                                data-azione-blocco="elimina"
+                                :disabled="azioneInCorso"
+                                class="inline-flex h-[30px] shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-destructive/30 bg-card px-2.5 text-xs font-semibold whitespace-nowrap text-destructive shadow-2xs transition-colors hover:bg-destructive/10 disabled:opacity-60"
+                                @click="confermaBlocco = true"
+                            >
+                                <Trash2 class="size-3.5 shrink-0" aria-hidden="true" />
+                                <span>Elimina</span>
+                            </button>
+                        </BarraSceltaElenco>
+                    </template>
+                </BarraFiltriModerazione>
+
+                <!-- Il messaggio dell'ultima azione: sotto i filtri, subito sopra l'elenco, vicino a ciò che è cambiato -->
+                <div v-if="flashMessage">
+                    <Alert :message="flashMessage.message" :type="flashMessage.type" />
+                </div>
+
+                <!-- RIGA 5: le card degli allegati, oppure lo stato vuoto -->
+                <ElencoInCaricamento :in-corso="inCorso" :visibile="caricamentoVisibile">
+                    <div v-if="allegati.data.length > 0" class="space-y-3">
+                        <CardAllegatoStudio
+                            v-for="riga in allegati.data"
+                            :key="riga.id"
+                            :allegato="riga"
+                            :scelto="scelti.includes(riga.id)"
+                            @scegli="alternaScelta"
+                            @approva="approva"
+                            @elimina="eliminazione.chiedi"
+                        />
+                    </div>
+
+                    <div v-else data-stato-vuoto class="rounded-xl border border-dashed border-border bg-card px-6 py-12 text-center shadow-2xs">
+                        <div class="mx-auto mb-3 flex size-11 items-center justify-center rounded-xl bg-muted text-muted-foreground">
+                            <Search v-if="haFiltri" class="size-5" aria-hidden="true" />
+                            <Paperclip v-else class="size-5" aria-hidden="true" />
+                        </div>
+                        <h2 class="text-sm font-semibold text-foreground">
+                            {{ haFiltri ? 'Nessun allegato con questi filtri' : 'Nessun allegato ancora' }}
+                        </h2>
+                        <p class="mx-auto mt-1 max-w-xl text-[13px] text-muted-foreground">
+                            {{
+                                haFiltri
+                                    ? 'Prova a cambiare la ricerca oppure togli i filtri dalla barra qui sopra.'
+                                    : 'Qui arrivano i file caricati nelle segnalazioni e nelle comunicazioni, dallo studio e dal portale.'
+                            }}
+                        </p>
+                    </div>
+                </ElencoInCaricamento>
+
+                <!-- RIGA 6: lo spazio e la paginazione -->
+                <div class="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <!-- Come lo spazio dell'archivio dei documenti (11/12): sul telefono centrato sotto la paginazione, un dato per riga, senza icona né «·». -->
+                    <div
+                        v-if="spazioAllegati"
+                        data-spazio-allegati
+                        class="flex items-start justify-center gap-2 px-1 text-center text-xs text-muted-foreground sm:justify-start sm:gap-2.5 sm:text-left"
+                    >
+                        <HardDrive class="mt-px hidden size-3.5 shrink-0 sm:block" aria-hidden="true" />
+                        <p class="flex min-w-0 flex-col items-center gap-y-1 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-2.5">
+                            <span class="whitespace-nowrap" data-spazio-voce="totale">
+                                Spazio degli allegati
+                                <strong class="font-medium text-foreground/90 tabular-nums">{{ spazioAllegati.totale }}</strong>
+                            </span>
+                            <span class="hidden sm:inline" aria-hidden="true">·</span>
+                            <span class="whitespace-nowrap max-sm:first-letter:uppercase" data-spazio-voce="media">
+                                dimensione media
+                                <strong class="font-medium text-foreground/90 tabular-nums">{{ spazioAllegati.media }}</strong>
+                            </span>
+                        </p>
+                    </div>
+                    <div class="sm:ml-auto">
+                        <BarraPaginazioneElenco
+                            :meta="allegati"
+                            aria-label="Paginazione degli allegati"
+                            @cambia-pagina="vaiAPagina"
+                            @cambia-righe="cambiaRighe"
+                        />
+                    </div>
+                </div>
             </div>
         </div>
 
-        <!-- Conferma eliminazione singola -->
-        <Dialog v-model:open="mostraConfermaSingola">
-            <DialogContent>
-                <DialogHeader>
-                    <DialogTitle>{{ trans('allegati.confirm_delete.title') }}</DialogTitle>
-                    <DialogDescription>
-                        {{
-                            trans('allegati.confirm_delete.description', {
-                                nome: rigaDaEliminare?.nome ?? '',
-                            })
-                        }}
-                    </DialogDescription>
-                </DialogHeader>
-                <DialogFooter class="gap-2">
-                    <Button type="button" variant="outline" @click="mostraConfermaSingola = false">
-                        {{ trans('allegati.actions.cancel') }}
-                    </Button>
-                    <Button
-                        type="button"
-                        variant="destructive"
-                        :disabled="azioneInCorso"
-                        @click="confermaEliminaSingolo"
-                    >
-                        {{ trans('allegati.actions.delete') }}
-                    </Button>
-                </DialogFooter>
-            </DialogContent>
-        </Dialog>
+        <ConfirmDialog
+            :model-value="eliminazione.confermaAperta.value"
+            :title="eliminazione.daEliminare.value ? `Eliminare «${eliminazione.daEliminare.value.nome}»?` : 'Eliminare l’allegato?'"
+            description="Il file sparisce dalla segnalazione o dalla comunicazione, anche nel portale. Non si può annullare."
+            confirm-text="Elimina"
+            cancel-text="Annulla"
+            variant="destructive"
+            :loading="eliminazione.inCorso.value"
+            @update:model-value="eliminazione.suCambioApertura"
+            @confirm="confermaEliminazione"
+        />
 
-        <!-- Conferma eliminazione in blocco -->
-        <Dialog v-model:open="mostraConfermaBlocco">
-            <DialogContent>
-                <DialogHeader>
-                    <DialogTitle>{{ trans('allegati.confirm_delete.bulk_title') }}</DialogTitle>
-                    <DialogDescription>
-                        {{ trans('allegati.confirm_delete.bulk_description') }}
-                    </DialogDescription>
-                </DialogHeader>
-                <DialogFooter class="gap-2">
-                    <Button type="button" variant="outline" @click="mostraConfermaBlocco = false">
-                        {{ trans('allegati.actions.cancel') }}
-                    </Button>
-                    <Button
-                        type="button"
-                        variant="destructive"
-                        :disabled="azioneInCorso"
-                        @click="confermaEliminaInBlocco"
-                    >
-                        {{ trans('allegati.actions.delete_selected') }}
-                    </Button>
-                </DialogFooter>
-            </DialogContent>
-        </Dialog>
+        <ConfirmDialog
+            v-model="confermaBlocco"
+            :title="scelti.length === 1 ? 'Eliminare l’allegato scelto?' : `Eliminare i ${scelti.length} allegati scelti?`"
+            description="I file spariscono dalle segnalazioni e dalle comunicazioni, anche nel portale. Non si può annullare."
+            confirm-text="Elimina"
+            cancel-text="Annulla"
+            variant="destructive"
+            :loading="azioneInCorso"
+            data-conferma-blocco
+            @confirm="eliminaInBlocco"
+        />
+
+        <GuidaModerazioneStudio :open="guidaAperta" variante="allegati" @update:open="guidaAperta = $event" />
     </AppLayout>
 </template>
-

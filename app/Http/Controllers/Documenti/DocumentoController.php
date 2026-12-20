@@ -8,6 +8,7 @@ namespace App\Http\Controllers\Documenti;
 use App\Services\RegistroModifiche\RegistroModifiche;
 use App\Events\Documenti\NotifyUserOfCreatedDocumento;
 use App\Services\Documenti\ArchivioDocumenti;
+use App\Services\Documenti\CardElencoDocumenti;
 use App\Services\Documenti\VersioniDeiDocumenti;
 use App\Events\Notifiche\DestinatariDaAvvisare;
 use App\Services\Notifiche\DestinatariNotifica;
@@ -25,6 +26,7 @@ use App\Models\CategoriaDocumento;
 use App\Models\Condominio;
 use App\Models\Documento;
 use App\Services\DocumentoService;
+use App\Support\PortaleCondomini;
 use App\Traits\HandleFlashMessages;
 use App\Traits\PaginaElenco;
 use App\Traits\ScaricaEApprovaDocumento;
@@ -49,6 +51,7 @@ class DocumentoController extends Controller
      */
     public function __construct(
         private DocumentoService $documentoService,
+        private CardElencoDocumenti $cardElencoDocumenti,
     ) {}
     
     /**
@@ -68,11 +71,28 @@ class DocumentoController extends Controller
         // scelta esplicita se c'è, altrimenti quella già fatta dall'utente su questo elenco.
         $validated['per_page'] = $this->righePerPagina($request);
 
+        // ⚠️ **`search` diventa `name`, una volta sola.** I collegamenti da fuori (la moderazione nella dashboard,
+        // `?search=`) usano l'uno, la casella di ricerca l'altro. Con tutti e due nell'indirizzo, svuotare la casella
+        // toglieva `name` e lasciava `search`: l'elenco restava filtrato senza che la casella lo dicesse.
+        if (filled($validated['search'] ?? null) && blank($validated['name'] ?? null)) {
+            $validated['name'] = $validated['search'];
+        }
+        unset($validated['search']);
+
         $documenti = $this->documentoService->getDocumenti(  
             anagrafica: null,
             condominioIds: null,
             validated: $validated
         );
+
+        // «Più recenti prima» è l'ordine di serie della pagina (decisione 933), e si dice alla pagina: il menu
+        // dell'ordine mostra quello che il server ha usato davvero. Si scrive dopo la lettura: senza un ordine scelto
+        // il servizio va già dalle più recenti, e a parità di secondo dall'ultimo caricato (1.12.0); con il `sort`
+        // scritto prima, `ordina()` rimetteva a parità di secondo il primo caricato in cima.
+        if (blank($validated['sort'] ?? null)) {
+            $validated['sort'] = 'created_at';
+            $validated['direction'] = 'desc';
+        }
 
         // Get stats using the same service
         $stats = $this->documentoService->getDocumentiStats();
@@ -113,7 +133,7 @@ class DocumentoController extends Controller
              * rispetta la convenzione esistente, filtro per filtro.
              */
             'filters' => [
-                ...Arr::only($validated, ['name']),
+                ...Arr::only($validated, ['name', 'stato', 'card', 'filtri']),
                 ...(isset($validated['category_id'])
                     ? ['category_id' => array_map('intval', $validated['category_id'])]
                     : []),
@@ -124,8 +144,16 @@ class DocumentoController extends Controller
                     ? ['is_published' => array_map('boolval', $validated['is_published'])]
                     : []),
             ],
-            'sort'      => $validated['sort'] ?? null,
-            'direction' => $validated['direction'] ?? null,
+            'sort'      => $validated['sort'],
+            'direction' => $validated['direction'] ?? 'asc',
+
+            // Le linguette, le card, il menu «Filtri» e i numeri accanto a categorie e condomini (decisioni 927, 933 e 965):
+            // il perché di ogni regola è in `CardElencoDocumenti`. Funzioni, così un ricaricamento parziale che non li chiede non li conta.
+            'categorie'                => fn () => CategoriaDocumento::query()->orderBy('name')->get(['id', 'name']),
+            'conteggi_card'            => fn () => $this->cardElencoDocumenti->conteggi(),
+            'conteggi_filtri'          => fn () => $this->cardElencoDocumenti->conteggiFiltri(),
+            'documenti_per_condominio' => fn () => $this->cardElencoDocumenti->documentiPerCondominio(),
+            'documenti_per_categoria'  => fn () => $this->cardElencoDocumenti->documentiPerCategoria(),
         ]);
     }
 
@@ -146,6 +174,8 @@ class DocumentoController extends Controller
             // Il limite lo decide il server, non noi: la schermata scriveva un numero fisso
             // (o non ne scriveva nessuno) mentre la regola ne accettava un altro.
             'limiteFile' => \App\Support\LimiteCaricamento::etichetta(),
+            // Da «Azioni» della dashboard dello studio (decisione 1469): il condominio scelto in alto, se chi scrive lo vede; altrimenti null.
+            'condominio_gia_scelto' => \App\Support\CondominioGiaScelto::dallaRichiesta(request()),
         ]);
     }
 
@@ -174,6 +204,14 @@ class DocumentoController extends Controller
             return to_route('admin.documenti.index')->with(
                 $this->flashError(__('documenti.no_file_uploaded'))
             );
+        }
+
+        // Portale spento (decisione 1439, come le comunicazioni): il documento si salva non pubblicato, anche se il modulo lo
+        // chiedeva pubblicato, e non parte nessun avviso. Se il modulo lo chiedeva pubblicato, la frase lo dice.
+        $portaleSpento = PortaleCondomini::spento();
+        $restaNonPubblicato = $portaleSpento && ! empty($validated['is_published']);
+        if ($portaleSpento) {
+            $validated['is_published'] = false;
         }
 
         try {
@@ -217,6 +255,12 @@ class DocumentoController extends Controller
                 $this->flashError(__('documenti.error_create_document'))
             );
 
+        }
+
+        if ($portaleSpento) {
+            return to_route('admin.documenti.index')->with($restaNonPubblicato
+                ? $this->flashWarning(PortaleCondomini::DOCUMENTO_NON_PUBBLICATO)
+                : $this->flashSuccess(__('documenti.success_create_document')));
         }
 
         try {
@@ -296,6 +340,14 @@ class DocumentoController extends Controller
         $risolutore = app(DestinatariNotifica::class);
         $destinatariPrima = $risolutore->perModello($documento);
 
+        // Portale spento (decisione 1439, come le comunicazioni): un documento non pubblicato non si pubblica, uno già pubblicato
+        // resta com'è (si può togliere); nessun avviso parte, né ai destinatari nuovi né a quelli di prima. La frase lo dice.
+        $portaleSpento = PortaleCondomini::spento();
+        $restaNonPubblicato = $portaleSpento && ! $documento->is_published && ! empty($validated['is_published']);
+        if ($portaleSpento && ! $documento->is_published) {
+            $validated['is_published'] = false;
+        }
+
         try {
 
             DB::beginTransaction();
@@ -359,7 +411,7 @@ class DocumentoController extends Controller
 
         try {
 
-            $this->avvisaDopoLaModifica($documento, $destinatariPrima, $validated);
+            $daAvvisare = $this->avvisaDopoLaModifica($documento, $destinatariPrima, $validated, $portaleSpento);
 
         } catch (\Exception $emailException) {
 
@@ -369,6 +421,13 @@ class DocumentoController extends Controller
                 $this->flashWarning(__('documenti.error_notify_updated_document'))
             );
 
+        }
+
+        if ($restaNonPubblicato) {
+            return to_route('admin.documenti.index')->with($this->flashWarning(PortaleCondomini::DOCUMENTO_NON_PUBBLICATO));
+        }
+        if ($portaleSpento && ($daAvvisare['nuovo'] !== [] || $daAvvisare['aggiornato'] !== [])) {
+            return to_route('admin.documenti.index')->with($this->flashWarning(PortaleCondomini::DOCUMENTO_MODIFICATO_SENZA_EMAIL));
         }
 
         return to_route('admin.documenti.index')->with(
@@ -385,10 +444,13 @@ class DocumentoController extends Controller
      * mai un nuovo arrivato del proprio documento (come all'approvazione,
      * `SendApprovedDocumentoNotificationToUser`).
      *
+     * Con il portale spento (decisione 1439) non manda niente: dice soltanto chi avrebbe avvisato, e `update` lo scrive nella frase.
+     *
      * @param  \Illuminate\Support\Collection<int, int>  $destinatariPrima
      * @param  array<string, mixed>  $validated
+     * @return array{nuovo: list<int>, aggiornato: list<int>}
      */
-    private function avvisaDopoLaModifica(Documento $documento, $destinatariPrima, array $validated): void
+    private function avvisaDopoLaModifica(Documento $documento, $destinatariPrima, array $validated, bool $portaleSpento): array
     {
         $destinatariDopo = app(DestinatariNotifica::class)->perModello($documento->fresh());
 
@@ -398,19 +460,21 @@ class DocumentoController extends Controller
 
         $nuovi = $destinatariDopo->diff($destinatariPrima)->diff($dellAutore)->values()->all();
 
-        if ($nuovi !== []) {
-            DestinatariDaAvvisare::dispatch($documento, $nuovi, 'nuovo');
+        $giaDestinatari = ($validated['avvisa_destinatari'] ?? false)
+            ? $destinatariDopo->intersect($destinatariPrima)->values()->all()
+            : [];
+
+        if (! $portaleSpento) {
+            if ($nuovi !== []) {
+                DestinatariDaAvvisare::dispatch($documento, $nuovi, 'nuovo');
+            }
+
+            if ($giaDestinatari !== []) {
+                DestinatariDaAvvisare::dispatch($documento, $giaDestinatari, 'aggiornato');
+            }
         }
 
-        if (! ($validated['avvisa_destinatari'] ?? false)) {
-            return;
-        }
-
-        $giaDestinatari = $destinatariDopo->intersect($destinatariPrima)->values()->all();
-
-        if ($giaDestinatari !== []) {
-            DestinatariDaAvvisare::dispatch($documento, $giaDestinatari, 'aggiornato');
-        }
+        return ['nuovo' => $nuovi, 'aggiornato' => $giaDestinatari];
     }
 
     /**

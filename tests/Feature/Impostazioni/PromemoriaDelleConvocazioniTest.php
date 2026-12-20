@@ -54,7 +54,7 @@ it('spento dalla pagina: l\'impostazione cambia, la «Storia» lo dice con le su
 
     $righe = RegistroModifica::query()->where('id', '>', $prima)->get();
     expect(app(MailSettings::class)->refresh()->promemoria_convocazioni)->toBeFalse()
-        ->and(pdcPromemoriaDellaPagina($this))->toBe(['acceso' => false, 'adesso' => 'Adesso: spento. Il compito resta nell\'Action inbox, senza email.'])
+        ->and(pdcPromemoriaDellaPagina($this))->toBe(['acceso' => false, 'adesso' => 'Adesso: spento. Il compito resta in «Da fare», senza email.'])
         ->and($righe)->toHaveCount(1)
         ->and($righe[0]->oggetto_tipo)->toBe('impostazioni_posta')
         ->and(collect($righe[0]->campi)->keyBy('chiave')['promemoria_convocazioni'])

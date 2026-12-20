@@ -132,9 +132,14 @@ test('la scheda della comunicazione dà la data della modifica di un commento, e
         'modificato_at' => '2026-11-05 16:30:00',
     ]);
 
-    $props = ccmScheda($this, $this->mario, $this->c);
+    // Dalla 1.13.0-beta.5 il commento nel portale non porta la modifica (contratto `CommentoDellaComunicazione`): la data la riceve la scheda dello
+    // studio, che la mostra. Mario nel portale legge ancora i due commenti.
+    $diMario = ccmDiscussione(ccmScheda($this, $this->mario, $this->c), ccmChiaveUnica());
+    expect($diMario)->not->toBeNull('Mario non vede la discussione unica')
+        ->and(collect($diMario['commenti'])->pluck('id')->all())->toContain($modificato)->toContain($intatto);
+    $props = ccmScheda($this, $this->admin, $this->c, 'admin');
     $discussione = ccmDiscussione($props, ccmChiaveUnica());
-    expect($discussione)->not->toBeNull('Mario non vede la discussione unica');
+    expect($discussione)->not->toBeNull('Lo studio non vede la discussione unica');
     $commenti = collect($discussione['commenti'])->keyBy('id');
 
     expect($commenti[$modificato]['modificato'])->toBeTrue()

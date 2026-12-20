@@ -45,7 +45,10 @@ return [
         'take_photo' => 'Tirar uma foto',
         'preparing' => 'A preparar as fotos…',
         'photo_hint' => 'As fotos são reduzidas e limpas dos dados de localização.',
-        'photo_short' => 'Foto',
+        // A caixa «Selecionar ficheiros» da forma «zona» (decisão 1461 (4)).
+        'zona_titolo' => 'Seleciona os ficheiros',
+        'zona_frase' => 'Arrasta aqui os ficheiros ou clica para os selecionar.',
+        'zona_frase_tocco' => 'Toca para escolher os ficheiros.',
         'selected_files' => 'Ficheiros selecionados',
         'remove_file' => 'Remover',
     ],

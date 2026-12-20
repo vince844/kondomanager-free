@@ -7,6 +7,7 @@ namespace App\Http\Requests\Comunicazione;
 
 use App\Models\Comunicazione;
 use App\Rules\CondominioDellUtente;
+use App\Support\TestoFormattato;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\Gate;
@@ -28,6 +29,18 @@ class UpdateUserComunicazioneRequest extends FormRequest
         Gate::authorize('update', $this->route('comunicazione'));
 
         return true;
+    }
+
+    /** La pulizia del testo, come alla creazione (`CreateUserComunicazioneRequest`). */
+    public function prepareForValidation(): void
+    {
+        // Il testo del condòmino passa dalla stessa pulizia di quello dello studio (`TestoFormattato`): la descrizione
+        // la legge anche l'editor dello studio, che la mostra come HTML.
+        if ($this->has('description') && is_string($this->input('description'))) {
+            $this->merge([
+                'description' => TestoFormattato::sanifica($this->input('description')),
+            ]);
+        }
     }
 
     /**

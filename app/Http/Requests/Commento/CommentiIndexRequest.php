@@ -5,6 +5,7 @@
 
 namespace App\Http\Requests\Commento;
 
+use App\Services\Commenti\CardElencoCommenti;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -24,7 +25,8 @@ class CommentiIndexRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'stato'         => ['sometimes', 'nullable', 'string', 'in:in_attesa,pubblicato,nascosto'],
+            // La linguetta (decisione 971): i valori sono quelli del commento, come nei collegamenti di prima.
+            'stato'         => ['sometimes', 'nullable', 'string', Rule::in(CardElencoCommenti::STATI)],
             // Con «elemento» il tipo è obbligatorio: una segnalazione e una comunicazione possono avere lo stesso numero.
             'tipo'          => ['nullable', 'required_with:elemento', 'string', 'in:segnalazioni,comunicazioni'],
             'condominio_id' => ['sometimes', 'nullable', 'integer', 'exists:condomini,id'],
@@ -34,7 +36,24 @@ class CommentiIndexRequest extends FormRequest
             'dal'           => ['sometimes', 'nullable', 'date'],
             'al'            => ['sometimes', 'nullable', 'date'],
             'per_page'      => ['sometimes', 'nullable', 'integer', Rule::in(config('pagination.consentite', [10, 15, 25, 50, 100]))],
+            // La pagina nuova (decisione 940): le regole sono in `CardElencoCommenti`.
+            'cerca'         => ['sometimes', 'nullable', 'string', 'max:255'],
+            // Anche le card e la voce di prima («In attesa», «Nascosti», «Pubblicati»): un segnalibro le ha ancora, e diventano la linguetta.
+            'card'          => ['sometimes', 'nullable', 'string', Rule::in([...CardElencoCommenti::CARD, ...CardElencoCommenti::CARD_DI_PRIMA])],
+            'filtri'        => ['sometimes', 'nullable', 'array'],
+            'filtri.*'      => ['string', Rule::in([...CardElencoCommenti::filtri(), ...CardElencoCommenti::FILTRI_DI_PRIMA])],
         ];
+    }
+
+    /**
+     * I filtri validati nella forma della pagina nuova: i collegamenti di prima (`tipo`, `autore`, come quello dell'Action
+     * inbox) diventano voci del menu e ricerca; `stato` resta, ed è la linguetta.
+     *
+     * @return array<string, mixed>
+     */
+    public function filtriDellaPagina(): array
+    {
+        return CardElencoCommenti::daiParametriDiPrima($this->validated());
     }
 
     protected function getRedirectUrl(): string

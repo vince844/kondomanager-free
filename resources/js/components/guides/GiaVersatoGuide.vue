@@ -161,7 +161,7 @@ defineEmits(['update:open']);
                                     <strong>La quota non scende mai sotto zero.</strong> Se un'unità ha versato
                                     più della sua parte, l'eccedenza <strong>non diventa un credito
                                     automatico</strong>: le viene chiesto zero, e la differenza ti arriva come
-                                    attività nell'Inbox, con l'importo unità per unità.
+                                    attività in «Da fare», con l'importo unità per unità.
                                 </p>
                                 <p>
                                     È denaro dei condòmini che sta da qualche parte: va deciso cosa farne —

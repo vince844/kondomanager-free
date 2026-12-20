@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Services\Gestionale\Inbox\CompitoDaModerare;
 use App\Services\Gestionale\Inbox\CompitoDellaSegnalazione;
 use App\Services\Gestionale\Inbox\CompitoDellErrore;
+use App\Services\Gestionale\Inbox\CompitoDellaRichiestaDelPortale;
 use App\Traits\PerimetroFuoriPannello;
 use Illuminate\Auth\Access\Response;
 
@@ -86,6 +87,18 @@ class EventoPolicy
         }
 
         return Response::deny(__('policies.edit_events'));
+    }
+
+    /**
+     * Trascinare un evento nel calendario dell'agenda (Coda 1055): chi lo può modificare, e solo se la data l'ha scritta una persona, cioè un appuntamento
+     * ({@see eDAgenda()}) o un promemoria messo in agenda («Ricordamelo»). La scadenza di una rata viene dal piano rate e la seduta di un'assemblea
+     * dall'assemblea: la data si cambia là.
+     */
+    public function sposta(User $user, Evento $evento): Response
+    {
+        return self::eDAgenda($evento) || $evento->tipo === EventoTipo::PROMEMORIA
+            ? $this->update($user, $evento)
+            : Response::deny(__('policies.edit_events'));
     }
 
     /**
@@ -209,7 +222,8 @@ class EventoPolicy
     private static function compitoCheVede(User $user, Evento $evento): bool
     {
         $tipo = $evento->tipo?->value ?? data_get($evento->meta, 'type');
-        if (! in_array($tipo, [CompitoDellaSegnalazione::TIPO, CompitoDaModerare::TIPO, CompitoDellErrore::TIPO], true)) {
+        // Anche le richieste dal profilo del portale (1.13.0-beta.5, tappa 11): la descrizione ha il nome, l'email e i dati nuovi della persona.
+        if (! in_array($tipo, [CompitoDellaSegnalazione::TIPO, CompitoDaModerare::TIPO, CompitoDellErrore::TIPO, ...CompitoDellaRichiestaDelPortale::TIPI], true)) {
             return true;
         }
 

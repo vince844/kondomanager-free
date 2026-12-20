@@ -185,12 +185,45 @@ test('un file a database con un tipo fuori dai quattro non si apre mai nel brows
         ->and((string) $apri->headers->get('Content-Disposition'))->not->toStartWith('inline');
 });
 
+test('nel portale il file caricato dallo studio dice «Lo studio», non il nome di chi ci lavora; il tuo è tuo (decisione 1534)', function () {
+    $s = algSegnalazione($this->aurora, $this->mario);
+    algAllegatoSalvato($s, $this->admin, 'sopralluogo.jpg');
+    algAllegatoSalvato($s, $this->mario, 'macchia.jpg');
+
+    $foto = collect(algScheda($this, $this->mario, $s, 'user')['segnalazione']['foto'])->keyBy('nome');
+
+    expect($foto['sopralluogo.jpg']['dallo_studio'])->toBeTrue()
+        ->and($foto['sopralluogo.jpg']['tua'])->toBeFalse()
+        ->and($foto['macchia.jpg']['dallo_studio'])->toBeFalse()
+        ->and($foto['macchia.jpg']['tua'])->toBeTrue()
+        ->and(json_encode($foto->all()))->not->toContain((string) $this->admin->name);
+});
+
 test('le props degli allegati portano il nome dell\'autore, non il suo account: niente email, niente percorso sul disco', function () {
     $s = algSegnalazione($this->aurora, $this->mario);
     algAllegatoSalvato($s, $this->luigi, 'foto.jpg');
 
     foreach ([['user', $this->mario], ['admin', $this->admin]] as [$porta, $chi]) {
-        $allegati = algScheda($this, $chi, $s, $porta)['allegati'];
+        $props = algScheda($this, $chi, $s, $porta);
+        if ($porta === 'user') {
+            // Dalla 1.13.0-beta.5 la scheda del portale ha le foto in `segnalazione.foto` (contratto `FotoDellaSegnalazione`): del file di un
+            // vicino arriva solo che non è tuo, senza nemmeno il nome di chi l'ha caricato; pubblicato vuol dire non «in attesa».
+            $allegati = $props['segnalazione']['foto'];
+            $riga = $allegati[0];
+            expect($riga)->toHaveKeys(['id', 'nome', 'tipo', 'anteprima_url', 'apri_url', 'in_attesa', 'tua', 'caricata_il', 'elimina_url'])
+                ->and($riga['tua'])->toBeFalse()
+                ->and($riga['in_attesa'])->toBeFalse()
+                // Per la scheda come nello studio (1534): il peso, e se l'ha caricato lo studio; il vicino resta senza nome.
+                ->and($riga['dallo_studio'])->toBeFalse()
+                ->and($riga['peso'])->toBeInt()->toBeGreaterThan(0)
+                ->and(json_encode($allegati))->not->toContain('Luigi Verdi')
+                ->and(json_encode($allegati))->not->toContain($this->luigi->email)
+                ->and(json_encode($allegati))->not->toContain('documenti/allegati')
+                ->and(array_values(array_intersect(array_keys($riga), ['path', 'created_by', 'email', 'created_by_user', 'autore'])))->toBe([]);
+
+            continue;
+        }
+        $allegati = $props['allegati'];
         $riga = $allegati[0];
         $testo = json_encode($allegati);
 

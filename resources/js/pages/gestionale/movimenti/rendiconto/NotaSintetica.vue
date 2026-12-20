@@ -342,7 +342,7 @@ const pageGuides = [
                                                     <Button size="sm" variant="outline" class="h-7 gap-1.5" :disabled="modificata" data-test="genera" @click="apriGenera"><WandSparkles class="w-3.5 h-3.5" /> Genera la nota</Button>
                                                 </span>
                                             </TooltipTrigger>
-                                            <TooltipContent class="max-w-[300px] text-xs" data-test="genera-spiegazione">
+                                            <TooltipContent data-test="genera-spiegazione">
                                                 <p>{{ SPIEGA_GENERA }}</p>
                                                 <p v-if="modificata" class="mt-1 font-semibold">Salva prima la nota: «Genera la nota» parte da quella salvata.</p>
                                             </TooltipContent>

@@ -80,3 +80,14 @@ test('i filtri di stato, mailer, data e paginazione funzionano correttamente', f
     expect($resPerPage->viewData('page')['props']['mailLogs']['per_page'])->toBe(25);
 });
 
+test('«Dal» e «Al» contano i giorni di Roma, gli stessi che la riga mostra: un\'email delle 00:30 è di quel giorno (Coda 1035)', function () {
+    $this->log1->update(['sent_at' => '2026-06-30 21:59:59']);   // a Roma il 30 giugno, un secondo prima di mezzanotte
+    $this->log2->update(['sent_at' => '2026-06-30 22:30:00']);   // a Roma le 00:30 del primo luglio
+    $this->log3->update(['sent_at' => '2026-07-31 22:00:00']);   // a Roma la mezzanotte del primo agosto
+    $ids = fn (array $date) => collect($this->actingAs($this->amministratore)->get(route('logs.index', $date))->assertOk()
+        ->viewData('page')['props']['mailLogs']['data'])->pluck('id')->sort()->values()->all();
+
+    expect($ids(['date_from' => '2026-07-01', 'date_to' => '2026-07-31']))->toBe([$this->log2->id])
+        ->and($ids(['date_from' => '2026-07-01']))->toBe([$this->log2->id, $this->log3->id])
+        ->and($ids(['date_to' => '2026-06-30']))->toBe([$this->log1->id]);
+});

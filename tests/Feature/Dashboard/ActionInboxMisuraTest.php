@@ -92,13 +92,13 @@ it('3.000 compiti aperti in 40 condomini: la pagina in 2 s e 32 MB, la lettura a
     $megaLettura = (memory_get_peak_usage() - $base) / 1048576;
     unset($r);
 
-    // La pagina intera, come la apre l'amministratore.
+    // La pagina intera, come la apre l'amministratore: la prima risposta e i riquadri differiti, che la pagina chiede subito dopo.
     $this->actingAs($this->admin)->get(route('admin.inbox'))->assertOk();
     gc_collect_cycles();
     memory_reset_peak_usage();
     $base = memory_get_usage();
     $inizio = hrtime(true);
-    $props = $this->actingAs($this->admin)->get(route('admin.inbox'))->assertOk()->viewData('page')['props'];
+    $props = inboxConIRiquadri($this->actingAs($this->admin));
     $secondiPagina = (hrtime(true) - $inizio) / 1e9;
     $megaPagina = (memory_get_peak_usage() - $base) / 1048576;
 

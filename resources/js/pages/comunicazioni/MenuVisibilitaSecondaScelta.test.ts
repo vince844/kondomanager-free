@@ -25,6 +25,7 @@ vi.mock('@inertiajs/vue3', async (importOriginal) => ({
 vi.mock('@/composables/permissions', () => ({
     usePermission: () => ({
         generatePath: (p: string) => `/${p}`, generateRoute: (n: string) => n, hasRole: () => true, hasPermission: () => true,
+        getRolePrefix: () => 'admin',
     }),
 }));
 vi.mock('axios', () => ({ default: { get: vi.fn(async () => ({ data: [] })) } }));
@@ -72,14 +73,23 @@ describe('La tendina della visibilità dopo una seconda scelta di «Programmata�
     test('nella pagina di creazione resta chiusa, e il campo dell\'ora c\'è', async () => {
         const pagina = mount(ComunicazioniNew, {
             props: { condomini: [], anagrafiche: [], allegati_massimo: 6, commenti_moderati_di_serie: true, programmazione: PROGRAMMAZIONE } as never,
-            global: { stubs: stubs(), mocks: { route: (n: string) => `/${n}` } },
+            global: {
+                stubs: {
+                    ...stubs(),
+                    EditorTestoSemplice: { template: '<div />' },
+                    GuidaNuovaComunicazioneStudio: { template: '<div />' },
+                },
+                mocks: { route: (n: string) => `/${n}` },
+            },
             attachTo: document.body,
         });
-        const tendina = await dueScelte(pagina);
-        // Con il codice di prima la seconda scelta la riapriva: `.vs__dropdown-menu` c'era, e la classe `vs--open`.
-        expect(tendina.find('.vs__dropdown-menu').exists()).toBe(false);
-        expect(tendina.classes()).not.toContain('vs--open');
-        expect(pagina.find('input[data-campo="data-programmata"]').exists()).toBe(true);
+        const pulsante = pagina.get('button[data-pub="scheduled"]');
+        await pulsante.trigger('click');
+        await pulsante.trigger('click');
+        await flushPromises();
+        expect(pagina.find('.vs__dropdown-menu').exists()).toBe(false);
+        expect(pulsante.attributes('aria-checked')).toBe('true');
+        expect(pagina.find('[data-campo="data-programmata"]').exists()).toBe(true);
         pagina.unmount();
     });
 
@@ -92,12 +102,24 @@ describe('La tendina della visibilità dopo una seconda scelta di «Programmata�
                 },
                 condomini: [], anagrafiche: [], programmazione: PROGRAMMAZIONE,
             } as never,
-            global: { stubs: stubs(), mocks: { route: (n: string) => `/${n}` } },
+            global: {
+                stubs: {
+                    ...stubs(),
+                    EditorTestoSemplice: { template: '<div />' },
+                    GuidaNuovaComunicazioneStudio: { template: '<div />' },
+                    StoriaDellaScheda: { template: '<div />' },
+                },
+                mocks: { route: (n: string) => `/${n}` },
+            },
             attachTo: document.body,
         });
-        const tendina = await dueScelte(pagina);
-        expect(tendina.find('.vs__dropdown-menu').exists()).toBe(false);
-        expect(tendina.classes()).not.toContain('vs--open');
+        const pulsante = pagina.get('button[data-pub="scheduled"]');
+        await pulsante.trigger('click');
+        await pulsante.trigger('click');
+        await flushPromises();
+        expect(pagina.find('.vs__dropdown-menu').exists()).toBe(false);
+        expect(pulsante.attributes('aria-checked')).toBe('true');
+        expect(pagina.find('[data-campo="data-programmata"]').exists()).toBe(true);
         pagina.unmount();
     });
 });

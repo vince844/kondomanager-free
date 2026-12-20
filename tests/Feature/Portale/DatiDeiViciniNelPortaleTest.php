@@ -166,10 +166,14 @@ test('Coda 260 — elenco e scheda delle segnalazioni non portano i dati del vic
     $s = viciniSegnalazione($this->condominio, $this->luigi);
     viciniSegnalazione($this->condominio, $this->admin, [$this->mario, $this->luigi]);
 
-    $elenco = viciniProps($this, $this->mario, route('user.segnalazioni.index'));
+    // Dalla 1.13.0-beta.5 la segnalazione di Luigi è nella scheda «Del condominio» dell'elenco, con il nome in `autore` (contratto
+    // `SegnalazioneNellElenco`); quella indirizzata a Mario fra «Le tue». Si guardano tutte e due le schede.
+    $elenco = viciniProps($this, $this->mario, route('user.segnalazioni.index', ['scheda' => 'palazzo', 'stato' => 'tutte']));
+    $leSue = viciniProps($this, $this->mario, route('user.segnalazioni.index', ['scheda' => 'tue', 'stato' => 'tutte']));
     viciniNessunDatoRiservato($elenco, 'elenco segnalazioni');
+    viciniNessunDatoRiservato($leSue, 'elenco segnalazioni, le tue');
     // Il nome resta: è quello dell'anagrafica, come nei commenti, non quello dell'account.
-    expect($elenco)->toContain('"name":"Luigi Verdi"')->not->toContain('account Luigi Verdi');
+    expect($elenco)->toContain('"autore":"Luigi Verdi"')->not->toContain('account Luigi Verdi');
 
     $scheda = viciniProps($this, $this->mario, route('user.segnalazioni.show', $s));
     viciniNessunDatoRiservato($scheda, 'scheda segnalazione');
@@ -191,13 +195,17 @@ test('Coda 260 — elenco e scheda delle comunicazioni non portano i dati dell\'
 
 test('Coda 260 — l\'archivio dei documenti del condòmino non porta i dati dell\'autore, dei destinatari né il percorso del file', function () {
     $categoria = CategoriaDocumento::create(['name' => 'Verbali', 'description' => 'Assemblee']);
-    viciniDocumento($this->condominio, $this->luigi, $categoria);
-    viciniDocumento($this->condominio, $this->admin, $categoria, [$this->mario, $this->luigi]);
+    $diLuigi = viciniDocumento($this->condominio, $this->luigi, $categoria);
+    $aMarioELuigi = viciniDocumento($this->condominio, $this->admin, $categoria, [$this->mario, $this->luigi]);
 
     viciniNessunDatoRiservato(viciniProps($this, $this->mario, route('user.categorie-documenti.index')), 'categorie documenti');
     $elenco = viciniProps($this, $this->mario, route('user.categorie-documenti.show', $categoria));
     viciniNessunDatoRiservato($elenco, 'documenti della categoria');
-    expect($elenco)->toContain('Luigi Verdi');
+    // Fino alla 1.13.0-beta.5 la riga portava il nome dell'autore; la riga dell'archivio nuovo (tappa 12, `DocumentoDelPortale`) non ha l'autore: i due
+    // documenti ci sono, e del vicino non arriva nemmeno il nome.
+    $righe = collect(json_decode($elenco, true)['documenti']);
+    expect($righe->pluck('id')->sort()->values()->all())->toBe([$diLuigi->id, $aMarioELuigi->id])
+        ->and($elenco)->not->toContain('Luigi Verdi');
 });
 
 test('Coda 260 — l\'agenda del condòmino non porta i dati delle altre persone dell\'evento né le note del condominio', function () {
@@ -217,7 +225,9 @@ test('Coda 260 — l\'agenda del condòmino non porta i dati delle altre persone
 
 test('Coda 260 — la dashboard del condòmino non porta i dati dei vicini né le note del condominio', function () {
     $categoria = CategoriaDocumento::create(['name' => 'Verbali', 'description' => 'Assemblee']);
-    viciniSegnalazione($this->condominio, $this->luigi);
+    // Dalla tappa 12 la Casa mostra «Le tue segnalazioni» (le proprie e quelle in cui la persona è coinvolta): la segnalazione di Luigi è collegata
+    // anche a Mario, così entra nella sua Casa con il nome dell'autore, e a Luigi, i cui dati di destinatario non devono uscire.
+    viciniSegnalazione($this->condominio, $this->luigi, [$this->mario, $this->luigi]);
     viciniComunicazione($this->condominio, $this->admin, [$this->mario, $this->luigi]);
     viciniDocumento($this->condominio, $this->luigi, $categoria);
     $evento = Evento::create([
@@ -228,13 +238,18 @@ test('Coda 260 — la dashboard del condòmino non porta i dati dei vicini né l
     $evento->anagrafiche()->attach([$this->mario->anagrafica->id, $this->luigi->anagrafica->id]);
     $evento->condomini()->attach($this->condominio->id);
 
+    // La dashboard è la Casa del portale (tappa 12): la bacheca, le segnalazioni, le date e i documenti nuovi del palazzo scelto, tutti nelle props.
     $props = $this->actingAs($this->mario)->get(route('user.dashboard'))->assertOk()->viewData('page')['props'];
     unset($props['auth'], $props['flash'], $props['errors'], $props['ziggy'], $props['app']);
-    // `eventi` arriva come scorrimento infinito: si serializza tutto, quello che c'è.
     $json = json_encode($props, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
     viciniNessunDatoRiservato($json, 'dashboard');
-    expect($json)->toContain('Rumori dal tetto')->toContain('Luigi Verdi');
+    expect($json)->toContain('Rumori dal tetto')->toContain('Luigi Verdi')
+        // I quattro riquadri ci sono, ognuno con la sua riga.
+        ->and(collect($props['bacheca'])->pluck('titolo')->all())->toBe(['Assemblea'])
+        ->and(collect($props['segnalazioni'])->pluck('mittente')->all())->toBe(['Luigi Verdi'])
+        ->and(collect($props['agenda'])->pluck('titolo')->all())->toBe(['Pulizia cortile'])
+        ->and(collect($props['documenti'])->pluck('id')->all())->toHaveCount(1);
 });
 
 test('Coda 260 — i moduli del condòmino ricevono i propri condomìni con id e nome, senza le note', function () {

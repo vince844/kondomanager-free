@@ -14,6 +14,7 @@ use App\Models\Assemblee\VerbaleDellAssemblea;
 use App\Models\Assemblee\VersioneDelVerbale;
 use App\Models\User;
 use App\Services\Assemblee\AccessoAlleAssemblee;
+use App\Services\Assemblee\PortaleDelleAssemblee;
 
 /**
  * Il verbale come lo legge la pagina «Il verbale» (la prop `verbale`, la forma `PaginaDelVerbale` di `resources/js/types/verbale.ts`) e la sua lettura
@@ -65,13 +66,16 @@ final class LetturaDelVerbale
     }
 
     /** @return array<string, mixed> */
-    private function riunione(SedutaDellAssemblea $s): array
+    private function riunione(SedutaDellAssemblea $s, ?Assemblea $passo = null): array
     {
         $v = VerbaliDellAssemblea::dellaSeduta($s);
 
         return ['seduta_id' => (int) $s->id, 'giorno' => $s->fissata_il?->format('Y-m-d'), 'convocazione' => $s->convocazione?->value, 'numero' => (int) $s->numero,
             'aperta_il' => $s->aperta_il?->copy()->utc()->toIso8601ZuluString(), 'chiusa_il' => $s->chiusa_il?->copy()->utc()->toIso8601ZuluString(),
-            'esito' => $s->esito?->value, 'verbale' => $v === null ? null : ['id' => (int) $v->id, 'stato' => $v->stato?->value, 'numero' => $v->numero]];
+            'esito' => $s->esito?->value, 'verbale' => $v === null ? null : ['id' => (int) $v->id, 'stato' => $v->stato?->value, 'numero' => $v->numero,
+                // «Pubblica nel portale» (decisione 684): solo nel passo, sul verbale registrato.
+                ...($passo !== null ? ['portale' => $v->stato === StatoVerbale::REGISTRATO
+                    ? PortaleDelleAssemblee::perIlVerbale($v, $passo, AccessoAlleAssemblee::gestisce(auth()->user())) : null] : [])]];
     }
 
     /** @return array<string, mixed> */
@@ -153,7 +157,7 @@ final class LetturaDelVerbale
         $verbale = $this->diAdesso($a, VerbaliDellAssemblea::riunioni($a));
 
         return [
-            'riunioni' => VerbaliDellAssemblea::riunioni($a)->sortBy(fn ($s) => $s->aperta_il)->map(fn (SedutaDellAssemblea $s) => $this->riunione($s)
+            'riunioni' => VerbaliDellAssemblea::riunioni($a)->sortBy(fn ($s) => $s->aperta_il)->map(fn (SedutaDellAssemblea $s) => $this->riunione($s, $a)
                 + ['url' => route('admin.gestionale.assemblee.verbale.pagina', [$a->condominio_id, $a->id])
                     . (($v = VerbaliDellAssemblea::dellaSeduta($s)) !== null ? '?verbale=' . $v->id : '')])->values()->all(),
             'rotte' => $this->rotte($a, $verbale),

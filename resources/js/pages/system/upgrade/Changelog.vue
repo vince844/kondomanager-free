@@ -7,17 +7,22 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 /**
  * La pagina che chiude un aggiornamento, con la grafica delle assemblee: la barra con la versione e l'esito dei passi, il riquadro ambra dei
  * passi saltati («Riprova i passi saltati», «Apri il registro degli errori»), a parte la voce che dice che la versione tocca il database, e le
- * novità per tipo (prima ciò che cambia), con filtri, ricerca e righe che si aprono, senza riquadri che scorrono. I passi saltati arrivano dal
- * server (`esito_aggiornamento`, `null` se sono riusciti tutti).
+ * novità per tipo (prima ciò che cambia), con filtri, ricerca e righe che si aprono, senza riquadri che scorrono. Un testo scritto a gruppi
+ * («Successioni: …. Ritenute: ….») si apre diviso, l'etichetta a sinistra e una frase per riga (`GruppiDellaNovita`); gli altri restano un
+ * paragrafo. I passi saltati arrivano dal server (`esito_aggiornamento`, `null` se sono riusciti tutti).
+ *
+ * In alto, come le pagine delle impostazioni nella grafica nuova: «‹ Impostazioni» a sinistra, «Torna alla dashboard» e «Guida» nera, per ultima,
+ * a destra; i pulsanti piccoli, da 30 px.
  */
 import { computed, ref } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import NotaDiLicenza from '@/components/NotaDiLicenza.vue';
-import PulsanteGuida from '@/components/PulsanteGuida.vue';
+import { trans } from 'laravel-vue-i18n';
 import AggiornamentoGuide from '@/components/guides/AggiornamentoGuide.vue';
-import { Button } from '@/components/ui/button';
-import { leggiNovita, senzaAccenti, type TipoNovita } from '@/lib/novita';
-import { ArrowRight, ChevronDown, ChevronUp, Loader2, TriangleAlert } from 'lucide-vue-next';
+import { PULSANTE_CHIARO, PULSANTE_NERO } from '@/components/impostazioni/caselle/classi';
+import { gruppiDelTesto, leggiNovita, senzaAccenti, type TipoNovita } from '@/lib/novita';
+import GruppiDellaNovita from '@/components/aggiornamento/GruppiDellaNovita.vue';
+import { ArrowRight, BookOpen, ChevronDown, ChevronLeft, ChevronUp, Loader2, TriangleAlert } from 'lucide-vue-next';
 
 interface PassoSaltato {
     chiave: string;
@@ -79,6 +84,8 @@ const BADGE: Record<TipoNovita, { nome: string; classi: string }> = {
 const tutte = computed(() => leggiNovita(props.log.features));
 const database = computed(() => tutte.value.find((v) => v.tipo === 'database') ?? null);
 const voci = computed(() => tutte.value.filter((v) => v !== database.value));
+/** I testi scritti a gruppi, divisi una volta sola; `null` per un testo che resta un paragrafo. */
+const gruppi = computed(() => new Map(tutte.value.map((v) => [v.id, gruppiDelTesto(v.testo)])));
 const filtri = computed(() => [
     { valore: 'tutte', testo: 'Tutte' },
     ...(['cambia', 'nuovo', 'corretto'] as const)
@@ -108,17 +115,21 @@ function apri(id: number) {
 <template>
     <Head title="Aggiornamento fatto" />
 
-    <div class="min-h-screen bg-white px-4 py-6 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+    <div class="min-h-screen bg-slate-50 px-4 py-6 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
         <div class="mx-auto w-full max-w-4xl">
             <div class="mb-3.5 flex flex-wrap items-center justify-between gap-2">
-                <span class="inline-flex items-center rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-[11px] font-semibold tracking-wider text-slate-500 uppercase dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
-                    Sistema › Aggiornamento
-                </span>
+                <Link href="/impostazioni" data-azione="impostazioni" :class="PULSANTE_CHIARO">
+                    <ChevronLeft class="size-3.5 shrink-0" aria-hidden="true" />
+                    <span>{{ trans('impostazioni.label.settings') }}</span>
+                </Link>
                 <div class="flex items-center gap-2">
-                    <PulsanteGuida @click="guidaAperta = true" />
-                    <Button as-child size="sm" class="h-8 text-xs">
-                        <Link :href="route('admin.dashboard')">Torna alla dashboard <ArrowRight class="ml-1.5 h-3.5 w-3.5" /></Link>
-                    </Button>
+                    <Link :href="route('admin.dashboard')" data-azione="dashboard" :class="PULSANTE_CHIARO">
+                        Torna alla dashboard <ArrowRight class="size-3.5 shrink-0" aria-hidden="true" />
+                    </Link>
+                    <button type="button" data-azione="guida" :class="PULSANTE_NERO" @click="guidaAperta = true">
+                        <BookOpen class="size-3.5 shrink-0" aria-hidden="true" />
+                        <span>Guida</span>
+                    </button>
                 </div>
             </div>
 
@@ -148,13 +159,11 @@ function apri(id: number) {
                                 <li v-for="p in saltati" :key="p.chiave">Il programma funziona, ma {{ p.conseguenza }}.</li>
                             </ul>
                             <div class="mt-2.5 flex flex-wrap gap-2">
-                                <Button size="sm" class="h-8 gap-1.5 text-xs" :disabled="riprovando" data-testid="riprova-saltati" @click="riprova">
-                                    <Loader2 v-if="riprovando" class="h-3.5 w-3.5 animate-spin" />
+                                <button type="button" :class="PULSANTE_NERO" :disabled="riprovando" data-testid="riprova-saltati" @click="riprova">
+                                    <Loader2 v-if="riprovando" class="size-3.5 shrink-0 animate-spin" aria-hidden="true" />
                                     Riprova i passi saltati
-                                </Button>
-                                <Button as-child variant="outline" size="sm" class="h-8 bg-white text-xs text-slate-700 dark:bg-slate-900 dark:text-slate-200" data-testid="registro-errori">
-                                    <Link :href="route('logs.index', { scheda: 'errori' })">Apri il registro degli errori</Link>
-                                </Button>
+                                </button>
+                                <Link :href="route('logs.index', { scheda: 'errori' })" :class="PULSANTE_CHIARO" data-testid="registro-errori">Apri il registro degli errori</Link>
                             </div>
                         </div>
                     </div>
@@ -168,10 +177,13 @@ function apri(id: number) {
                                 </div>
                                 <p class="mt-0.5 text-[12.5px] text-slate-500 dark:text-slate-400">{{ database.titolo }}. Non devi fare niente.</p>
                             </div>
-                            <Button v-if="database.testo" type="button" variant="outline" size="sm" class="h-8 text-xs" :aria-expanded="databaseAperto"
-                                data-testid="database-dettagli" @click="databaseAperto = !databaseAperto">{{ databaseAperto ? 'Chiudi' : 'Dettagli' }}</Button>
+                            <button v-if="database.testo" type="button" :class="PULSANTE_CHIARO" :aria-expanded="databaseAperto"
+                                data-testid="database-dettagli" @click="databaseAperto = !databaseAperto">{{ databaseAperto ? 'Chiudi' : 'Dettagli' }}</button>
                         </div>
-                        <p v-if="databaseAperto" class="mt-2 text-[12.5px] leading-relaxed text-slate-600 dark:text-slate-300">{{ database.testo }}</p>
+                        <template v-if="databaseAperto">
+                            <GruppiDellaNovita v-if="gruppi.get(database.id)" :gruppi="gruppi.get(database.id)!" class="mt-2.5" />
+                            <p v-else class="mt-2 text-[12.5px] leading-relaxed text-slate-600 dark:text-slate-300">{{ database.testo }}</p>
+                        </template>
                     </div>
 
                     <div class="rounded-xl border border-slate-200 bg-white px-4 pt-3.5 pb-1 dark:border-slate-800 dark:bg-slate-900">
@@ -184,13 +196,13 @@ function apri(id: number) {
                         <div class="my-2.5 flex flex-wrap items-center gap-1.5">
                             <button v-for="f in filtri" :key="f.valore" type="button" :data-testid="'filtro-' + f.valore" :aria-pressed="filtro === f.valore"
                                 class="h-7 rounded-md border px-2.5 text-xs font-medium"
-                                :class="filtro === f.valore ? 'border-slate-900 bg-slate-900 text-white dark:border-slate-100 dark:bg-slate-100 dark:text-slate-900' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'"
+                                :class="filtro === f.valore ? 'border-neutral-950 bg-neutral-950 text-white dark:border-white dark:bg-white dark:text-neutral-950' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'"
                                 @click="filtro = f.valore">{{ f.testo }}</button>
                             <input v-model="cerca" type="search" aria-label="Cerca nelle novità" placeholder="Cerca una parola" data-testid="cerca-novita"
-                                class="h-7 w-full rounded-md border border-slate-200 bg-white px-2.5 text-xs placeholder:text-slate-400 sm:ml-auto sm:w-48 dark:border-slate-700 dark:bg-slate-900" />
+                                class="h-7 w-full rounded-md border border-slate-200 bg-white px-2.5 text-xs placeholder:text-slate-500 sm:ml-auto sm:w-48 dark:border-slate-700 dark:bg-slate-900" />
                         </div>
 
-                        <div class="hidden grid-cols-[96px_1fr_24px] gap-x-2.5 pb-1.5 text-xs text-slate-400 sm:grid dark:text-slate-500">
+                        <div class="hidden grid-cols-[96px_1fr_24px] gap-x-2.5 pb-1.5 text-xs text-slate-500 sm:grid dark:text-slate-400">
                             <span>Tipo</span><span>Che cosa</span><span></span>
                         </div>
                         <ul>
@@ -201,7 +213,10 @@ function apri(id: number) {
                                     <span class="text-[13px]" :class="aperte.includes(v.id) ? 'font-semibold' : ''" data-testid="voce-titolo">{{ v.titolo }}</span>
                                     <component :is="aperte.includes(v.id) ? ChevronUp : ChevronDown" v-if="v.testo" class="h-4 w-4 justify-self-end text-slate-400" />
                                 </button>
-                                <p v-if="aperte.includes(v.id)" class="pb-2.5 text-[12.5px] leading-relaxed text-slate-600 sm:pl-[106px] dark:text-slate-300">{{ v.testo }}</p>
+                                <template v-if="aperte.includes(v.id)">
+                                    <GruppiDellaNovita v-if="gruppi.get(v.id)" :gruppi="gruppi.get(v.id)!" class="mb-2.5" />
+                                    <p v-else class="pb-2.5 text-[12.5px] leading-relaxed text-slate-600 sm:pl-[106px] dark:text-slate-300">{{ v.testo }}</p>
+                                </template>
                             </li>
                         </ul>
                         <p v-if="viste.length === 0" class="border-t border-slate-100 py-4 text-center text-[12.5px] text-slate-500 dark:border-slate-800">Nessuna voce con questa parola.</p>
@@ -210,8 +225,8 @@ function apri(id: number) {
 
                 <div v-if="voci.length > PRIME" class="flex items-center justify-between gap-2 border-t border-slate-200 px-5 py-3 dark:border-slate-800">
                     <span class="text-xs text-slate-500 dark:text-slate-400">{{ viste.length }} voci su {{ voci.length }}</span>
-                    <Button v-if="accorciato || mostraTutte" type="button" variant="outline" size="sm" class="h-8 text-xs" data-testid="mostra-tutte"
-                        @click="mostraTutte = !mostraTutte">{{ mostraTutte ? 'Mostra solo le prime' : 'Mostra tutte' }}</Button>
+                    <button v-if="accorciato || mostraTutte" type="button" :class="PULSANTE_CHIARO" data-testid="mostra-tutte"
+                        @click="mostraTutte = !mostraTutte">{{ mostraTutte ? 'Mostra solo le prime' : 'Mostra tutte' }}</button>
                 </div>
             </div>
 

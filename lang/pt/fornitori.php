@@ -182,4 +182,23 @@ return [
         ],
     ],
 
+    // Le azioni in blocco dell'elenco (decisione 946).
+    'in_blocco' => [
+        'categoria' => '{1} Categoria «:nome» para :count fornecedor.|[2,*] Categoria «:nome» para :count fornecedores.',
+        'senza_categoria' => '{1} Categoria retirada a :count fornecedor.|[2,*] Categoria retirada a :count fornecedores.',
+        'nessuna' => 'Nenhum fornecedor alterado.',
+        'rifiutate' => '{1} Para :count não: não tem permissão.|[2,*] Para :count não: não tem permissão.',
+        'csv' => [
+            'file' => 'fornecedores.csv',
+            'ragione_sociale' => 'Denominação social',
+            'partita_iva' => 'NIF',
+            'codice_fiscale' => 'Código fiscal',
+            'categoria' => 'Categoria',
+            'indirizzo' => 'Morada',
+            'email' => 'Email',
+            'pec' => 'PEC',
+            'telefono' => 'Telefone',
+            'cellulare' => 'Telemóvel',
+        ],
+    ],
 ];

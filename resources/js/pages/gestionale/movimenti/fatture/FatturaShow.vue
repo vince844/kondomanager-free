@@ -746,7 +746,7 @@ const eliminaDocumento = () => {
                                                     <Download class="w-4 h-4" />
                                                 </Button>
                                             </TooltipTrigger>
-                                            <TooltipContent class="text-xs">Scarica documento</TooltipContent>
+                                            <TooltipContent>Scarica documento</TooltipContent>
                                         </Tooltip>
                                     </TooltipProvider>
                                     <TooltipProvider>
@@ -771,10 +771,10 @@ const eliminaDocumento = () => {
                                                  pregressa, sforo da ratificare) e «un fatto contabile
                                                  ormai chiuso» ne descriveva solo una, dicendo il falso
                                                  sulle altre tre. Segnalato da Vincenzo il 03/09/2026. -->
-                                            <TooltipContent v-if="fatturaCongelata" class="text-xs max-w-72">
+                                            <TooltipContent v-if="fatturaCongelata">
                                                 {{ props.motivoBloccoModifica }} Per correggere un allegato sbagliato puoi caricarne uno nuovo accanto a questo.
                                             </TooltipContent>
-                                            <TooltipContent v-else class="text-xs">
+                                            <TooltipContent v-else>
                                                 Elimina documento
                                             </TooltipContent>
                                         </Tooltip>

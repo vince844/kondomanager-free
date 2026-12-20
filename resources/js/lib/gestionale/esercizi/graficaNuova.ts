@@ -3,11 +3,12 @@
 // Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 /**
  * Le classi della grafica nuova (decisione 1087) che il wizard «Apri il 2027» scrive in testa alla sua pagina (`AperturaEsercizio.vue`), usate anche da
- * «Apri gli esercizi» (tappa 4b): stesse classi, scritte una volta per la pagina nuova. Il wizard non si tocca; all'unione con la grafica nuova diventano
- * un import da `impostazioni/caselle/classi.ts`.
+ * «Apri gli esercizi» (tappa 4b): stesse classi, scritte una volta per la pagina nuova. Con la grafica nuova il pulsante chiaro è quello di
+ * `impostazioni/caselle/classi.ts`, con il fondo grigio nel tema scuro; le altre classi restano qui.
  */
 
-export const PULSANTE_CHIARO = 'inline-flex h-[30px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-neutral-300 bg-card px-2.5 text-xs font-semibold whitespace-nowrap text-foreground shadow-2xs transition-colors hover:bg-muted/70 disabled:cursor-not-allowed disabled:opacity-50 dark:border-border';
+export { PULSANTE_CHIARO } from '@/components/impostazioni/caselle/classi';
+
 /** Il pulsante nero: «Guida» in alto, «Avanti» e «Apri il 2027» in basso. */
 export const PULSANTE_NERO = 'inline-flex h-[30px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-neutral-950 px-2.5 text-xs font-semibold whitespace-nowrap text-white shadow-2xs transition-colors hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200';
 /** Il riquadro della pagina. */

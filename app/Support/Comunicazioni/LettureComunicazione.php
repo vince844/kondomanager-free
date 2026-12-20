@@ -43,7 +43,7 @@ class LettureComunicazione
         }
 
         $request = $request ?? request();
-        if (strtolower((string) $request->header('Purpose')) === 'prefetch') {
+        if (\App\Support\Precaricamento::e($request)) {
             return;
         }
 
@@ -137,9 +137,11 @@ class LettureComunicazione
         $registraAperture = (bool) app(GeneralSettings::class)->comunicazioni_registra_aperture;
         $chiediPresaVisione = (bool) $comunicazione->chiedi_presa_visione;
 
+        // Una riga con il solo giorno dell'email (scelta B3 della 1.13.0-beta.5) non è una lettura: non accende il riquadro.
         $attive = $registraAperture
             || $chiediPresaVisione
-            || ComunicazioneLettura::where('comunicazione_id', $comunicazione->id)->exists();
+            || ComunicazioneLettura::where('comunicazione_id', $comunicazione->id)
+                ->where(fn ($q) => $q->whereNotNull('aperta_il')->orWhereNotNull('presa_visione_il'))->exists();
 
         if (! $attive) {
             return [
@@ -310,12 +312,42 @@ class LettureComunicazione
      * Toglie aperta_il da tutte le righe e cancella quelle che restano senza date.
      *
      * Nota E1 della decisione 313: le due scritture in una transazione, perché un errore fra l'una e l'altra non lasci le aperture tolte a metà.
+     * Una riga con il giorno dell'email resta: è ciò che la scheda del portale dice in «Per email · mandata il …», e non è un'apertura.
      */
     public static function cancellaAperture(): void
     {
         DB::transaction(function () {
             ComunicazioneLettura::whereNotNull('aperta_il')->update(['aperta_il' => null]);
-            ComunicazioneLettura::whereNull('aperta_il')->whereNull('presa_visione_il')->delete();
+            ComunicazioneLettura::whereNull('aperta_il')->whereNull('presa_visione_il')->whereNull('email_il')->delete();
         });
+    }
+
+    /**
+     * Il giorno in cui è partita l'email della comunicazione a questo account (scelta B3 della 1.13.0-beta.5, colonna `email_il`). Lo scrive l'invio
+     * vero, dopo che l'email è uscita ({@see SegnaLEmailDellaComunicazione}), una volta sola: un'email partita di nuovo
+     * (la comunicazione modificata) non sposta il primo giorno. Un errore qui non ferma l'email, che è già partita.
+     */
+    public static function segnaEmail(int $comunicazioneId, int $userId): void
+    {
+        try {
+            $adesso = now();
+            $riga = ComunicazioneLettura::firstOrCreate(['comunicazione_id' => $comunicazioneId, 'user_id' => $userId], ['email_il' => $adesso]);
+            if ($riga->email_il === null) {
+                ComunicazioneLettura::where('id', $riga->id)->whereNull('email_il')->update(['email_il' => $adesso]);
+            }
+        } catch (\Throwable $e) {
+            report($e);
+        }
+    }
+
+    /** Il giorno dell'email per la scheda del portale, `AAAA-MM-GG` nel fuso dell'installazione; `null` se non è partita. */
+    public static function giornoDellEmail(Comunicazione $comunicazione, ?User $user): ?string
+    {
+        if ($user === null) {
+            return null;
+        }
+        $il = ComunicazioneLettura::where('comunicazione_id', $comunicazione->id)->where('user_id', $user->id)->value('email_il');
+
+        return $il === null ? null : Carbon::parse($il)->setTimezone((string) config('app.user_timezone', 'Europe/Rome'))->format('Y-m-d');
     }
 }

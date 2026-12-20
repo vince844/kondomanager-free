@@ -71,34 +71,52 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 
     <h2 style="font-size: 11pt; margin: 0 0 2mm;">Cosa è entrato</h2>
 
+    {{--
+        I saltati divisi come nella pagina dell'esito (Coda 1128, `conti()` in `components/import/esito.ts`): c'erano già, ripetuti nei
+        file, non entrati, da `SaltatiDelLotto::perLivello()`. Una colonna «Saltati» sola metteva insieme i saldi che c'erano già e quello
+        con un'altra cifra («Saltati 4»), mentre la pagina dice «3 c'erano già, 1 non entrato». Il condominio e gli esercizi si leggono come
+        nella pagina: i loro saltati c'erano già. Senza i conti (una vista resa senza `saltati`) le tre colonne dicono zero, come la pagina.
+    --}}
+    @php
+        $niente = ['gia' => 0, 'ripetuti' => 0, 'fuori' => 0];
+        $diviso = fn (array $l) => in_array($l['livello'] ?? null, ['condominio', 'esercizi'], true)
+            ? ['gia' => (int) $l['saltati'], 'ripetuti' => 0, 'fuori' => 0]
+            : (($saltati ?? [])[$l['livello'] ?? ''] ?? $niente);
+    @endphp
     <table style="width: 100%; border-collapse: collapse; font-size: 9pt; margin-bottom: 6mm;">
         <thead>
             <tr style="background: #f2f5f8;">
-                <th style="text-align: left; padding: 1.5mm 2mm; border-bottom: 1px solid #c0ccd8;">Livello</th>
-                <th style="text-align: right; padding: 1.5mm 2mm; border-bottom: 1px solid #c0ccd8;">Creati</th>
-                <th style="text-align: right; padding: 1.5mm 2mm; border-bottom: 1px solid #c0ccd8;">Uniti</th>
-                <th style="text-align: right; padding: 1.5mm 2mm; border-bottom: 1px solid #c0ccd8;">Saltati</th>
-                <th style="text-align: left; padding: 1.5mm 2mm; border-bottom: 1px solid #c0ccd8;">Esito</th>
+                <th style="text-align: left; padding: 1.5mm 2mm; border-bottom: 1px solid #c0ccd8; white-space: nowrap;">Livello</th>
+                <th style="text-align: right; padding: 1.5mm 2mm; border-bottom: 1px solid #c0ccd8; white-space: nowrap;">Nuovi</th>
+                <th style="text-align: right; padding: 1.5mm 2mm; border-bottom: 1px solid #c0ccd8; white-space: nowrap;">Aggiornati</th>
+                <th style="text-align: right; padding: 1.5mm 2mm; border-bottom: 1px solid #c0ccd8; white-space: nowrap;">C'erano già</th>
+                <th style="text-align: right; padding: 1.5mm 2mm; border-bottom: 1px solid #c0ccd8; white-space: nowrap;">Ripetuti nei file</th>
+                <th style="text-align: right; padding: 1.5mm 2mm; border-bottom: 1px solid #c0ccd8; white-space: nowrap;">Non entrati</th>
+                <th style="text-align: left; padding: 1.5mm 2mm; border-bottom: 1px solid #c0ccd8; white-space: nowrap;">Esito</th>
             </tr>
         </thead>
         <tbody>
             @foreach($livelli as $l)
+                @php($s = $diviso($l))
                 <tr>
-                    <td style="padding: 1.5mm 2mm; border-bottom: 1px solid #e6ebf0;">{{ $l['etichetta'] }}</td>
+                    <td style="padding: 1.5mm 2mm; border-bottom: 1px solid #e6ebf0; white-space: nowrap;">{{ $l['etichetta'] }}</td>
                     <td style="padding: 1.5mm 2mm; border-bottom: 1px solid #e6ebf0; text-align: right;">{{ $l['creati'] }}</td>
                     <td style="padding: 1.5mm 2mm; border-bottom: 1px solid #e6ebf0; text-align: right;">{{ $l['uniti'] }}</td>
-                    <td style="padding: 1.5mm 2mm; border-bottom: 1px solid #e6ebf0; text-align: right;">{{ $l['saltati'] }}</td>
-                    <td style="padding: 1.5mm 2mm; border-bottom: 1px solid #e6ebf0;">
+                    <td style="padding: 1.5mm 2mm; border-bottom: 1px solid #e6ebf0; text-align: right;">{{ $s['gia'] }}</td>
+                    <td style="padding: 1.5mm 2mm; border-bottom: 1px solid #e6ebf0; text-align: right;">{{ $s['ripetuti'] }}</td>
+                    <td style="padding: 1.5mm 2mm; border-bottom: 1px solid #e6ebf0; text-align: right;">{{ $s['fuori'] }}</td>
+                    <td style="padding: 1.5mm 2mm; border-bottom: 1px solid #e6ebf0; white-space: nowrap;">
                         {{-- Gli stessi stati della schermata dell'esito (`ImportEsito.vue`): un livello
                              non fornito non è «fermato», e uno che nei file non c'era non è «a posto». I saldi con una
                              posizione che aveva già un'altra cifra sono «cifre diverse, da controllare» (Coda 1040 nella pagina,
-                             Coda 1103 qui): «era già a posto» o «completo» direbbero che è tutto dentro. --}}
+                             Coda 1103 qui): «già in archivio» o «completo» direbbero che è tutto dentro. «già in archivio» è la parola
+                             della pagina (Coda 1128): prima qui c'era «era già a posto». --}}
                         @if(! empty($l['per_scelta'])) non importati, per tua scelta
                         @elseif(! empty($l['saltato'])) non fornito
                         @elseif(! $l['riuscito']) fermato
                         @elseif(collect($l['avvisi'] ?? [])->contains(fn ($a) => in_array($a['codice'] ?? null, ['saldi.posto_gia_occupato', 'saldi.posto_occupato_nell_in_corso'], true))) cifre diverse, da controllare
                         @elseif($l['gia_a_posto'] && ! $l['creati'] && ! $l['uniti'] && ! $l['saltati']) non nei tuoi file
-                        @elseif($l['gia_a_posto']) era già a posto
+                        @elseif($l['gia_a_posto']) già in archivio
                         @else completo
                         @endif
                     </td>

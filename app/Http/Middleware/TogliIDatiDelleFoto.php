@@ -30,10 +30,12 @@ final class TogliIDatiDelleFoto
 {
     /**
      * Le richieste che riscrivono già la foto senza i dati, con i loro controlli e le loro frasi: il logo e la firma delle stampe (`ImmagineDiStampa::
-     * riscritta()`, ridisegnati in PNG) e la carta dello studio (`CartaIntestata::senzaDatiDellaFoto()` al salvataggio). Qui passerebbero prima dei loro
-     * rifiuti (la misura, la forma A4, il file troppo grande) e li cambierebbero.
+     * riscritta()`, ridisegnati in PNG), il logo e l'icona online (lo stesso, decisione 1341) e la carta dello studio (`CartaIntestata::senzaDatiDellaFoto()`
+     * al salvataggio). Qui passerebbero prima dei loro rifiuti (la misura, la forma A4, il file troppo grande) e li cambierebbero: il tetto dei 2 MB del
+     * logo online, per esempio, si misurerebbe sul file già ripulito e non su quello che è arrivato.
      */
-    private const GIA_RISCRITTE = ['impostazioni.stampe.store', 'impostazioni.stampe.carte.store', 'impostazioni.stampe.carte.update'];
+    private const GIA_RISCRITTE = ['impostazioni.stampe.store', 'impostazioni.stampe.carte.store', 'impostazioni.stampe.carte.update',
+        'impostazioni.generali.logo-online'];
 
     public function handle(Request $request, Closure $next): Response
     {

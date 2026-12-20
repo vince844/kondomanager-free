@@ -8,9 +8,11 @@ namespace App\Http\Controllers\Fornitori;
 use App\Http\Controllers\Controller;
 use App\Helpers\MoneyHelper;
 use App\Models\Condominio;
+use App\Models\Esercizio;
 use App\Models\Fornitore;
 use App\Models\Gestionale\FatturaPassiva;
 use App\Models\Saldo;
+use App\Support\Fornitori\TestaDelFornitore;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
@@ -29,6 +31,7 @@ class FornitoreSituazioneDebitoriaController extends Controller
         // Recuperiamo tutti i "saldi" (passività) legati a questo fornitore
         $situazioneDebitoria = Saldo::where('fornitore_id', $fornitore->id)
             ->with(['condominio', 'esercizio'])
+            ->orderBy('id')
             ->get()
             ->map(function ($saldo) {
                 return [
@@ -43,9 +46,18 @@ class FornitoreSituazioneDebitoriaController extends Controller
 
         return Inertia::render('fornitori/FornitoreSituazioneDebitoria', [
             'fornitore' => $fornitore,
+            'testa'     => TestaDelFornitore::per($fornitore),
             'debiti'    => $situazioneDebitoria,
-            // Ci serve la lista condomini per il form di aggiunta
-            'condomini' => Condominio::select('id', 'nome')->orderBy('nome')->get(),
+            // I condomini della finestra «Aggiungi un debito pregresso» arrivano quando si apre (decisione 947), ognuno
+            // con l'esercizio aperto in cui il debito entrerebbe: è quello che `store` cerca, e la finestra lo dice prima.
+            'condomini' => Inertia::optional(fn () => Condominio::select('id', 'nome')
+                ->addSelect(['esercizio_aperto' => Esercizio::select('nome')
+                    ->whereColumn('esercizi.condominio_id', 'condomini.id')
+                    ->where('stato', 'aperto')
+                    ->orderByDesc('data_inizio')
+                    ->limit(1)])
+                ->orderBy('nome')
+                ->get()),
         ]);
     }
 

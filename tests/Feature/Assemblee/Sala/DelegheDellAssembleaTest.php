@@ -178,3 +178,52 @@ it('la delega ricevuta prima che con la fotografia dell\'apertura supera il quin
     expect($gallo->stato)->toBe(StatoDelega::RIFIUTATA)
         ->and($gallo->motivo)->toBe('All\'apertura, con la fotografia della seduta, Condomino 30 rappresenterebbe 2 condòmini su 4 · 220,50 su 200,00: oltre un quinto del valore (art. 67 c. 1 disp. att.).');
 });
+
+/*
+ * Il delegato scritto a mano nel conto del quinto (1.13.0-beta.5, tappa 16, decisione 1554 (5)): il nome si confronta come quello dell'amministratore, con
+ * le parole in qualunque ordine e senza accenti. «Luca Neri», «Neri Lucà» e «neri  LUCA» sono una persona sola, quando la delega arriva e all'apertura.
+ */
+
+it('un nome scritto a mano in un altro ordine e con un accento è la stessa persona: la sesta delega a «Neri Lucà» supera il quinto di «Luca Neri»', function () {
+    $s = SalaDiViaRoma12::nuovo($this);
+    $a = SalaDiViaRoma12::convoca(SalaDiViaRoma12::ordinaria($s), $s);
+    foreach (['c31', 'c32', 'c33', 'c34', 'c35'] as $chi) {
+        ddaRicevuta($this, $s, $a, $chi, ['nome' => 'Luca Neri'])->assertSessionHasNoErrors();
+    }
+    ddaRicevuta($this, $s, $a, 'c36', ['nome' => 'Neri Lucà'])->assertSessionHasNoErrors();
+
+    $sesta = DelegaDellAssemblea::query()->latest('id')->firstOrFail();
+    expect(DelegaDellAssemblea::query()->orderBy('id')->pluck('stato')->map(fn ($x) => $x->value)->all())
+        ->toBe(['valida', 'valida', 'valida', 'valida', 'valida', 'rifiutata'])
+        ->and($sesta->motivo)->toBe('Con questa delega Neri Lucà rappresenterebbe 6 condòmini su 5 · 166,50 su 200,00: oltre un quinto dei condòmini (art. 67 c. 1 disp. att.).');
+});
+
+it('all\'apertura le deleghe a «Greco Paola» e a «Paola Greco» si contano insieme: quella che porta oltre il quinto si rifiuta', function () {
+    $s = SalaDiViaRoma12::nuovo($this);
+    $a = SalaDiViaRoma12::convoca(SalaDiViaRoma12::ordinaria($s), $s);
+    ddaRicevuta($this, $s, $a, 'rita', ['nome' => 'Greco Paola']);
+    ddaRicevuta($this, $s, $a, 'gallo', ['nome' => 'Paola Greco']);
+    expect(DelegaDellAssemblea::query()->where('stato', 'valida')->count())->toBe(2);
+    // Il 15/12 Gallo compra l'Int. 31 e l'Int. 32: con la fotografia della seconda Rita e Gallo insieme passano il quinto del valore.
+    foreach (['31', '32'] as $u) {
+        DB::table('anagrafica_immobile')->where('immobile_id', $s->unita[$u]->id)->update(['data_fine' => '2026-12-14']);
+        $s->titolare($u, 'gallo', 'proprietario', 100, '2026-12-15');
+    }
+
+    SalaDiViaRoma12::apriLaSeconda($this, $s, $a);
+    $gallo = DelegaDellAssemblea::query()->where('delegante_anagrafica_id', $s->persone['gallo']->id)->firstOrFail();
+    expect($gallo->stato)->toBe(StatoDelega::RIFIUTATA)->and($gallo->motivo)->toStartWith('All\'apertura, con la fotografia della seduta, Paola Greco rappresenterebbe 2 condòmini')
+        ->and(DelegaDellAssemblea::query()->where('delegante_anagrafica_id', $s->persone['rita']->id)->firstOrFail()->stato)->toBe(StatoDelega::VALIDA);
+});
+
+it('la chiave del delegato: l\'anagrafica, o le parole del nome; un nome senza lettere latine resta com\'è scritto, e due nomi diversi non si confondono', function () {
+    $chi = fn (?int $id, ?string $nome) => \App\Services\Assemblee\Sala\DelegheDellAssemblea::chiDelDelegato($id, $nome);
+
+    expect($chi(7, 'Gallo Enzo'))->toBe('anagrafica:7')
+        ->and($chi(null, 'Luca Neri'))->toBe($chi(null, 'Neri Luca'))->toBe($chi(null, '  lucà   NERI '))
+        ->and($chi(null, 'Luca Neri'))->not->toBe($chi(null, 'Luca Nero'))
+        // Il cinese e l'ebraico non hanno lettere latine: non diventano tutti lo stesso nome vuoto.
+        ->and($chi(null, '王伟'))->toBe($chi(null, ' 王伟 '))
+        ->and($chi(null, '王伟'))->not->toBe($chi(null, '李娜'))
+        ->and($chi(null, 'שלום'))->not->toBe($chi(null, '王伟'));
+});

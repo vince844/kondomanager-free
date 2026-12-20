@@ -75,7 +75,11 @@ function commentoOfferto($test, User $user, Segnalazione $s): ?bool
         return null;
     }
 
-    return $risposta->assertOk()->viewData('page')['props']['commenti_config']['can_create'];
+    // Dalla 1.13.0-beta.5 la scheda del portale offre il campo con `segnalazione.commenti.manda_url` (contratto `CommentiDellaSegnalazione`): c'è
+    // solo quando il commento sarebbe accettato, e i commenti non sono chiusi.
+    $commenti = $risposta->assertOk()->viewData('page')['props']['segnalazione']['commenti'];
+
+    return $commenti !== null && $commenti['manda_url'] !== null && ! $commenti['chiusi'];
 }
 
 test('Coda 305 — l\'autore di una privata uscito dal palazzo la apre, ma il campo del commento non gli è offerto: il commento gli sarebbe rifiutato', function () {

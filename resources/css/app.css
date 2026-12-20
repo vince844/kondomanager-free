@@ -194,3 +194,23 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
     @apply bg-background text-foreground;
   }
 }
+
+/*
+  Una barra che si scorre di lato (linguette, schede): dove c'è altro da vedere il contenuto sfuma, invece di finire con una
+  parola tagliata a metà. Il bordo della barra resta intero: la seconda e la terza maschera, insieme, tengono solo quello.
+  `data-sfuma` e le due larghezze le mette la direttiva di `js/lib/sfumaAiBordi.ts`.
+*/
+[data-sfuma] {
+  mask-image:
+    linear-gradient(
+      to right,
+      transparent,
+      #000 var(--sfuma-sinistra, 0px),
+      #000 calc(100% - var(--sfuma-destra, 0px)),
+      transparent
+    ),
+    linear-gradient(#000, #000),
+    linear-gradient(#000, #000);
+  mask-clip: padding-box, padding-box, border-box;
+  mask-composite: add, exclude, add;
+}

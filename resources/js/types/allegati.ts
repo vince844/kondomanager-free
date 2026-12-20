@@ -52,10 +52,15 @@ export interface AllegatoRigaPagina {
 }
 
 export interface AllegatiFiltri {
-    stato: string;
+    // La pagina nuova (decisioni 940 e 971): la ricerca, la linguetta dello stato, la card «Questo mese», le voci del menu
+    // «Filtri». I collegamenti di prima (`tipo`, `autore`) arrivano già tradotti dal server; `stato` resta com'era.
+    cerca: string;
+    stato?: '' | 'pubblicato' | 'in_attesa';
+    card: '' | 'questo_mese';
+    filtri: string[];
+    // Il tipo c'è solo con un elemento: il numero da solo non dice se è una segnalazione o una comunicazione.
     tipo: string;
     condominio_id: number | null;
-    autore: string;
     // Un elemento solo (la segnalazione o la comunicazione) e il suo nome, da «Modera» dell'Action inbox.
     elemento?: number | null;
     elemento_nome?: string | null;

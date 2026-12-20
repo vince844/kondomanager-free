@@ -7,8 +7,14 @@
  * Le impostazioni delle stampe: lo studio in testa alle stampe, con la partita IVA, il codice fiscale, il sito e il logo accanto ai dati di prima.
  *
  * Aperta e mandata senza toccare niente, la pagina rimanda i dati come li ha ricevuti, anche con i caratteri scomodi (le virgolette, la «e»
- * commerciale, il minore, gli spazi doppi della nota legale): nessun file, nessuna richiesta di togliere la firma o il logo. «Rimuovi» del logo
+ * commerciale, il minore, gli spazi doppi della nota legale): nessun file, nessuna richiesta di togliere la firma o il logo. «Togli» del logo
  * chiede di toglierlo.
+ *
+ * La grafica nuova (decisione 1037): la cornice delle impostazioni, le tre card con lo stato salvato, i riquadri dello studio e del piede, la barra
+ * di «Salva impostazioni» dentro il modulo (si ferma prima delle carte), l'esito del salvataggio nella barra.
+ *
+ * Il logo e la firma in due caselle (decisione 1038): vuote, caricate, da salvare, tolte, e l'anteprima che non si apre.
+ * «Disegna la firma» (decisione 1039): il pulsante sotto la casella della firma, e la firma disegnata che entra come un file scelto.
  *
  * Le traduzioni non sono caricate: `trans()` restituisce la chiave.
  */
@@ -36,6 +42,7 @@ vi.mock('laravel-vue-i18n', () => ({
 (globalThis as Record<string, unknown>).route = (nome: string) => `/${nome}`;
 
 const ImpostazioniStampe = (await import('./impostazioniStampe.vue')).default;
+import { Switch } from '@/components/ui/switch';
 
 const studio = {
     nome: 'Studio «Bianchi» & Figli <s.r.l.>',
@@ -136,14 +143,23 @@ describe('impostazioniStampe — lo studio in testa alle stampe', () => {
             studio_partita_iva: studio.partita_iva,
             studio_codice_fiscale: studio.codice_fiscale,
             studio_sito: studio.sito,
+            studio_recapiti_pubblici: false,
         });
     });
 
-    test('«Rimuovi» del logo chiede di toglierlo, e l\'anteprima sparisce; la firma resta', async () => {
+    test('«Mostra i recapiti nella pagina iniziale» sta con lo studio, legge il server e si manda con il modulo (decisione 966)', async () => {
+        const spento = monta();
+        expect(spento.find('[data-testid="studio-delle-stampe"] [data-testid="recapiti-pubblici"]').text()).toContain('Mostra i recapiti nella pagina iniziale');
+        expect(spento.findComponent(Switch).props('modelValue')).toBe(false);
+
+        const acceso = monta({ studio_recapiti_pubblici: true });
+        expect(acceso.findComponent(Switch).props('modelValue')).toBe(true);
+        expect(invia(acceso)[1]).toMatchObject({ studio_recapiti_pubblici: true });
+    });
+
+    test('«Togli» del logo chiede di toglierlo, e l\'anteprima sparisce; la firma resta', async () => {
         const wrapper = monta();
-        const rimuovi = wrapper.findAllComponents({ name: 'Button' }).find((b) => b.attributes('data-testid') === 'rimuovi-logo')!;
-        rimuovi.vm.$emit('click');
-        await wrapper.vm.$nextTick();
+        await wrapper.find('[data-testid="rimuovi-logo"]').trigger('click');
 
         expect(wrapper.find('[data-testid="anteprima-logo"]').exists()).toBe(false);
         const [, corpo] = invia(wrapper);
@@ -279,5 +295,231 @@ describe('impostazioniStampe — i campi dello studio dopo «Salva le impostazio
         await arrivano({ studio: { ...studio, codice_fiscale: 'BNCLRA80A01F205X', telefono: '02 1234567' } });
         await salvato.onSuccess(pagina.value);
         expect(invia(wrapper)[1]).toMatchObject({ studio_codice_fiscale: 'BNCLRA80A01F205X', studio_telefono: '02 1234567', studio_nome: studio.nome });
+    });
+});
+
+describe('impostazioniStampe — la grafica nuova (decisione 1037)', () => {
+    type Opzioni = { onSuccess: (p: unknown) => unknown };
+    const carta = (id: number, nome: string, predefinita = false, aspetto = 'campi', mostra_logo = true) => ({ id, nome, aspetto, mostra_logo, colore: null, predefinita, usata_da: [] as string[] });
+    const card = (w: ReturnType<typeof monta>, nome: string) => w.get(`[data-card="${nome}"]`).text();
+    /** Il modulo della pagina: i campi sono finti (`shallowMount`), si scrive nel modulo come farebbe il campo. */
+    const modulo = (w: ReturnType<typeof monta>) => (w.vm as unknown as { $: { setupState: { form: Record<string, unknown> } } }).$.setupState.form;
+
+    test('sfondo grigio, il titolo solo per chi legge con la voce, in alto «‹ Impostazioni», «Storia» e «Guida» per ultima', async () => {
+        const w = monta();
+
+        expect(w.findComponent({ name: 'AppLayout' }).props('sfondo')).toBe('grigio');
+        expect(w.get('h1').classes()).toContain('sr-only');
+        expect(w.get('[data-azione="impostazioni"]').classes()).toContain('h-[30px]');
+        expect(w.findComponent({ name: 'StoriaDellaScheda' }).props('tipo')).toBe('impostazioni_stampe');
+        const guida = w.get('[data-azione="guida"]');
+        expect(guida.element.parentElement!.lastElementChild).toBe(guida.element);
+        expect(guida.text()).toBe('Guida');
+        expect(guida.classes()).toContain('bg-neutral-950');
+        expect(w.findComponent({ name: 'PageHeaderGuide' }).exists()).toBe(false);
+
+        await guida.trigger('click');
+        expect(w.findComponent({ name: 'PrintSetupGuide' }).props('open')).toBe(true);
+    });
+
+    test('le tre card dicono lo stato salvato: lo studio, la carta predefinita, la firma', () => {
+        const w = monta({ carte: [carta(1, 'Carta dello studio', true), carta(2, 'Carta blu')] });
+
+        expect(card(w, 'studio')).toContain('Studio «Bianchi» & Figli <s.r.l.>');
+        expect(card(w, 'carta')).toContain('Carta dello studio');
+        expect(card(w, 'carta')).toContain('A campi, con il logo; 2 carte in tutto');
+        expect(card(w, 'firma')).toContain('Caricata');
+    });
+
+    test('senza il nome dello studio, senza la firma, o con la firma da caricare di nuovo, le card lo dicono', () => {
+        const w = monta({ studio: { ...studio, nome: '  ' }, firma_stampe_url: null, carte: [carta(1, 'Carta della tipografia', true, 'carta')] });
+
+        expect(card(w, 'studio')).toContain('Senza nome');
+        expect(card(w, 'studio')).toContain('Senza il nome, la testata è quella del solo condominio');
+        expect(card(w, 'carta')).toContain('Carta intestata; una carta in tutto');
+        expect(card(w, 'firma')).toContain('Nessuna firma');
+
+        const daRicaricare = monta({ firma_da_ricaricare: 'La firma ha lo sfondo trasparente: caricala di nuovo.' });
+        expect(card(daRicaricare, 'firma')).toContain('Da caricare di nuovo');
+    });
+
+    test('le card leggono lo studio salvato, non quello che si sta scrivendo', async () => {
+        const w = monta();
+        modulo(w).studio_nome = 'Studio Rossi';
+        await nextTick();
+
+        expect(card(w, 'studio')).toContain('Studio «Bianchi» & Figli <s.r.l.>');
+    });
+
+    test('due riquadri nel modulo, lo studio e il piede con la firma; poi la barra; le carte e i modelli delle lettere dopo, fuori dal modulo', () => {
+        const w = monta({ carte: [carta(1, 'Carta dello studio', true)], carta_per_gruppo: {}, gruppi_carta: [] });
+        const modulo = w.get('form');
+
+        // Il primo testo del titolo: accanto al titolo dello studio c'è la «i», con il suo suggerimento.
+        expect(modulo.findAll('section h2').map((h) => h.element.firstChild!.textContent!.trim())).toEqual(['Lo studio, in testa alle stampe', 'Il piede e la firma']);
+        for (const r of modulo.findAll('section')) expect(r.classes()).toEqual(expect.arrayContaining(['rounded-xl', 'border', 'bg-card']));
+        const barra = modulo.get('[data-testid="barra-salva"]');
+        expect(modulo.element.lastElementChild).toBe(barra.element);
+        expect(barra.classes()).toEqual(expect.arrayContaining(['sticky', 'bottom-0']));
+        expect(barra.get('[data-azione="salva-basso"]').attributes('type')).toBe('submit');
+        expect(barra.get('[data-azione="annulla-basso"]').text()).toBe('Annulla');
+        expect(w.findComponent({ name: 'CarteDelloStudio' }).element.closest('form')).toBeNull();
+        expect(w.get('[data-testid="riquadro-modelli-lettere"]').element.closest('form')).toBeNull();
+        // La barra sta prima delle carte nella pagina.
+        const posizione = barra.element.compareDocumentPosition(w.findComponent({ name: 'CarteDelloStudio' }).element);
+        expect(posizione & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    test('l\'interruttore dei recapiti è quello piccolo', () => {
+        expect(monta().findComponent(Switch).props('size')).toBe('sm');
+    });
+
+    test('dopo il salvataggio l\'esito si legge nella barra, non in cima; cambiato un campo, l\'esito se ne va', async () => {
+        const w = monta();
+        invia(w);
+        const opzioni = vi.mocked(router.post).mock.calls.at(-1)![2] as unknown as Opzioni;
+        await opzioni.onSuccess({ props: { flash: { message: { type: 'success', message: 'Impostazioni salvate.' } } } });
+        await arrivano({ flash: { message: { type: 'success', message: 'Impostazioni salvate.' } } });
+
+        expect(w.get('[data-testid="barra-salva"] [data-esito-salvataggio]').text()).toMatch(/^Impostazioni salvate alle \d{2}:\d{2}$/);
+        expect(w.findComponent({ name: 'Alert' }).exists()).toBe(false);
+
+        modulo(w).studio_telefono = '02 7654321';
+        await nextTick();
+        expect(w.find('[data-esito-salvataggio]').exists()).toBe(false);
+    });
+});
+
+describe('impostazioniStampe — il logo e la firma in due caselle (decisione 1038)', () => {
+    const casella = (w: ReturnType<typeof monta>, nome: 'logo' | 'firma') => w.get(`[data-testid="casella-${nome}"]`);
+    async function scegli(w: ReturnType<typeof monta>, nome: 'logo' | 'firma', file: string) {
+        const input = w.find(`input#${nome}-stampe-upload`);
+        Object.defineProperty(input.element, 'files', { value: [new File(['x'], file, { type: 'image/png' })], configurable: true });
+        await input.trigger('change');
+    }
+
+    beforeEach(() => {
+        (URL as unknown as { createObjectURL: (f: File) => string }).createObjectURL = (f: File) => `blob:${f.name}`;
+    });
+
+    test('salvati, il logo e la firma sono sul foglio bianco, con «Salvato» o «Salvata», «Cambia» che apre il file e «Togli»', () => {
+        const w = monta();
+
+        for (const [nome, salvato, indirizzo] of [['logo', 'Salvato', '/storage/settings/logo/logo.png'], ['firma', 'Salvata', '/storage/settings/signatures/firma.png']] as const) {
+            const c = casella(w, nome);
+            expect(c.get(`[data-testid="anteprima-${nome}"]`).attributes('src')).toBe(indirizzo);
+            expect(c.get(`[data-testid="anteprima-${nome}"]`).element.parentElement!.classList).toContain('bg-white');
+            expect(c.text()).toContain(salvato);
+            expect(c.get('label').attributes('for')).toBe(`${nome}-stampe-upload`);
+            expect(c.get('label').text()).toBe('Cambia');
+            expect(c.get(`[data-testid="rimuovi-${nome}"]`).text()).toBe('Togli');
+            expect(c.find('.border-dashed').exists()).toBe(false);
+        }
+    });
+
+    test('senza logo né firma, la casella tratteggiata dice che cosa caricare, il tipo di file e il limite', () => {
+        const w = monta({ logo_stampe_url: null, firma_stampe_url: null });
+
+        for (const [nome, testo] of [['logo', 'Carica il logo'], ['firma', 'Carica la firma']] as const) {
+            const c = casella(w, nome);
+            const vuota = c.get('label');
+            expect(vuota.attributes('for')).toBe(`${nome}-stampe-upload`);
+            expect(vuota.classes()).toContain('border-dashed');
+            expect(vuota.text()).toContain(testo);
+            expect(vuota.text()).toContain('PNG o JPG, fino a 2 MB');
+            expect(vuota.text()).not.toContain('Si toglie');
+            expect(c.find(`[data-testid="anteprima-${nome}"]`).exists()).toBe(false);
+        }
+        expect(w.text()).not.toContain('impostazioni.label.print_upload_image');
+    });
+
+    test('scelto un file, sotto l\'anteprima «Da salvare» in grassetto, con il nome del file al passaggio del mouse', async () => {
+        const w = monta();
+        await scegli(w, 'logo', 'logo-nuovo.png');
+        await scegli(w, 'firma', 'firma-nuova.png');
+
+        for (const [nome, file] of [['logo', 'logo-nuovo.png'], ['firma', 'firma-nuova.png']] as const) {
+            const c = casella(w, nome);
+            expect(c.get(`[data-testid="anteprima-${nome}"]`).attributes('src')).toBe(`blob:${file}`);
+            const stato = c.findAll('span').find((s) => s.text() === 'Da salvare')!;
+            expect(stato.classes()).toContain('font-semibold');
+            expect(stato.attributes('title')).toBe(file);
+        }
+    });
+
+    test('«Togli» di un file salvato: la casella vuota dice che si toglie con «Salva impostazioni»; di un file appena scelto, no', async () => {
+        const w = monta();
+        await w.get('[data-testid="rimuovi-logo"]').trigger('click');
+        await w.get('[data-testid="rimuovi-firma"]').trigger('click');
+        expect(casella(w, 'logo').get('label').text()).toContain('Si toglie con «Salva impostazioni»');
+        expect(casella(w, 'firma').get('label').text()).toContain('Si toglie con «Salva impostazioni»');
+
+        const senza = monta({ logo_stampe_url: null, firma_stampe_url: null });
+        await scegli(senza, 'logo', 'logo-nuovo.png');
+        await senza.get('[data-testid="rimuovi-logo"]').trigger('click');
+        expect(casella(senza, 'logo').get('label').text()).toContain('PNG o JPG, fino a 2 MB');
+        expect(casella(senza, 'logo').text()).not.toContain('Si toglie');
+    });
+
+    test('un\'anteprima che il browser non apre lascia il posto a una frase; un file nuovo rimette l\'anteprima', async () => {
+        const w = monta();
+        await w.get('[data-testid="anteprima-firma"]').trigger('error');
+
+        const firma = casella(w, 'firma');
+        expect(firma.find('[data-testid="anteprima-firma"]').exists()).toBe(false);
+        expect(firma.text()).toContain('L\'anteprima non si apre');
+        expect(firma.text()).toContain('Carica di nuovo il file');
+        expect(firma.text()).toContain('Salvata');
+        // Il logo non ne risente.
+        expect(casella(w, 'logo').find('[data-testid="anteprima-logo"]').exists()).toBe(true);
+
+        await scegli(w, 'firma', 'firma-nuova.png');
+        expect(casella(w, 'firma').get('[data-testid="anteprima-firma"]').attributes('src')).toBe('blob:firma-nuova.png');
+        expect(casella(w, 'firma').text()).not.toContain('non si apre');
+    });
+});
+
+describe('impostazioniStampe — la firma disegnata (decisione 1039)', () => {
+    beforeEach(() => {
+        (URL as unknown as { createObjectURL: (f: File) => string }).createObjectURL = (f: File) => `blob:${f.name}`;
+    });
+
+    test('«Disegna la firma» sta sotto la casella della firma, con la firma e senza, e apre la finestra', async () => {
+        for (const w of [monta(), monta({ firma_stampe_url: null })]) {
+            const pulsante = w.get('[data-testid="casella-firma"] [data-testid="disegna-firma"]');
+            expect(pulsante.text()).toBe('Disegna la firma');
+            expect(pulsante.element.parentElement!.lastElementChild).toBe(pulsante.element);
+            expect(w.findComponent({ name: 'FirmaDaDisegnare' }).props('open')).toBe(false);
+
+            await pulsante.trigger('click');
+            expect(w.findComponent({ name: 'FirmaDaDisegnare' }).props('open')).toBe(true);
+        }
+        // Il logo non si disegna.
+        expect(monta().find('[data-testid="casella-logo"] [data-testid="disegna-firma"]').exists()).toBe(false);
+    });
+
+    test('la firma disegnata entra nella casella come un file scelto, «Da salvare», e parte con «Salva impostazioni»', async () => {
+        const w = monta({ firma_da_ricaricare: 'La firma ha lo sfondo trasparente: caricala di nuovo.' });
+        const disegnata = new File(['png'], 'firma-disegnata.png', { type: 'image/png' });
+        w.findComponent({ name: 'FirmaDaDisegnare' }).vm.$emit('firma', disegnata);
+        await nextTick();
+
+        const casella = w.get('[data-testid="casella-firma"]');
+        expect(casella.get('[data-testid="anteprima-firma"]').attributes('src')).toBe('blob:firma-disegnata.png');
+        expect(casella.findAll('span').find((s) => s.text() === 'Da salvare')!.attributes('title')).toBe('firma-disegnata.png');
+        expect(w.find('[data-testid="firma-da-ricaricare"]').exists()).toBe(false);
+
+        const [, corpo] = invia(w);
+        expect(corpo).toMatchObject({ firma_stampe: disegnata, delete_firma_stampe: false, logo_stampe: null, delete_logo_stampe: false });
+    });
+
+    test('dopo «Togli», una firma disegnata prende il suo posto: si manda quella, non la richiesta di toglierla', async () => {
+        const w = monta();
+        await w.get('[data-testid="rimuovi-firma"]').trigger('click');
+        const disegnata = new File(['png'], 'firma-disegnata.png', { type: 'image/png' });
+        w.findComponent({ name: 'FirmaDaDisegnare' }).vm.$emit('firma', disegnata);
+        await nextTick();
+
+        expect(invia(w)[1]).toMatchObject({ firma_stampe: disegnata, delete_firma_stampe: false });
     });
 });

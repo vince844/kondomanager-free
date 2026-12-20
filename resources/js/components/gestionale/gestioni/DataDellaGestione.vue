@@ -28,11 +28,11 @@ const aperto = ref(false);
       <Tooltip :open="aperto" @update:open="aperto = $event">
         <TooltipTrigger as-child>
           <span tabindex="0" role="img" :aria-label="suggerimento" data-testid="info-data-della-gestione" @click.prevent="aperto = !aperto"
-                class="inline-flex cursor-help items-center rounded text-slate-400 hover:text-slate-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 dark:text-slate-500 dark:hover:text-slate-300">
+                class="inline-flex cursor-help items-center rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 text-muted-foreground transition-colors hover:text-foreground">
             <Info class="h-3.5 w-3.5" />
           </span>
         </TooltipTrigger>
-        <TooltipContent class="max-w-80 text-xs leading-snug"><p>{{ suggerimento }}</p></TooltipContent>
+        <TooltipContent><p>{{ suggerimento }}</p></TooltipContent>
       </Tooltip>
     </TooltipProvider>
   </div>

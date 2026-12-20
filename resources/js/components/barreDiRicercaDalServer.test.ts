@@ -7,7 +7,8 @@
  * Coda 412 (a) — la casella di ricerca nasce con ciò che il server ha già applicato (la pagina ricaricata, un segnalibro): prima nasceva vuota sopra un
  * elenco filtrato. E la barra manda il nome del parametro che il server legge (le Casse mandavano `name`, il server filtra per `nome`).
  *
- * Che cosa non copre: le barre di comunicazioni e segnalazioni, pagine che si rifanno con la grafica nuova.
+ * Che cosa non copre: le barre di comunicazioni e segnalazioni, pagine che si rifanno con la grafica nuova. Nei rami della grafica nuova non ci sono più
+ * nemmeno quelle dei condomini e dei documenti del fornitore: la ricerca sta nella pagina nuova, e queste due righe si tolgono dall'elenco.
  */
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
@@ -26,7 +27,6 @@ const rotta = (nome: string) => `/${nome}`;
 
 /** Le barre e il parametro che il loro controller legge. */
 const BARRE: [string, string, () => Promise<{ default: unknown }>][] = [
-    ['buildings', 'nome', () => import('./buildings/DataTableToolbar.vue')],
     ['gestionale/scale', 'name', () => import('./gestionale/scale/DataTableToolbar.vue')],
     ['gestionale/tabelle', 'nome', () => import('./gestionale/tabelle/DataTableToolbar.vue')],
     ['gestionale/pianiRate', 'nome', () => import('./gestionale/pianiRate/DataTableToolbar.vue')],
@@ -37,7 +37,6 @@ const BARRE: [string, string, () => Promise<{ default: unknown }>][] = [
     ['gestionale/palazzine', 'name', () => import('./gestionale/palazzine/DataTableToolbar.vue')],
     ['gestionale/immobili', 'nome', () => import('./gestionale/immobili/DataTableToolbar.vue')],
     ['gestionale/immobili/documenti', 'name', () => import('./gestionale/immobili/documenti/DataTableToolbar.vue')],
-    ['fornitori/documenti', 'name', () => import('./fornitori/documenti/DataTableToolbar.vue')],
     ['anagrafiche', 'nome', () => import('./anagrafiche/DataTableToolbar.vue')],
     ['eventi', 'title', () => import('./eventi/DataTableToolbar.vue')],
     ['documenti/categories', 'name', () => import('./documenti/categories/DataTableToolbar.vue')],

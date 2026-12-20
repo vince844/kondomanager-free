@@ -45,10 +45,7 @@ class InboxService
         ?int $eventableId = null,
         string $priorita = 'normale'
     ): Evento {
-        $catAdmin = CategoriaEvento::firstOrCreate(
-            ['name' => CategoriaEventoEnum::SCADENZE_AMMINISTRATIVE->value],
-            ['description' => 'Auto']
-        );
+        $catAdmin = CategoriaEvento::diSerie(CategoriaEventoEnum::SCADENZE_AMMINISTRATIVE);
 
         $meta = array_merge([
             'type' => $tipo->value,
@@ -96,10 +93,7 @@ class InboxService
         ?string $actionUrl,
         array $context = [],
     ): Evento {
-        $categoria = CategoriaEvento::firstOrCreate(
-            ['name' => CategoriaEventoEnum::SCADENZE_AMMINISTRATIVE->value],
-            ['description' => 'Auto']
-        );
+        $categoria = CategoriaEvento::diSerie(CategoriaEventoEnum::SCADENZE_AMMINISTRATIVE);
 
         $evento = Evento::create([
             'title' => $title,

@@ -87,6 +87,9 @@ final class TipiDeiCompiti
         'errore_avvisato' => ['nome' => 'Errori avvisati', 'azione' => 'Apri l\'errore', 'pagina' => true],
         // Le email in attesa da più di 72 ore, trattenute: l'elenco del condominio, salvato nel compito, dove si sceglie quali mandare.
         'email_ferme' => ['nome' => 'Email ferme', 'azione' => 'Scegli quali mandare', 'pagina' => true],
+        // Le richieste dal profilo del portale (1.13.0-beta.5): l'elenco utenti filtrato sulla persona, o la sua anagrafica.
+        'richiesta_eliminazione_account' => ['nome' => 'Richieste di eliminare un account', 'azione' => 'Apri la richiesta', 'pagina' => true],
+        'richiesta_correzione_dati' => ['nome' => 'Richieste di correzione dei dati', 'azione' => 'Apri l\'anagrafica', 'pagina' => true],
     ];
 
     /** La prossima azione della segnalazione che aspetta l'approvazione (`meta.is_approved` falso). */

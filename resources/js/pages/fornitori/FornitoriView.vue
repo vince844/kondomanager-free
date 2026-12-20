@@ -4,330 +4,341 @@ Copyright (C) Vincenzo Vecchio — KondoManager, https://github.com/vince844/kon
 Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 -->
 <script setup lang="ts">
-import { computed } from "vue";
-import { Head, Link, usePage } from '@inertiajs/vue3';
+/**
+ * La scheda del fornitore, linguetta «Dettagli» (decisione 947): il modello è la scheda della persona. A sinistra i
+ * recapiti e i dati societari, a destra i pagamenti, la ritenuta d'acconto e le note interne. I tre riquadri colorati
+ * di prima sono nella Guida.
+ */
+import { computed, ref } from 'vue';
+import { Head, usePage } from '@inertiajs/vue3';
+import BadgeElenco from '@/components/BadgeElenco.vue';
+import Alert from '@/components/Alert.vue';
+import GuidaSchedaFornitore from '@/components/fornitori/GuidaSchedaFornitore.vue';
+import TestaSchedaFornitore from '@/components/fornitori/TestaSchedaFornitore.vue';
 import AppLayout from '@/layouts/AppLayout.vue';
 import FornitoreLayout from '@/layouts/fornitori/FornitoreLayout.vue';
-import Alert from "@/components/Alert.vue";
-import { usePermission } from "@/composables/permissions";
-import { Permission } from '@/enums/Permission';
-import PageHeaderGuide from '@/components/PageHeaderGuide.vue';
-import { trans } from 'laravel-vue-i18n';
-import { 
-  Pencil, 
-  ShieldCheck, 
-  ShieldOff, 
-  MapPin, 
-  Phone, 
-  Mail, 
-  Globe, 
-  ReceiptEuro, 
-  Percent,
-  Contact,
-  Landmark,
-  Building2
-} from 'lucide-vue-next';
 import type { Flash } from '@/types/flash';
-import type { Fornitore } from '@/types/fornitori';
-import type { BreadcrumbItem } from '@/types'; // Assicurati che sia importato
+import type { Fornitore, TestaFornitore } from '@/types/fornitori';
 
-/** La ritenuta che le fatture applicano oggi, letta dal motore (`FornitoreResource::ritenutaApplicata`): null per un fornitore non soggetto. */
+/**
+ * La ritenuta che le fatture applicano oggi, letta dal motore (`FornitoreResource::ritenutaApplicata`): null per un
+ * fornitore non soggetto. Dove il server non la manda, la pagina la ricava dai campi della scheda (`ritenuta` qui sotto).
+ */
 interface RitenutaApplicata {
-  regime: string;
-  aliquota: number | null;
-  base: number | null;
-  codice_tributo: string | null;
-  mancante: string | null;
-  esclusa: string | null;
+    regime: string;
+    aliquota: number | null;
+    base: number | null;
+    codice_tributo: string | null;
+    mancante: string | null;
+    esclusa: string | null;
 }
 
 const props = defineProps<{
-  fornitore: Fornitore & { ritenuta_applicata?: RitenutaApplicata | null };
-}>()
+    fornitore: Fornitore & { ritenuta_applicata?: RitenutaApplicata | null };
+    testa?: TestaFornitore;
+    /** Il nome del regime della ritenuta, dove il server non manda `ritenuta_applicata`. */
+    regimeRitenuta?: string | null;
+}>();
 
-const ritenuta = computed(() => props.fornitore.ritenuta_applicata ?? null);
+const page = usePage<{ flash?: { message?: Flash } }>();
+const flashMessage = computed(() => page.props.flash?.message);
+const guidaAperta = ref(false);
+
+const testa = computed(() => ({
+    id: Number(props.testa?.id ?? props.fornitore.id),
+    ragione_sociale: props.testa?.ragione_sociale ?? props.fornitore.ragione_sociale,
+    stato: props.testa?.stato ?? props.fornitore.stato ?? 'attivo',
+    categoria: props.testa?.categoria ?? props.fornitore.categoria?.name ?? null,
+    partita_iva: props.testa?.partita_iva ?? props.fornitore.partita_iva ?? null,
+    codice_fiscale: props.testa?.codice_fiscale ?? props.fornitore.codice_fiscale ?? null,
+}));
+
+const RIGA = 'grid grid-cols-1 gap-0.5 px-4 py-3 sm:grid-cols-[185px_minmax(0,1fr)] sm:gap-3 sm:px-5';
+const RIGA_DESTRA = 'grid grid-cols-1 gap-0.5 px-4 py-2.5 sm:grid-cols-[95px_minmax(0,1fr)] sm:gap-2.5';
+
+/** «via Roma, 11, 95100 Catania (CT)»: i pezzi che ci sono, nell'ordine di una busta. */
+const indirizzo = computed(() => {
+    const f = props.fornitore;
+    const localita = [f.cap, f.comune].filter(Boolean).join(' ') + (f.provincia ? ` (${f.provincia})` : '');
+    const pezzi = [f.indirizzo, localita.trim()].filter((p) => p && p.length > 0);
+    return pezzi.length > 0 ? pezzi.join(', ') : null;
+});
+
+const senzaRecapiti = computed(
+    () =>
+        !indirizzo.value &&
+        !props.fornitore.telefono &&
+        !props.fornitore.cellulare &&
+        !props.fornitore.email &&
+        !props.fornitore.pec &&
+        !props.fornitore.sito_web,
+);
+
+const sitoWeb = computed(() => {
+    const sito = props.fornitore.sito_web;
+    if (!sito) return null;
+    return /^https?:\/\//i.test(sito) ? sito : `https://${sito}`;
+});
+
+const cameraDiCommercio = computed(() => {
+    const numero = props.fornitore.iscrizione_cciaa;
+    const dal = props.fornitore.data_iscrizione_cciaa;
+    if (!numero && !dal) return null;
+    if (numero && dal) return `${numero} · iscritta dal ${dal}`;
+    return numero ?? `iscritta dal ${dal}`;
+});
+
+/** Il capitale arriva già scritto dal server («€ 12.340,00»); zero vuol dire che nessuno l'ha scritto. */
+const capitaleSociale = computed(() => {
+    const c = props.fornitore.capitale_sociale;
+    return c && c !== '€ 0,00' ? c : null;
+});
+
+/** L'IBAN a gruppi di quattro, come sul modulo di un bonifico. */
+const iban = computed(() => {
+    const grezzo = props.fornitore.iban_principale;
+    if (!grezzo) return null;
+    return grezzo.replace(/\s+/g, '').replace(/(.{4})/g, '$1 ').trim();
+});
+
+const MODALITA: Record<string, string> = {
+    bonifico: 'Bonifico bancario',
+    mav: 'MAV',
+    'ri.ba': 'Ri.Ba.',
+    contanti: 'Contanti',
+};
+const modalita = computed(() => {
+    const m = props.fornitore.modalita_pagamento_default ?? 'bonifico';
+    return MODALITA[m] ?? m;
+});
+const scadenza = computed(() => {
+    const giorni = Number(props.fornitore.giorni_scadenza ?? 0);
+    if (!giorni) return 'Alla data della fattura';
+    return giorni === 1 ? '1 giorno' : `${giorni} giorni`;
+});
+
+const numeroOppureNull = (v: unknown): number | null => {
+    if (v === null || v === undefined || v === '') return null;
+    const n = Number(String(v).replace(',', '.'));
+    return Number.isFinite(n) ? n : null;
+};
+
+/**
+ * La ritenuta: quella del server se c'è (`ritenuta_applicata`), altrimenti dai campi della scheda. Un fornitore non
+ * soggetto non ha cifre da mostrare.
+ */
+const ritenuta = computed<RitenutaApplicata | null>(() => {
+    const f = props.fornitore;
+    if (f.ritenuta_applicata !== undefined) return f.ritenuta_applicata;
+    if (!f.soggetto_ritenuta) return null;
+
+    const aliquota = numeroOppureNull(f.perc_ritenuta);
+    return {
+        regime: props.regimeRitenuta ?? 'Percentuale scritta sulla scheda',
+        aliquota,
+        base: numeroOppureNull(f.perc_imponibile_ritenuta) ?? 100,
+        codice_tributo: f.codice_tributo || null,
+        mancante: aliquota === null ? 'Aliquota mancante' : null,
+        esclusa: f.regime_forfetario ? 'Regime forfetario' : null,
+    };
+});
 // Le cifre con la virgola, senza gli zeri in fondo: 20, 11,5, 4,6.
 const percentuale = (v: number | null) => (v === null ? '—' : `${String(Number(v.toFixed(2))).replace('.', ',')}%`);
-
-// Il modulo di modifica chiede «Modifica anagrafiche» (`FornitorePolicy::update`, Coda 402): senza, il comando non compare.
-const { generatePath, generateRoute, hasPermission } = usePermission();
-
-const page = usePage<{ flash: { message?: Flash } }>();
-const flashMessage = computed(() => page.props.flash.message);
-
-const breadcrumbs: BreadcrumbItem[] = [
-  {
-      title: 'Fornitori',
-      href: route(generateRoute('fornitori.index'))
-  },
-  {
-      title: 'Dettaglio Anagrafica',
-      href: '#',
-  }
-];
-
-const pageGuides = computed(() => [
-  {
-    title: 'Recapiti e contatti',
-    description: 'Visualizza indirizzo, telefoni, email e sito web del fornitore. Usa il pulsante Modifica per aggiornare i dati.',
-    icon: Contact,
-    colorVariant: 'blue' as const
-  },
-  {
-    title: 'Tesoreria e pagamenti',
-    description: 'Controlla IBAN, modalità di pagamento e la presenza di ritenuta d\'acconto prima di registrare una fattura.',
-    icon: Landmark,
-    colorVariant: 'amber' as const
-  },
-  {
-    title: 'Dati societari',
-    description: 'Verifica certificazioni ISO, iscrizioni a camere di commercio e albi professionali per la conformità normativa.',
-    icon: Building2,
-    colorVariant: 'emerald' as const
-  }
-]);
-
-const indirizzoCompleto = computed(() => {
-  const parts = [];
-  if (props.fornitore.indirizzo) parts.push(props.fornitore.indirizzo);
-  if (props.fornitore.comune) parts.push(props.fornitore.comune);
-  if (props.fornitore.provincia) parts.push(`(${props.fornitore.provincia})`);
-  if (props.fornitore.cap) parts.push(props.fornitore.cap);
-  return parts.length > 0 ? parts.join(', ') : null;
-});
-
-const stati = [
-  { value: 'attivo',  label: 'Attivo',  active: 'text-emerald-600 dark:text-emerald-400' },
-  { value: 'sospeso', label: 'Sospeso', active: 'text-amber-600 dark:text-amber-400' },
-  { value: 'cessato', label: 'Cessato', active: 'text-rose-600 dark:text-rose-400' },
-];
-
-const statoDot = computed(() => {
-  switch(props.fornitore.stato) {
-    case 'attivo':  return 'bg-emerald-500';
-    case 'sospeso': return 'bg-amber-500';
-    case 'cessato': return 'bg-rose-500';
-    default:        return 'bg-emerald-500';
-  }
-});
 </script>
 
 <template>
-  <AppLayout>
-    <Head title="Dettagli fornitore" />
+    <Head :title="`${testa.ragione_sociale} — fornitore`" />
 
-    <div class="px-6 py-8 space-y-4">
+    <AppLayout sfondo="grigio">
+        <div class="min-h-full">
+            <div class="mx-auto w-full max-w-7xl space-y-4 px-4 pt-4 pb-16 sm:px-6 md:space-y-5 md:py-6">
+                <TestaSchedaFornitore :testa="testa" :storia="{ tipo: 'fornitore', id: testa.id }" @apri-guida="guidaAperta = true">
+                    <template v-if="flashMessage" #avviso>
+                        <div>
+                            <Alert :message="flashMessage.message" :type="flashMessage.type" />
+                        </div>
+                    </template>
+                </TestaSchedaFornitore>
 
-      <div v-if="flashMessage" class="mb-6">
-        <Alert :message="flashMessage.message" :type="flashMessage.type" />
-      </div>
+                <FornitoreLayout>
+                    <div class="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,340px)] lg:gap-5">
+                        <!-- COLONNA SINISTRA -->
+                        <div class="min-w-0 space-y-4">
+                            <section data-card-recapiti class="overflow-hidden rounded-xl border border-border bg-card shadow-2xs">
+                                <div class="border-b border-border/70 px-4 py-3 sm:px-5">
+                                    <h2 class="text-sm font-semibold text-foreground">Recapiti e contatti</h2>
+                                </div>
 
-      <PageHeaderGuide
-        :storia="{ tipo: 'fornitore', id: props.fornitore.id }"
-        :page-title="fornitore.ragione_sociale"
-        :page-subtitle="`${fornitore.categoria?.name ?? 'Fornitore'} · P.IVA ${fornitore.partita_iva ?? '—'}`"
-        :guides="pageGuides"
-        :breadcrumbs="breadcrumbs"
-        :video-url="null"
-        :back-url="generatePath('fornitori')"
-        back-text="Indietro"
-      >
-        <template #actions>
-          
-          <div class="flex items-center p-0.5 bg-slate-100 dark:bg-slate-900/60 rounded-lg border border-slate-200 dark:border-slate-800">
-            <span
-              v-for="s in stati"
-              :key="s.value"
-              class="px-3.5 py-1 text-[11px] font-bold uppercase tracking-widest rounded-md transition-all duration-200 select-none cursor-default"
-              :class="fornitore.stato === s.value
-                ? `bg-white dark:bg-slate-800 shadow-sm ring-1 ring-slate-200/60 dark:ring-slate-700 ${s.active}`
-                : 'text-slate-400 dark:text-slate-500'"
-            >
-              <span v-if="fornitore.stato === s.value" class="inline-flex items-center gap-1.5">
-                <span :class="['w-1.5 h-1.5 rounded-full', statoDot]"></span>
-                {{ s.label }}
-              </span>
-              <span v-else>{{ s.label }}</span>
-            </span>
-          </div>
+                                <div v-if="!senzaRecapiti" class="divide-y divide-border/70">
+                                    <div v-if="indirizzo" :class="RIGA">
+                                        <span class="text-xs font-medium text-muted-foreground sm:pt-0.5">Indirizzo</span>
+                                        <span class="min-w-0 text-sm font-medium break-words text-foreground">{{ indirizzo }}</span>
+                                    </div>
+                                    <div v-if="fornitore.telefono" :class="RIGA">
+                                        <span class="text-xs font-medium text-muted-foreground sm:pt-0.5">Telefono fisso</span>
+                                        <span class="min-w-0 text-sm font-medium text-foreground tabular-nums">{{ fornitore.telefono }}</span>
+                                    </div>
+                                    <div v-if="fornitore.cellulare" :class="RIGA">
+                                        <span class="text-xs font-medium text-muted-foreground sm:pt-0.5">Cellulare</span>
+                                        <span class="min-w-0 text-sm font-medium text-foreground tabular-nums">{{ fornitore.cellulare }}</span>
+                                    </div>
+                                    <div v-if="fornitore.email" :class="RIGA">
+                                        <span class="text-xs font-medium text-muted-foreground sm:pt-0.5">Email</span>
+                                        <a
+                                            :href="`mailto:${fornitore.email}`"
+                                            class="min-w-0 text-sm font-medium break-words text-foreground hover:underline hover:underline-offset-2"
+                                        >
+                                            {{ fornitore.email }}
+                                        </a>
+                                    </div>
+                                    <div v-if="fornitore.pec" :class="RIGA">
+                                        <span class="text-xs font-medium text-muted-foreground sm:pt-0.5">PEC</span>
+                                        <span class="min-w-0 text-sm font-medium break-words text-foreground">{{ fornitore.pec }}</span>
+                                    </div>
+                                    <div v-if="sitoWeb" :class="RIGA">
+                                        <span class="text-xs font-medium text-muted-foreground sm:pt-0.5">Sito web</span>
+                                        <a
+                                            :href="sitoWeb"
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            class="min-w-0 text-sm font-medium break-words text-foreground hover:underline hover:underline-offset-2"
+                                        >
+                                            {{ fornitore.sito_web }}
+                                        </a>
+                                    </div>
+                                </div>
+                                <div v-else class="px-4 py-4 text-sm text-muted-foreground sm:px-5">Nessun recapito registrato.</div>
+                            </section>
 
-          <Link
-            v-if="hasPermission([Permission.EDIT_ANAGRAFICHE])"
-            as="button"
-            :href="generatePath('fornitori/:fornitore/edit', { fornitore: props.fornitore.id })"
-            class="inline-flex h-8 items-center gap-2 px-3 py-2 rounded-lg bg-slate-800 dark:bg-slate-700 border border-transparent shadow-sm text-xs font-medium text-white hover:bg-slate-700 dark:hover:bg-slate-600 transition-colors cursor-pointer"
-          >
-            <Pencil class="w-3.5 h-3.5" />
-            Modifica dati
-          </Link>
-          
-        </template>
-      </PageHeaderGuide>
+                            <section data-card-societari class="overflow-hidden rounded-xl border border-border bg-card shadow-2xs">
+                                <div class="border-b border-border/70 px-4 py-3 sm:px-5">
+                                    <h2 class="text-sm font-semibold text-foreground">Dati societari e iscrizioni</h2>
+                                </div>
 
-      <div class="w-full">
-        <FornitoreLayout>
+                                <div class="divide-y divide-border/70">
+                                    <div :class="RIGA">
+                                        <span class="text-xs font-medium text-muted-foreground sm:pt-0.5">Codice ATECO</span>
+                                        <span class="min-w-0 text-sm font-medium text-foreground tabular-nums">{{ fornitore.codice_ateco || '—' }}</span>
+                                    </div>
+                                    <div :class="RIGA">
+                                        <span class="text-xs font-medium text-muted-foreground sm:pt-0.5">Camera di commercio</span>
+                                        <span class="min-w-0 text-sm font-medium break-words text-foreground tabular-nums">{{ cameraDiCommercio ?? '—' }}</span>
+                                    </div>
+                                    <div :class="RIGA">
+                                        <span class="text-xs font-medium text-muted-foreground sm:pt-0.5">Albo o ordine</span>
+                                        <span class="min-w-0 text-sm font-medium break-words text-foreground">{{ fornitore.numero_iscrizione_ordine || '—' }}</span>
+                                    </div>
+                                    <div :class="RIGA">
+                                        <span class="text-xs font-medium text-muted-foreground sm:pt-0.5">Capitale sociale</span>
+                                        <span class="min-w-0 text-sm font-medium text-foreground tabular-nums">{{ capitaleSociale ?? '—' }}</span>
+                                    </div>
+                                    <div :class="RIGA">
+                                        <span class="text-xs font-medium text-muted-foreground sm:pt-0.5">Certificazione ISO</span>
+                                        <span>
+                                            <BadgeElenco
+                                                v-if="fornitore.certificazione_iso"
+                                                class="border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300"
+                                            >
+                                                Sì
+                                            </BadgeElenco>
+                                            <BadgeElenco
+                                                v-else
+                                                class="border-border bg-muted text-muted-foreground"
+                                            >
+                                                No
+                                            </BadgeElenco>
+                                        </span>
+                                    </div>
+                                </div>
+                            </section>
+                        </div>
 
-          <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 pb-16">
+                        <!-- COLONNA DESTRA -->
+                        <div class="min-w-0 space-y-4">
+                            <section data-card-pagamenti class="overflow-hidden rounded-xl border border-border bg-card shadow-2xs">
+                                <div class="border-b border-border/70 px-4 py-3">
+                                    <h2 class="text-sm font-semibold text-foreground">Pagamenti</h2>
+                                </div>
+                                <div class="divide-y divide-border/70">
+                                    <div :class="RIGA_DESTRA">
+                                        <span class="text-xs font-medium text-muted-foreground">IBAN</span>
+                                        <span v-if="iban" class="min-w-0 text-sm font-medium break-all text-foreground tabular-nums">{{ iban }}</span>
+                                        <span v-else class="text-sm text-muted-foreground">Non registrato</span>
+                                    </div>
+                                    <div :class="RIGA_DESTRA">
+                                        <span class="text-xs font-medium text-muted-foreground">Modalità</span>
+                                        <span class="min-w-0 text-sm font-medium text-foreground">{{ modalita }}</span>
+                                    </div>
+                                    <div :class="RIGA_DESTRA">
+                                        <span class="text-xs font-medium text-muted-foreground">Scadenza</span>
+                                        <span class="min-w-0 text-sm font-medium text-foreground tabular-nums">{{ scadenza }}</span>
+                                    </div>
+                                </div>
+                            </section>
 
-            <div class="lg:col-span-2 space-y-6">
+                            <section data-card-ritenuta class="overflow-hidden rounded-xl border border-border bg-card shadow-2xs">
+                                <div class="flex items-center justify-between gap-2 border-b border-border/70 px-4 py-3">
+                                    <h2 class="text-sm font-semibold text-foreground">Ritenuta d'acconto</h2>
+                                    <BadgeElenco
+                                        v-if="ritenuta"
+                                        tono="ambra"
+                                    >
+                                        Soggetto
+                                    </BadgeElenco>
+                                    <BadgeElenco
+                                        v-else
+                                        class="border-border bg-muted text-muted-foreground"
+                                    >
+                                        Non soggetto
+                                    </BadgeElenco>
+                                </div>
 
-              <div class="rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/50">
-                <div class="px-5 py-3.5 border-b border-slate-200/80 dark:border-slate-700/50">
-                  <h2 class="text-[11px] font-bold uppercase tracking-widest text-slate-500 dark:text-slate-400">Recapiti e Contatti</h2>
-                </div>
-                <div class="divide-y divide-slate-200/60 dark:divide-slate-700/40">
+                                <div v-if="ritenuta" class="divide-y divide-border/70">
+                                    <div :class="RIGA_DESTRA">
+                                        <span class="text-xs font-medium text-muted-foreground">Regime</span>
+                                        <span class="min-w-0 text-sm font-medium text-foreground" data-test="regime-ritenuta">{{ ritenuta.regime }}</span>
+                                    </div>
+                                    <div v-if="ritenuta.esclusa" :class="RIGA_DESTRA">
+                                        <span class="text-xs font-medium text-muted-foreground">Ritenuta</span>
+                                        <span class="min-w-0 text-sm font-medium text-foreground" data-test="ritenuta-esclusa">Esclusa: {{ ritenuta.esclusa }}</span>
+                                    </div>
+                                    <template v-else>
+                                        <div :class="RIGA_DESTRA">
+                                            <span class="text-xs font-medium text-muted-foreground">Aliquota</span>
+                                            <span class="min-w-0 text-sm font-medium text-foreground tabular-nums" data-test="aliquota-ritenuta">{{
+                                                ritenuta.mancante ?? percentuale(ritenuta.aliquota)
+                                            }}</span>
+                                        </div>
+                                        <div :class="RIGA_DESTRA">
+                                            <span class="text-xs font-medium text-muted-foreground">Base</span>
+                                            <span class="min-w-0 text-sm font-medium text-foreground tabular-nums" data-test="base-ritenuta">{{
+                                                percentuale(ritenuta.base)
+                                            }}</span>
+                                        </div>
+                                        <div :class="RIGA_DESTRA">
+                                            <span class="text-xs font-medium text-muted-foreground">Tributo</span>
+                                            <span class="min-w-0 text-sm font-medium text-foreground tabular-nums" data-test="tributo-ritenuta">{{
+                                                ritenuta.codice_tributo ?? 'Non indicato'
+                                            }}</span>
+                                        </div>
+                                    </template>
+                                </div>
+                                <div v-else class="px-4 py-4 text-sm text-muted-foreground">Le sue fatture non hanno la ritenuta d'acconto.</div>
+                            </section>
 
-                  <div v-if="indirizzoCompleto" class="flex items-start gap-3 px-5 py-3.5">
-                    <MapPin class="w-4 h-4 text-slate-400 mt-0.5 shrink-0" />
-                    <span class="text-sm text-slate-700 dark:text-slate-300">{{ indirizzoCompleto }}</span>
-                  </div>
-                  <div v-if="fornitore.telefono" class="flex items-center gap-3 px-5 py-3.5">
-                    <Phone class="w-4 h-4 text-slate-400 shrink-0" />
-                    <span class="text-sm text-slate-700 dark:text-slate-300">{{ fornitore.telefono }}</span>
-                    <span class="text-xs text-slate-400 ml-auto">Fisso</span>
-                  </div>
-                  <div v-if="fornitore.cellulare" class="flex items-center gap-3 px-5 py-3.5">
-                    <Phone class="w-4 h-4 text-slate-400 shrink-0" />
-                    <span class="text-sm text-slate-700 dark:text-slate-300">{{ fornitore.cellulare }}</span>
-                    <span class="text-xs text-slate-400 ml-auto">Cellulare</span>
-                  </div>
-                  <div v-if="fornitore.email" class="flex items-center gap-3 px-5 py-3.5">
-                    <Mail class="w-4 h-4 text-slate-400 shrink-0" />
-                    <a :href="`mailto:${fornitore.email}`" class="text-sm text-slate-700 dark:text-slate-300 hover:text-primary transition-colors">{{ fornitore.email }}</a>
-                  </div>
-                  <div v-if="fornitore.pec" class="flex items-center gap-3 px-5 py-3.5">
-                    <Mail class="w-4 h-4 text-amber-400 shrink-0" />
-                    <span class="text-sm text-slate-700 dark:text-slate-300">{{ fornitore.pec }}</span>
-                    <span class="ml-auto text-[10px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20 px-2 py-0.5 rounded-md">PEC</span>
-                  </div>
-                  <div v-if="fornitore.sito_web" class="flex items-center gap-3 px-5 py-3.5">
-                    <Globe class="w-4 h-4 text-slate-400 shrink-0" />
-                    <a :href="fornitore.sito_web" target="_blank" class="text-sm text-slate-700 dark:text-slate-300 hover:text-primary transition-colors">{{ fornitore.sito_web }}</a>
-                  </div>
-                  <div v-if="!indirizzoCompleto && !fornitore.telefono && !fornitore.cellulare && !fornitore.email && !fornitore.pec && !fornitore.sito_web"
-                    class="px-5 py-4 text-sm text-slate-400 italic">
-                    Nessun recapito registrato.
-                  </div>
-
-                </div>
-              </div>
-
-              <div class="rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/50">
-                <div class="px-5 py-3.5 border-b border-slate-200/80 dark:border-slate-700/50">
-                  <h2 class="text-[11px] font-bold uppercase tracking-widest text-slate-500 dark:text-slate-400">Dati Societari e Iscrizioni</h2>
-                </div>
-                <div class="grid grid-cols-2 divide-x divide-y divide-slate-200/60 dark:divide-slate-700/40">
-                  <div class="px-5 py-4">
-                    <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">Codice Fiscale</span>
-                    <span class="text-sm text-slate-800 dark:text-slate-200">{{ fornitore.codice_fiscale || '—' }}</span>
-                  </div>
-                  <div class="px-5 py-4">
-                    <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">Codice ATECO</span>
-                    <span class="text-sm text-slate-800 dark:text-slate-200">{{ fornitore.codice_ateco || '—' }}</span>
-                  </div>
-                  <div class="px-5 py-4">
-                    <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">Iscrizione CCIAA</span>
-                    <span class="text-sm text-slate-800 dark:text-slate-200">{{ fornitore.iscrizione_cciaa || '—' }}</span>
-                  </div>
-                  <div class="px-5 py-4">
-                    <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">Data Iscrizione</span>
-                    <span class="text-sm text-slate-800 dark:text-slate-200">{{ fornitore.data_iscrizione_cciaa || '—' }}</span>
-                  </div>
-                  <div class="px-5 py-4">
-                    <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">Albo / Ordine</span>
-                    <span class="text-sm text-slate-800 dark:text-slate-200">{{ fornitore.numero_iscrizione_ordine || '—' }}</span>
-                  </div>
-                  <div class="px-5 py-4">
-                    <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">Capitale Sociale</span>
-                    <span class="text-sm text-slate-800 dark:text-slate-200"> {{ fornitore.capitale_sociale ?? '0,00' }}</span>
-                  </div>
-                </div>
-                <div class="px-5 py-3.5 border-t border-slate-200/60 dark:border-slate-700/40">
-                  <div v-if="fornitore.certificazione_iso" class="inline-flex items-center gap-2 text-xs font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800/40 rounded-lg px-3 py-1.5">
-                    <ShieldCheck class="w-3.5 h-3.5" />
-                    Certificazione ISO attiva
-                  </div>
-                  <div v-else class="inline-flex items-center gap-2 text-xs text-slate-400 dark:text-slate-500">
-                    <ShieldOff class="w-3.5 h-3.5" />
-                    Nessuna certificazione ISO
-                  </div>
-                </div>
-              </div>
-
+                            <section data-card-note class="overflow-hidden rounded-xl border border-border bg-card shadow-2xs">
+                                <div class="border-b border-border/70 px-4 py-3">
+                                    <h2 class="text-sm font-semibold text-foreground">Note interne</h2>
+                                </div>
+                                <p v-if="fornitore.note" class="px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap text-foreground">{{ fornitore.note }}</p>
+                                <p v-else class="px-4 py-4 text-sm text-muted-foreground">Nessuna nota.</p>
+                            </section>
+                        </div>
+                    </div>
+                </FornitoreLayout>
             </div>
+        </div>
 
-            <div class="space-y-6">
-
-              <div class="rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/50">
-                <div class="px-5 py-3.5 border-b border-slate-200/80 dark:border-slate-700/50">
-                  <h2 class="text-[11px] font-bold uppercase tracking-widest text-slate-500 dark:text-slate-400">Tesoreria e Pagamenti</h2>
-                </div>
-                <div class="px-5 py-4 border-b border-slate-200/60 dark:border-slate-700/40">
-                  <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5 mb-2">
-                    <ReceiptEuro class="w-3 h-3" /> IBAN Principale
-                  </span>
-                  <span v-if="fornitore.iban_principale" class="text-sm text-slate-800 dark:text-slate-200 break-all leading-relaxed block">
-                    {{ fornitore.iban_principale }}
-                  </span>
-                  <span v-else class="text-sm text-slate-400 italic">Non registrato</span>
-                </div>
-                <div class="grid grid-cols-2 divide-x divide-slate-200/60 dark:divide-slate-700/40 border-b border-slate-200/60 dark:border-slate-700/40">
-                  <div class="px-5 py-4">
-                    <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">Metodo</span>
-                    <span class="text-sm capitalize text-slate-800 dark:text-slate-200">{{ fornitore.modalita_pagamento_default || 'Bonifico' }}</span>
-                  </div>
-                  <div class="px-5 py-4">
-                    <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">Scadenza</span>
-                    <span class="text-sm text-slate-800 dark:text-slate-200">{{ fornitore.giorni_scadenza || '0' }} gg</span>
-                  </div>
-                </div>
-                <div v-if="fornitore.soggetto_ritenuta" class="px-5 py-4">
-                  <div class="flex items-center gap-2 text-xs font-semibold text-amber-700 dark:text-amber-400 mb-3">
-                    <Percent class="w-3.5 h-3.5" />
-                    Ritenuta d'Acconto
-                  </div>
-                  <p v-if="ritenuta" class="mb-2 text-xs text-amber-800 dark:text-amber-300" data-test="regime-ritenuta">{{ ritenuta.regime }}</p>
-                  <p v-if="ritenuta?.esclusa" class="text-sm text-amber-900 dark:text-amber-400" data-test="ritenuta-esclusa">Esclusa: {{ ritenuta.esclusa }}</p>
-                  <div v-else class="grid grid-cols-3 gap-2">
-                    <div class="bg-amber-50 dark:bg-amber-900/10 border border-amber-100 dark:border-amber-900/20 rounded-lg px-2 py-2.5 text-center">
-                      <span class="text-xs font-bold uppercase tracking-wider text-amber-600/70 dark:text-amber-500/60 block mb-1">Aliquota</span>
-                      <span class="font-bold text-sm text-amber-900 dark:text-amber-400" data-test="aliquota-ritenuta">{{ ritenuta?.mancante ?? percentuale(ritenuta?.aliquota ?? null) }}</span>
-                    </div>
-                    <div class="bg-amber-50 dark:bg-amber-900/10 border border-amber-100 dark:border-amber-900/20 rounded-lg px-2 py-2.5 text-center">
-                      <span class="text-xs font-bold uppercase tracking-wider text-amber-600/70 dark:text-amber-500/60 block mb-1">Impon.</span>
-                      <span class="font-bold text-sm text-amber-900 dark:text-amber-400" data-test="base-ritenuta">{{ percentuale(ritenuta?.base ?? null) }}</span>
-                    </div>
-                    <div class="bg-amber-50 dark:bg-amber-900/10 border border-amber-100 dark:border-amber-900/20 rounded-lg px-2 py-2.5 text-center">
-                      <span class="text-xs font-bold uppercase tracking-wider text-amber-600/70 dark:text-amber-500/60 block mb-1">Tributo</span>
-                      <span class="font-bold text-sm text-amber-900 dark:text-amber-400" data-test="tributo-ritenuta">{{ ritenuta?.codice_tributo ?? 'Non indicato' }}</span>
-                    </div>
-                  </div>
-                </div>
-                <div v-else class="px-5 py-3.5 text-xs text-slate-400 italic">
-                  Non soggetto a ritenuta d'acconto.
-                </div>
-              </div>
-
-              <div class="rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/50">
-                <div class="px-5 py-3.5 border-b border-slate-200/80 dark:border-slate-700/50">
-                  <h2 class="text-[11px] font-bold uppercase tracking-widest text-slate-500 dark:text-slate-400">Note Interne</h2>
-                </div>
-                <div class="px-5 py-4">
-                  <p v-if="fornitore.note" class="text-sm text-slate-700 dark:text-slate-300 leading-relaxed whitespace-pre-wrap">
-                    {{ fornitore.note }}
-                  </p>
-                  <p v-else class="text-sm text-slate-400 italic">
-                    Nessuna nota aggiuntiva.
-                  </p>
-                </div>
-              </div>
-
-            </div>
-          </div>
-
-        </FornitoreLayout>
-      </div>
-
-    </div>
-  </AppLayout>
+        <GuidaSchedaFornitore :open="guidaAperta" variante="dettagli" @update:open="guidaAperta = $event" />
+    </AppLayout>
 </template>

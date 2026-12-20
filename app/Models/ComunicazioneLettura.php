@@ -18,11 +18,13 @@ class ComunicazioneLettura extends Model
         'user_id',
         'aperta_il',
         'presa_visione_il',
+        'email_il',
     ];
 
     protected $casts = [
         'aperta_il' => 'datetime',
         'presa_visione_il' => 'datetime',
+        'email_il' => 'datetime',
     ];
 
     public function comunicazione(): BelongsTo

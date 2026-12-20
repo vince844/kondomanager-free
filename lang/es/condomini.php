@@ -151,4 +151,17 @@ return [
         'edit_notes_title'       => 'Internal Notes',
         'edit_notes_desc'        => 'Update notes, access codes, or instructions reserved for the office.',
     ],
+
+    // Le azioni in blocco dell'elenco (decisione 946).
+    'in_blocco' => [
+        'csv' => [
+            'file' => 'comunidades.csv',
+            'nome' => 'Nombre',
+            'codice' => 'Código',
+            'codice_fiscale' => 'Código fiscal',
+            'indirizzo' => 'Dirección',
+            'email' => 'Correo',
+            'persone' => 'Personas',
+        ],
+    ],
 ];

@@ -45,6 +45,7 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 
 require_once __DIR__ . '/../ComunicazioniProgrammate/ProgrammateScenario.php';
+require_once __DIR__ . '/../../Support/elenchiDelPortale.php';
 
 beforeEach(function () {
     $this->travelTo(Carbon::parse(CPR_ADESSO, 'UTC'));
@@ -163,7 +164,7 @@ it('documento nuovo: niente al sospeso', function () {
 
 it('segnalazione dal portale e dal pannello: niente ai sospesi', function () {
     nasSospendi($this->sara);
-    $this->actingAs($this->mario->fresh())->post(route('user.segnalazioni.store'), [
+    mandaDalPortale($this->mario->fresh(), [
         'subject' => 'Cancello rotto', 'description' => 'Non chiude.', 'priority' => 'media', 'stato' => 'aperta', 'condominio_id' => $this->aurora->id,
         'can_comment' => true, 'is_private' => false, 'is_featured' => false,
     ])->assertRedirect()->assertSessionHasNoErrors();

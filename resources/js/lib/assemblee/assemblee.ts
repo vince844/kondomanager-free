@@ -114,5 +114,5 @@ export function adessoDelMemo(ricordami: boolean, giorno: string, aChi: string, 
         return `Adesso: lo trovi proposto quando prepari la prossima assemblea di ${condominio}.`;
     }
     const chi = aChi === 'studio' ? 'a tutto lo studio' : aChi === 'collaboratore' ? `a ${collaboratore ?? 'un collaboratore'}` : 'a te';
-    return `Adesso: dal ${giornoItaliano(giorno)} nell'Action inbox e nell'agenda, ${chi}.`;
+    return `Adesso: dal ${giornoItaliano(giorno)} fra le cose da fare e nell'agenda, ${chi}.`;
 }

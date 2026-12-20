@@ -10,8 +10,8 @@ namespace App\Enums;
  *
  * ## Perché nasce
  *
- * L'elenco viveva scritto a mano in **due** posti — `CreateFornitoreAnagraficaRequest` e
- * `resources/js/pages/fornitori/anagrafiche/AnagraficheNew.vue` — e la beta.7 stava per aggiungerne
+ * L'elenco viveva scritto a mano in **due** posti — `CreateFornitoreAnagraficaRequest` e la pagina che aggiungeva un
+ * referente (oggi la finestra `components/fornitori/FinestraReferenteFornitore.vue`) — e la beta.7 stava per aggiungerne
  * un terzo, portando la tendina del ruolo anche sulla creazione del fornitore. Due copie che
  * divergono le nota qualcuno; tre no.
  *

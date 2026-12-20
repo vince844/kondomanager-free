@@ -4,7 +4,8 @@
 // @vitest-environment jsdom
 
 /**
- * Le due pagine dell'aggiornamento senza layout.
+ * Due pagine dell'aggiornamento: quella delle novità, a sé, e quella con l'aggiornamento dal pannello spento, nella cornice delle impostazioni
+ * (la grafica nuova è in `PagineDellAggiornamentoGraficaNuova.test.ts`).
  *
  * - La pagina delle novità con i passi saltati: il riquadro ambra, «Riprova i passi saltati» che rilancia solo quelli, «Apri il registro
  *   degli errori»; senza passi saltati niente riquadro. Il server: `tests/Feature/System/AggiornamentoCheSaltaUnPassoTest.php`.
@@ -25,13 +26,14 @@ vi.mock('@inertiajs/vue3', async (importOriginal) => ({
     usePage: () => ({ props: { version: '1.12.0' } }),
     router: { post: (url: string, dati: unknown) => inviati.push({ url, dati }) },
 }));
+vi.mock('laravel-vue-i18n', () => ({ trans: (chiave: string) => chiave }));
 const route = (nome: string, parametri?: Record<string, string>) => `/${nome}${parametri ? '?' + new URLSearchParams(parametri).toString() : ''}`;
 (globalThis as Record<string, unknown>).route = route;
 
 const Changelog = (await import('./Changelog.vue')).default;
 const Disabled = (await import('./Disabled.vue')).default;
 
-const stub = { NotaDiLicenza: { template: '<p data-testid="licenza" />' }, AggiornamentoGuide: true };
+const stub = { NotaDiLicenza: { template: '<p data-testid="licenza" />' }, AggiornamentoGuide: true, AppLayout: { template: '<div data-testid="cornice"><slot /></div>' } };
 const log = { version: '1.12.0', date: '06/12/2026', features: ['Una novità'] };
 
 describe('la pagina delle novità', () => {
@@ -94,12 +96,33 @@ describe('la pagina delle novità', () => {
     });
     const titoli = (w: ReturnType<typeof conTante>) => w.findAll('[data-testid="voce-titolo"]').map((t) => t.text());
 
-    test('senza il titolo grande: la barra dice versione, esito e passi; il collegamento alla dashboard sopra', () => {
+    test('senza il titolo grande: la barra dice versione, esito e passi; sopra «‹ Impostazioni», la dashboard e «Guida» per ultima', () => {
         const w = conTante();
         expect(w.find('h1').exists()).toBe(false);
         expect(w.find('[data-testid="barra-esito"]').text()).toContain('Aggiornato alla 1.12.0-beta.16');
         expect(w.find('[data-testid="barra-esito"]').text()).toContain('Nessun errore');
-        expect(w.find('a').attributes('href')).toBe('/admin.dashboard');
+        expect(w.find('a').attributes('href')).toBe('/impostazioni');
+        expect(w.find('[data-azione="dashboard"]').attributes('href')).toBe('/admin.dashboard');
+        expect(w.findAll('[data-azione]').map((a) => a.attributes('data-azione'))).toEqual(['impostazioni', 'dashboard', 'guida']);
+        // niente più l'etichetta in maiuscolo «Sistema › Aggiornamento»
+        expect(w.html()).not.toContain('uppercase');
+    });
+
+    test('i pulsanti sono piccoli, da 30 px: in alto, nel riquadro dei passi saltati, «Dettagli» e «Mostra tutte»', () => {
+        const w = mount(Changelog, {
+            props: {
+                log: { version: '1.12.0-beta.16', date: '30/11/2026', features: tante },
+                esito_aggiornamento: { saltati: [{ chiave: 'comuni', nome: 'Elenco dei comuni', conseguenza: 'a' }], migrazioni_applicate: 1, fatto_il: null },
+            },
+            global: { stubs: stub, mocks: { route } },
+        });
+        const pulsanti = ['[data-azione="impostazioni"]', '[data-azione="dashboard"]', '[data-azione="guida"]', '[data-testid="riprova-saltati"]',
+            '[data-testid="registro-errori"]', '[data-testid="database-dettagli"]', '[data-testid="mostra-tutte"]'];
+        for (const p of pulsanti) {
+            expect(w.find(p).classes(), p).toContain('h-[30px]');
+        }
+        expect(w.find('[data-azione="guida"]').classes()).toContain('bg-neutral-950');
+        expect(w.html()).not.toContain('h-8');
     });
 
     test('la voce del database sta a parte, con «Dettagli» che apre il testo', async () => {
@@ -138,6 +161,56 @@ describe('la pagina delle novità', () => {
         expect(w.find('[data-testid="voce"]').text()).toContain('Non partono più da sole.');
         await w.find('[data-testid="voce"] button').trigger('click');
         expect(w.find('[data-testid="voce"]').text()).not.toContain('Non partono più da sole.');
+    });
+
+    describe('un testo scritto a gruppi si apre diviso, l\'etichetta a sinistra e una frase per riga', () => {
+        const aGruppi = () => mount(Changelog, {
+            props: {
+                log: {
+                    version: '1.12.0', date: '04/12/2026', features: [
+                        'TOCCA IL DATABASE: 117 migrazioni — Migrazioni: Esegue da sola le migrazioni. Ognuna riprende da dove era arrivata. Le cifre: Nessun importo cambia.',
+                        'TOCCA IL DATABASE: Che cosa riscrive l\'aggiornamento — Successioni: Prendono le scelte di serie. Gli importi registrati no. Ritenute: I promemoria si chiudono.',
+                        'CAMBIA: Le email vecchie si fermano — Non partono più da sole. Le rimandi tu.',
+                    ],
+                },
+                esito_aggiornamento: null,
+            },
+            global: { stubs: stub, mocks: { route } },
+        });
+        const riga = (w: ReturnType<typeof aGruppi>, titolo: string) => w.findAll('[data-testid="voce"]').find((r) => r.text().includes(titolo))!;
+        const letti = (w: { findAll: ReturnType<typeof aGruppi>['findAll'] }) => w.findAll('[data-testid="gruppo"]').map((g) => ({
+            etichetta: g.find('[data-testid="gruppo-etichetta"]').text(),
+            frasi: g.findAll('[data-testid="gruppo-frase"]').map((f) => f.text()),
+            pallini: g.findAll('li').length,
+        }));
+
+        test('nella riga: un gruppo per etichetta, il pallino solo dove le frasi sono più di una, nel riquadro grigio e non rientrato', async () => {
+            const w = aGruppi();
+            await riga(w, 'Che cosa riscrive').find('button').trigger('click');
+            const aperta = riga(w, 'Che cosa riscrive');
+            expect(letti(aperta)).toEqual([
+                { etichetta: 'Successioni', frasi: ['Prendono le scelte di serie.', 'Gli importi registrati no.'], pallini: 2 },
+                { etichetta: 'Ritenute', frasi: ['I promemoria si chiudono.'], pallini: 0 },
+            ]);
+            const riquadro = aperta.find('[data-testid="gruppi"]');
+            expect(riquadro.classes()).toEqual(expect.arrayContaining(['bg-slate-50', 'rounded-lg']));
+            expect(riquadro.find('[data-testid="gruppo"]').classes()).toContain('sm:grid-cols-[190px_1fr]');
+            expect(aperta.html()).not.toContain('sm:pl-[106px]');
+        });
+
+        test('un testo senza gruppi resta il paragrafo di prima', async () => {
+            const w = aGruppi();
+            await riga(w, 'Le email vecchie').find('button').trigger('click');
+            const aperta = riga(w, 'Le email vecchie');
+            expect(aperta.find('[data-testid="gruppi"]').exists()).toBe(false);
+            expect(aperta.find('p.sm\\:pl-\\[106px\\]').text()).toBe('Non partono più da sole. Le rimandi tu.');
+        });
+
+        test('«Dettagli» del riquadro del database si apre diviso allo stesso modo', async () => {
+            const w = aGruppi();
+            await w.find('[data-testid="database-dettagli"]').trigger('click');
+            expect(letti(w.find('[data-testid="avviso-database"]')).map((g) => [g.etichetta, g.frasi.length])).toEqual([['Migrazioni', 2], ['Le cifre', 1]]);
+        });
     });
 });
 
@@ -204,11 +277,14 @@ describe('gli aggiornamenti dal pannello spenti', () => {
         expect(w.find('[data-testid="copia-comando"]').text()).toBe('Copiato');
     });
 
-    test('in ogni caso «Torna alla dashboard» e la nota di licenza sotto il riquadro', () => {
+    test('in ogni caso la cornice delle impostazioni: «‹ Impostazioni» e «Guida»; la nota di licenza la dà il piè di pagina', () => {
         for (const reason of ['manual_installation', 'immagine', 'gestita', 'sorgenti']) {
             const w = monta({ reason, versione_nuova: null, message: 'x' });
-            expect(w.find('a').attributes('href')).toBe('/admin.dashboard');
-            expect(w.find('[data-testid="licenza"]').exists()).toBe(true);
+            expect(w.find('[data-testid="cornice"]').exists()).toBe(true);
+            expect(w.find('a').attributes('href')).toBe('/impostazioni');
+            expect(w.find('[data-azione="guida"]').exists()).toBe(true);
+            expect(w.find('[data-testid="licenza"]').exists()).toBe(false);
+            expect(w.text()).not.toContain('Torna alla dashboard');
         }
     });
 });

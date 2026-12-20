@@ -340,6 +340,51 @@ test('il selettore dei file esclude i percorsi configurati e non segue i symlink
 });
 
 /**
+ * Un backup fatto su Windows si deve poter ripristinare (Coda 1130, issue 94).
+ *
+ * Su Windows `getPathname()` unisce le cartelle con `\`: il percorso relativo diventava `storage/app\documenti\verbale.pdf`, l'archivio lo
+ * scriveva così (`Archiver::archiveStep()`), e il ripristino rifiuta ogni voce con `\` (`ArchiveReader::assertSafeEntryName()`, che resta
+ * com'è: è una guardia). Su questo computer il separatore è `/`, quindi la prova passa il percorso di Windows alla funzione che lo scrive.
+ */
+test('il percorso nell\'archivio si scrive con / anche quando il sistema unisce le cartelle con \\', function () {
+    expect(FileSelector::percorsoNellArchivio('storage/app\\documenti\\verbale.pdf'))->toBe('storage/app/documenti/verbale.pdf')
+        ->and(FileSelector::percorsoNellArchivio('storage/app\\condomini\\12\\fatture\\2026\\fattura.xml'))->toBe('storage/app/condomini/12/fatture/2026/fattura.xml')
+        ->and(FileSelector::percorsoNellArchivio('storage/app/documenti/verbale.pdf'))->toBe('storage/app/documenti/verbale.pdf');
+
+    // E nessun percorso raccolto porta un `\`.
+    $paths = array_column(app(FileSelector::class)->collect()['files'], 0);
+    expect($paths)->toContain('storage/framework/testing/backup-fixture/documenti/verbale.pdf')
+        ->and(implode("\n", $paths))->not->toContain('\\');
+});
+
+test('su Windows la cartella dei backup resta fuori dal backup, anche con le cartelle unite da \\', function () {
+    // Su Windows `base_path()` e `getPathname()` usano `\`, mentre la cartella esclusa è scritta con `/`: i due percorsi si confrontano
+    // dopo averli scritti nello stesso modo. Senza, gli archivi di prima, `tmp` e `.default-password` finivano dentro ogni backup.
+    $prefissi = FileSelector::prefissiEsclusi('C:\\xampp\\htdocs\\kondomanager', ['storage/app/backups']);
+
+    foreach ([
+        'C:\\xampp\\htdocs\\kondomanager\\storage/app\\backups',
+        'C:\\xampp\\htdocs\\kondomanager\\storage/app\\backups\\km_2026-12-01.zip',
+        'C:\\xampp\\htdocs\\kondomanager\\storage/app\\backups\\.default-password',
+        'C:\\xampp\\htdocs\\kondomanager\\storage/app\\backups\\tmp\\db\\database.sql',
+    ] as $fuori) {
+        expect(FileSelector::inUnaCartellaEsclusa($fuori, $prefissi))->toBeTrue($fuori);
+    }
+
+    foreach ([
+        'C:\\xampp\\htdocs\\kondomanager\\storage/app\\documenti\\verbale.pdf',
+        'C:\\xampp\\htdocs\\kondomanager\\storage/app\\backups-di-prima\\nota.txt',
+    ] as $dentro) {
+        expect(FileSelector::inUnaCartellaEsclusa($dentro, $prefissi))->toBeFalse($dentro);
+    }
+
+    // Su Linux e su Mac le stesse regole.
+    $prefissi = FileSelector::prefissiEsclusi('/var/www/kondomanager', ['storage/app/backups']);
+    expect(FileSelector::inUnaCartellaEsclusa('/var/www/kondomanager/storage/app/backups/tmp/db/database.sql', $prefissi))->toBeTrue()
+        ->and(FileSelector::inUnaCartellaEsclusa('/var/www/kondomanager/storage/app/documenti/verbale.pdf', $prefissi))->toBeFalse();
+});
+
+/**
  * `runningBackup()` miete i backup stantii prima di rispondere.
  *
  * ## Perché serve un test, e non basta il commento nel codice

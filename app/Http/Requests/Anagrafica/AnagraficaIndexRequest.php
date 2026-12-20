@@ -5,8 +5,10 @@
 
 namespace App\Http\Requests\Anagrafica;
 
+use App\Services\Anagrafiche\CardElencoAnagrafiche;
 use App\Traits\OrdinaElenco;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class AnagraficaIndexRequest extends FormRequest
 {
@@ -45,6 +47,7 @@ class AnagraficaIndexRequest extends FormRequest
             'nome'             => ['sometimes', 'string', 'max:255'],
             // «Guardale» dell'avviso: solo chi non ha più un'unità nel suo condominio (`AnagraficaController::senzaUnita`).
             'senza_unita'      => ['sometimes', 'nullable', 'boolean'],
+            'filtro'           => ['sometimes', 'nullable', 'string', Rule::in(CardElencoAnagrafiche::FILTRI)],
         ], self::regoleOrdinamento(array_keys(self::colonneOrdinabili())));
     }
 }

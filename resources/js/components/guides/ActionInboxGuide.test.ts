@@ -7,7 +7,7 @@
  * La guida dell'Action inbox, nel cassetto di lato.
  *
  * - Aperta mostra le sue parti; chiusa non c'è.
- * - Dice ciò che la pagina fa davvero: le cinque card e la regola di «scaduto» (un compito di oggi non è scaduto), i bonifici segnalati a parte, i due grafici
+ * - Dice ciò che la pagina fa davvero: le linguette, le quattro card e la regola di «scaduto» (un compito di oggi non è scaduto), i bonifici segnalati a parte, i due grafici
  *   che filtrano, i gruppi dell'elenco, la prossima azione del tipo e «Fatto», le risposte del menu, i sei mesi nella colonna e nel cassetto, «Dove si
  *   accumulano», il condominio scelto che vale per tutta la pagina.
  * - Ogni frase porta, accanto nel sorgente, la riga di codice che la prova (`<!-- prova: file:riga «testo» -->`): la riga c'è e contiene quel testo.
@@ -27,7 +27,7 @@ const leggi = (file: string) => readFileSync(resolve(process.cwd(), file), 'utf8
 const sorgenteGuida = leggi('resources/js/components/guides/ActionInboxGuide.vue');
 const sorgenti = [
     'resources/js/pages/dashboard/ActionInbox.vue',
-    'resources/js/components/inbox/CardDellInbox.vue',
+    'resources/js/components/inbox/GruppoDellInbox.vue',
     'resources/js/components/inbox/RigaDelCompito.vue',
     'resources/js/lib/inbox/actionInbox.ts',
     'resources/js/lib/inbox/risposteDelCompito.ts',
@@ -40,6 +40,8 @@ const sorgenti = [
     'app/Services/Gestionale/RispostePromemoria.php',
     'app/Services/Gestionale/Inbox/CompitoDellErrore.php',
     'resources/js/components/gestionale/seiMesi/RigaDelloStudio.vue',
+    'resources/js/lib/inbox/statisticheDellInbox.ts',
+    'resources/js/components/inbox/StatisticheDellInbox.vue',
 ].map(leggi).join('\n').replace(/\\'/g, '\'').replace(/\s+/g, ' ');
 
 let w: VueWrapper | null = null;
@@ -55,7 +57,7 @@ async function apri() {
 describe('la guida dell\'Action inbox', () => {
     test('aperta mostra le sue parti; chiusa non c\'è', async () => {
         const t = await apri();
-        for (const parte of ['A che cosa serve', 'Le sei card', 'I due grafici', 'L\'elenco dei compiti', 'La prossima azione', 'Sei mesi per agire', 'Dove si accumulano']) {
+        for (const parte of ['A che cosa serve', 'Le linguette e le card', 'I due grafici', 'L\'elenco dei compiti', 'La prossima azione', 'Sei mesi per agire', 'Dove si accumulano', 'Le statistiche']) {
             expect(t).toContain(parte);
         }
         w!.unmount();

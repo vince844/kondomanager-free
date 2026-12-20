@@ -6,6 +6,7 @@
 namespace App\Http\Controllers\Documenti\Utenti;
 
 use App\Services\RegistroModifiche\RegistroModifiche;
+use App\Enums\Permission;
 use App\Events\Documenti\NotifyAdminOfCreatedDocumento;
 use App\Services\Documenti\ArchivioDocumenti;
 use App\Services\Documenti\VersioniDeiDocumenti;
@@ -29,6 +30,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Arr;
+use App\Support\Portale\DocumentiDelPortale;
 
 class DocumentoController extends Controller
 {
@@ -45,13 +47,16 @@ class DocumentoController extends Controller
 
     /**
      * Show the form for creating a new resource.
+     *
+     * Dalla cartella si arriva con `?categoria=`, che il modulo sceglie già; dalla pagina dei documenti del portale («Carica documento», tappa 16 della
+     * 1.13.0-beta.5) senza, e la cartella si sceglie nel modulo: con la pagina vuota non c'è ancora una cartella da aprire.
      */
     public function create(Request $request): Response
     {
         Gate::authorize('create', Documento::class);
 
         $validated = $request->validate([
-            'categoria' => ['required', 'integer', 'exists:categorie_documento,id']
+            'categoria' => ['nullable', 'integer', 'exists:categorie_documento,id']
         ]);
 
         $anagrafica = $this->getUserAnagrafica();
@@ -60,7 +65,7 @@ class DocumentoController extends Controller
         return Inertia::render('documenti/user/DocumentiNew', [
             // Coda 260: i propri condomìni con id e nome, senza le note dell'amministratore.
             'condomini' => CondominioPortaleResource::collection($condomini),
-            'categoria' => (int) $validated['categoria'],
+            'categoria' => isset($validated['categoria']) ? (int) $validated['categoria'] : null,
             // ⚠️ **L'elenco completo, dalla 1.11.0-beta.10.** Prima non serviva: la categoria era
             // una sola e arrivava dall'indirizzo, invisibile. Ora il condòmino può aggiungerne —
             // ed è il senso della beta — quindi il modulo deve poterle mostrare. Senza questa
@@ -150,6 +155,14 @@ class DocumentoController extends Controller
 
         }
 
+        // Il documento che aspetta lo studio lo dice (19/12/2026): chi l'ha caricato lo ritrova nei documenti con «Da approvare», come le sue
+        // segnalazioni e comunicazioni in attesa (Coda 389), e gli altri non lo vedono finché lo studio non lo approva.
+        if (! $validated['is_approved']) {
+            return to_route('user.categorie-documenti.index')->with(
+                $this->flashInfo(__('documenti.success_create_document_in_moderation'))
+            );
+        }
+
         return to_route('user.categorie-documenti.index')->with(
             $this->flashSuccess(__('documenti.success_create_document'))
         );
@@ -191,16 +204,29 @@ class DocumentoController extends Controller
 
         $validated = $request->validated();
 
+        /** @var \Illuminate\Http\Request $request */
+        $fileNuovo = $request->hasFile('file') && $request->file('file')->isValid();
+
+        // Il file nuovo torna da approvare (scelta del titolare del 19/12/2026): chi cambia il file senza «Pubblica documenti archivio», il
+        // permesso che alla creazione decide se il documento nasce pubblicato (`CreateDocumentoRequest::prepareForValidation()`), lo rimanda
+        // allo studio come un documento nuovo. Il nome, la descrizione e le cartelle da soli non toccano l'approvazione.
+        $tornaDaApprovare = $fileNuovo && ! $request->user()->hasPermissionTo(Permission::PUBLISH_ARCHIVE_DOCUMENTS->value);
+
         try {
 
             DB::beginTransaction();
 
-            /** @var \Illuminate\Http\Request $request */
-            if ($request->hasFile('file') && $request->file('file')->isValid()) {
+            if ($fileNuovo) {
                 // 1.12.0-beta.13 (§9 del registro delle modifiche): come dall'archivio dello studio, il file nuovo si salva prima e il vecchio resta
                 // fra le versioni di prima; se la transazione cade, i file tornano com'erano.
                 app(VersioniDeiDocumenti::class)->sostituisci($documento, $request->file('file'));
             }
+
+            // Si scrive solo ciò che cambia davvero: le colonne non hanno un cast, e un `false` sopra lo 0 già salvato conterebbe come una modifica
+            // (una riga vuota nel registro, un secondo avviso allo studio per un documento già in attesa).
+            $statoNuovo = $tornaDaApprovare
+                ? array_map(fn () => false, array_filter(['is_published' => (bool) $documento->is_published, 'is_approved' => (bool) $documento->is_approved]))
+                : [];
 
             $documento->update([
                 'name'         => $validated['name'] ?? $documento->name,
@@ -208,12 +234,18 @@ class DocumentoController extends Controller
                 'path'         => $documento->path,
                 'mime_type'    => $documento->mime_type,
                 'file_size'    => $documento->file_size,
-                // Coda 303: autore, pubblicazione e approvazione non cambiano in modifica. Chi
-                // modifica il documento di un altro (con un ruolo su misura) non ne diventa l'autore,
-                // e la modifica non lo approva né lo ritira: l'approvazione cambia solo
-                // dall'interruttore dell'amministratore (decisione 127.2).
+                // Coda 303, com'è dal 19/12/2026: l'autore non cambia mai in modifica (chi modifica il documento di un altro con un ruolo su
+                // misura non ne diventa l'autore), e la modifica non approva mai (decisione 127.2: si approva solo dall'interruttore
+                // dell'amministratore). Fino al 19/12/2026 non toglieva nemmeno l'approvazione, e un file sostituito restava pubblicato senza
+                // che lo studio lo rivedesse. Da quel giorno un file nuovo cambiato da chi non pubblica da sé riporta il documento non
+                // pubblicato e non approvato: lo studio lo ritrova da approvare come uno nuovo (il compito nell'Action inbox, che segue
+                // `is_approved` in `ModerazioneNellInbox`; l'evento della creazione qui sotto; il registro delle modifiche, dal tratto del
+                // modello). Senza file nuovo, o con il permesso di pubblicare, pubblicazione e approvazione restano come sono.
                 'updated_by'   => Auth::id(),
-            ]);
+            ] + $statoNuovo);
+
+            // Solo un documento che era approvato e ora non lo è più va annunciato allo studio: uno già in attesa ha già il suo compito e il suo avviso.
+            $tornatoDaApprovare = array_key_exists('is_approved', $statoNuovo);
 
             // ⚠️ **Solo se il modulo le ha mandate, ed è la protezione che conta di più qui.**
             // Il condòmino arriva a questo modulo da **una** categoria, quella che stava sfogliando.
@@ -233,6 +265,32 @@ class DocumentoController extends Controller
 
             return to_route('user.categorie-documenti.index')->with(
                 $this->flashError(__('documenti.error_update_document'))
+            );
+        }
+
+        if ($tornatoDaApprovare) {
+            try {
+                // Lo stesso evento della creazione (`store()` qui sopra): l'avviso a chi pubblica i documenti, per la stessa strada di un documento nuovo.
+                NotifyAdminOfCreatedDocumento::dispatch([
+                    'name'         => $documento->name,
+                    'description'  => $documento->description,
+                    'created_by'   => $documento->created_by,
+                    'is_published' => false,
+                    'is_approved'  => false,
+                ], $documento, fileCambiato: true);
+            } catch (\Exception $emailException) {
+                Log::error('Error user sending email for updated documento ID: ' . $documento->id . ' - ' . $emailException->getMessage());
+
+                return to_route('user.categorie-documenti.index')->with(
+                    $this->flashWarning(__('documenti.error_notify_updated_document'))
+                );
+            }
+        }
+
+        // Il documento che aspetta lo studio lo dice, come alla creazione.
+        if (! $documento->is_approved) {
+            return to_route('user.categorie-documenti.index')->with(
+                $this->flashInfo(__('documenti.success_update_document_in_moderation'))
             );
         }
 
@@ -306,6 +364,9 @@ class DocumentoController extends Controller
                     $this->flashError(__('documenti.file_not_found'))
                 );
             }
+
+            // Aperto: da qui il documento non è più «nuovo» per chi lo scarica (decisione 1545).
+            DocumentiDelPortale::registraApertura($documento, request()->user());
 
             return app(ArchivioDocumenti::class)->scarica($documento->path, $documento->nomeDiScaricamento());
 

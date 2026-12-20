@@ -49,15 +49,16 @@ function modulo() {
                 GestionaleLayout: passa, ImmobileLayout: passa, PageHeaderGuide: true, RipartoUsufruttoGuide: true,
                 Link: { props: ['href'], template: '<a :href="href"><slot /></a>' },
                 VueDatePicker: true,
-                HoverCard: passa, HoverCardTrigger: passa, HoverCardContent: passa,
+                // Il suggerimento della «i» si apre al passaggio: qui se ne legge il contenuto senza aprirlo.
+                SuggerimentoDellaI: passa,
             },
         },
     });
 }
 
-/** Il riquadro «Manca qualcuno?»: il testo e i collegamenti che contiene. */
+/** Il paragrafo «Manca qualcuno?» del suggerimento accanto ad «Anagrafica»: il testo e i collegamenti che contiene. */
 function mancaQualcuno() {
-    const riquadro = modulo().findAll('div.text-xs').find((d) => d.text().includes('Manca qualcuno?'));
+    const riquadro = modulo().findAll('p').find((d) => d.text().includes('Manca qualcuno?'));
     expect(riquadro, 'il riquadro «Manca qualcuno?» c\'è').toBeDefined();
 
     return {

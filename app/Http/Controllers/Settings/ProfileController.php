@@ -6,11 +6,14 @@
 namespace App\Http\Controllers\Settings;
 
 use App\Enums\Role as RoleEnum;
+use App\Helpers\RouteHelper;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\ProfileUpdateRequest;
 use App\Services\Notifiche\AvvisiDiSicurezza;
+use App\Services\Portale\RichiesteDalPortale;
 use App\Services\RegistroModifiche\AttiSulleUtenze;
 use App\Support\Accesso\CampoTrappola;
+use App\Traits\HandleFlashMessages;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -22,6 +25,8 @@ use Inertia\Response;
 
 class ProfileController extends Controller
 {
+    use HandleFlashMessages;
+
     /**
      * Show the user's profile settings page.
      */
@@ -59,7 +64,8 @@ class ProfileController extends Controller
             app(AvvisiDiSicurezza::class)->emailCambiata($utente, $vecchia);
         }
 
-        return to_route('profile.edit');
+        // Il condòmino salva da «Il mio profilo» del portale e ci torna; lo studio dalla sua pagina, come prima (1.13.0-beta.5, tappa 11).
+        return RouteHelper::getRoutePrefixForUser($utente) === 'user' ? to_route('user.profilo') : to_route('profile.edit');
     }
 
     /**
@@ -84,6 +90,15 @@ class ProfileController extends Controller
         $request->validate([
             'password' => ['required', 'current_password'],
         ]);
+
+        // Il condòmino non elimina il suo account da solo (decisione 709): la stessa richiesta di «Elimina l'account» del profilo del portale, che
+        // lo studio decide. Una DELETE scritta a mano su questo indirizzo non la aggira. Chi ha il pannello elimina come prima (domanda Q1 della tappa
+        // 11, «non ora»).
+        if (RouteHelper::getRoutePrefixForUser($user) === 'user') {
+            app(RichiesteDalPortale::class)->chiediDiEliminare($user);
+
+            return to_route('user.profilo')->with($this->flashSuccess(__('richieste_portale.eliminazione.mandata')));
+        }
 
         // L'atto nel registro, come quando l'elimina l'amministratore dall'elenco utenti: prima del `delete`, nella sua transazione,
         // perché dopo il nome e la persona non ci sono più; e prima dell'uscita, così lo firma chi cancella il suo account.

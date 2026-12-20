@@ -11,10 +11,10 @@ import Breadcrumbs from '@/components/Breadcrumbs.vue';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
 import { Sheet, SheetContent, SheetHeader, SheetTrigger } from '@/components/ui/sheet';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import UserMenuContent from '@/components/UserMenuContent.vue';
+import TendinaDelMenu from '@/components/menu/TendinaDelMenu.vue';
 import { getInitials } from '@/composables/useInitials';
 import { Link, usePage } from '@inertiajs/vue3';
 import { Settings, BookText, Folders, Megaphone, LayoutGrid, Menu, CalendarClock, House, SquareLibrary, Tags, ChevronRight, BriefcaseBusiness, UsersRound, List, DownloadCloud, Files, MessageSquare } from 'lucide-vue-next';
@@ -23,6 +23,7 @@ import { usePermission } from "@/composables/permissions";
 import { Permission } from '@/enums/Permission';
 import { trans } from 'laravel-vue-i18n';
 import { voceAccesa } from '@/lib/menu/voceAccesa';
+import type { GruppoDellaTendina } from '@/lib/menu/tendinaDelMenu';
 import type { BreadcrumbItem, NavItem, LinkItem, Auth } from '@/types';
 
 const { generatePath, canAccess, hasPermission, hasRole } = usePermission();
@@ -51,6 +52,11 @@ const auth = computed<Auth>(() => page.props.auth as Auth);
 // AGGIUNTO: Recupera stato update
 const updateAvailable = computed(() => page.props.system_update?.available || false)
 const allegatiInAttesa = computed(() => Number(page.props.allegati_in_attesa ?? 0))
+// Quanti commenti aspettano una decisione: solo di ciò che chi guarda può approvare (lo decide il server, come per gli allegati).
+const commentiInAttesa = computed(() => Number(page.props.commenti_in_attesa ?? 0))
+/** Il numero accanto alla voce: gli allegati e i commenti da approvare. Zero, niente numero. */
+const numeroInAttesa = (url?: string): number =>
+    url === '/admin/allegati' ? allegatiInAttesa.value : url === '/admin/commenti' ? commentiInAttesa.value : 0
 const puoAprireAllegati = computed(() =>
     hasPermission([Permission.ACCESS_ADMIN_PANEL]) &&
     hasPermission([
@@ -80,6 +86,11 @@ const isParentActive = (item: NavItem) =>
 const getAccessibleChildren = (item: NavItem): LinkItem[] =>
     item.type === 'parent' ? item.children.filter(child => canAccess(child)) : [];
 
+/** Le voci della tendina di un raggruppamento: solo quelle che chi guarda può aprire, in un gruppo solo (la tendina non mostra i titoli dei gruppi). */
+const gruppiDellaTendina = (item: NavItem): GruppoDellaTendina[] => [
+    { titolo: item.title, voci: getAccessibleChildren(item).map((child) => ({ titolo: child.title, href: child.href, frase: child.frase, icona: child.icon })) },
+];
+
 // --- MENU ITEMS (Computed for Reactivity & TS Safety) ---
 
 const mainNavItems = computed<NavItem[]>(() => [
@@ -92,8 +103,8 @@ const mainNavItems = computed<NavItem[]>(() => [
         title: trans('appHeader.condomini'),
         icon: House,
         children: [
-            { type: 'link', title: trans('appHeader.elencoCondomini'), icon: List, href: '/condomini', permissions: [Permission.VIEW_CONDOMINI] },
-            { type: 'link', title: trans('appHeader.importaDati'), icon: DownloadCloud, href: '/importa-dati', permissions: [Permission.IMPORTA_DATI] },
+            { type: 'link', title: trans('appHeader.elencoCondomini'), frase: trans('appHeader.elencoCondominiFrase'), icon: List, href: '/condomini', permissions: [Permission.VIEW_CONDOMINI] },
+            { type: 'link', title: trans('appHeader.importaDati'), frase: trans('appHeader.importaDatiFrase'), icon: DownloadCloud, href: '/importa-dati', permissions: [Permission.IMPORTA_DATI] },
         ],
     },
     {
@@ -101,8 +112,8 @@ const mainNavItems = computed<NavItem[]>(() => [
         title: trans('appHeader.rubrica'),
         icon: SquareLibrary,
         children: [
-            { type: 'link', title: trans('appHeader.anagrafiche'), icon: UsersRound, href: generatePath('anagrafiche'), permissions: [Permission.VIEW_ANAGRAFICHE] },
-            { type: 'link', title: trans('appHeader.fornitori'), icon: BriefcaseBusiness, href: generatePath('fornitori'), permissions: [Permission.VIEW_ANAGRAFICHE] },
+            { type: 'link', title: trans('appHeader.anagrafiche'), frase: trans('appHeader.anagraficheFrase'), icon: UsersRound, href: generatePath('anagrafiche'), permissions: [Permission.VIEW_ANAGRAFICHE] },
+            { type: 'link', title: trans('appHeader.fornitori'), frase: trans('appHeader.fornitoriFrase'), icon: BriefcaseBusiness, href: generatePath('fornitori'), permissions: [Permission.VIEW_ANAGRAFICHE] },
         ]
     },
     { type: 'link', title: trans('appHeader.bacheca'), href: generatePath('comunicazioni'), icon: Megaphone, permissions: [Permission.VIEW_COMUNICAZIONI] },
@@ -166,15 +177,18 @@ const isMobileItemExpanded = (title: string) =>
 
 <template>
     <div>
-        <div class="border-b border-sidebar-border/80 bg-background/95 backdrop-blur">
+        <!-- `relative z-40`: `backdrop-blur` fa dell'intestazione un contesto di sovrapposizione suo, e senza un suo `z-index` la riga che la segue nella
+             pagina (il menu dei condomini, «Gestione», «Da fare») passava sopra le tendine del menu, il cui `z-50` vale solo qui dentro. Sotto i `z-50` delle
+             finestre e dei menu, che si aprono in fondo alla pagina. -->
+        <div class="relative z-40 border-b border-sidebar-border/80 bg-background/95 backdrop-blur">
             <div class="mx-auto flex h-16 items-center px-4 md:max-w-7xl">
 
                 <!-- Il menu compatto fino a 1.280 pixel, come nel gestionale: con il menu intero a 1.024 pixel la barra usciva dallo schermo -->
                 <div class="xl:hidden">
                     <Sheet>
                         <SheetTrigger as-child>
-                            <Button variant="ghost" size="icon" class="mr-2 h-9 w-9">
-                                <Menu class="h-5 w-5" />
+                            <Button variant="ghost" size="icon" class="mr-2 h-9 w-9" aria-label="Apri il menu">
+                                <Menu class="h-5 w-5" aria-hidden="true" />
                             </Button>
                         </SheetTrigger>
 
@@ -221,10 +235,10 @@ const isMobileItemExpanded = (title: string) =>
                                         <component v-if="item.icon" :is="item.icon" class="h-5 w-5" />
                                         {{ item.title }}
                                         <span
-                                            v-if="item.href === '/admin/allegati' && allegatiInAttesa > 0"
-                                            class="ml-auto inline-flex items-center justify-center rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-semibold text-amber-700 dark:text-amber-300 tabular-nums"
+                                            v-if="numeroInAttesa(item.href) > 0"
+                                            data-badge-menu-alto class="ml-auto inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-md bg-slate-900 px-1.5 text-[11px] font-bold text-white tabular-nums dark:bg-slate-100 dark:text-slate-950"
                                         >
-                                            {{ allegatiInAttesa }}
+                                            {{ numeroInAttesa(item.href) }}
                                         </span>
                                     </Link>
                                 </template>
@@ -264,46 +278,32 @@ const isMobileItemExpanded = (title: string) =>
                 <div class="hidden xl:flex xl:flex-1 h-full">
                     <nav class="ml-6 flex items-center gap-1 h-full">
                         <template v-for="item in accessibleMainItems" :key="item.title">
-                            <HoverCard v-if="item.type === 'parent'" :open-delay="120" :close-delay="120">
-                                <HoverCardTrigger as-child>
-                                    <Button
-                                        variant="ghost"
-                                        class="h-9 px-3 flex items-center text-sm font-medium"
-                                        :class="isParentActive(item) ? 'bg-accent text-accent-foreground' : 'hover:bg-accent'"
-                                    >
-                                        <component v-if="item.icon" :is="item.icon" class="mr-2 h-4 w-4" />
-                                        {{ item.title }}
-                                    </Button>
-                                </HoverCardTrigger>
-                                <HoverCardContent align="start" class="w-48 p-2">
-                                    <nav class="space-y-1">
-                                        <Link
-                                            v-for="child in getAccessibleChildren(item)"
-                                            :key="child.title"
-                                            :href="child.href"
-                                            class="flex items-center px-3 py-2 rounded-md text-sm hover:bg-accent"
-                                            :class="isCurrentRoute(child.href) ? 'bg-accent text-accent-foreground' : ''"
-                                        >
-                                            <component v-if="child.icon" :is="child.icon" class="mr-2 h-4 w-4" />
-                                            {{ child.title }}
-                                        </Link>
-                                    </nav>
-                                </HoverCardContent>
-                            </HoverCard>
+                            <!-- «Condomini» e «Rubrica»: la tendina comune del menu in alto, con l'icona, la freccia e la frase di ogni voce (decisioni 1444
+                                 e 1472). Tutte le voci hanno `px-2`, perché la riga stia nei 1.280 pixel con le due frecce (`TendinaDelMenuMisura.test.ts`). -->
+                            <TendinaDelMenu
+                                v-if="item.type === 'parent'"
+                                aspetto="studio"
+                                :titolo="item.title"
+                                :icona="item.icon"
+                                :gruppi="gruppiDellaTendina(item)"
+                                :accesa="isParentActive(item)"
+                                :url="page.url"
+                                :accende="isCurrentRoute"
+                            />
 
                             <Link
                                 v-else
                                 :href="item.href"
-                                class="h-9 px-3 flex items-center text-sm font-medium rounded-md"
+                                class="h-9 px-2 flex items-center text-sm font-medium rounded-md"
                                 :class="isCurrentRoute(item.href) ? 'bg-accent text-accent-foreground' : 'hover:bg-accent'"
                             >
                                 <component v-if="item.icon" :is="item.icon" class="mr-2 h-4 w-4" />
                                 {{ item.title }}
                                 <span
-                                    v-if="item.href === '/admin/allegati' && allegatiInAttesa > 0"
-                                    class="ml-1.5 inline-flex items-center justify-center rounded-full bg-amber-500/15 px-1.5 py-0.5 text-xs font-semibold text-amber-700 dark:text-amber-300 tabular-nums"
+                                    v-if="numeroInAttesa(item.href) > 0"
+                                    data-badge-menu-alto class="ml-1.5 inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-md bg-slate-900 px-1.5 text-[11px] font-bold text-white tabular-nums dark:bg-slate-100 dark:text-slate-950"
                                 >
-                                    {{ allegatiInAttesa }}
+                                    {{ numeroInAttesa(item.href) }}
                                 </span>
                             </Link>
                         </template>
@@ -314,24 +314,26 @@ const isMobileItemExpanded = (title: string) =>
                     <div class="hidden xl:flex gap-1">
                         <TooltipProvider>
                             <template v-for="item in rightNavItems" :key="item.title">
-                                <Tooltip :delay-duration="300"> <TooltipTrigger as-child>
-                                        <Button variant="ghost" size="icon" class="h-9 w-9 relative overflow-visible" :class="!item.external && isCurrentRoute(item.href) ? 'bg-accent text-accent-foreground' : ''"> <span 
-                                                v-if="item.hasBadge" 
-                                                class="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-orange-500 ring-2 ring-white dark:ring-neutral-950 pointer-events-none"
-                                            ></span>
-
-                                            <a v-if="item.external" :href="item.href" target="_blank" rel="noopener" class="flex items-center justify-center w-full h-full">
-                                                <component :is="item.icon" class="size-5 opacity-80" />
+                                <Tooltip :delay-duration="300">
+                                    <!-- Un collegamento solo, con il suo nome: prima era un collegamento dentro un pulsante, e chi usa un lettore di schermo non sapeva dove porta. -->
+                                    <TooltipTrigger as-child>
+                                        <Button as-child variant="ghost" size="icon" class="h-9 w-9 relative overflow-visible" :class="!item.external && isCurrentRoute(item.href) ? 'bg-accent text-accent-foreground' : ''">
+                                            <a v-if="item.external" :href="item.href" target="_blank" rel="noopener" :aria-label="item.title">
+                                                <component :is="item.icon" class="size-5 opacity-80" aria-hidden="true" />
                                             </a>
-                                            <Link v-else :href="item.href" class="flex items-center justify-center w-full h-full">
-                                                <component :is="item.icon" class="size-5 opacity-80" />
+                                            <Link v-else :href="item.href" :aria-label="item.hasBadge ? `${item.title}, aggiornamento disponibile` : item.title">
+                                                <span
+                                                    v-if="item.hasBadge"
+                                                    class="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-orange-500 ring-2 ring-white dark:ring-neutral-950 pointer-events-none"
+                                                ></span>
+                                                <component :is="item.icon" class="size-5 opacity-80" aria-hidden="true" />
                                             </Link>
                                         </Button>
                                     </TooltipTrigger>
                                     <TooltipContent side="bottom" :side-offset="5"> <p>
                                             {{ item.title }}
                                             <span v-if="item.hasBadge" class="ml-1 text-xs text-orange-400 font-medium">
-                                                (Update)
+                                                (aggiornamento disponibile)
                                             </span>
                                         </p>
                                     </TooltipContent>
@@ -342,7 +344,7 @@ const isMobileItemExpanded = (title: string) =>
 
                     <DropdownMenu>
                         <DropdownMenuTrigger as-child>
-                            <Button variant="ghost" size="icon" class="relative rounded-full p-1">
+                            <Button variant="ghost" size="icon" class="relative rounded-full p-1" aria-label="Il tuo profilo">
                                 <Avatar class="size-8 rounded-full ring-1 ring-transparent">
                                     <AvatarImage v-if="auth.user.avatar" :src="auth.user.avatar" />
                                     <AvatarFallback class="bg-neutral-200 dark:bg-neutral-700 font-bold">

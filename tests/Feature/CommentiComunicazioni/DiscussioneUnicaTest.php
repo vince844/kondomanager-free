@@ -25,6 +25,7 @@ use App\Notifications\Commenti\NuovoCommentoNotification;
 use Illuminate\Support\Facades\Notification;
 
 require_once __DIR__ . '/CommentiScenario.php';
+require_once __DIR__ . '/../../Support/elenchiDelPortale.php';
 
 beforeEach(function () {
     ccmPrepara($this);
@@ -37,7 +38,8 @@ function ducElenco($test, User $user, Comunicazione $c, string $porta = 'user'):
     $props = json_decode(json_encode(
         $test->actingAs($user)->get(route($porta . '.comunicazioni.index'))->assertOk()->viewData('page')['props']
     ), true);
-    $righe = $porta === 'user' ? $props['comunicazioni']['data'] : $props['comunicazioni'];
+    // Dalla 1.13.0-beta.5 l'elenco del portale è per palazzo (e per scheda): si chiede a ognuno (`tests/Support/elenchiDelPortale.php`).
+    $righe = $porta === 'user' ? righeConIContatoriDelPortale($user, 'comunicazioni') : $props['comunicazioni'];
     $riga = collect($righe)->firstWhere('id', $c->id);
     expect($riga)->not->toBeNull("La comunicazione {$c->id} non è nell'elenco di {$user->name}");
 

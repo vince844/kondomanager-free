@@ -85,7 +85,18 @@ use Illuminate\Support\Facades\Route;
  */
 
 /**
- * Tutti i nomi di rotta registrati, come insieme.
+ * Le rotte che le pagine chiamano e che il server non ha ancora.
+ *
+ * Una pagina pronta prima dei dati mette qui il nome della sua rotta, finché la rotta vera non arriva. Quando arriva, la
+ * prova qui sotto diventa rossa e la rotta esce da questa lista: nella 1.13.0-beta.5 sono arrivate `user.posizione`,
+ * «La mia posizione», e `user.assemblee.index`, la voce «Assemblee» del menu del portale.
+ *
+ * @var list<string>
+ */
+const ROTTE_IN_ARRIVO = [];
+
+/**
+ * Tutti i nomi di rotta registrati, come insieme, più le rotte in arrivo.
  *
  * @return array<string, true>
  */
@@ -98,9 +109,18 @@ function nomiDiRottaRegistrati(): array
             $noti[$nome] = true;
         }
     }
+    foreach (ROTTE_IN_ARRIVO as $nome) {
+        $noti[$nome] = true;
+    }
 
     return $noti;
 }
+
+it('una rotta «in arrivo» non è ancora sul server: quando arriva, esce dalla lista', function () {
+    $arrivate = array_values(array_filter(ROTTE_IN_ARRIVO, fn (string $nome) => Route::has($nome)));
+
+    expect($arrivate)->toBe([], 'Queste rotte adesso esistono: vanno tolte da ROTTE_IN_ARRIVO.');
+});
 
 /**
  * Toglie i commenti, perché un riconoscitore che non li distingue dal codice segnala rimandi che

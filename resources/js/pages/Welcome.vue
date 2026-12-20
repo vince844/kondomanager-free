@@ -4,121 +4,68 @@ Copyright (C) Vincenzo Vecchio — KondoManager, https://github.com/vince844/kon
 Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 -->
 <script setup lang="ts">
-import NotaDiLicenza from '@/components/NotaDiLicenza.vue';
-import { usePermission } from '@/composables/permissions';
+/**
+ * La pagina iniziale (decisioni 963 e 964): la forma 7 di `docs/design/pagina_iniziale_bozza_3.html`, in Inchiostro. La testa scura del
+ * palazzo, i riquadri del portale, la card dell'accesso e quella dello studio, il piè di pagina con la nota di licenza.
+ *
+ * - Lo studio viene da Impostazioni › Stampe; senza il nome, la pagina usa quello dell'installazione e il segno «Km».
+ * - La striscia gialla in cima la vede solo chi può scrivere i dati dello studio, quando il nome manca (`avviso_studio` dal server).
+ * - L'email dello studio arriva nascosta e si ricompone qui (decisione 966): nel sorgente della pagina non c'è.
+ */
+import { computed } from 'vue';
 import { Head, Link } from '@inertiajs/vue3';
+import { CircleAlert } from 'lucide-vue-next';
+import NotaDiLicenza from '@/components/NotaDiLicenza.vue';
+import RiquadriDelPortale from '@/components/paginaIniziale/RiquadriDelPortale.vue';
+import TestaPalazzo from '@/components/paginaIniziale/TestaPalazzo.vue';
+import { emailInChiaro, iniziali, sottotitolo, type StudioDellaPagina } from '@/lib/paginaIniziale/studio';
 
-// La stessa regola dei menu e delle email: il ruolo da solo non basta, anche un collaboratore e un ruolo con il pannello vanno lì.
-const { generateRoute } = usePermission();
+const props = defineProps<{
+    can_register: boolean;
+    nome_installazione: string;
+    studio: StudioDellaPagina;
+    area: { url: string; gestionale: boolean } | null;
+    avviso_studio: boolean;
+}>();
+
+const nome = computed(() => props.studio.nome ?? props.nome_installazione);
+const email = computed(() => emailInChiaro(props.studio.email_nascosta));
 </script>
 
 <template>
-  <Head title="Benvenuto" />
+    <Head :title="studio.nome ?? 'Benvenuto'" />
 
-  <div class="flex min-h-screen flex-col items-center bg-[#FDFDFC] p-6 text-[#1b1b18] dark:bg-[#0a0a0a] lg:justify-center lg:p-8">
-    <!-- Header con Accedi / Registrati / Dashboard -->
-    <header class="not-has-[nav]:hidden mb-6 w-full max-w-[335px] text-sm lg:max-w-4xl">
-      <nav class="flex items-center justify-end gap-4">
-        <template v-if="$page.props.auth?.user">
-          <Link
-            v-if="generateRoute('dashboard') === 'admin.dashboard'"
-            :href="route('admin.dashboard')"
-            class="inline-block rounded-sm border border-[#19140035] px-5 py-1.5 text-sm leading-normal text-[#1b1b18] hover:border-[#1915014a] dark:border-[#3E3E3A] dark:text-[#EDEDEC] dark:hover:border-[#62605b]"
-          >
-            Admin Dashboard
-          </Link>
-          <Link
-            v-else
-            :href="route('user.dashboard')"
-            class="inline-block rounded-sm border border-[#19140035] px-5 py-1.5 text-sm leading-normal text-[#1b1b18] hover:border-[#1915014a] dark:border-[#3E3E3A] dark:text-[#EDEDEC] dark:hover:border-[#62605b]"
-          >
-            Dashboard
-          </Link>
-        </template>
-
-        <template v-else>
-          <Link
-            :href="route('login')"
-            class="inline-block rounded-sm border border-[#19140035] px-5 py-1.5 text-sm leading-normal text-[#1b1b18] hover:border-[#1915014a] dark:border-[#3E3E3A] dark:text-[#EDEDEC] dark:hover:border-[#62605b]"
-          >
-            Accedi
-          </Link>
-          <Link
-            v-if="$page.props.can_register"
-            :href="route('register')"
-            class="inline-block rounded-sm border border-[#19140035] px-5 py-1.5 text-sm leading-normal text-[#1b1b18] hover:border-[#1915014a] dark:border-[#3E3E3A] dark:text-[#EDEDEC] dark:hover:border-[#62605b]"
-          >
-            Registrati
-          </Link>
-        </template>
-      </nav>
-    </header>
-
-    <!-- Contenuto principale -->
-    <div class="duration-750 starting:opacity-0 flex w-full items-center justify-center opacity-100 transition-opacity lg:grow">
-      <main class="flex w-full max-w-[335px] flex-col-reverse overflow-hidden rounded-lg lg:max-w-4xl lg:flex-row">
-        
-        <!-- Testo a sinistra -->
-        <div class="flex-1 rounded-bl-lg rounded-br-lg bg-white p-6 pb-12 text-[13px] leading-[20px] shadow-[inset_0px_0px_0px_1px_rgba(26,26,0,0.16)] dark:bg-[#161615] dark:text-[#EDEDEC] dark:shadow-[inset_0px_0px_0px_1px_#fffaed2d] lg:rounded-br-none lg:rounded-tl-lg lg:p-10">
-          <h1 class="mb-1 font-medium text-lg">Per iniziare</h1>
-          <p class="mb-4 text-[#706f6c] dark:text-[#A1A09A]">
-            KondoManager è un software di gestione condominiale open source gratuito, progettato per semplificare l'amministrazione dei condomini.
-          </p>
-
-          <ul class="mb-6 space-y-4">
-            <li class="flex items-start gap-4">
-              <span class="mt-1 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-[#e3e3e0] bg-white dark:border-[#3E3E3A] dark:bg-[#161615]">
-                <span class="h-2 w-2 rounded-full bg-[#dbdbd7] dark:bg-[#3E3E3A]" />
-              </span>
-              <span>
-                Leggi la
-                <a href="https://www.kondomanager.com/docs" target="_blank" class="font-medium text-[#f53003] underline underline-offset-4 dark:text-[#FF4433]">
-                  Documentazione <span class="ml-1 inline-block">↗</span>
-                </a>
-              </span>
-            </li>
-            <li class="flex items-start gap-4">
-              <span class="mt-1 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-[#e3e3e0] bg-white dark:border-[#3E3E3A] dark:bg-[#161615]">
-                <span class="h-2 w-2 rounded-full bg-[#dbdbd7] dark:bg-[#3E3E3A]" />
-              </span>
-              <span>
-                Guarda i tutorial su
-                <a href="https://www.youtube.com/@Kondomanager" target="_blank" class="font-medium text-[#f53003] underline underline-offset-4 dark:text-[#FF4433]">
-                  YouTube <span class="ml-1 inline-block">↗</span>
-                </a>
-              </span>
-            </li>
-          </ul>
-
-          <div class="flex gap-3">
-            <Link
-              :href="route('login')"
-              class="inline-block rounded-sm border border-black bg-[#1b1b18] px-6 py-2.5 text-sm font-medium text-white hover:bg-black dark:border-[#eeeeec] dark:bg-[#eeeeec] dark:text-[#1C1C1A] dark:hover:bg-white"
-            >
-              Accedi al portale
-            </Link>
-          </div>
-
-          <!-- Mini-footer interno alla card -->
-          <div class="mt-8 border-t border-[#1914001a] pt-5 dark:border-[#3E3E3A]">
-            <NotaDiLicenza />
-          </div>
+    <div data-pagina-iniziale class="flex min-h-svh flex-col bg-slate-50 text-foreground dark:bg-zinc-950">
+        <div
+            v-if="avviso_studio"
+            data-avviso-studio
+            class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-[12.5px] text-amber-800 sm:px-8 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-300"
+        >
+            <span class="flex items-center gap-2">
+                <CircleAlert class="size-3.5 shrink-0" aria-hidden="true" />
+                Questa pagina mostra il nome e i recapiti dello studio, e non li hai ancora scritti. La vede così chi non è entrato.
+            </span>
+            <Link :href="route('impostazioni.stampe')" class="font-semibold underline-offset-[3px] hover:underline">Impostazioni › Stampe</Link>
         </div>
 
-        <!-- Logo a destra (o sopra su mobile) -->
-        <div class="relative -mb-px aspect-[335/376] w-full shrink-0 overflow-hidden rounded-t-lg bg-transparent lg:-ml-px lg:mb-0 lg:aspect-auto lg:w-[438px] lg:rounded-r-lg lg:rounded-t-none">
-          <img
-            src="../../../public/2667867.png"
-            alt="KondoManager"
-            class="w-full max-w-none object-contain drop-shadow-xl"
-          />
-          <!-- Bordo sottile come nell'originale -->
-          <div class="pointer-events-none absolute inset-0 rounded-t-lg shadow-[inset_0px_0px_0px_1px_rgba(26,26,0,0.16)] dark:shadow-[inset_0px_0px_0px_1px_rgba(255,255,255,0.08)] lg:rounded-r-lg lg:rounded-t-none" />
-        </div>
-      </main>
+        <TestaPalazzo
+            :nome="nome"
+            :sottotitolo="sottotitolo(studio)"
+            :iniziali="iniziali(studio.nome)"
+            :logo-url="studio.nome ? studio.logo_url : null"
+            :registrazioni-aperte="can_register"
+            :area="area"
+        />
+
+        <main class="flex-1">
+            <RiquadriDelPortale :studio="studio" :email="email" :registrazioni-aperte="can_register" :con-accesso="!area" />
+        </main>
+
+        <footer class="border-t border-border bg-card">
+            <div class="mx-auto flex w-full max-w-6xl flex-col gap-2 px-4 py-3.5 text-xs text-muted-foreground sm:px-8 md:flex-row md:items-center md:justify-between">
+                <span v-if="studio.nome" data-piede-studio>{{ studio.nome }}<template v-if="studio.partita_iva"> · P. IVA {{ studio.partita_iva }}</template></span>
+                <NotaDiLicenza class="md:ml-auto" />
+            </div>
+        </footer>
     </div>
-
-    <div class="h-14.5 hidden lg:block"></div>
-  </div>
-
 </template>

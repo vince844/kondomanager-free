@@ -121,7 +121,7 @@ describe('il cruscotto del gestionale — le risposte ai compiti chiedono «Modi
 
         expect(testo()).toContain('Il giorno va nell\'agenda.');
         expect(testo()).toContain('Il compito tiene il suo giorno (la scadenza): nell\'agenda trovi il promemoria.');
-        expect((document.body.querySelector('[data-testid="giorno"]') as HTMLInputElement).min).toBe('2026-10-29');
+        expect(document.body.querySelector('[data-testid="giorno"]')!.textContent).toContain('29/10/2026');
         (document.body.querySelector('[data-testid="conferma"]') as HTMLButtonElement).click();
         expect(inertia.post).toHaveBeenCalledWith('/admin.inbox.risposta', { tipo: 'ricordamelo', giorno: '2026-10-29', nota: '' }, expect.anything());
         expect(inertia.patch).not.toHaveBeenCalled();

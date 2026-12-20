@@ -15,6 +15,7 @@ use App\Support\Commenti\RegoleCommenti;
 use Illuminate\Support\Facades\Notification;
 
 require_once __DIR__ . '/CommentiPaginaScenario.php';
+require_once __DIR__ . '/../../Support/elenchiDelPortale.php';
 
 beforeEach(function () {
     ccmPrepara($this);
@@ -70,9 +71,8 @@ test('dopo, il condòmino lo vede nella scheda e i contatori dell\'elenco lo con
     $sc = cpScenario($this);
     $c = $sc['c'];
     $id = ccmCommentoSalvato($c, $this->lucia, 'Per Borea: nascosto per errore', $this->borea, null, 'nascosto');
-    $contatore = fn () => json_decode(json_encode(
-        $this->actingAs($this->lucia)->get(route('user.comunicazioni.index'))->assertOk()->viewData('page')['props']
-    ), true)['comunicazioni']['data'];
+    // Dalla 1.13.0-beta.5 l'elenco del portale è per palazzo: si chiede a ognuno (`tests/Support/elenchiDelPortale.php`).
+    $contatore = fn () => righeConIContatoriDelPortale($this->lucia, 'comunicazioni');
     $riga = fn () => collect($contatore())->firstWhere('id', $c->id)['contatori']['commenti'];
     $visibili = fn () => collect(ccmDiscussione(ccmScheda($this, $this->lucia, $c), ccmChiaveUnica())['commenti'])->pluck('id')->all();
 

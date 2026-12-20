@@ -14,6 +14,7 @@ import { ref } from 'vue';
 import { Link } from '@inertiajs/vue3';
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Coins, Lock, X } from 'lucide-vue-next';
+import { CROCETTA } from '@/lib/finestre/pulsanti';
 
 export interface GestioneDaRendereIncassabile {
     gestione_id: number;
@@ -68,10 +69,7 @@ const dopoLaChiusura = (evento: Event) => {
                         <div class="shrink-0 rounded-lg bg-amber-100 p-1.5 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300"><Coins class="h-4 w-4" /></div>
                         <SheetTitle class="text-base font-bold text-slate-900 dark:text-white">Saldi iniziali non ancora in un piano rate</SheetTitle>
                     </div>
-                    <SheetClose data-testid="chiudi-cassetto-saldi"
-                        class="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-bold text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200">
-                        <X class="h-4 w-4" /> Chiudi
-                    </SheetClose>
+                    <SheetClose data-testid="chiudi-cassetto-saldi" :class="CROCETTA"><X class="size-4" aria-hidden="true" /><span class="sr-only">Chiudi</span></SheetClose>
                 </div>
                 <SheetDescription class="mt-1 text-xs text-slate-500 dark:text-slate-400">{{ sottotitolo }}</SheetDescription>
             </SheetHeader>

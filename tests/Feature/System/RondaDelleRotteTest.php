@@ -167,6 +167,8 @@ function rondaScenario(\Tests\TestCase $t): array
             'allegato' => $documento->id,
             'categoria' => $categoria->id,
             'categoriaDocumento' => $categoria->id,
+            // Le categorie dell'agenda (Coda 936): una dello studio, che si modifica e si elimina.
+            'categoriaEvento' => \App\Models\CategoriaEvento::query()->create(['name' => 'Giardino', 'description' => ''])->id,
             'evento' => $evento->id,
             'fornitore' => (int) (DB::table('fornitori')->value('id') ?? RONDA_ASSENTE),
             'user' => $bersaglio->id,
@@ -191,7 +193,7 @@ function rondaValori(array $scenario): array
     $assenti = [
         'verbaleDellAssemblea', 'invio', 'fattura', 'versione', 'scrittura', 'delibera', 'delega', 'accordo', 'modello', 'pagamento',
         'saldo', 'rigaDiNomina', 'dispensa', 'subentro', 'memo', 'palazzina', 'scala', 'carta', 'delegaRicevuta', 'riga', 'addebito',
-        'seduta', 'budgetMovement', 'regola', 'volta', 'cosa', 'task', 'testo', 'batch', 'inviti', 'condominio_id',
+        'seduta', 'budgetMovement', 'regola', 'volta', 'cosa', 'task', 'testo', 'batch', 'inviti', 'condominio_id', 'incasso',
     ];
 
     return array_merge(

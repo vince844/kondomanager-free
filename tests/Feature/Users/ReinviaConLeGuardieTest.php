@@ -14,7 +14,7 @@
  *
  * Cosa NON copre: chi può reinvitare chi per la portata (`PrivilegiUtentiTest.php`, `PorteLateraliTest.php`,
  * `ChiPuoToccareChiTest.php`); i dispositivi dell'utente reinvitato (`ReinviaTest.php`); il menù della riga
- * (`resources/js/components/users/DataTableRowActions.test.ts`).
+ * (`resources/js/components/utenti/CardUtente.test.ts`).
  */
 
 use App\Enums\Role as RoleEnum;
@@ -42,7 +42,7 @@ function reinviaGuardieUtente(string $ruolo): User
     return $user->fresh();
 }
 
-/** «Reinvita» come lo manda il menù della riga (`DataTableRowActions.vue`). */
+/** «Reinvita» come lo manda la conferma dell'elenco (`pages/utenti/ElencoUtenti.vue`). */
 function reinviaGuardieChiama($test, User $chi, User $bersaglio)
 {
     return $test->actingAs($chi)->from(route('utenti.index'))->postJson(route('utenti.reinvite', ['email' => $bersaglio->email]), ['email' => $bersaglio->email]);

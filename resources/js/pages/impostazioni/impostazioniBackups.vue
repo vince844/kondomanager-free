@@ -8,28 +8,28 @@ import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3'
 import AppLayout from '@/layouts/AppLayout.vue'
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import axios from 'axios'
-import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardFooter } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
+import { NumberField, NumberFieldContent, NumberFieldDecrement, NumberFieldIncrement, NumberFieldInput } from '@/components/ui/number-field'
 import { Switch } from '@/components/ui/switch'
-import { Badge } from '@/components/ui/badge'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { ARANCIO, CARD, CONTENUTO, CORPO, GRUPPO, PICCOLO, PIEDE, PRINCIPALE, PULSANTE, PULSANTI, RIEPILOGO, TESTA, TITOLO_GRUPPO } from '@/components/assemblee/verbale/finestra'
-import PageHeaderGuide from '@/components/PageHeaderGuide.vue'
+import { ARANCIO, CONTENUTO, CORPO, GRUPPO, PIEDE, PULSANTI, RIEPILOGO, TESTA, TITOLO_GRUPPO } from '@/components/assemblee/verbale/finestra'
+import { AVVISO, CAMPO, PULSANTE_CHIARO, PULSANTE_NERO, RIGA, RIQUADRO, SOPRA_INTERRUTTORE, SPIEGAZIONE_RIGA, TESTA_RIQUADRO, TITOLO_RIGA }
+  from '@/components/impostazioni/caselle/classi'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import { richiediConferma } from '@/composables/useConfermaPassword'
 import Alert from '@/components/Alert.vue'
+import StoriaDellaScheda from '@/components/registroModifiche/StoriaDellaScheda.vue'
+import SuggerimentoDellaI from '@/components/assemblee/convocazione/SuggerimentoDellaI.vue'
 import BackupGuide from '@/components/guides/BackupGuide.vue'
-import { Separator } from '@/components/ui/separator'
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog'
 import { trans, transChoice } from 'laravel-vue-i18n'
-import type { BreadcrumbItem } from '@/types'
-import type { BackupItem, BackupPreflight } from '@/types/backups'
+import type { BackupItem, BackupPreflight, PreflightCheck } from '@/types/backups'
 import {
-  DatabaseBackup, FileArchive, ShieldAlert, ArchiveRestore, Trash2,
-  Copy, Check, CheckCircle2, AlertCircle, Loader2, XCircle, Play, BookOpen,
-  Lock, AlertTriangle, Database, Eye, EyeOff, History, Minus, Plus, RotateCcw, ChevronDown, Pencil
+  AlertCircle, AlertTriangle, BookOpen, Check, CheckCircle2, ChevronDown, ChevronLeft, Copy, Database, DatabaseBackup,
+  Download, Eye, EyeOff, FileArchive, History, Info, Loader2, Lock, Pencil, Play, RotateCcw, Trash2, X,
+  XCircle,
 } from 'lucide-vue-next'
+import { PULSANTE_SCURO } from '@/lib/finestre/pulsanti'
 
 const showGuide = ref(false)
 
@@ -45,39 +45,51 @@ const props = defineProps<{
 const page = usePage()
 const flashMessage = computed(() => (page.props as any).flash?.message)
 
-// computed (non const): al primo render le traduzioni potrebbero non essere
-// ancora caricate e trans() restituirebbe la chiave raw
-const breadcrumbs = computed<BreadcrumbItem[]>(() => [
-  {
-    title: trans('impostazioni.label.settings'),
-    href: '/impostazioni',
+/**
+ * I testi nuovi della grafica nuova (decisione 1043), in italiano: il gestionale è solo in italiano. Le scritte di prima restano nel file di
+ * lingua; qui non c'è `trans()`, perché fuori da `computed()` le traduzioni si congelerebbero.
+ */
+const TESTI = {
+  conferme: { interrompi: 'Interrompi' },
+  card: {
+    ultimo: "L'ultimo backup",
+    nessuno: 'Nessuno',
+    nessunoNota: 'Il primo si crea qui sotto.',
+    altraPagina: "È nella prima pagina dell'elenco.",
+    sulServer: 'Sul server',
+    tiene: (n: number) => (n === 1 ? 'ne tiene 1: il più vecchio si cancella da solo' : `ne tiene ${n}: i più vecchi si cancellano da soli`),
+    password: 'La password dei backup',
+    impostata: 'Impostata',
+    nonImpostata: 'Non impostata',
+    notaImpostata: 'i backup protetti si aprono solo con lei',
+    notaNonImpostata: 'i backup si aprono senza password',
+    nonDisponibile: 'Non disponibile',
+    notaNonDisponibile: 'questo server non sa cifrare gli archivi',
   },
-  {
-    title: trans('impostazioni.dialogs.backups_settings_title'),
-    href: '/impostazioni/backups',
+  nuovo: {
+    testa: 'Meglio quando nessuno sta registrando pagamenti o caricando documenti.',
+    esempioTipo: "Esempio: prima di chiudere l'esercizio basta «Solo database»; per portare lo studio su un altro server serve «Completo».",
   },
-])
-
-const pageGuides = computed(() => [
-  {
-    title: trans('impostazioni.guides.backup_content_title'),
-    description: trans('impostazioni.guides.backup_content_desc'),
-    icon: FileArchive,
-    colorVariant: 'blue' as const
+  requisiti: { pronto: 'Il server è pronto.' },
+  impronta: { copia: "Copia l'impronta SHA-256", copiata: 'Impronta copiata' },
+  // Nell'elenco, accanto allo stato: «Completo» accanto a «Completato» si leggerebbe male (decisione 1073).
+  elenco: { completo: 'Backup completo' },
+  impostazioni: {
+    titolo: 'Le impostazioni dei backup',
+    testa: 'Il numero si salva con «Salva impostazioni»; la password dalla sua finestra.',
+    niente: 'Niente da salvare.',
+    unoInMeno: 'Uno in meno',
+    unoInPiu: 'Uno in più',
   },
-  {
-    title: trans('impostazioni.guides.backup_security_title'),
-    description: trans('impostazioni.guides.backup_security_desc'),
-    icon: ShieldAlert,
-    colorVariant: 'amber' as const
+  finestraPassword: {
+    imposta: 'Imposta la password dei backup',
+    cambia: 'Cambia la password dei backup',
+    gruppo: 'La password nuova',
+    riepilogo: 'Vale per i backup protetti che crei da adesso.',
+    riepilogoCambia: 'Vale per i backup protetti che crei da adesso: quelli già fatti si aprono con la password di quando sono nati.',
+    salva: 'Salva la password',
   },
-  {
-    title: trans('impostazioni.guides.backup_restore_title'),
-    description: trans('impostazioni.guides.backup_restore_desc'),
-    icon: ArchiveRestore,
-    colorVariant: 'emerald' as const
-  }
-])
+}
 
 /* ------------------------------------------------------------------
  | Esecuzione a step con polling sequenziale
@@ -538,7 +550,7 @@ async function abortRestore() {
  | arriva mai al client (solo il booleano backup_has_password).
  | ------------------------------------------------------------------ */
 const settingsForm = useForm({
-  retention_keep_last: props.retention_keep_last,
+  retention_keep_last: props.retention_keep_last as number | null,
   password: '',
   password_confirmation: '',
 })
@@ -576,17 +588,22 @@ const cancelEditingPassword = () => {
   settingsForm.clearErrors('password')
 }
 
+// «Salva impostazioni»: solo «Backup da conservare». La password si salva dalla sua finestra.
 const saveSettings = () => {
-  // Se il form password è aperto, la password è parte del salvataggio e
-  // va validata inline PRIMA di inviare (una password sbagliata rende
-  // irrecuperabili i backup futuri)
-  if (editingPassword.value) {
-    passwordSubmitAttempted.value = true
-    if (settingsForm.password.length < 8 || settingsForm.password_confirmation !== settingsForm.password) return
-  }
+  settingsForm
+    .transform(data => ({ retention_keep_last: data.retention_keep_last }))
+    .post(route('impostazioni.backups.settings'), { preserveScroll: true })
+}
+
+// La finestra della password: stessa rotta di prima, con il numero già salvato, così un numero cambiato
+// e non ancora salvato resta in attesa del suo «Salva impostazioni». Si controlla qui PRIMA di inviare:
+// una password sbagliata renderebbe irrecuperabili i backup futuri.
+const salvaLaPassword = () => {
+  passwordSubmitAttempted.value = true
+  if (settingsForm.password.length < 8 || settingsForm.password_confirmation !== settingsForm.password) return
 
   settingsForm
-    .transform(data => editingPassword.value ? data : { retention_keep_last: data.retention_keep_last })
+    .transform(data => ({ retention_keep_last: props.retention_keep_last, password: data.password, password_confirmation: data.password_confirmation }))
     .post(route('impostazioni.backups.settings'), {
       preserveScroll: true,
       onSuccess: () => cancelEditingPassword(),
@@ -660,590 +677,464 @@ const sottoIlNome = (backup: BackupItem) =>
 
 // Le colonne dell'elenco, per intestazione e righe. Si dispongono sulla larghezza della scheda (`@container`), non dello
 // schermo: accanto ci sono il menu e le impostazioni.
-const COLONNE = '@lg:grid @lg:grid-cols-[minmax(0,1fr)_260px] @lg:gap-3 @2xl:grid-cols-[minmax(0,1fr)_90px_260px]'
+// La dimensione non ha più una colonna: sta accanto al tipo, sotto il nome (decisione 1073).
+const COLONNE = '@lg:grid @lg:grid-cols-[minmax(0,1fr)_auto] @lg:gap-3'
 
-const statusBadgeClass = (status: string) => {
-  if (status === 'completed') return 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400'
-  if (status === 'failed') return 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-400'
-  return 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-400'
+// Lo stato è un pallino con la parola accanto, non un badge (decisione 1073): verde riuscito, rosso fallito, blu in corso.
+const colorePallino = (status: string) => {
+  if (status === 'completed') return 'bg-emerald-500'
+  if (status === 'failed') return 'bg-red-500'
+  return 'bg-blue-500'
 }
+
+/** Il tipo del backup accanto allo stato, con la dimensione quando c'è: «Solo database · 66,4 KB», «Backup completo · 10,2 MB». */
+const tipoEDimensione = (backup: BackupItem) => {
+  const tipo = backup.type === 'db_only' ? trans('impostazioni.label.backup_db_only_label') : TESTI.elenco.completo
+  return backup.size !== null && backup.size !== undefined ? `${tipo} · ${humanSize(backup.size)}` : tipo
+}
+
+/* ------------------------------------------------------------------
+ | Grafica nuova: le card, i due tipi, il server pronto
+ | ------------------------------------------------------------------ */
+// I tipi di backup, nelle due caselle; i testi sono quelli di prima, dal file di lingua.
+const tipiDiBackup = computed(() => [
+  { valore: 'full' as const, icona: FileArchive, titolo: trans('impostazioni.label.backup_type_full'), testo: trans('impostazioni.label.backup_type_full_desc') },
+  { valore: 'db_only' as const, icona: Database, titolo: trans('impostazioni.label.backup_type_db'), testo: trans('impostazioni.label.backup_type_db_desc') },
+])
+
+// L'elenco è dal più recente: l'ultimo backup riuscito è il primo completato della prima pagina.
+const primaPagina = computed(() => (props.backups?.current_page ?? 1) === 1)
+const cardUltimo = computed(() => {
+  if (!primaPagina.value) return { valore: '—', nota: TESTI.card.altraPagina }
+  const ultimo = (props.backups?.data ?? []).find((b: BackupItem) => b.status === 'completed') as BackupItem | undefined
+  if (!ultimo) return { valore: TESTI.card.nessuno, nota: TESTI.card.nessunoNota }
+
+  const tipo = ultimo.type === 'db_only' ? trans('impostazioni.label.backup_type_db') : trans('impostazioni.label.backup_type_full')
+  return {
+    valore: formatDate(ultimo.created_at),
+    nota: [tipo, humanSize(ultimo.size), ultimo.encrypted ? trans('impostazioni.label.backup_encrypted_badge') : null].filter(Boolean).join(' · '),
+  }
+})
+const quantiSulServer = computed(() => props.backups?.total ?? (props.backups?.data ?? []).length)
+const cardPassword = computed(() => {
+  if (!props.preflight.encryption_supported) return { valore: TESTI.card.nonDisponibile, nota: TESTI.card.notaNonDisponibile }
+  return hasSavedPassword.value
+    ? { valore: TESTI.card.impostata, nota: TESTI.card.notaImpostata }
+    : { valore: TESTI.card.nonImpostata, nota: TESTI.card.notaNonImpostata }
+})
+
+// Il server: una riga quando è tutto a posto, con i dettagli nella «i»; in rosso solo quello che manca.
+const requisitiMancanti = computed(() => (props.preflight.checks ?? []).filter((c: PreflightCheck) => !c.ok))
+const minuscola = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
+const NOMI_DEI_DATABASE: Record<string, string> = { mysql: 'MySQL', mariadb: 'MariaDB', sqlite: 'SQLite', pgsql: 'PostgreSQL' }
+const nomeDelDatabase = (driver: unknown) => NOMI_DEI_DATABASE[String(driver)] ?? String(driver).toUpperCase()
+const dettagliDelServer = computed(() => (props.preflight.checks ?? []).flatMap((c: PreflightCheck) => {
+  if (c.key === 'zip_extension') return [`${preflightLabel(c.key)}: ${minuscola(trans(props.preflight.encryption_supported ? 'impostazioni.label.backup_preflight_aes_supported' : 'impostazioni.label.backup_preflight_aes_unsupported'))}.`]
+  if (c.key === 'db_driver' && c.detail.driver) return [`${preflightLabel(c.key)}: ${nomeDelDatabase(c.detail.driver)}.`]
+  if (c.key === 'dir_writable' && (c.detail as { path?: string }).path) return [`${preflightLabel(c.key)}: ${(c.detail as { path?: string }).path}.`]
+  // Lo spazio su disco è già scritto accanto alla «i».
+  return []
+}).join(' '))
+const cosaManca = (c: PreflightCheck) => {
+  if (c.key === 'disk_space') return `${trans('impostazioni.label.backup_estimated_size')}: ${trans('impostazioni.label.backup_estimated_about', { size: humanSize(props.preflight.estimated_bytes) })} · ${trans('impostazioni.label.backup_free_space')}: ${humanSize(props.preflight.free_bytes)}`
+  if (c.key === 'dir_writable' && (c.detail as { path?: string }).path) return String((c.detail as { path?: string }).path)
+  if (c.key === 'db_driver' && c.detail.driver) return nomeDelDatabase(c.detail.driver)
+  return trans('impostazioni.label.backup_preflight_aes_unsupported')
+}
+
+// La finestra si chiude con «Annulla», la X o Esc: i campi si svuotano.
+const finestraDellaPassword = (aperta: boolean) => { if (!aperta) cancelEditingPassword() }
+
+// «Salva impostazioni» si accende quando il numero cambia.
+const impostazioniCambiate = computed(() => Number(settingsForm.retention_keep_last) !== props.retention_keep_last)
 </script>
 
 <template>
-  <AppLayout :breadcrumbs="[]">
+  <AppLayout :breadcrumbs="[]" sfondo="grigio">
     <Head :title="trans('impostazioni.dialogs.backups_settings_title')" />
 
-    <div class="px-4 py-6 space-y-6">
-      <PageHeaderGuide
-        :storia="{ tipo: 'impostazioni_backup' }"
-        :page-title="trans('impostazioni.dialogs.backups_settings_title')"
-        :page-subtitle="trans('impostazioni.header.backups_settings_description')"
-        :icon="DatabaseBackup"
-        :guides="pageGuides"
-        :breadcrumbs="breadcrumbs"
-        back-url="/impostazioni"
-        :back-text="trans('impostazioni.label.settings')"
-        :video-url="null"
-      >
-        <template #actions>
-          <Button variant="outline" size="sm" @click="showGuide = true" class="bg-white gap-2 text-indigo-700 hover:bg-indigo-50 hover:text-indigo-800 border-indigo-200">
-            <BookOpen class="w-4 h-4" />
-            {{ trans('impostazioni.actions.restore_guide') }}
-          </Button>
+    <div class="mx-auto w-full max-w-7xl space-y-5 px-4 pt-4 pb-8 sm:px-6 md:pt-6">
+      <h1 class="sr-only">{{ trans('impostazioni.dialogs.backups_settings_title') }}</h1>
+
+      <!-- In alto: «‹ Impostazioni» a sinistra; «Storia» e «Guida» nera, per ultima, a destra. -->
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <Link href="/impostazioni" data-azione="impostazioni" :class="PULSANTE_CHIARO">
+          <ChevronLeft class="size-3.5 shrink-0" aria-hidden="true" />
+          <span>{{ trans('impostazioni.label.settings') }}</span>
+        </Link>
+        <div
+          class="sm:min-h-[38px] flex flex-wrap items-center justify-end gap-2 [&_button[data-testid='pulsante-storia']]:h-[30px] [&_button[data-testid='pulsante-storia']]:rounded-lg [&_button[data-testid='pulsante-storia']]:border-neutral-300 [&_button[data-testid='pulsante-storia']]:dark:border-neutral-700 [&_button[data-testid='pulsante-storia']]:dark:bg-neutral-800 [&_button[data-testid='pulsante-storia']]:dark:hover:bg-neutral-700 [&_button[data-testid='pulsante-storia']]:bg-card [&_button[data-testid='pulsante-storia']]:px-2.5 [&_button[data-testid='pulsante-storia']]:text-xs [&_button[data-testid='pulsante-storia']]:font-semibold [&_button[data-testid='pulsante-storia']]:text-foreground [&_button[data-testid='pulsante-storia']]:shadow-2xs [&_button[data-testid='pulsante-storia']]:hover:bg-muted/70"
+        >
+          <StoriaDellaScheda tipo="impostazioni_backup" />
+          <button type="button" data-azione="guida" :class="PULSANTE_NERO" @click="showGuide = true">
+            <BookOpen class="size-3.5 shrink-0" aria-hidden="true" />
+            <span>Guida</span>
+          </button>
+        </div>
+      </div>
+
+      <Alert v-if="flashMessage" :message="flashMessage.message" :type="flashMessage.type" />
+      <Alert v-if="localSuccess" :message="localSuccess" type="success" />
+      <Alert v-if="localError" :message="localError" type="error" />
+
+      <!-- Le card in alto: l'ultimo backup, quanti ne restano sul server, la password. Dati che la pagina ha già. -->
+      <div class="grid gap-3 sm:grid-cols-3" data-testid="card-dei-backup">
+        <div :class="[RIQUADRO, 'min-w-0 px-4 py-3.5']" data-card="ultimo">
+          <p class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><History class="size-3.5 shrink-0" aria-hidden="true" /> {{ TESTI.card.ultimo }}</p>
+          <p class="mt-1 truncate text-lg font-semibold tabular-nums" data-valore>{{ cardUltimo.valore }}</p>
+          <p class="text-[13px] leading-snug text-muted-foreground">{{ cardUltimo.nota }}</p>
+        </div>
+        <div :class="[RIQUADRO, 'min-w-0 px-4 py-3.5']" data-card="sul-server">
+          <p class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><FileArchive class="size-3.5 shrink-0" aria-hidden="true" /> {{ TESTI.card.sulServer }}</p>
+          <p class="mt-1 text-lg font-semibold tabular-nums" data-valore>{{ quantiSulServer }}</p>
+          <p class="text-[13px] leading-snug text-muted-foreground">{{ TESTI.card.tiene(props.retention_keep_last) }}</p>
+        </div>
+        <div :class="[RIQUADRO, 'min-w-0 px-4 py-3.5']" data-card="password">
+          <p class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><Lock class="size-3.5 shrink-0" aria-hidden="true" /> {{ TESTI.card.password }}</p>
+          <p class="mt-1 text-lg font-semibold" data-valore>{{ cardPassword.valore }}</p>
+          <p class="text-[13px] leading-snug text-muted-foreground">{{ cardPassword.nota }}</p>
+        </div>
+      </div>
+
+      <!-- Un backup nuovo: che cosa salva, la protezione, la descrizione; in fondo il server pronto e «Crea backup». -->
+      <section :class="RIQUADRO" data-testid="crea-backup">
+        <div :class="TESTA_RIQUADRO">
+          <h2 class="text-sm font-semibold text-foreground">{{ trans('impostazioni.label.backup_create_title') }}</h2>
+          <p class="text-xs text-muted-foreground">{{ TESTI.nuovo.testa }}</p>
+        </div>
+
+        <template v-if="!isRunning(running)">
+          <div :class="[RIGA, 'border-t border-border']" data-riga="tipo">
+            <div class="mb-2 flex items-center gap-1.5">
+              <span :class="TITOLO_RIGA">{{ trans('impostazioni.label.backup_type_title') }}</span>
+              <SuggerimentoDellaI :testo="TESTI.nuovo.esempioTipo" testid="info-tipo-di-backup" />
+            </div>
+            <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2" role="radiogroup" :aria-label="trans('impostazioni.label.backup_type_title')">
+              <button
+                v-for="t in tipiDiBackup" :key="t.valore" type="button" role="radio" :aria-checked="backupType === t.valore" :data-testid="`tipo-${t.valore}`"
+                :class="['flex items-start gap-2.5 rounded-lg border bg-card px-3 py-2.5 text-left transition-colors',
+                  backupType === t.valore ? 'border-foreground ring-1 ring-foreground' : 'border-border hover:bg-muted/40']"
+                @click="backupType = t.valore"
+              >
+                <component :is="t.icona" class="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <span class="min-w-0">
+                  <b class="block text-[13px] font-semibold text-foreground">{{ t.titolo }}</b>
+                  <span class="mt-0.5 block text-xs leading-snug text-muted-foreground">{{ t.testo }}</span>
+                </span>
+              </button>
+            </div>
+            <p v-if="props.documenti_esterni" :class="[AVVISO, 'mt-2.5']" data-testid="documenti-esterni">
+              <Info class="mt-px size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <span>{{ trans('impostazioni.label.backup_documenti_esterni') }}</span>
+            </p>
+          </div>
+
+          <div v-if="preflight.encryption_supported" :class="[RIGA, 'border-t border-border']" data-riga="protezione">
+            <div :class="SOPRA_INTERRUTTORE">
+              <label for="interruttore-protezione" :class="[TITOLO_RIGA, hasSavedPassword ? '' : 'text-muted-foreground']">{{ trans('impostazioni.label.backup_protect_toggle') }}</label>
+              <Switch id="interruttore-protezione" v-model="protectWithPassword" size="sm" :disabled="!hasSavedPassword" />
+            </div>
+            <p :class="[SPIEGAZIONE_RIGA, 'mt-0.5']">{{ hasSavedPassword ? trans('impostazioni.label.backup_protect_card_desc') : trans('impostazioni.label.backup_protect_no_password_hint') }}</p>
+          </div>
+
+          <div :class="[RIGA, 'border-t border-border']" data-riga="descrizione">
+            <label for="descrizione-del-backup" :class="[TITOLO_RIGA, 'mb-1.5 block']">{{ trans('impostazioni.label.backup_description_optional') }}</label>
+            <Input
+              id="descrizione-del-backup"
+              v-model="descrizione"
+              maxlength="200"
+              autocomplete="off"
+              :class="CAMPO"
+              :placeholder="trans('impostazioni.placeholder.backup_description')"
+            />
+            <div class="mt-1 flex items-start justify-between gap-3 text-xs">
+              <p v-if="descrizioneErrore" class="flex min-w-0 items-center gap-1 text-red-600 dark:text-red-400">
+                <AlertCircle class="size-3.5 shrink-0" />
+                <span data-testid="errore-della-descrizione">{{ descrizioneErrore }}</span>
+              </p>
+              <span class="ml-auto shrink-0 tabular-nums text-muted-foreground">{{ descrizione.length }}/200</span>
+            </div>
+          </div>
         </template>
-      </PageHeaderGuide>
 
-      <div v-if="flashMessage" class="py-2">
-        <Alert :message="flashMessage.message" :type="flashMessage.type" />
-      </div>
-      <div v-if="props.documenti_esterni" class="py-2">
-        <Alert :message="trans('impostazioni.label.backup_documenti_esterni')" type="info" />
-      </div>
-      <div v-if="localSuccess" class="py-2">
-        <Alert :message="localSuccess" type="success" />
-      </div>
-      <div v-if="localError" class="py-2">
-        <Alert :message="localError" type="error" />
-      </div>
+        <!-- Il backup in corso: la fase e la barra; la pagina va lasciata aperta. -->
+        <div v-else :class="[RIGA, 'border-t border-border']" data-riga="in-corso">
+          <div class="mb-1.5 flex items-center justify-between gap-3 text-xs text-muted-foreground">
+            <span class="flex min-w-0 items-center gap-2">
+              <Loader2 class="size-3.5 shrink-0 animate-spin" />
+              <span class="truncate">{{ phaseLabel(running!.status) }}<template v-if="running!.progress?.detail"> ({{ running!.progress.detail }})</template></span>
+            </span>
+            <span class="font-semibold tabular-nums text-foreground">{{ progressPercent }}%</span>
+          </div>
+          <div class="h-2 w-full overflow-hidden rounded-full bg-muted">
+            <div class="h-full rounded-full bg-foreground transition-all duration-500" :style="{ width: `${progressPercent}%` }" />
+          </div>
+          <p :class="[SPIEGAZIONE_RIGA, 'mt-2']">{{ trans('impostazioni.label.backup_in_progress_help') }}</p>
+        </div>
 
-      <!-- Requisiti di sistema (preflight) -->
-      <Card>
-        <CardContent class="pt-6">
-          <h3 class="text-sm font-semibold mb-4 flex items-center gap-2">
-            <CheckCircle2 class="w-4 h-4 text-muted-foreground" />
-            {{ trans('impostazioni.label.backup_preflight_title') }}
-          </h3>
-
-          <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div
-              v-for="check in preflight.checks"
-              :key="check.key"
-              class="flex items-start gap-2 rounded-lg border p-3"
-              :class="check.ok ? 'border-emerald-200 bg-emerald-50/50 dark:border-emerald-900 dark:bg-emerald-950/20' : 'border-red-200 bg-red-50/50 dark:border-red-900 dark:bg-red-950/20'"
+        <!-- In fondo: se il server è pronto (o che cosa manca), e «Crea backup». -->
+        <div class="flex flex-col gap-2.5 rounded-b-xl border-t border-border bg-muted/30 px-4 py-3 sm:flex-row sm:items-center md:px-5" data-testid="barra-crea">
+          <div class="min-w-0 flex-1 text-xs leading-snug" data-testid="requisiti">
+            <p v-if="requisitiMancanti.length === 0" class="flex items-start gap-1.5 text-muted-foreground">
+              <CheckCircle2 class="mt-px size-3.5 shrink-0 text-foreground" aria-hidden="true" />
+              <span>
+                <span class="font-semibold text-foreground">{{ TESTI.requisiti.pronto }}</span>
+                {{ trans('impostazioni.label.backup_estimated_size') }}: {{ trans('impostazioni.label.backup_estimated_about', { size: humanSize(preflight.estimated_bytes) }) }}<template v-if="preflight.free_bytes !== null && preflight.free_bytes !== undefined"> · {{ trans('impostazioni.label.backup_free_space') }}: {{ humanSize(preflight.free_bytes) }}</template>
+              </span>
+              <SuggerimentoDellaI :testo="dettagliDelServer" testid="info-requisiti" />
+            </p>
+            <ul v-else class="space-y-1" data-testid="requisiti-mancanti">
+              <li v-for="check in requisitiMancanti" :key="check.key" class="flex items-start gap-1.5 text-red-700 dark:text-red-400">
+                <AlertCircle class="mt-px size-3.5 shrink-0" aria-hidden="true" />
+                <span><b class="font-semibold">{{ preflightLabel(check.key) }}:</b> {{ cosaManca(check) }}</span>
+              </li>
+            </ul>
+          </div>
+          <div class="flex shrink-0 flex-wrap gap-2">
+            <template v-if="isRunning(running)">
+              <button v-if="!polling" type="button" :class="PULSANTE_CHIARO" data-azione="riprendi-backup" @click="pump">
+                <Play class="size-3.5 shrink-0" aria-hidden="true" />
+                {{ trans('impostazioni.actions.resume_backup') }}
+              </button>
+              <button type="button" :class="[PULSANTE_CHIARO, 'text-red-700 dark:text-red-400']" data-azione="annulla-backup" @click="askDelete(running!)">
+                <XCircle class="size-3.5 shrink-0" aria-hidden="true" />
+                {{ trans('impostazioni.actions.cancel_backup') }}
+              </button>
+            </template>
+            <button
+              v-else
+              type="button"
+              :class="PULSANTE_NERO"
+              data-azione="crea-backup"
+              :disabled="creating || !(backupType === 'db_only' ? preflight.ok_db_only : preflight.ok)"
+              @click="createBackup"
             >
-              <CheckCircle2 v-if="check.ok" class="w-4 h-4 mt-0.5 shrink-0 text-emerald-600" />
-              <AlertCircle v-else class="w-4 h-4 mt-0.5 shrink-0 text-red-600" />
+              <Loader2 v-if="creating" class="size-3.5 shrink-0 animate-spin" />
+              <DatabaseBackup v-else class="size-3.5 shrink-0" />
+              {{ trans('impostazioni.actions.create_backup') }}
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- L'elenco: dal più recente; le azioni hanno la scritta. Scorre dentro il riquadro. -->
+      <section :class="[RIQUADRO, '@container w-full min-w-0 overflow-hidden']" data-testid="elenco-dei-backup">
+        <div :class="TESTA_RIQUADRO">
+          <h2 class="text-sm font-semibold text-foreground">{{ trans('impostazioni.label.backup_list_title') }}</h2>
+          <p class="text-xs text-muted-foreground">{{ trans('impostazioni.label.backup_list_help') }}</p>
+        </div>
+
+        <div v-if="unBackupInCorso && tableBackups.some((b: BackupItem) => b.status === 'completed')" class="border-t border-border px-4 py-3 md:px-5">
+          <div :class="ARANCIO">
+            <AlertTriangle class="mt-px size-3.5 shrink-0" />
+            <p data-testid="backup-in-corso">{{ trans('impostazioni.restore_engine.backup_running') }}</p>
+          </div>
+        </div>
+
+        <div role="table" :aria-label="trans('impostazioni.label.backup_list_title')" class="max-h-[420px] overflow-y-auto border-t border-border">
+          <div role="row" :class="COLONNE" class="sticky top-0 z-10 hidden border-b border-border bg-muted px-4 py-2 text-xs font-medium text-muted-foreground md:px-5">
+            <span role="columnheader">{{ trans('impostazioni.label.backup_column') }}</span>
+            <span role="columnheader" class="text-right">{{ trans('impostazioni.label.backup_actions') }}</span>
+          </div>
+
+          <!-- La riga del backup in corso -->
+          <div v-if="isRunning(running)" role="row" :class="COLONNE" class="space-y-2 border-b border-border bg-muted/40 px-4 py-3 @lg:space-y-0 md:px-5">
+            <div role="cell" class="min-w-0">
+              <p class="break-words text-sm font-semibold text-foreground" data-testid="titolo-del-backup">{{ nomeDelBackup(running!) }}</p>
+              <p v-if="sottoIlNome(running!)" class="break-words text-xs text-muted-foreground">{{ sottoIlNome(running!) }}</p>
+              <div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                <span class="inline-flex items-center gap-1.5 font-medium whitespace-nowrap text-foreground" data-testid="stato-del-backup">
+                  <Loader2 class="size-3 animate-spin text-blue-500" aria-hidden="true" />
+                  {{ phaseLabel(running!.status) }}
+                </span>
+                <span class="inline-flex items-center gap-1 whitespace-nowrap" data-testid="tipo-del-backup">
+                  <component :is="running!.type === 'db_only' ? Database : FileArchive" class="size-3 shrink-0" aria-hidden="true" />{{ tipoEDimensione(running!) }}
+                </span>
+                <span v-if="running!.encrypted" class="inline-flex items-center gap-1"><Lock class="size-3" />{{ trans('impostazioni.label.backup_encrypted_badge') }}</span>
+              </div>
+              <div class="mt-2 flex max-w-[260px] items-center gap-2">
+                <div class="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
+                  <div class="h-full rounded-full bg-foreground transition-all duration-500" :style="{ width: `${progressPercent}%` }" />
+                </div>
+                <span class="text-xs font-semibold tabular-nums text-foreground">{{ progressPercent }}%</span>
+              </div>
+            </div>
+            <div role="cell" class="flex flex-wrap gap-1.5 @lg:flex-nowrap @lg:justify-end" data-testid="azioni-del-backup">
+              <button
+                type="button"
+                :class="[PULSANTE_CHIARO, 'text-red-700 dark:text-red-400']"
+                :aria-label="`${trans('impostazioni.actions.cancel_backup')} — ${nomeDelBackup(running!)}`"
+                data-testid="annulla-dalla-riga"
+                @click="askDelete(running!)"
+              >{{ trans('impostazioni.actions.cancel_backup') }}</button>
+            </div>
+          </div>
+
+          <div v-for="backup in tableBackups" :key="backup.uuid" role="row" :class="COLONNE" class="space-y-2 border-b border-border px-4 py-3 last:border-b-0 @lg:space-y-0 md:px-5">
+            <div role="cell" class="min-w-0">
+              <p class="break-words text-sm font-semibold text-foreground" data-testid="titolo-del-backup">{{ nomeDelBackup(backup) }}</p>
+              <p class="break-words text-xs text-muted-foreground">
+                {{ sottoIlNome(backup) }}
+              </p>
+              <div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                <span class="inline-flex items-center gap-1.5 font-medium whitespace-nowrap text-foreground" data-testid="stato-del-backup">
+                  <span class="size-1.5 shrink-0 rounded-full" :class="colorePallino(backup.status)" aria-hidden="true" />{{ phaseLabel(backup.status) }}
+                </span>
+                <span class="inline-flex items-center gap-1 whitespace-nowrap tabular-nums" data-testid="tipo-del-backup">
+                  <component :is="backup.type === 'db_only' ? Database : FileArchive" class="size-3 shrink-0" aria-hidden="true" />{{ tipoEDimensione(backup) }}
+                </span>
+                <span v-if="backup.encrypted" class="inline-flex items-center gap-1"><Lock class="size-3" />{{ trans('impostazioni.label.backup_encrypted_badge') }}</span>
+                <span v-if="copiedChecksum && copiedChecksum === backup.checksum" class="inline-flex items-center gap-1 text-foreground" data-testid="impronta-copiata"><Check class="size-3" />{{ TESTI.impronta.copiata }}</span>
+              </div>
+              <p v-if="backup.status === 'failed' && backup.error" class="mt-1 line-clamp-2 break-words text-xs text-red-600 dark:text-red-400" :title="backup.error">
+                {{ backup.error }}
+              </p>
+            </div>
+            <div role="cell" class="flex flex-wrap gap-1.5 @lg:flex-nowrap @lg:justify-end" data-testid="azioni-del-backup">
+              <button
+                v-if="backup.status === 'completed'"
+                type="button"
+                :class="PULSANTE_CHIARO"
+                :disabled="unBackupInCorso"
+                :title="unBackupInCorso ? trans('impostazioni.restore_engine.backup_running') : undefined"
+                :aria-label="`${trans('impostazioni.actions.restore_backup')} — ${nomeDelBackup(backup)}`"
+                data-testid="ripristina"
+                @click="askRestore(backup)"
+              >
+                <RotateCcw class="size-3.5 shrink-0" aria-hidden="true" />
+                {{ trans('impostazioni.actions.restore_backup') }}
+              </button>
+              <a
+                v-if="backup.status === 'completed'"
+                :href="route('impostazioni.backups.download', backup.uuid)"
+                :class="PULSANTE_CHIARO"
+                :aria-label="`${trans('impostazioni.actions.download')} — ${nomeDelBackup(backup)}`"
+                @click.exact.prevent="scarica(backup)"
+              >
+                <Download class="size-3.5 shrink-0" aria-hidden="true" />
+                {{ trans('impostazioni.actions.download') }}
+              </a>
+              <DropdownMenu :modal="false">
+                <DropdownMenuTrigger as-child>
+                  <button type="button" :class="PULSANTE_CHIARO" :aria-label="`${trans('impostazioni.actions.more')} — ${nomeDelBackup(backup)}`">
+                    {{ trans('impostazioni.actions.more') }}
+                    <ChevronDown class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem v-if="!isRunning(backup)" @select="askDescrizione(backup)">
+                    <Pencil class="h-4 w-4" aria-hidden="true" />
+                    {{ trans('impostazioni.actions.edit_description') }}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem v-if="backup.checksum" data-testid="copia-impronta" @select="copyChecksum(backup.checksum)">
+                    <Copy class="h-4 w-4" aria-hidden="true" />
+                    {{ TESTI.impronta.copia }}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem class="text-red-600 focus:text-red-600" @select="askDelete(backup)">
+                    <Trash2 class="h-4 w-4" aria-hidden="true" />
+                    {{ trans('impostazioni.actions.delete') }}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          </div>
+
+          <div v-if="tableBackups.length === 0 && !isRunning(running)" role="row" class="flex h-28 flex-col items-center justify-center gap-2 text-sm text-muted-foreground">
+            <DatabaseBackup class="size-7 opacity-30" />
+            <span role="cell">{{ trans('impostazioni.label.backup_empty') }}</span>
+          </div>
+        </div>
+
+        <div v-if="backups.links && backups.links.length > 3" class="flex items-center justify-between gap-3 border-t border-border px-4 py-3 md:px-5">
+          <p class="text-xs text-muted-foreground">Pagina {{ backups.current_page }} di {{ backups.last_page }}</p>
+          <div class="flex gap-1">
+            <Link
+              v-for="(link, i) in backups.links" :key="i"
+              :href="link.url || '#'"
+              :class="[PULSANTE_CHIARO, 'w-[30px] px-0', link.active ? 'border-foreground' : '', !link.url ? 'pointer-events-none opacity-50' : '']"
+              preserve-scroll
+              v-html="link.label.includes('Previous') ? '&lsaquo;' : link.label.includes('Next') ? '&rsaquo;' : link.label"
+            />
+          </div>
+        </div>
+      </section>
+
+      <!-- Le impostazioni: quanti backup tenere, con «Salva impostazioni», e la password, con la sua finestra. -->
+      <form @submit.prevent="saveSettings">
+        <section :class="RIQUADRO" data-testid="impostazioni-dei-backup">
+          <div :class="TESTA_RIQUADRO">
+            <h2 class="text-sm font-semibold text-foreground">{{ TESTI.impostazioni.titolo }}</h2>
+            <p class="text-xs text-muted-foreground">{{ TESTI.impostazioni.testa }}</p>
+          </div>
+
+          <div :class="[RIGA, 'border-t border-border']" data-riga="da-conservare">
+            <div class="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
               <div class="min-w-0">
-                <div class="text-xs font-medium">{{ preflightLabel(check.key) }}</div>
-                <div v-if="check.key === 'zip_extension'" class="text-xs text-muted-foreground">
-                  {{ trans(check.detail.aes256_supported ? 'impostazioni.label.backup_preflight_aes_supported' : 'impostazioni.label.backup_preflight_aes_unsupported') }}
+                <p :class="TITOLO_RIGA">{{ trans('impostazioni.label.backup_retention') }}</p>
+                <p :class="[SPIEGAZIONE_RIGA, 'mt-0.5']">{{ trans('impostazioni.label.backup_retention_help') }}</p>
+              </div>
+              <NumberField v-model="settingsForm.retention_keep_last" :min="1" :max="50" :step="1" class="w-[128px] shrink-0">
+                <NumberFieldContent :class="settingsForm.errors.retention_keep_last ? 'border-red-500 dark:border-red-400' : ''">
+                  <NumberFieldDecrement :etichetta="TESTI.impostazioni.unoInMeno" />
+                  <NumberFieldInput :aria-label="trans('impostazioni.label.backup_retention')" class="font-semibold" />
+                  <NumberFieldIncrement :etichetta="TESTI.impostazioni.unoInPiu" />
+                </NumberFieldContent>
+              </NumberField>
+            </div>
+            <p v-if="settingsForm.errors.retention_keep_last" class="mt-1.5 text-xs text-red-600 dark:text-red-400">{{ settingsForm.errors.retention_keep_last }}</p>
+          </div>
+
+          <div v-if="preflight.encryption_supported" id="password-dei-backup" :class="[RIGA, 'border-t border-border']" data-riga="password">
+            <div class="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-2">
+                  <p :class="TITOLO_RIGA">{{ trans('impostazioni.label.backup_password_setting_title') }}</p>
+                  <span
+                    class="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium whitespace-nowrap"
+                    :class="hasSavedPassword ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400' : 'bg-muted text-muted-foreground'"
+                    data-testid="stato-della-password"
+                  >{{ hasSavedPassword ? trans('impostazioni.label.backup_password_set') : trans('impostazioni.label.backup_password_not_set') }}</span>
                 </div>
-                <div v-if="check.key === 'db_driver' && check.detail.driver" class="text-xs text-muted-foreground uppercase font-mono">
-                  {{ check.detail.driver }}
-                </div>
-                <div v-if="check.key === 'dir_writable' && check.detail.path" class="text-xs text-muted-foreground font-mono">
-                  {{ check.detail.path }}
-                </div>
-                <div v-if="check.key === 'disk_space'" class="text-xs text-muted-foreground">
-                  {{ trans('impostazioni.label.backup_estimated_size') }}: {{ trans('impostazioni.label.backup_estimated_about', { size: humanSize(preflight.estimated_bytes) }) }}
-                  <template v-if="preflight.free_bytes !== null">
-                    · {{ trans('impostazioni.label.backup_free_space') }}: {{ humanSize(preflight.free_bytes) }}
-                  </template>
-                </div>
+                <p :class="[SPIEGAZIONE_RIGA, 'mt-0.5']">{{ trans('impostazioni.label.backup_password_setting_help') }}</p>
+              </div>
+              <!-- A destra, come i pulsanti della riga sopra: aprono la finestra della password. -->
+              <div class="flex shrink-0 flex-wrap items-center gap-2" data-testid="pulsanti-della-password">
+                <button type="button" :class="PULSANTE_CHIARO" data-azione="imposta-password" @click="startEditingPassword">
+                  <Lock class="size-3.5 shrink-0" aria-hidden="true" />
+                  {{ hasSavedPassword ? trans('impostazioni.actions.change_backup_password') : trans('impostazioni.actions.set_backup_password') }}
+                </button>
+                <button
+                  v-if="hasSavedPassword"
+                  type="button"
+                  :class="[PULSANTE_CHIARO, 'text-red-700 dark:text-red-400']"
+                  data-azione="rimuovi-password"
+                  @click="isRemovePasswordDialogOpen = true"
+                >
+                  {{ trans('impostazioni.actions.remove_backup_password') }}
+                </button>
               </div>
             </div>
           </div>
-        </CardContent>
-      </Card>
 
-      <!-- Colonna principale: creazione backup + elenco. Colonna laterale:
-           impostazioni (retention + password). Il pulsante "Crea backup" vive
-           sotto la tabella (non sopra le card di scelta) e resta sempre
-           raggiungibile perché la tabella scorre al suo interno. -->
-      <div class="flex flex-col gap-6 lg:flex-row lg:items-start">
-        <div class="flex flex-col gap-6 lg:flex-1 lg:min-w-0">
-          <!-- Creazione backup -->
-          <section :class="CARD" data-testid="crea-backup">
-            <div class="border-b border-slate-100 px-4 py-3 dark:border-slate-800">
-              <h3 class="text-sm font-semibold flex items-center gap-2">
-                <DatabaseBackup class="w-4 h-4 text-muted-foreground" />
-                {{ trans('impostazioni.label.backup_create_title') }}
-              </h3>
-              <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                {{ trans('impostazioni.label.backup_create_help') }}
-              </p>
-            </div>
-            <div class="px-4 py-4">
-
-              <!-- Opzioni di creazione (nascoste durante l'esecuzione). Il tipo è una
-                   scelta esclusiva, la protezione è indipendente e si combina con
-                   entrambi i tipi: restano due gruppi distinti con etichetta propria,
-                   allineati sulla stessa riga. -->
-              <div v-if="!isRunning(running)" class="flex flex-col lg:flex-row lg:items-stretch gap-4">
-                <!-- Tipo di backup -->
-                <div class="flex flex-col flex-1">
-                  <div class="text-xs font-semibold text-muted-foreground mb-2">{{ trans('impostazioni.label.backup_type_title') }}</div>
-                  <div class="grid gap-2 sm:grid-cols-2 flex-1">
-                    <button
-                      type="button"
-                      class="flex items-start gap-3 rounded-lg border p-3 text-left transition-colors h-full"
-                      :class="backupType === 'full' ? 'border-primary bg-muted/60' : 'border-input hover:bg-muted/40'"
-                      @click="backupType = 'full'"
-                    >
-                      <FileArchive class="w-4 h-4 mt-0.5 shrink-0" :class="backupType === 'full' ? 'text-primary' : 'text-muted-foreground'" />
-                      <span>
-                        <span class="block text-sm font-medium">{{ trans('impostazioni.label.backup_type_full') }}</span>
-                        <span class="block text-xs text-muted-foreground mt-0.5">{{ trans('impostazioni.label.backup_type_full_desc') }}</span>
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      class="flex items-start gap-3 rounded-lg border p-3 text-left transition-colors h-full"
-                      :class="backupType === 'db_only' ? 'border-primary bg-muted/60' : 'border-input hover:bg-muted/40'"
-                      @click="backupType = 'db_only'"
-                    >
-                      <Database class="w-4 h-4 mt-0.5 shrink-0" :class="backupType === 'db_only' ? 'text-primary' : 'text-muted-foreground'" />
-                      <span>
-                        <span class="block text-sm font-medium">{{ trans('impostazioni.label.backup_type_db') }}</span>
-                        <span class="block text-xs text-muted-foreground mt-0.5">{{ trans('impostazioni.label.backup_type_db_desc') }}</span>
-                      </span>
-                    </button>
-                  </div>
-                </div>
-
-                <!-- Protezione con la password salvata (solo se il server la supporta) -->
-                <div v-if="preflight.encryption_supported" class="flex flex-col lg:w-72">
-                  <div class="text-xs font-semibold text-muted-foreground mb-2">{{ trans('impostazioni.label.backup_protect_title') }}</div>
-                  <div
-                    class="flex items-start gap-3 rounded-lg border p-3 flex-1 transition-colors"
-                    :class="[
-                      protectWithPassword && hasSavedPassword ? 'border-primary bg-muted/60' : 'border-input',
-                      hasSavedPassword ? 'cursor-pointer hover:bg-muted/40' : '',
-                    ]"
-                    @click="hasSavedPassword && (protectWithPassword = !protectWithPassword)"
-                  >
-                    <Lock class="w-4 h-4 mt-0.5 shrink-0" :class="protectWithPassword && hasSavedPassword ? 'text-primary' : 'text-muted-foreground'" />
-                    <span class="flex-1">
-                      <span class="block text-sm font-medium" :class="!hasSavedPassword ? 'text-muted-foreground' : ''">
-                        {{ trans('impostazioni.label.backup_protect_toggle') }}
-                      </span>
-                      <span class="block text-xs text-muted-foreground mt-0.5">
-                        {{ hasSavedPassword ? trans('impostazioni.label.backup_protect_card_desc') : trans('impostazioni.label.backup_protect_no_password_hint') }}
-                      </span>
-                    </span>
-                    <Switch v-model="protectWithPassword" :disabled="!hasSavedPassword" class="mt-0.5" @click.stop />
-                  </div>
-                </div>
-              </div>
-
-              <!-- La descrizione facoltativa (Coda 836): sotto le scelte, si ritrova nell'elenco -->
-              <div v-if="!isRunning(running)" class="mt-4">
-                <label for="descrizione-del-backup" class="mb-1 block text-xs font-semibold text-slate-500 dark:text-slate-400">
-                  {{ trans('impostazioni.label.backup_description_optional') }}
-                </label>
-                <Input
-                  id="descrizione-del-backup"
-                  v-model="descrizione"
-                  maxlength="200"
-                  autocomplete="off"
-                  :placeholder="trans('impostazioni.placeholder.backup_description')"
-                />
-                <div class="mt-1 flex items-start justify-between gap-3 text-xs">
-                  <p v-if="descrizioneErrore" class="flex min-w-0 items-center gap-1 text-red-600 dark:text-red-400">
-                    <AlertCircle class="h-3.5 w-3.5 shrink-0" />
-                    <span data-testid="errore-della-descrizione">{{ descrizioneErrore }}</span>
-                  </p>
-                  <span class="ml-auto shrink-0 tabular-nums text-slate-400">{{ descrizione.length }}/200</span>
-                </div>
-              </div>
-
-              <!-- Barra di progresso -->
-              <div v-if="isRunning(running)">
-                <div class="flex items-center justify-between text-xs text-muted-foreground mb-1.5">
-                  <span class="flex items-center gap-2">
-                    <Loader2 class="w-3.5 h-3.5 animate-spin text-muted-foreground" />
-                    {{ phaseLabel(running!.status) }}
-                    <span v-if="running!.progress?.detail" class="font-mono text-xs">({{ running!.progress.detail }})</span>
-                  </span>
-                  <span class="font-semibold text-foreground">{{ progressPercent }}%</span>
-                </div>
-                <div class="h-2 w-full rounded-full bg-muted overflow-hidden">
-                  <div
-                    class="h-full rounded-full bg-primary transition-all duration-500"
-                    :style="{ width: `${progressPercent}%` }"
-                  />
-                </div>
-                <p class="text-xs text-muted-foreground mt-2">
-                  {{ trans('impostazioni.label.backup_in_progress_help') }}
-                </p>
-              </div>
-            </div>
-          </section>
-
-          <!-- Elenco backup: altezza limitata con scroll interno, così il pulsante di creazione sotto resta
-               raggiungibile qualunque sia il numero di backup conservati. -->
-          <section :class="CARD" class="@container w-full min-w-0 overflow-hidden" data-testid="elenco-dei-backup">
-            <div class="border-b border-slate-100 px-4 py-3 dark:border-slate-800">
-              <h3 class="text-sm font-semibold flex items-center gap-2">
-                <FileArchive class="w-4 h-4 text-muted-foreground" />
-                {{ trans('impostazioni.label.backup_list_title') }}
-              </h3>
-              <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">{{ trans('impostazioni.label.backup_list_help') }}</p>
-            </div>
-
-            <div v-if="unBackupInCorso && tableBackups.some((b: BackupItem) => b.status === 'completed')" class="px-4 pt-3">
-              <div :class="ARANCIO">
-                <AlertTriangle class="mt-px h-3.5 w-3.5 shrink-0" />
-                <p data-testid="backup-in-corso">{{ trans('impostazioni.restore_engine.backup_running') }}</p>
-              </div>
-            </div>
-
-            <div role="table" :aria-label="trans('impostazioni.label.backup_list_title')" class="max-h-[360px] overflow-y-auto">
-              <div role="row" :class="COLONNE" class="sticky top-0 z-10 hidden border-b border-slate-100 bg-slate-50 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
-                <span role="columnheader">{{ trans('impostazioni.label.backup_column') }}</span>
-                <span role="columnheader" class="hidden text-right @2xl:block">{{ trans('impostazioni.label.backup_size') }}</span>
-                <span role="columnheader" class="text-right">{{ trans('impostazioni.label.backup_actions') }}</span>
-              </div>
-
-              <!-- Riga "live" del backup in corso -->
-              <div v-if="isRunning(running)" role="row" :class="COLONNE" class="space-y-2 border-b border-slate-100 bg-slate-50/60 px-4 py-3 @lg:space-y-0 dark:border-slate-800 dark:bg-slate-900/40">
-                <div role="cell" class="min-w-0">
-                  <p class="break-words text-sm font-semibold text-slate-900 dark:text-slate-100" data-testid="titolo-del-backup">{{ nomeDelBackup(running!) }}</p>
-                  <p v-if="sottoIlNome(running!)" class="break-words text-xs text-slate-500 dark:text-slate-400">{{ sottoIlNome(running!) }}</p>
-                  <div class="mt-1 flex flex-wrap items-center gap-1.5">
-                    <Badge variant="secondary" class="rounded-md whitespace-nowrap text-xs font-medium bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-400">
-                      <Loader2 class="w-3 h-3 mr-1 animate-spin" />
-                      {{ phaseLabel(running!.status) }}
-                    </Badge>
-                    <span v-if="running!.type === 'db_only'" class="inline-flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
-                      <Database class="w-3 h-3" />{{ trans('impostazioni.label.backup_db_only_label') }}
-                    </span>
-                    <Lock v-if="running!.encrypted" class="w-3.5 h-3.5 shrink-0 text-muted-foreground" :title="trans('impostazioni.label.backup_encrypted_badge')" />
-                  </div>
-                  <div class="mt-2 flex items-center gap-2 max-w-[260px]">
-                    <div class="h-1.5 flex-1 rounded-full bg-muted overflow-hidden">
-                      <div class="h-full rounded-full bg-primary transition-all duration-500" :style="{ width: `${progressPercent}%` }" />
-                    </div>
-                    <span class="text-xs font-semibold text-foreground tabular-nums">{{ progressPercent }}%</span>
-                  </div>
-                </div>
-                <div role="cell" class="hidden text-right text-sm text-muted-foreground @2xl:block">—</div>
-                <div role="cell" class="flex flex-wrap gap-1.5 @lg:justify-end" data-testid="azioni-del-backup">
-                  <button
-                    type="button"
-                    :class="PICCOLO"
-                    class="text-red-600 dark:text-red-400"
-                    :aria-label="`${trans('impostazioni.actions.cancel_backup')} — ${nomeDelBackup(running!)}`"
-                    data-testid="annulla-dalla-riga"
-                    @click="askDelete(running!)"
-                  >
-                    {{ trans('impostazioni.actions.cancel_backup') }}
-                  </button>
-                </div>
-              </div>
-
-              <div v-for="backup in tableBackups" :key="backup.uuid" role="row" :class="COLONNE" class="space-y-2 border-b border-slate-100 px-4 py-3 last:border-b-0 @lg:space-y-0 dark:border-slate-800">
-                <div role="cell" class="min-w-0">
-                  <p class="break-words text-sm font-semibold text-slate-900 dark:text-slate-100" data-testid="titolo-del-backup">{{ nomeDelBackup(backup) }}</p>
-                  <p class="break-words text-xs text-slate-500 dark:text-slate-400">
-                    {{ sottoIlNome(backup) }}<span v-if="backup.size !== null" class="tabular-nums @2xl:hidden"><template v-if="sottoIlNome(backup)"> · </template>{{ humanSize(backup.size) }}</span>
-                  </p>
-                  <div class="mt-1 flex flex-wrap items-center gap-1.5">
-                    <Badge variant="secondary" class="rounded-md whitespace-nowrap text-xs font-medium" :class="statusBadgeClass(backup.status)">
-                      {{ phaseLabel(backup.status) }}
-                    </Badge>
-                    <span v-if="backup.type === 'db_only'" class="inline-flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
-                      <Database class="w-3 h-3" />{{ trans('impostazioni.label.backup_db_only_label') }}
-                    </span>
-                    <Lock v-if="backup.encrypted" class="w-3.5 h-3.5 shrink-0 text-muted-foreground" :title="trans('impostazioni.label.backup_encrypted_badge')" />
-                    <span v-if="backup.checksum" class="inline-flex items-center gap-1 text-xs text-slate-400">
-                      <span class="font-mono">SHA-256 {{ backup.checksum.substring(0, 12) }}…</span>
-                      <button
-                        type="button"
-                        class="text-slate-400 hover:text-primary"
-                        :title="trans('impostazioni.actions.copy_checksum')"
-                        :aria-label="trans('impostazioni.actions.copy_checksum')"
-                        @click="copyChecksum(backup.checksum)"
-                      >
-                        <Check v-if="copiedChecksum === backup.checksum" class="w-3.5 h-3.5 text-emerald-600" />
-                        <Copy v-else class="w-3.5 h-3.5" />
-                      </button>
-                    </span>
-                  </div>
-                  <p v-if="backup.status === 'failed' && backup.error" class="mt-1 line-clamp-2 break-words text-xs text-red-600 dark:text-red-400" :title="backup.error">
-                    {{ backup.error }}
-                  </p>
-                </div>
-                <div role="cell" class="hidden whitespace-nowrap text-right text-sm tabular-nums @2xl:block">
-                  {{ humanSize(backup.size) }}
-                </div>
-                <div role="cell" class="flex flex-wrap gap-1.5 @lg:justify-end" data-testid="azioni-del-backup">
-                  <button
-                    v-if="backup.status === 'completed'"
-                    type="button"
-                    :class="PICCOLO"
-                    :disabled="unBackupInCorso"
-                    :title="unBackupInCorso ? trans('impostazioni.restore_engine.backup_running') : undefined"
-                    :aria-label="`${trans('impostazioni.actions.restore_backup')} — ${nomeDelBackup(backup)}`"
-                    data-testid="ripristina"
-                    @click="askRestore(backup)"
-                  >
-                    {{ trans('impostazioni.actions.restore_backup') }}
-                  </button>
-                  <a
-                    v-if="backup.status === 'completed'"
-                    :href="route('impostazioni.backups.download', backup.uuid)"
-                    :class="PICCOLO"
-                    :aria-label="`${trans('impostazioni.actions.download')} — ${nomeDelBackup(backup)}`"
-                    @click.exact.prevent="scarica(backup)"
-                  >
-                    {{ trans('impostazioni.actions.download') }}
-                  </a>
-                  <DropdownMenu :modal="false">
-                    <DropdownMenuTrigger as-child>
-                      <button type="button" :class="PICCOLO" :aria-label="`${trans('impostazioni.actions.more')} — ${nomeDelBackup(backup)}`">
-                        {{ trans('impostazioni.actions.more') }}
-                        <ChevronDown class="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
-                      </button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem v-if="!isRunning(backup)" @select="askDescrizione(backup)">
-                        <Pencil class="h-4 w-4" aria-hidden="true" />
-                        {{ trans('impostazioni.actions.edit_description') }}
-                      </DropdownMenuItem>
-                      <DropdownMenuItem class="text-red-600 focus:text-red-600" @select="askDelete(backup)">
-                        <Trash2 class="h-4 w-4" aria-hidden="true" />
-                        {{ trans('impostazioni.actions.delete') }}
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </div>
-              </div>
-
-              <div v-if="tableBackups.length === 0 && !isRunning(running)" role="row" class="flex h-32 flex-col items-center justify-center gap-2 text-sm text-muted-foreground">
-                <DatabaseBackup class="w-8 h-8 opacity-20" />
-                <span role="cell">{{ trans('impostazioni.label.backup_empty') }}</span>
-              </div>
-            </div>
-
-            <div v-if="backups.links && backups.links.length > 3" class="flex items-center justify-between border-t border-slate-100 px-4 py-3 dark:border-slate-800">
-              <div class="text-xs text-muted-foreground">
-                Pag. {{ backups.current_page }} di {{ backups.last_page }}
-              </div>
-              <div class="flex gap-1">
-                <Button
-                  v-for="(link, i) in backups.links" :key="i"
-                  :as="Link"
-                  :href="link.url || '#'"
-                  :variant="link.active ? 'default' : 'outline'"
-                  size="icon"
-                  class="h-8 w-8"
-                  :disabled="!link.url"
-                  v-html="link.label.includes('Previous') ? '&lt;' : link.label.includes('Next') ? '&gt;' : link.label"
-                />
-              </div>
-            </div>
-
-            <!-- Azione di creazione: sotto la tabella, sempre raggiungibile -->
-            <div class="flex items-center justify-end gap-2 border-t border-slate-200 bg-slate-50 px-4 py-3 dark:border-slate-800 dark:bg-slate-900/60">
-              <template v-if="isRunning(running)">
-                <Button v-if="!polling" variant="outline" size="sm" @click="pump">
-                  <Play class="w-4 h-4 mr-2" />
-                  {{ trans('impostazioni.actions.resume_backup') }}
-                </Button>
-                <Button variant="outline" size="sm" class="text-red-600 hover:text-red-700" @click="askDelete(running!)">
-                  <XCircle class="w-4 h-4 mr-2" />
-                  {{ trans('impostazioni.actions.cancel_backup') }}
-                </Button>
-              </template>
-
-              <button
-                v-else
-                type="button"
-                :class="PRINCIPALE"
-                :disabled="creating || !(backupType === 'db_only' ? preflight.ok_db_only : preflight.ok)"
-                @click="createBackup"
-              >
-                <Loader2 v-if="creating" class="w-4 h-4 animate-spin" />
-                <DatabaseBackup v-else class="w-4 h-4" />
-                {{ trans('impostazioni.actions.create_backup') }}
-              </button>
-            </div>
-          </section>
-        </div>
-
-        <!-- Impostazioni: retention + password di protezione, colonna laterale.
-             Altezza NATURALE (la colonna sinistra, con la tabella, è più alta:
-             stirare questa lascerebbe un vuoto e staccherebbe "Salva
-             impostazioni" dal contenuto). Il contenitore usa lg:items-start. -->
-        <div class="lg:w-96 lg:shrink-0">
-          <form @submit.prevent="saveSettings">
-            <Card>
-              <CardContent class="pt-6 space-y-6">
-                <!-- Backup da conservare -->
-                <div>
-                  <h3 class="text-sm font-semibold flex items-center gap-2">
-                    <History class="w-4 h-4 text-muted-foreground" />
-                    {{ trans('impostazioni.label.backup_retention') }}
-                  </h3>
-                  <p class="text-sm text-muted-foreground mt-1">
-                    {{ trans('impostazioni.label.backup_retention_help') }}
-                  </p>
-                  <p v-if="settingsForm.errors.retention_keep_last" class="text-sm text-red-500 mt-1">
-                    {{ settingsForm.errors.retention_keep_last }}
-                  </p>
-                  <div class="mt-2 flex items-center gap-1.5">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="icon-sm"
-                      class="shadow-none"
-                      :disabled="settingsForm.retention_keep_last <= 1"
-                      @click="settingsForm.retention_keep_last = Math.max(1, (settingsForm.retention_keep_last || 1) - 1)"
-                    >
-                      <Minus class="w-3.5 h-3.5" />
-                    </Button>
-                    <Input
-                      v-model.number="settingsForm.retention_keep_last"
-                      type="number"
-                      min="1"
-                      max="50"
-                      class="h-8 w-14 text-center text-sm font-semibold shadow-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-                    />
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="icon-sm"
-                      class="shadow-none"
-                      :disabled="settingsForm.retention_keep_last >= 50"
-                      @click="settingsForm.retention_keep_last = Math.min(50, (settingsForm.retention_keep_last || 0) + 1)"
-                    >
-                      <Plus class="w-3.5 h-3.5" />
-                    </Button>
-                  </div>
-                </div>
-
-                <template v-if="preflight.encryption_supported">
-                  <Separator />
-
-                  <!-- Password di protezione dei backup -->
-                  <div>
-                    <h3 class="text-sm font-semibold flex items-center gap-2">
-                      <Lock class="w-4 h-4 text-muted-foreground" />
-                      {{ trans('impostazioni.label.backup_password_setting_title') }}
-                    </h3>
-                    <p class="text-sm text-muted-foreground mt-1">
-                      {{ trans('impostazioni.label.backup_password_setting_help') }}
-                    </p>
-
-                    <!-- Stato: password impostata / non impostata -->
-                    <div v-if="!editingPassword" class="mt-3">
-                      <Badge
-                        v-if="hasSavedPassword"
-                        variant="secondary"
-                        class="rounded-md whitespace-nowrap text-xs font-medium bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400"
-                      >
-                        <CheckCircle2 class="w-3 h-3 mr-1" />
-                        {{ trans('impostazioni.label.backup_password_set') }}
-                      </Badge>
-                      <Badge
-                        v-else
-                        variant="secondary"
-                        class="rounded-md whitespace-nowrap text-xs font-medium bg-slate-100 text-slate-600 dark:bg-slate-800/60 dark:text-slate-300"
-                      >
-                        <AlertCircle class="w-3 h-3 mr-1" />
-                        {{ trans('impostazioni.label.backup_password_not_set') }}
-                      </Badge>
-                    </div>
-
-                    <!-- Form impostazione / modifica (salvato dal pulsante in fondo) -->
-                    <div v-if="editingPassword" class="mt-4 space-y-3">
-                      <div class="space-y-3">
-                        <div>
-                          <label class="block text-xs font-medium text-muted-foreground mb-1">{{ trans('impostazioni.label.backup_password') }}</label>
-                          <div class="relative">
-                            <Input
-                              v-model="settingsForm.password"
-                              :type="showPassword ? 'text' : 'password'"
-                              autocomplete="new-password"
-                              class="pr-9"
-                              :class="passwordError ? 'border-red-400 focus-visible:ring-red-400' : ''"
-                              :placeholder="trans('impostazioni.placeholder.backup_password')"
-                            />
-                            <button
-                              type="button"
-                              class="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground outline-none"
-                              :aria-label="trans(showPassword ? 'impostazioni.label.backup_password_hide' : 'impostazioni.label.backup_password_show')"
-                              @click="showPassword = !showPassword"
-                            >
-                              <EyeOff v-if="showPassword" class="w-4 h-4" />
-                              <Eye v-else class="w-4 h-4" />
-                            </button>
-                          </div>
-                          <p v-if="passwordError" class="text-xs text-red-600 mt-1">{{ passwordError }}</p>
-                        </div>
-                        <div>
-                          <label class="block text-xs font-medium text-muted-foreground mb-1">{{ trans('impostazioni.label.backup_password_confirm') }}</label>
-                          <div class="relative">
-                            <Input
-                              v-model="settingsForm.password_confirmation"
-                              :type="showPassword ? 'text' : 'password'"
-                              autocomplete="new-password"
-                              class="pr-9"
-                              :class="confirmError ? 'border-red-400 focus-visible:ring-red-400' : ''"
-                              :placeholder="trans('impostazioni.placeholder.backup_password')"
-                            />
-                            <button
-                              type="button"
-                              class="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground outline-none"
-                              :aria-label="trans(showPassword ? 'impostazioni.label.backup_password_hide' : 'impostazioni.label.backup_password_show')"
-                              @click="showPassword = !showPassword"
-                            >
-                              <EyeOff v-if="showPassword" class="w-4 h-4" />
-                              <Eye v-else class="w-4 h-4" />
-                            </button>
-                          </div>
-                          <p v-if="confirmError" class="text-xs text-red-600 mt-1">{{ confirmError }}</p>
-                        </div>
-                      </div>
-                      <div class="flex gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 dark:border-amber-800/50 dark:bg-amber-900/20">
-                        <AlertTriangle class="w-4 h-4 mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" />
-                        <p class="text-[12px] leading-relaxed text-amber-800 dark:text-amber-200/90">
-                          {{ trans('impostazioni.label.backup_password_warning') }}
-                        </p>
-                      </div>
-                    </div>
-
-                    <!-- Azioni password (il salvataggio passa dal pulsante in fondo) -->
-                    <div class="flex flex-wrap items-center gap-2 mt-3">
-                      <Button v-if="editingPassword" type="button" variant="outline" size="sm" @click="cancelEditingPassword">
-                        {{ trans('impostazioni.actions.cancel_backup') }}
-                      </Button>
-                      <template v-else>
-                        <Button type="button" variant="outline" size="sm" @click="startEditingPassword">
-                          {{ hasSavedPassword ? trans('impostazioni.actions.change_backup_password') : trans('impostazioni.actions.set_backup_password') }}
-                        </Button>
-                        <Button
-                          v-if="hasSavedPassword"
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          class="text-red-600 hover:text-red-700"
-                          @click="isRemovePasswordDialogOpen = true"
-                        >
-                          {{ trans('impostazioni.actions.remove_backup_password') }}
-                        </Button>
-                      </template>
-                    </div>
-                  </div>
-                </template>
-              </CardContent>
-              <CardFooter class="flex items-center justify-end gap-4 border-t px-6 py-4 bg-slate-50/50 dark:bg-slate-900/20 rounded-b-xl mt-6">
-                <Button :disabled="settingsForm.processing">
-                  <span v-if="settingsForm.processing" class="animate-spin inline-block h-4 w-4 border-2 border-current rounded-full border-t-transparent mr-2" />
-                  {{ trans('impostazioni.actions.save_settings') }}
-                </Button>
-              </CardFooter>
-            </Card>
-          </form>
-        </div>
-      </div>
+          <!-- In fondo: «Salva impostazioni», spento finché non si cambia qualcosa. -->
+          <div class="flex items-center justify-end gap-2 rounded-b-xl border-t border-border bg-muted/30 px-4 py-3 md:px-5" data-testid="barra-impostazioni">
+            <p v-if="!impostazioniCambiate" class="mr-auto text-xs text-muted-foreground">{{ TESTI.impostazioni.niente }}</p>
+            <button type="submit" :class="PULSANTE_NERO" data-azione="salva-impostazioni" :disabled="settingsForm.processing || !impostazioniCambiate">
+              <Loader2 v-if="settingsForm.processing" class="size-3.5 shrink-0 animate-spin" />
+              <Check v-else class="size-3.5 shrink-0" />
+              {{ trans('impostazioni.actions.save_settings') }}
+            </button>
+          </div>
+        </section>
+      </form>
     </div>
 
     <ConfirmDialog
       v-model:modelValue="isDeleteDialogOpen"
       :title="isRunning(backupToDelete) ? trans('impostazioni.confirmations.cancel_backup_title') : trans('impostazioni.confirmations.delete_backup_title')"
       :description="isRunning(backupToDelete) ? trans('impostazioni.confirmations.cancel_backup_description') : trans('impostazioni.confirmations.delete_backup_description')"
+      :confirm-text="isRunning(backupToDelete) ? TESTI.conferme.interrompi : trans('impostazioni.actions.delete')"
+      variant="destructive"
       @confirm="confirmDelete"
     />
 
@@ -1251,14 +1142,97 @@ const statusBadgeClass = (status: string) => {
       v-model:modelValue="isRemovePasswordDialogOpen"
       :title="trans('impostazioni.confirmations.remove_backup_password_title')"
       :description="trans('impostazioni.confirmations.remove_backup_password_description')"
+      :confirm-text="trans('impostazioni.actions.remove_backup_password')"
+      variant="destructive"
       @confirm="removePassword"
     />
+
+    <!-- La password dei backup: da «Imposta password» della riga in fondo; si salva da qui. Nella protezione c'è solo l'interruttore. -->
+    <Dialog :open="editingPassword" @update:open="finestraDellaPassword">
+      <DialogContent :class="CONTENUTO" data-testid="finestra-della-password">
+        <div :class="TESTA">
+          <DialogTitle>{{ hasSavedPassword ? TESTI.finestraPassword.cambia : TESTI.finestraPassword.imposta }}</DialogTitle>
+          <DialogDescription class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+            {{ trans('impostazioni.label.backup_password_setting_help') }}
+          </DialogDescription>
+        </div>
+        <form class="contents" @submit.prevent="salvaLaPassword">
+          <div :class="CORPO">
+            <div :class="GRUPPO">
+              <p :class="TITOLO_GRUPPO">{{ TESTI.finestraPassword.gruppo }}</p>
+              <div class="grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
+                <div>
+                  <label for="password-backup" class="mb-1 block text-xs font-medium text-muted-foreground">{{ trans('impostazioni.label.backup_password') }}</label>
+                  <div class="relative">
+                    <Input
+                      id="password-backup"
+                      v-model="settingsForm.password"
+                      :type="showPassword ? 'text' : 'password'"
+                      autocomplete="new-password"
+                      :class="[CAMPO, 'pr-9', passwordError ? 'border-red-400 focus-visible:ring-red-400' : '']"
+                      :placeholder="trans('impostazioni.placeholder.backup_password')"
+                    />
+                    <button
+                      type="button"
+                      class="absolute top-1/2 right-2 -translate-y-1/2 text-muted-foreground outline-none hover:text-foreground"
+                      :aria-label="trans(showPassword ? 'impostazioni.label.backup_password_hide' : 'impostazioni.label.backup_password_show')"
+                      @click="showPassword = !showPassword"
+                    >
+                      <EyeOff v-if="showPassword" class="size-4" />
+                      <Eye v-else class="size-4" />
+                    </button>
+                  </div>
+                  <p v-if="passwordError" class="mt-1 text-xs text-red-600 dark:text-red-400">{{ passwordError }}</p>
+                </div>
+                <div>
+                  <label for="password-backup-conferma" class="mb-1 block text-xs font-medium text-muted-foreground">{{ trans('impostazioni.label.backup_password_confirm') }}</label>
+                  <div class="relative">
+                    <Input
+                      id="password-backup-conferma"
+                      v-model="settingsForm.password_confirmation"
+                      :type="showPassword ? 'text' : 'password'"
+                      autocomplete="new-password"
+                      :class="[CAMPO, 'pr-9', confirmError ? 'border-red-400 focus-visible:ring-red-400' : '']"
+                      :placeholder="trans('impostazioni.placeholder.backup_password')"
+                    />
+                    <button
+                      type="button"
+                      class="absolute top-1/2 right-2 -translate-y-1/2 text-muted-foreground outline-none hover:text-foreground"
+                      :aria-label="trans(showPassword ? 'impostazioni.label.backup_password_hide' : 'impostazioni.label.backup_password_show')"
+                      @click="showPassword = !showPassword"
+                    >
+                      <EyeOff v-if="showPassword" class="size-4" />
+                      <Eye v-else class="size-4" />
+                    </button>
+                  </div>
+                  <p v-if="confirmError" class="mt-1 text-xs text-red-600 dark:text-red-400">{{ confirmError }}</p>
+                </div>
+              </div>
+              <div :class="ARANCIO" data-testid="avviso-password">
+                <AlertTriangle class="mt-px size-3.5 shrink-0" />
+                <p>{{ trans('impostazioni.label.backup_password_warning') }}</p>
+              </div>
+            </div>
+          </div>
+          <div :class="PIEDE">
+            <p :class="RIEPILOGO">
+              <Loader2 v-if="settingsForm.processing" class="h-3.5 w-3.5 shrink-0 animate-spin" />
+              {{ hasSavedPassword ? TESTI.finestraPassword.riepilogoCambia : TESTI.finestraPassword.riepilogo }}
+            </p>
+            <div :class="PULSANTI">
+              <button type="submit" :class="PULSANTE_SCURO" data-azione="salva-password" :disabled="settingsForm.processing"><Check class="size-3.5 shrink-0" aria-hidden="true" /> {{ TESTI.finestraPassword.salva }}</button>
+              <button type="button" :class="[PULSANTE_CHIARO, 'px-3']" data-azione="annulla-password" @click="cancelEditingPassword"><X class="size-3.5 shrink-0" aria-hidden="true" /> {{ trans('impostazioni.actions.cancel_backup') }}</button>
+            </div>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
 
     <!-- La descrizione di un backup, dall'elenco (Coda 836) -->
     <Dialog v-model:open="isDescrizioneOpen">
       <DialogContent :class="CONTENUTO">
         <div :class="TESTA">
-          <DialogTitle class="text-base font-semibold">{{ trans('impostazioni.confirmations.edit_description_title') }}</DialogTitle>
+          <DialogTitle>{{ trans('impostazioni.confirmations.edit_description_title') }}</DialogTitle>
           <DialogDescription class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
             {{ trans('impostazioni.confirmations.edit_description_help', { data: formatDate(backupDaDescrivere?.created_at ?? null) }) }}
           </DialogDescription>
@@ -1270,6 +1244,7 @@ const statusBadgeClass = (status: string) => {
               <Input
                 id="nuova-descrizione"
                 v-model="descrizioneForm.description"
+                :class="CAMPO"
                 maxlength="200"
                 autocomplete="off"
                 :placeholder="trans('impostazioni.placeholder.backup_description')"
@@ -1289,8 +1264,8 @@ const statusBadgeClass = (status: string) => {
               {{ trans('impostazioni.label.backup_description_empty') }}
             </p>
             <div :class="PULSANTI">
-              <button type="button" :class="PULSANTE" @click="isDescrizioneOpen = false">{{ trans('impostazioni.actions.cancel_backup') }}</button>
-              <button type="submit" :class="PRINCIPALE" :disabled="descrizioneForm.processing">{{ trans('impostazioni.actions.save') }}</button>
+              <button type="submit" :class="PULSANTE_SCURO" :disabled="descrizioneForm.processing"><Check class="size-3.5 shrink-0" aria-hidden="true" /> {{ trans('impostazioni.actions.save') }}</button>
+              <button type="button" :class="[PULSANTE_CHIARO, 'px-3']" @click="isDescrizioneOpen = false"><X class="size-3.5 shrink-0" aria-hidden="true" /> {{ trans('impostazioni.actions.cancel_backup') }}</button>
             </div>
           </div>
         </form>
@@ -1301,10 +1276,7 @@ const statusBadgeClass = (status: string) => {
     <Dialog v-model:open="isRestoreDialogOpen">
       <DialogContent :class="CONTENUTO">
         <div :class="TESTA">
-          <DialogTitle class="flex items-center gap-2 text-base font-semibold">
-            <RotateCcw class="w-4 h-4 text-amber-600" />
-            {{ trans('impostazioni.confirmations.restore_backup_title') }}
-          </DialogTitle>
+          <DialogTitle>{{ trans('impostazioni.confirmations.restore_backup_title') }}</DialogTitle>
           <DialogDescription class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
             {{ trans('impostazioni.confirmations.restore_backup_description') }}
           </DialogDescription>
@@ -1359,8 +1331,7 @@ const statusBadgeClass = (status: string) => {
                   v-model="restoreArchivePassword"
                   :type="showRestoreArchivePassword ? 'text' : 'password'"
                   autocomplete="off"
-                  class="pr-9"
-                  :class="restoreErrors.password ? 'border-red-400 focus-visible:ring-red-400' : ''"
+                  :class="[CAMPO, 'pr-9', restoreErrors.password ? 'border-red-400 focus-visible:ring-red-400' : '']"
                   :placeholder="trans('impostazioni.placeholder.backup_password')"
                 />
                 <button type="button" class="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
@@ -1375,7 +1346,7 @@ const statusBadgeClass = (status: string) => {
 
             <!-- Backup di sicurezza -->
             <label class="flex items-start gap-3 rounded-lg border border-slate-200 p-3 cursor-pointer hover:bg-muted/40 dark:border-slate-800">
-              <Switch v-model="restoreSafetyBackup" class="mt-0.5" />
+              <Switch v-model="restoreSafetyBackup" :aria-label="trans('impostazioni.label.restore_safety_backup')" size="sm" class="mt-0.5" />
               <span>
                 <span class="block text-sm font-medium">{{ trans('impostazioni.label.restore_safety_backup') }}</span>
                 <span class="block text-xs text-muted-foreground mt-0.5" data-testid="ripristina-sicurezza">
@@ -1394,8 +1365,7 @@ const statusBadgeClass = (status: string) => {
                   v-model="restoreAccountPassword"
                   :type="showRestoreAccountPassword ? 'text' : 'password'"
                   autocomplete="current-password"
-                  class="pr-9"
-                  :class="restoreErrors.account_password ? 'border-red-400 focus-visible:ring-red-400' : ''"
+                  :class="[CAMPO, 'pr-9', restoreErrors.account_password ? 'border-red-400 focus-visible:ring-red-400' : '']"
                   :placeholder="trans('impostazioni.placeholder.restore_account_password')"
                 />
                 <button type="button" class="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
@@ -1418,12 +1388,13 @@ const statusBadgeClass = (status: string) => {
             {{ trans(restoreSafetyBackup ? 'impostazioni.label.restore_with_safety' : 'impostazioni.label.restore_without_safety') }}
           </p>
           <div :class="PULSANTI">
-            <button type="button" :class="PULSANTE" @click="isRestoreDialogOpen = false">
-              {{ trans('impostazioni.actions.cancel_backup') }}
-            </button>
-            <button type="button" :class="PRINCIPALE" :disabled="restoreSubmitting || !restoreAccountPassword" @click="submitRestore">
-              <RotateCcw class="w-4 h-4" />
+            <button type="button" :class="PULSANTE_SCURO" :disabled="restoreSubmitting || !restoreAccountPassword" data-azione="conferma-ripristino" @click="submitRestore">
+              <RotateCcw class="size-3.5 shrink-0" aria-hidden="true" />
               {{ trans('impostazioni.actions.confirm_restore') }}
+            </button>
+            <button type="button" :class="[PULSANTE_CHIARO, 'px-3']" @click="isRestoreDialogOpen = false">
+              <X class="size-3.5 shrink-0" aria-hidden="true" />
+              {{ trans('impostazioni.actions.cancel_backup') }}
             </button>
           </div>
         </div>
@@ -1442,14 +1413,14 @@ const statusBadgeClass = (status: string) => {
         <template v-else>
           <XCircle class="w-10 h-10 mx-auto mb-4 text-red-600" />
           <h2 class="text-lg font-bold text-red-700 dark:text-red-400">{{ trans('impostazioni.label.restore_failed') }}</h2>
-          <p class="mt-2 text-sm text-muted-foreground">{{ restoreFailedBody }}</p>
+          <p class="mt-2 text-sm text-muted-foreground" data-testid="frase-del-ripristino">{{ restoreFailedBody }}</p>
 
           <!-- Dettagli tecnici + log copiabile per l'assistenza -->
           <details class="mt-4 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 p-3 text-left">
             <summary class="cursor-pointer select-none text-[12px] font-medium text-muted-foreground">{{ trans('impostazioni.restore_recovery.details') }}</summary>
-            <pre class="mt-2 max-h-32 overflow-auto whitespace-pre-wrap break-words rounded border border-slate-100 dark:border-slate-700 bg-white dark:bg-slate-900 p-2 font-mono text-xs leading-relaxed text-muted-foreground">{{ restoreSupportLog }}</pre>
+            <p class="mt-2 max-h-32 overflow-auto whitespace-pre-wrap break-words rounded border border-slate-100 dark:border-slate-700 bg-white dark:bg-slate-900 p-2 text-xs leading-relaxed text-muted-foreground" data-testid="log-del-ripristino">{{ restoreSupportLog }}</p>
             <p class="mt-1.5 text-xs text-muted-foreground">{{ trans('impostazioni.restore_recovery.log_intro') }}</p>
-            <button type="button" @click="copyRestoreLog" class="mt-2 inline-flex items-center gap-1.5 rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-2.5 py-1 text-[12px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700">
+            <button type="button" :class="[PULSANTE_CHIARO, 'mt-2']" @click="copyRestoreLog">
               <component :is="restoreCopied ? Check : Copy" class="h-3.5 w-3.5" />
               {{ restoreCopied ? trans('impostazioni.restore_recovery.copied') : trans('impostazioni.restore_recovery.copy_log') }}
             </button>
@@ -1457,13 +1428,14 @@ const statusBadgeClass = (status: string) => {
 
           <!-- Azioni di recupero: token ancora in memoria (overlay aperto) -->
           <div class="mt-5 flex flex-col gap-2">
-            <Button type="button" class="bg-slate-900 hover:bg-slate-800 text-white dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white" :disabled="restoreRecovering" @click="resumeRestore">
-              <Loader2 v-if="restoreRecovering" class="w-4 h-4 mr-2 animate-spin" />
+            <!-- Pulsanti piccoli anche qui, come nelle finestre (decisione 1050 (6)). -->
+            <button type="button" :class="PULSANTE_NERO" :disabled="restoreRecovering" @click="resumeRestore">
+              <Loader2 v-if="restoreRecovering" class="size-3.5 animate-spin" />
               {{ trans('impostazioni.restore_recovery.resume') }}
-            </Button>
-            <Button type="button" variant="outline" class="border-red-200 text-red-700 hover:bg-red-50 dark:border-red-900/50 dark:text-red-400" :disabled="restoreRecovering" @click="abortRestore">
+            </button>
+            <button type="button" :class="[PULSANTE_CHIARO, 'text-red-700 dark:text-red-400']" :disabled="restoreRecovering" @click="abortRestore">
               {{ trans('impostazioni.restore_recovery.unlock') }}
-            </Button>
+            </button>
             <p v-if="restoreRecoveryError" role="alert" class="text-xs text-red-600 dark:text-red-400" data-testid="errore-del-recupero">{{ restoreRecoveryError }}</p>
             <p class="text-xs text-muted-foreground">{{ restoreStoppedBeforeDatabase ? trans('impostazioni.restore_recovery.database_untouched') : trans('impostazioni.restore_recovery.unlock_note') }}</p>
           </div>

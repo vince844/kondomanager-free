@@ -6,10 +6,13 @@
 /**
  * Gli inviti col portale dei condòmini spento (prop `portale`, dal server): nell'elenco niente «Nuovo invito» e la riga che dice perché; nel modulo, al
  * posto di «Invia invito» la stessa riga, e il modulo non parte. Col portale acceso, come prima.
+ *
+ * Le pagine sono quelle della grafica nuova (decisioni 949 e 950): «Nuovo invito» sta nella cornice della sezione (lo spazio `azioni` di
+ * `layouts/utenti/Layout.vue`), «Invia» nelle due barre in basso del modulo, quella del computer e quella del telefono.
  */
 
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { mount, shallowMount } from '@vue/test-utils';
+import { shallowMount } from '@vue/test-utils';
 import { router } from '@inertiajs/core';
 
 vi.mock('@inertiajs/vue3', async (importOriginal) => ({
@@ -26,13 +29,21 @@ vi.mock('laravel-vue-i18n', () => ({ trans: (chiave: string) => chiave, wTrans: 
 
 const ElencoInviti = (await import('./ElencoInviti.vue')).default;
 const NuovoInvito = (await import('./NuovoInvito.vue')).default;
-const DataTable = (await import('@/components/inviti/DataTable.vue')).default;
-const DataTableToolbar = (await import('@/components/inviti/DataTableToolbar.vue')).default;
 const RigaDelPortaleSpento = (await import('@/components/portale/RigaDelPortaleSpento.vue')).default;
 
 const SPENTO = { acceso: false, riga: 'Il portale dei condòmini è spento: gli inviti non partono.', url_interruttore: '/impostazioni/generali' };
 const ACCESO = { acceso: true, riga: null, url_interruttore: '/impostazioni/generali' };
-const globale = { global: { renderStubDefaultSlot: true, mocks: { route: (n: string) => `/${n}` }, stubs: { AppLayout: { template: '<div><slot /></div>' } } } };
+const globale = {
+    global: {
+        renderStubDefaultSlot: true,
+        mocks: { route: (n: string) => `/${n}` },
+        stubs: {
+            AppLayout: { template: '<div><slot /></div>' },
+            // La cornice della sezione con i suoi due spazi: le azioni in alto («Nuovo invito») e il contenuto.
+            UtentiLayout: { template: '<div><nav data-azioni><slot name="azioni" /></nav><slot /></div>' },
+        },
+    },
+};
 
 beforeEach(() => {
     vi.spyOn(router, 'post').mockImplementation(() => undefined as never);
@@ -40,24 +51,27 @@ beforeEach(() => {
 });
 
 describe('ElencoInviti', () => {
-    test('col portale spento la riga c\'è e la tabella non offre «Nuovo invito»', () => {
+    test('col portale spento la riga c\'è e «Nuovo invito» no', () => {
         const w = shallowMount(ElencoInviti, { props: { inviti: [], portale: SPENTO }, ...globale });
 
         expect(w.findComponent(RigaDelPortaleSpento).props('portale')).toEqual(SPENTO);
-        expect(w.findComponent(DataTable).props('puoInvitare')).toBe(false);
+        expect(w.find('[data-azione="nuovo-invito"]').exists()).toBe(false);
+        // Lo stato vuoto non rimanda a un pulsante che non c'è.
+        expect(w.text()).not.toContain('Usa il pulsante «Nuovo invito»');
     });
 
     test('col portale acceso nessuna riga, e «Nuovo invito» c\'è', () => {
         const w = shallowMount(ElencoInviti, { props: { inviti: [], portale: ACCESO }, ...globale });
 
         expect(w.findComponent(RigaDelPortaleSpento).exists()).toBe(false);
-        expect(w.findComponent(DataTable).props('puoInvitare')).toBe(true);
+        expect(w.find('[data-azione="nuovo-invito"]').exists()).toBe(true);
     });
 
-    test('la barra della tabella toglie «Nuovo invito» quando non si può invitare', () => {
-        const tabella = { getState: () => ({ columnFilters: [] }), getColumn: () => undefined };
-        expect(mount(DataTableToolbar, { props: { table: tabella as never, puoInvitare: false }, ...globale }).text()).not.toContain('Nuovo invito');
-        expect(mount(DataTableToolbar, { props: { table: tabella as never }, ...globale }).text()).toContain('Nuovo invito');
+    test('senza la prop `portale` «Nuovo invito» c\'è, come prima', () => {
+        const w = shallowMount(ElencoInviti, { props: { inviti: [] }, ...globale });
+
+        expect(w.findComponent(RigaDelPortaleSpento).exists()).toBe(false);
+        expect(w.find('[data-azione="nuovo-invito"]').exists()).toBe(true);
     });
 });
 
@@ -66,7 +80,11 @@ describe('NuovoInvito', () => {
         const w = shallowMount(NuovoInvito, { props: { buildings: [], portale: SPENTO }, ...globale });
 
         expect(w.findComponent(RigaDelPortaleSpento).props('portale')).toEqual(SPENTO);
-        expect(w.text()).not.toContain('users.actions.send_invite');
+        expect(w.find('[data-azione="invia-basso"]').exists()).toBe(false);
+        expect(w.find('[data-azione="invia-mobile"]').exists()).toBe(false);
+        expect(w.text()).not.toContain('Invia invito');
+        // «Annulla» resta, per tornare all'elenco.
+        expect(w.text()).toContain('Annulla');
         (w.vm as unknown as { $: { setupState: { submit: () => void } } }).$.setupState.submit();
         expect(router.post).not.toHaveBeenCalled();
     });
@@ -75,6 +93,6 @@ describe('NuovoInvito', () => {
         const w = shallowMount(NuovoInvito, { props: { buildings: [], portale: ACCESO }, ...globale });
 
         expect(w.findComponent(RigaDelPortaleSpento).exists()).toBe(false);
-        expect(w.text()).toContain('users.actions.send_invite');
+        expect(w.find('[data-azione="invia-basso"]').text()).toBe('Invia invito');
     });
 });

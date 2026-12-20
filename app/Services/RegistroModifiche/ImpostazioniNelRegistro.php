@@ -51,6 +51,8 @@ final class ImpostazioniNelRegistro
             'due_fattori_obbligatoria_pannello' => ['La verifica in due passaggi è obbligatoria per chi entra nel pannello', 'si_no'],
             'portale_condomini' => ['Portale dei condòmini', 'si_no'],
             'pianificatore_interno' => ['Pianificatore interno', 'si_no'],
+            'logo_online_path' => ['Logo delle pagine di accesso', 'testo'],
+            'icona_online_path' => ['Icona del menu', 'testo'],
             'default_per_page' => ['Righe per pagina negli elenchi', 'numero'],
         ],
         // Le parole della pagina delle caselle dello studio (decisione 572, proposta 14). La porta come testo: 2525 non è «2.525».
@@ -87,6 +89,7 @@ final class ImpostazioniNelRegistro
             'studio_partita_iva' => ['Partita IVA', 'testo'],
             'studio_codice_fiscale' => ['Codice fiscale', 'testo'],
             'studio_sito' => ['Sito', 'testo'],
+            'studio_recapiti_pubblici' => ['Recapiti dello studio nella pagina iniziale', 'si_no'],
             'carta_per_gruppo' => ['La carta di ogni gruppo di stampe', 'testo'],
         ],
         'backup' => [
@@ -108,7 +111,8 @@ final class ImpostazioniNelRegistro
     ];
 
     /** I segreti: «cambiata», senza valori. I file: «cambiata», senza il percorso. */
-    public const SEGRETI = ['mail.mail_password', 'pec.password', 'general.external_cron_token', 'print.firma_stampe_path', 'print.logo_stampe_path'];
+    public const SEGRETI = ['mail.mail_password', 'pec.password', 'general.external_cron_token', 'print.firma_stampe_path', 'print.logo_stampe_path',
+        'general.logo_online_path', 'general.icona_online_path'];
 
     /** Del programma, mai nella riga: la versione, e quando una casella è stata impostata e la sua ultima prova (decisione 572). */
     public const ESCLUSE = ['general.version', 'mail.mail_impostata_il', 'mail.mail_ultima_prova', 'pec.impostata_il', 'pec.ultima_prova'];

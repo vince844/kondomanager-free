@@ -82,7 +82,7 @@ describe('la guida delle delibere eseguite', () => {
 
     test('dice la conferma, i trenta giorni con la nullità, i segni che non fermano niente, la riunione su carta, il motivo di «Elimina»', async () => {
         const t = await apri();
-        for (const frase of ['i moduli cambiano solo con «Conferma»', 'con la data diventa un compito dell\'Action inbox', 'Resta la nullità, che non ha termine',
+        for (const frase of ['i moduli cambiano solo con «Conferma»', 'con la data diventa un compito di «Da fare»', 'Resta la nullità, che non ha termine',
             'Non ferma niente (art. 1137 c.c.)', 'appena segnati gli esiti', '«verbale da caricare» al posto del numero', 'I testi che restano scritti nelle schede dicono il giorno e il punto',
             'Nella finestra il motivo è sempre obbligatorio', 'Una delibera senza cose da fare si elimina senza motivo',
             'Resta tutto nel diario dell\'assemblea e nel registro delle modifiche']) {

@@ -349,7 +349,8 @@ defineEmits(['update:open']);
                                         <li>quelli che usano anche un credito, di più persone, degli eredi o di una successione;</li>
                                         <li>quelli con una parte in più che è un credito di chi ha versato o è già scalata da una rata;</li>
                                         <li>quelli su una rata portata nel nuovo anno da una chiusura o con un piano rate da ricalcolare dopo un passaggio;</li>
-                                        <li>quelli di un anno approvato o bloccato.</li>
+                                        <li>quelli di un anno approvato o bloccato: se uno di loro ha già pagato la rata, il modulo lo dice nel messaggio,
+                                        con la data del versamento, quanto ha pagato della rata e l'anno.</li>
                                     </ul>
                                 </li>
                                 <li>Gli interessi di mora già addebitati non cambiano da soli: se la cifra cambierebbe, la finestra dice quella con l'ordine

@@ -16,16 +16,17 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
  */
 import { computed, ref, watch } from 'vue';
 import axios from 'axios';
-import { CircleCheck, Info, LoaderCircle, RotateCw } from 'lucide-vue-next';
+import { Check, CircleCheck, Info, LoaderCircle, RotateCw, X } from 'lucide-vue-next';
 import InputError from '@/components/InputError.vue';
-import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Dialog, DialogDescription, DialogFooter, DialogHeader, DialogScrollContent, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogDescription, DialogHeader, DialogScrollContent, DialogTitle } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { usePermission } from '@/composables/permissions';
 import { messaggioDiErrore, testoPulsanteOscura, testoRigheDellaPersona } from '@/lib/registroModifiche/casiSpeciali';
+import { FILA_PULSANTI, ICONA, PULSANTE_CHIARO, PULSANTE_SCURO } from '@/lib/finestre/pulsanti';
+import { CAMPO_LUNGO } from '@/lib/moduli/campi';
 
 interface RigaInElenco { id: number; quando: string; oggetto: string; azione: string; chi: string; cosa: string[]; contiene?: string }
 interface Anteprima {
@@ -114,7 +115,7 @@ watch(() => [props.open, props.soggetto_tipo, props.soggetto_id], ([aperta]) => 
 <template>
     <Dialog :open="open" @update:open="(v: boolean) => emit('update:open', v)">
         <DialogScrollContent class="sm:max-w-xl">
-            <DialogHeader class="space-y-1">
+            <DialogHeader class="space-y-1 text-left">
                 <DialogTitle>Oscura i dati di {{ nome }} nel registro</DialogTitle>
                 <DialogDescription>{{ descrizione || 'I suoi dati nelle righe del registro delle modifiche.' }}</DialogDescription>
             </DialogHeader>
@@ -130,7 +131,7 @@ watch(() => [props.open, props.soggetto_tipo, props.soggetto_id], ([aperta]) => 
 
             <div v-else-if="erroreAnteprima" class="flex flex-wrap items-center gap-3 text-sm text-muted-foreground" data-testid="errore-anteprima">
                 <span>{{ erroreAnteprima }}</span>
-                <Button variant="outline" size="sm" class="h-8 gap-2" @click="carica"><RotateCw class="h-4 w-4" />Riprova</Button>
+                <button type="button" :class="PULSANTE_CHIARO" @click="carica"><RotateCw :class="ICONA" aria-hidden="true" /> Riprova</button>
             </div>
 
             <div v-else-if="!anteprima" class="space-y-3" data-testid="caricamento">
@@ -203,24 +204,31 @@ watch(() => [props.open, props.soggetto_tipo, props.soggetto_id], ([aperta]) => 
                 </div>
 
                 <div class="grid gap-2">
-                    <Label for="perche-oscuramento">Perché</Label>
-                    <Textarea id="perche-oscuramento" v-model="perche" rows="2" maxlength="2000" placeholder="Richiesta scritta del 10/03/2027, protocollo 41" data-testid="perche" />
+                    <Label for="perche-oscuramento" class="text-xs font-semibold">Perché</Label>
+                    <Textarea id="perche-oscuramento" :class="CAMPO_LUNGO" v-model="perche" rows="2" maxlength="2000" placeholder="Richiesta scritta del 10/03/2027, protocollo 41" data-testid="perche" />
                     <InputError :message="errore" />
                 </div>
                 <p class="text-xs text-muted-foreground">L'oscuramento è a sua volta una riga del registro, e non si annulla.</p>
 
-                <DialogFooter class="gap-2">
-                    <Button type="button" variant="secondary" @click="chiudi">Annulla</Button>
-                    <Button type="submit" :disabled="inCorso || quante === 0" data-testid="oscura">
-                        <LoaderCircle v-if="inCorso" class="h-4 w-4 animate-spin" />
-                        {{ testoPulsanteOscura(quante) }}
-                    </Button>
-                </DialogFooter>
+                <div :class="FILA_PULSANTI">
+                    <button type="submit" :class="PULSANTE_SCURO" :disabled="inCorso || quante === 0" data-testid="oscura">
+                        <LoaderCircle v-if="inCorso" :class="[ICONA, 'animate-spin']" aria-hidden="true" />
+                        <Check v-else :class="ICONA" aria-hidden="true" />
+                        <span>{{ testoPulsanteOscura(quante) }}</span>
+                    </button>
+                    <button type="button" :class="PULSANTE_CHIARO" @click="chiudi">
+                        <X :class="ICONA" aria-hidden="true" />
+                        <span>Annulla</span>
+                    </button>
+                </div>
             </form>
 
-            <DialogFooter v-if="esito" class="gap-2">
-                <Button type="button" @click="chiudi">Chiudi</Button>
-            </DialogFooter>
+            <div v-if="esito" :class="FILA_PULSANTI">
+                <button type="button" :class="PULSANTE_CHIARO" @click="chiudi">
+                    <X :class="ICONA" aria-hidden="true" />
+                    <span>Chiudi</span>
+                </button>
+            </div>
         </DialogScrollContent>
     </Dialog>
 </template>

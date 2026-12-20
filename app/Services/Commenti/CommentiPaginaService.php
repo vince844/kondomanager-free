@@ -6,6 +6,7 @@
 namespace App\Services\Commenti;
 
 use App\Enums\Permission;
+use App\Helpers\DateHelper;
 use App\Models\Commento;
 use App\Models\Comunicazione;
 use App\Models\Segnalazione;
@@ -27,7 +28,10 @@ use Illuminate\Support\Facades\Log;
  */
 class CommentiPaginaService
 {
-    public function __construct(private readonly CommentoService $commentoService) {}
+    public function __construct(
+        private readonly CommentoService $commentoService,
+        private readonly CardElencoCommenti $cardElenco,
+    ) {}
 
     /**
      * I commenti degli elementi che chi guarda apre nel pannello, più i filtri della pagina. Gli eliminati non ci sono
@@ -116,12 +120,41 @@ class CommentiPaginaService
 
         if (! empty($filtri['condominio_id'])) {
             $condominioId = (int) $filtri['condominio_id'];
-            $query->whereHasMorph('commentable', [Segnalazione::class, Comunicazione::class], function (Builder $q, string $type) use ($condominioId) {
-                if ($type === Segnalazione::class) {
-                    $q->where('condominio_id', $condominioId);
-                } else {
-                    $q->whereHas('condomini', fn (Builder $c) => $c->where('condomini.id', $condominioId));
-                }
+            $query->where(function (Builder $w) use ($condominioId, $morphSegnalazione, $morphComunicazione) {
+                // Una segnalazione: il suo condominio.
+                $w->where(fn (Builder $s) => $s->where('commentable_type', $morphSegnalazione)
+                    ->whereHasMorph('commentable', [Segnalazione::class], fn (Builder $q) => $q->where('condominio_id', $condominioId)))
+                    // Una comunicazione: il condominio del commento, quello che la riga mostra (decisione 1457), con la stessa regola
+                    // di `riga()`; prima si guardavano i destinatari, e una comunicazione a più palazzi portava i commenti di tutti.
+                    ->orWhere(fn (Builder $c) => $c->where('commentable_type', $morphComunicazione)
+                        ->where(fn (Builder $regola) => $regola
+                            ->where('commenti.condominio_id', $condominioId)
+                            ->orWhere(fn (Builder $senza) => $senza->whereNull('commenti.condominio_id')
+                                ->where(fn (Builder $quale) => $quale
+                                    // La discussione unica senza il palazzo: quello della comunicazione, se ne ha uno solo.
+                                    ->where(fn (Builder $unica) => $unica->whereNull('commenti.discussione_user_id')
+                                        ->whereHasMorph('commentable', [Comunicazione::class], fn (Builder $q) => $q
+                                            ->has('condomini', '=', 1)
+                                            ->whereHas('condomini', fn (Builder $p) => $p->where('condomini.id', $condominioId))))
+                                    // La discussione con una persona: i suoi palazzi fra i destinatari, o tutti i suoi se fra i
+                                    // destinatari non ce n'è nessuno.
+                                    ->orWhere(fn (Builder $persona) => $persona->whereNotNull('commenti.discussione_user_id')
+                                        ->whereExists(fn ($sub) => $sub->selectRaw('1')
+                                            ->from('anagrafiche')
+                                            ->join('anagrafica_condominio', 'anagrafica_condominio.anagrafica_id', '=', 'anagrafiche.id')
+                                            ->whereColumn('anagrafiche.user_id', 'commenti.discussione_user_id')
+                                            ->where('anagrafica_condominio.condominio_id', $condominioId))
+                                        ->where(fn (Builder $fra) => $fra
+                                            ->whereExists(fn ($sub) => $sub->selectRaw('1')
+                                                ->from('comunicazione_condominio')
+                                                ->whereColumn('comunicazione_condominio.comunicazione_id', 'commenti.commentable_id')
+                                                ->where('comunicazione_condominio.condominio_id', $condominioId))
+                                            ->orWhereNotExists(fn ($sub) => $sub->selectRaw('1')
+                                                ->from('anagrafiche')
+                                                ->join('anagrafica_condominio', 'anagrafica_condominio.anagrafica_id', '=', 'anagrafiche.id')
+                                                ->join('comunicazione_condominio', 'comunicazione_condominio.condominio_id', '=', 'anagrafica_condominio.condominio_id')
+                                                ->whereColumn('anagrafiche.user_id', 'commenti.discussione_user_id')
+                                                ->whereColumn('comunicazione_condominio.comunicazione_id', 'commenti.commentable_id'))))))));
             });
         }
 
@@ -136,14 +169,35 @@ class CommentiPaginaService
         }
 
         if (! empty($filtri['dal']) && is_string($filtri['dal']) && strtotime($filtri['dal']) !== false) {
-            $query->whereDate('created_at', '>=', $filtri['dal']);
+            $query->where('created_at', '>=', DateHelper::inizioDelGiorno($filtri['dal']));
         }
 
         if (! empty($filtri['al']) && is_string($filtri['al']) && strtotime($filtri['al']) !== false) {
-            $query->whereDate('created_at', '<=', $filtri['al']);
+            $query->where('created_at', '<', DateHelper::inizioDelGiorno($filtri['al'], 1));
         }
 
+        // La pagina nuova (decisione 940): la ricerca, una card e le voci del menu «Filtri».
+        $this->cardElenco->applicaRicerca($query, isset($filtri['cerca']) ? (string) $filtri['cerca'] : null);
+        $this->cardElenco->applicaCard($query, isset($filtri['card']) ? (string) $filtri['card'] : null);
+        $this->cardElenco->applicaFiltri($query, array_values(array_map('strval', (array) ($filtri['filtri'] ?? []))));
+
         return $query;
+    }
+
+    /**
+     * Quanti commenti aspettano una decisione, per il numero accanto alla voce «Commenti» del menu: quelli della linguetta «In attesa» dei tipi che chi
+     * guarda modera. Chi non modera ha zero, anche se un commento suo aspetta: approvarlo non tocca a lui.
+     */
+    public function numeroInAttesa(User $user): int
+    {
+        $morph = array_keys(array_filter([
+            (new Segnalazione)->getMorphClass() => RegoleCommenti::puoModerareDallaPagina($user, 'segnalazioni'),
+            (new Comunicazione)->getMorphClass() => RegoleCommenti::puoModerareDallaPagina($user, 'comunicazioni'),
+        ]));
+
+        return $morph === []
+            ? 0
+            : $this->queryPerPagina($user, ['stato' => 'in_attesa'])->whereIn('commentable_type', $morph)->count();
     }
 
     /**

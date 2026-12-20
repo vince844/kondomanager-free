@@ -5,10 +5,10 @@
 
 /**
  * La pagina «Modelli delle lettere»: per ogni tipo prima il testo del programma (che non si modifica e si duplica), poi i modelli dello studio
- * con il nome, «vale per», chi l'ha cambiato e il giorno; i filtri per tipo e per condominio; il modulo con il tipo, il nome, «vale per» (nessuno
- * già scelto) e il testo, i campi e l'anteprima con i valori d'esempio; «Modifica» aperta e salvata senza toccare niente manda quello che ha
- * ricevuto; «Duplica» apre un modello nuovo con lo stesso testo; «Elimina» chiede la conferma, che dice che le lettere già scritte non cambiano;
- * chi non ha il permesso li vede e basta.
+ * con il nome, «vale per», chi l'ha cambiato e il giorno; una scheda per tipo e il filtro per condominio; il modulo con il tipo, il nome, «vale per»
+ * (nessuno già scelto) e il testo, i campi e l'anteprima con i valori d'esempio; «Modifica» aperta e salvata senza toccare niente manda quello che
+ * ha ricevuto; «Duplica» apre un modello nuovo con lo stesso testo; «Elimina» chiede la conferma, che dice che le lettere già scritte non cambiano;
+ * chi non ha il permesso li vede e basta. La grafica nuova (decisione 1049) ha le sue prove in `ModelliLettereGraficaNuova.test.ts`.
  */
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
@@ -23,17 +23,10 @@ vi.mock('@inertiajs/vue3', () => ({
     usePage: () => ({ props: {} }),
 }));
 (globalThis as unknown as { route: unknown }).route = (nome: string, p?: Record<string, unknown>) => (p ? `/${nome}/${Object.values(p).join('/')}` : `/${nome}`);
-// La scelta con la ricerca del programma (vue-select), sostituita da una tendina che fa lo stesso contratto: le opzioni, `label`, `reduce`, il valore.
-vi.mock('vue-select', () => ({ default: {
-    name: 'SceltaConRicerca',
-    props: ['modelValue', 'options', 'label', 'reduce', 'placeholder', 'clearable', 'searchable'],
-    emits: ['update:modelValue'],
-    template: `<select :value="modelValue ?? ''" :data-cerca="searchable === false ? 'no' : 'si'" @change="$emit('update:modelValue', $event.target.value === '' ? null : $event.target.value)">
-        <option value=""></option><option v-for="o in options" :key="reduce(o)" :value="reduce(o)">{{ o[label] }}</option></select>`,
-} }));
 
 const Pagina = (await import('./ModelliLettere.vue')).default;
-const { FRASE_ELIMINA, FRASE_PAGINA, FRASE_PAGINA_SENZA_PERMESSO } = await import('@/lib/gestionale/lettere/modelli');
+const MenuFiltroSelect = (await import('@/components/MenuFiltroSelect.vue')).default;
+const { FRASE_ELIMINA, FRASE_PAGINA_SENZA_PERMESSO } = await import('@/lib/gestionale/lettere/modelli');
 
 const props = (extra: Record<string, unknown> = {}) => ({
     tipi: [{ tipo: 'promemoria', nome: 'Promemoria' }, { tipo: 'sollecito', nome: 'Sollecito' }, { tipo: 'diffida', nome: 'Diffida' }, { tipo: 'messa_in_mora', nome: 'Messa in mora' }],
@@ -51,24 +44,42 @@ const props = (extra: Record<string, unknown> = {}) => ({
 });
 
 let w: VueWrapper | null = null;
-/** L'intestazione: le guide (il riquadro), le briciole e il ritorno, come li riceve. */
-const Intestazione = {
-    props: ['guides', 'breadcrumbs', 'backUrl', 'pageTitle', 'backText', 'videoUrl'],
-    template: `<div data-testid="intestazione" :data-ritorno="backUrl ?? ''" :data-briciole="(breadcrumbs ?? []).length"><p v-for="g in guides" :key="g.title">{{ g.description }}</p></div>`,
-};
 const monta = (extra: Record<string, unknown> = {}) => {
-    w = mount(Pagina, { attachTo: document.body, props: props(extra) as any, global: { stubs: { AppLayout: { template: '<div><slot /></div>' }, PageHeaderGuide: Intestazione } } });
+    w = mount(Pagina, { attachTo: document.body, props: props(extra) as any, global: { stubs: { AppLayout: { template: '<div><slot /></div>' }, ModelliLettereGuide: true } } });
 
     return w;
+};
+/** Apre la scheda di un tipo: la pagina mostra un tipo per volta. */
+const scheda = async (tipo: string) => {
+    el<HTMLButtonElement>(`scheda-${tipo}`)!.click();
+    await flushPromises();
 };
 const el = <T extends HTMLElement>(id: string) => document.body.querySelector(`[data-testid="${id}"]`) as T | null;
 const tutti = (sel: string) => [...document.body.querySelectorAll<HTMLElement>(sel)];
 const testoDi = (x: Element | null) => (x?.textContent ?? '').replace(/\s+/g, ' ').trim();
 const bottone = (dentro: Element, etichetta: string) => [...dentro.querySelectorAll('button')].find((b) => b.textContent?.trim() === etichetta) as HTMLButtonElement | undefined;
+/**
+ * Il menu (quello dell'elenco delle segnalazioni) nel riquadro con quel `data-testid`; la voce si sceglie dal menu (`update:modelValue`), come la prova
+ * di «Nuovo utente»: il menu ha la sua prova (`MenuFiltroSelect.test.ts`).
+ */
+const menu = (id: string) => {
+    const pulsante = document.body.querySelector(`[data-testid="${id}"] [data-menu-filtro]`);
+
+    return pulsante ? w!.findAllComponents(MenuFiltroSelect).find((m) => m.find('[data-menu-filtro]').element === pulsante) : undefined;
+};
+const valoreDelMenu = (id: string) => menu(id)!.props('modelValue') as string | null;
+const vociDelMenu = (id: string) => (menu(id)!.props('options') as Array<{ value: string; label: string }>).map((o) => o.label);
 const imposta = async (id: string, valore: string) => {
-    const c = el<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(id)!;
+    const m = menu(id);
+    if (m) {
+        m.vm.$emit('update:modelValue', valore === '' ? null : valore);
+        await flushPromises();
+
+        return;
+    }
+    const c = el<HTMLInputElement | HTMLTextAreaElement>(id)!;
     c.value = valore;
-    c.dispatchEvent(new Event(c instanceof HTMLSelectElement ? 'change' : 'input'));
+    c.dispatchEvent(new Event('input'));
     await flushPromises();
 };
 
@@ -78,6 +89,7 @@ afterEach(() => { w?.unmount(); w = null; document.body.innerHTML = ''; });
 describe('l\'elenco', () => {
     test('per ogni tipo prima il testo del programma, che non si modifica e si duplica; poi i modelli, con «vale per», chi e quando', async () => {
         monta();
+        await scheda('sollecito');
         const sollecito = el('tipo-sollecito')!;
         const voci = [...sollecito.querySelectorAll('[data-testid^="programma-"], [data-testid^="modello-"]')].map((v) => v.getAttribute('data-testid'));
         expect(voci).toEqual(['programma-sollecito', 'modello-5', 'modello-6']);
@@ -94,41 +106,37 @@ describe('l\'elenco', () => {
         expect(testoDi(el('modello-6'))).toContain('Cambiato il 21/03/2026');
         expect(bottone(el('modello-6')!, 'Modifica')).toBeDefined();
         // Il promemoria senza modelli ha solo il testo del programma.
+        await scheda('promemoria');
+        expect(el('programma-promemoria')).not.toBeNull();
         expect(tutti('[data-testid="tipo-promemoria"] [data-testid^="modello-"]')).toHaveLength(0);
     });
 
-    test('i filtri: per tipo; per condominio i suoi modelli e quelli per tutti; solo quelli per tutti', async () => {
+    test('le schede e il filtro: un tipo per volta; per condominio i suoi modelli e quelli per tutti; solo quelli per tutti', async () => {
         monta();
-        await imposta('filtro-tipo', 'diffida');
+        await scheda('diffida');
         expect(el('tipo-sollecito')).toBeNull();
         expect(el('modello-7')).not.toBeNull();
-        await imposta('filtro-tipo', '');
+        await scheda('sollecito');
         await imposta('filtro-condominio', '2');
         expect(tutti('[data-testid^="modello-"]').map((v) => v.getAttribute('data-testid'))).toEqual(['modello-5', 'modello-6']);
         await imposta('filtro-condominio', 'tutti');
         expect(tutti('[data-testid^="modello-"]').map((v) => v.getAttribute('data-testid'))).toEqual(['modello-5']);
-        // I testi del programma restano, per ogni tipo.
-        expect(el('programma-diffida')).not.toBeNull();
+        // Il testo del programma resta, con ogni filtro.
+        expect(el('programma-sollecito')).not.toBeNull();
     });
 });
 
-describe('l\'intestazione e la scelta del condominio', () => {
-    test('la frase della pagina c\'è una volta sola, nel riquadro dell\'intestazione', () => {
-        monta();
-        const volte = (document.body.textContent ?? '').split(FRASE_PAGINA).length - 1;
-        expect(volte).toBe(1);
-    });
-
+describe('la scelta del condominio', () => {
     test('il condominio si sceglie con la ricerca: «vale per» e il filtro portano tutti i condomini, e «vale per» anche «Tutti i condomini»', async () => {
         monta({ condomini: Array.from({ length: 100 }, (_, i) => ({ id: i + 1, nome: `Condominio ${i + 1}` })) });
-        expect(el('filtro-condominio')!.getAttribute('data-cerca')).toBe('si');
-        expect(el('filtro-condominio')!.querySelectorAll('option').length).toBe(102);
+        expect(menu('filtro-condominio')!.props('searchable')).toBe(true);
+        expect(vociDelMenu('filtro-condominio').slice(0, 2)).toEqual(['Solo quelli per tutti i condomini', 'Validi per Condominio 1']);
+        expect(vociDelMenu('filtro-condominio')).toHaveLength(101);
         el<HTMLButtonElement>('nuovo-modello')!.click();
         await flushPromises();
-        const valePer = el('form-vale-per')!;
-        expect(valePer.getAttribute('data-cerca')).toBe('si');
-        expect([...valePer.querySelectorAll('option')].map((o) => o.textContent?.trim()).slice(0, 3)).toEqual(['', 'Tutti i condomini', 'Condominio 1']);
-        expect(valePer.querySelectorAll('option').length).toBe(102);
+        expect(menu('form-vale-per')!.props('searchable')).toBe(true);
+        expect(vociDelMenu('form-vale-per').slice(0, 2)).toEqual(['Tutti i condomini', 'Condominio 1']);
+        expect(vociDelMenu('form-vale-per')).toHaveLength(101);
     });
 });
 
@@ -137,9 +145,10 @@ describe('il modulo', () => {
         monta();
         el<HTMLButtonElement>('nuovo-modello')!.click();
         await flushPromises();
-        expect(el<HTMLSelectElement>('form-vale-per')!.value).toBe('');
+        expect(valoreDelMenu('form-vale-per')).toBeNull();
         expect(el<HTMLButtonElement>('form-salva')!.disabled).toBe(true);
-        expect(testoDi(el('form-campi'))).toContain('[nome]: il nome della persona');
+        expect(testoDi(el('form-campi'))).toContain('il nome della persona');
+        expect(tutti('[data-testid="form-campi"] [data-campo]').map((b) => b.getAttribute('data-campo'))).toEqual(['[nome]', '[totale]', '[termine]', '[condominio]']);
 
         await imposta('form-tipo', 'sollecito');
         await imposta('form-nome', 'Sollecito breve');
@@ -167,12 +176,13 @@ describe('il modulo', () => {
             campi_per_tipo: { foglio_conguaglio: { '[nome]': 'il nome della persona', '[condominio]': 'il nome del condominio', '[esercizio]': 'il nome dell\'esercizio' } },
             esempio: { ...props().esempio, esercizio: 'Esercizio 2026' },
         });
-        const sezione = el('tipo-foglio_conguaglio')!;
-        expect(testoDi(sezione)).toContain('Email del foglio del conguaglio');
+        expect(testoDi(el('scheda-foglio_conguaglio'))).toContain('Email del foglio del conguaglio');
+        await scheda('foglio_conguaglio');
         bottone(el('programma-foglio_conguaglio')!, 'Duplica')!.click();
         await flushPromises();
         expect(el<HTMLInputElement>('form-nome')!.value).toBe('Email del foglio del conguaglio (copia)');
-        expect(testoDi(el('form-campi'))).toContain('[esercizio]: il nome dell\'esercizio');
+        expect(tutti('[data-testid="form-campi"] [data-campo]').map((b) => b.getAttribute('data-campo'))).toEqual(['[nome]', '[condominio]', '[esercizio]']);
+        expect(testoDi(el('form-campi'))).toContain('il nome dell\'esercizio');
         expect(testoDi(el('form-campi'))).not.toContain('[totale]');
         expect(testoDi(el('form-anteprima'))).toBe('In allegato il suo foglio del consuntivo, Esercizio 2026, del condominio Le Rose.');
         // I campi che il tipo non ha restano come sono scritti: il server li rifiuta (i fogli) o li lascia (le lettere).
@@ -188,7 +198,9 @@ describe('il modulo', () => {
             frase_proposta_per_tipo: { foglio_conguaglio: 'È una proposta di conguaglio, da approvare dall\'assemblea: non è una richiesta di pagamento.' },
             esempio: { ...props().esempio, esercizio: 'Esercizio 2026' },
         });
+        await scheda('foglio_conguaglio');
         expect(testoDi(el('frase-fissa-foglio_conguaglio'))).toBe('In fondo a ogni email, sempre: «È una proposta di conguaglio, da approvare dall\'assemblea: non è una richiesta di pagamento.» e la data e l\'ora del calcolo delle cifre.');
+        await scheda('sollecito');
         expect(el('frase-fissa-sollecito')).toBeNull();
         el<HTMLButtonElement>('nuovo-modello')!.click();
         await flushPromises();
@@ -201,9 +213,12 @@ describe('il modulo', () => {
 
     test('«Modifica» aperta e salvata senza toccare niente manda quello che ha ricevuto, e il tipo non si cambia', async () => {
         monta();
+        await scheda('sollecito');
         bottone(el('modello-6')!, 'Modifica')!.click();
         await flushPromises();
-        expect(el<HTMLSelectElement>('form-tipo')!.disabled).toBe(true);
+        // Il tipo di un modello salvato si legge e basta: niente menu.
+        expect(el('form-tipo')).toBeNull();
+        expect(testoDi(el('form-tipo-fisso'))).toBe('Sollecito');
         el<HTMLButtonElement>('form-salva')!.click();
         await flushPromises();
         expect(put).toHaveBeenCalledTimes(1);
@@ -219,21 +234,23 @@ describe('il modulo', () => {
 
     test('«Duplica» dal testo del programma e da un modello apre un modello nuovo con lo stesso testo', async () => {
         monta();
+        await scheda('sollecito');
         bottone(el('programma-sollecito')!, 'Duplica')!.click();
         await flushPromises();
-        expect(el<HTMLSelectElement>('form-tipo')!.value).toBe('sollecito');
+        expect(valoreDelMenu('form-tipo')).toBe('sollecito');
         expect(el<HTMLInputElement>('form-nome')!.value).toBe('Sollecito (copia)');
         expect(el<HTMLTextAreaElement>('form-testo')!.value).toBe('Gentile [nome], del condominio [condominio]: [totale] entro [termine].');
-        expect(el<HTMLSelectElement>('form-vale-per')!.value).toBe('');
+        expect(valoreDelMenu('form-vale-per')).toBeNull();
         await imposta('form-vale-per', 'tutti');
         el<HTMLButtonElement>('form-salva')!.click();
         await flushPromises();
         expect(post.mock.calls[0][1]).toEqual({ tipo: 'sollecito', nome: 'Sollecito (copia)', testo: 'Gentile [nome], del condominio [condominio]: [totale] entro [termine].', condominio_id: null });
 
+        await scheda('diffida');
         bottone(el('modello-7')!, 'Duplica')!.click();
         await flushPromises();
         expect(el<HTMLInputElement>('form-nome')!.value).toBe('Diffida di Via Verdi (copia)');
-        expect(el<HTMLSelectElement>('form-vale-per')!.value).toBe('3');
+        expect(valoreDelMenu('form-vale-per')).toBe('3');
         el<HTMLButtonElement>('form-salva')!.click();
         await flushPromises();
         expect(post.mock.calls[1][1]).toEqual({ tipo: 'diffida', nome: 'Diffida di Via Verdi (copia)', testo: 'Verdi, [nome].', condominio_id: 3 });
@@ -242,6 +259,7 @@ describe('il modulo', () => {
 
     test('«Elimina» chiede la conferma, che dice che le lettere già scritte non cambiano', async () => {
         monta();
+        await scheda('sollecito');
         bottone(el('modello-5')!, 'Elimina')!.click();
         await flushPromises();
         expect(elimina).not.toHaveBeenCalled();
@@ -255,6 +273,7 @@ describe('il modulo', () => {
 
     test('«Elimina il modello» premuto due volte manda una richiesta sola', async () => {
         monta();
+        await scheda('sollecito');
         bottone(el('modello-5')!, 'Elimina')!.click();
         await flushPromises();
         const conferma = el<HTMLButtonElement>('elimina-conferma')!;
@@ -269,19 +288,18 @@ describe('il modulo', () => {
 describe('senza il permesso', () => {
     test('i modelli si vedono; creare, cambiare, duplicare ed eliminare no, e la pagina dice chi lo fa', async () => {
         monta({ puo_modificare: false });
+        await scheda('sollecito');
         expect(el('nuovo-modello')).toBeNull();
         expect(bottone(el('modello-5')!, 'Modifica')).toBeUndefined();
         expect(bottone(el('modello-5')!, 'Elimina')).toBeUndefined();
         expect(bottone(el('programma-sollecito')!, 'Duplica')).toBeUndefined();
         expect(testoDi(document.body)).toContain(FRASE_PAGINA_SENZA_PERMESSO);
-        // Le impostazioni e le stampe gli risponderebbero di no: niente briciole né ritorno verso di loro.
-        expect(el('intestazione')!.getAttribute('data-briciole')).toBe('0');
-        expect(el('intestazione')!.getAttribute('data-ritorno')).toBe('');
+        // Le impostazioni e le stampe gli risponderebbero di no: niente ritorno verso di loro.
+        expect(document.body.querySelector('[data-azione="stampe"]')).toBeNull();
     });
 
-    test('con il permesso le briciole e il ritorno portano alle stampe', () => {
+    test('con il permesso «‹ Stampe» riporta alle stampe', () => {
         monta();
-        expect(el('intestazione')!.getAttribute('data-briciole')).toBe('3');
-        expect(el('intestazione')!.getAttribute('data-ritorno')).toBe('/impostazioni/stampe');
+        expect(document.body.querySelector('[data-azione="stampe"]')!.getAttribute('href')).toBe('/impostazioni/stampe');
     });
 });

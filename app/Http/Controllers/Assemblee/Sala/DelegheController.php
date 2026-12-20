@@ -13,12 +13,13 @@ use App\Models\Condominio;
 use App\Models\Documento;
 use App\Services\Documenti\ArchivioDocumenti;
 use App\Services\Assemblee\AccessoAlleAssemblee;
+use App\Services\Assemblee\Sala\DelegaInPdf;
 use App\Services\Assemblee\Sala\DelegheDellAssemblea;
 use App\Traits\HandleFlashMessages;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
-use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * «Deleghe ricevute» nel passo «In sala» (visite Inertia, non gesti): la delega su carta prima dell'assemblea, con la scansione facoltativa, e la revoca,
@@ -50,12 +51,19 @@ class DelegheController extends Controller
         return back()->with($this->flashSuccess('Delega di ' . $delega->delegante_nome . ' revocata.'));
     }
 
-    /** La scansione della delega, aperta nel browser («Apri» nel passo «In sala»): con «Vede le assemblee». Senza scansione, o di un'altra assemblea, 404. */
-    public function scansione(Request $request, Condominio $condominio, Assemblea $assemblea, DelegaDellAssemblea $delegaRicevuta): StreamedResponse
+    /**
+     * La scansione della delega, aperta nel browser («Apri» nel passo «In sala»): con «Vede le assemblee». Per una delega data dal portale con l'accesso,
+     * il suo PDF (decisione 1541); per una nata prima che il PDF ci fosse, il PDF fatto adesso. Senza file, o di un'altra assemblea, 404.
+     */
+    public function scansione(Request $request, Condominio $condominio, Assemblea $assemblea, DelegaDellAssemblea $delegaRicevuta): Response
     {
         $delega = $delegaRicevuta;
         abort_unless($assemblea->condominio_id === $condominio->id && (int) $delega->assemblea_id === (int) $assemblea->id, 404);
         Gate::allowIf(AccessoAlleAssemblee::vede($request->user()), __('errors.403_message'));
+        if ($delega->documento_id === null && DelegaInPdf::conAccesso($delega)) {
+            return response(app(DelegaInPdf::class)->conLAccesso($delega), 200, ['Content-Type' => 'application/pdf',
+                'Content-Disposition' => 'inline; filename="' . DelegaInPdf::nomeDelFile($delega) . '"']);
+        }
         $documento = $delega->documento_id === null ? null : Documento::query()->whereKey($delega->documento_id)->first();
         $archivio = app(ArchivioDocumenti::class);
         abort_unless($documento !== null && $archivio->esiste($documento->path), 404);

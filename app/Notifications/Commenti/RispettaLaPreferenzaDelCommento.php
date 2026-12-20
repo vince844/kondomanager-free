@@ -14,9 +14,9 @@ use App\Services\CommentoNotificationService;
  */
 trait RispettaLaPreferenzaDelCommento
 {
-    protected function preferenzaAncoraAccesa(User $chi, string $avviso, bool $comunicazione): bool
+    protected function preferenzaAncoraAccesa(User $chi, string $avviso, bool $comunicazione, ?User $autore = null): bool
     {
         return app(CommentoNotificationService::class)
-            ->preferenzaAttiva($chi, CommentoNotificationService::tipoDellaPreferenza($avviso, $comunicazione));
+            ->preferenzaAttiva($chi, CommentoNotificationService::tipoPerChiRiceve($avviso, $comunicazione, $chi, $autore));
     }
 }

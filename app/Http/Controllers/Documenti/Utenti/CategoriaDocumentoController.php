@@ -6,89 +6,32 @@
 namespace App\Http\Controllers\Documenti\Utenti;
 
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Documento\Categoria\CategoriaDocumentoIndexRequest;
-use App\Http\Resources\Documenti\Categorie\CategoriaDocumentoResource;
-use App\Http\Resources\Portale\DocumentoPortaleResource;
 use App\Models\CategoriaDocumento;
-use App\Services\DocumentoService;
-use App\Traits\HandlesUserCondominioData;
-use App\Traits\PaginaElenco;
+use App\Support\Portale\DocumentiDelPortale;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
-use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Arr;
 
+/**
+ * I documenti del portale (1.13.0-beta.5, tappa 12): la pagina con le cartelle del palazzo scelto e una cartella con tutti i suoi documenti. Le prop
+ * e la regola di chi vede che cosa stanno in {@see DocumentiDelPortale}. Il permesso è quello di sempre, «Visualizza documenti archivio»
+ * (`CategoriaDocumentoPolicy::view`).
+ */
 class CategoriaDocumentoController extends Controller
 {
-    use HandlesUserCondominioData, PaginaElenco;
-
-    public function __construct(
-        private DocumentoService $documentoService
-    ) {}
-
-    public function index(CategoriaDocumento $categoriaDocumento): Response
+    public function index(Request $request, CategoriaDocumento $categoriaDocumento): Response
     {
+        // Senza `{categoriaDocumento}` nella rotta il modello arriva vuoto: la policy guarda solo il permesso, come prima.
         Gate::authorize('view', $categoriaDocumento);
 
-        $userData = $this->getUserCondominioData();
-
-        $allCategorie = CategoriaDocumento::orderBy('name')->get();
-        
-        $userDocCounts = $this->documentoService->getUserDocumentCountsByCategoria(
-            $userData->anagrafica,
-            $userData->condominioIds
-        );
-
-        $categorie = $allCategorie->map(function ($categoria) use ($userDocCounts) {
-            return new CategoriaDocumentoResource(
-                $categoria->setRelation('documenti_count', $userDocCounts[$categoria->id] ?? 0)
-            );
-        });
-
-        $documenti = $this->documentoService->getDocumenti(
-            anagrafica: $userData->anagrafica,
-            condominioIds: $userData->condominioIds,
-            validated: [],
-            limit: 3
-        );
-
-        return Inertia::render('documenti/user/CategorieList', [
-            'categorie' => $categorie,
-            'documenti' => DocumentoPortaleResource::collection($documenti),
-        ]);
+        return Inertia::render('portale/documenti/Documenti', DocumentiDelPortale::pagina($request));
     }
 
-    public function show(CategoriaDocumentoIndexRequest $request, CategoriaDocumento $categoriaDocumento): Response
+    public function show(Request $request, CategoriaDocumento $categoriaDocumento): Response
     {
         Gate::authorize('view', $categoriaDocumento);
 
-        $userData = $this->getUserCondominioData();
-        $validated = $request->validated();
-
-        // L'unico elenco paginato di questo controller sta qui: `index()` mostra le categorie con
-        // un assaggio di tre documenti (`limit: 3`), che non passa mai dal paginatore. La chiave
-        // della preferenza è quindi già distinta senza bisogno di un suffisso.
-        $validated['per_page'] = $this->righePerPagina($request);
-
-        $documenti = $this->documentoService->getDocumentiByCategoria(
-            anagrafica: $userData->anagrafica,
-            condominioIds: $userData->condominioIds,
-            categoriaId: $categoriaDocumento->id,
-            validated: $validated
-        );
-
-        return Inertia::render('documenti/user/DocumentiList', [
-            'documenti' => [
-                'data' => DocumentoPortaleResource::collection($documenti)->resolve(),
-                'current_page' => $documenti->currentPage(),
-                'last_page' => $documenti->lastPage(),
-                'per_page' => $documenti->perPage(),
-                'total' => $documenti->total(),
-            ],
-            'categoria' => new CategoriaDocumentoResource($categoriaDocumento),
-            'search' => $validated['search'] ?? null, 
-            'filters' => Arr::only($validated, ['name'])
-        ]);
-
+        return Inertia::render('portale/documenti/Cartella', DocumentiDelPortale::cartella($request, $categoriaDocumento));
     }
 }

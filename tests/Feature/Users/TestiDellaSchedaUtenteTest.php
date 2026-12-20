@@ -38,8 +38,9 @@ it('il pulsante della scheda dell\'utente si chiama «Salva»', function () {
     expect(__('users.actions.save_user'))->toBe('Salva');
     // Il menu dell'elenco apre la scheda: lì resta «Modifica».
     expect(__('users.actions.edit_user'))->toBe('Modifica');
+    // Nella grafica nuova il pulsante sta nel modulo comune alle due pagine (decisione 924), scritto in italiano.
+    expect(file_get_contents(resource_path('js/components/utenti/ModuloUtente.vue')))->toContain('<span>Salva</span>');
     expect(file_get_contents(resource_path('js/pages/utenti/ModificaUtente.vue')))
-        ->toContain("trans('users.actions.save_user')")
         ->not->toContain("trans('users.actions.edit_user')");
 });
 

@@ -27,6 +27,16 @@ vi.mock('@inertiajs/vue3', async (importOriginal) => ({
     Head: { render: () => null },
     Link: { props: ['href'], template: '<a :href="href"><slot /></a>' },
     InfiniteScroll: { template: '<div><slot /><slot name="next" :fetch="fetch" :has-more="true" :loading="false" /></div>', setup: () => ({ fetch: inertia.altri }) },
+    usePoll: () => ({ stop: () => undefined, start: () => undefined }),
+    // I sei mesi passano da `useHttp` di Inertia: qui vanno al finto axios della prova; fermare la fila ferma la richiesta.
+    useHttp: () => ({
+        get: async (url: string, o?: { onCancelToken?: (g: { cancel: () => void }) => void }) => {
+            const ferma = new AbortController();
+            o?.onCancelToken?.({ cancel: () => ferma.abort() });
+
+            return (await (await import('axios')).default.get(url, { signal: ferma.signal })).data;
+        },
+    }),
     router: { patch: inertia.patch, get: inertia.get, post: inertia.post, visit: vi.fn(), on: () => () => undefined },
     usePage: () => ({
         url: '/admin/inbox',
@@ -194,10 +204,13 @@ describe('l\'Action inbox: la regola delle 8 in «Per tipo» e le cifre all\'ita
     });
 
     test('le cifre all\'italiana come nei grafici della stessa pagina: 1.250, non 1250', async () => {
-        const p = monta({ counts: { ...props().counts, all: 1250, scaduti: 1244 }, schede: { tutti: 1250, scaduti: 1244, in_arrivo: 6 } });
+        const p = monta({ counts: { ...props().counts, all: 1250, scaduti: 1244, segnalazioni: 1500 }, schede: { tutti: 1250, scaduti: 1244, in_arrivo: 6 },
+            anteprima: [{ gruppo: 'scaduti', numero: 1244, righe: compiti.slice(0, 3) }, { gruppo: 'avanti', numero: 6, righe: compiti.slice(3) }] });
         await caricata();
-        expect(testo(p.get('[data-testid="numero-aperti"]'))).toBe('1.250');
-        expect(testo(p.get('[data-testid="aperti-elenco"]'))).toBe('1.250 aperti');
-        expect(testo(p.get('[data-testid="card-scaduti"] [data-testid="numero"]'))).toBe('1.244');
+        expect(testo(p.get('[data-testid="aperti-elenco"]'))).toBe('1.250 compiti');
+        expect(testo(p.get('[data-gruppo="scaduti"] h2'))).toBe('Scaduti 1.244');
+        expect(p.get('[data-stato="tutti"]').findAll('span')[1].text()).toBe('1.250');
+        expect(testo(p.get('[data-card-filtro="segnalazioni"]'))).toContain('1.500');
+        expect(testo(p.get('[data-testid="e-altri"]'))).toBe('E altri 1.241 scaduti');
     });
 });

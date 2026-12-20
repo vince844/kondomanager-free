@@ -780,6 +780,8 @@ Route::prefix('/gestionale/{condominio}')
     // Le impostazioni del condominio, la scheda «Impostazioni» dell'area «Condominio»: la pagina e «Salva» (chi modifica il condominio, il controller: 403).
     Route::get('impostazioni', [\App\Http\Controllers\Gestionale\Struttura\ImpostazioniCondominioController::class, 'index'])->name('impostazioni.index');
     Route::post('impostazioni', [\App\Http\Controllers\Gestionale\Struttura\ImpostazioniCondominioController::class, 'update'])->name('impostazioni.update');
+    // «Il portale dei condòmini» della stessa scheda (1505): l'interruttore delle cifre e il conto per i bonifici, con il suo «Salva».
+    Route::patch('impostazioni/portale', [\App\Http\Controllers\Gestionale\Struttura\ImpostazioniCondominioController::class, 'portale'])->name('impostazioni.portale');
 
     // 1.12.0-beta.4: le lettere ai condòmini (promemoria, sollecito, diffida, messa in mora) dalle rate scadute e dall'estratto conto. Il PDF si
     // chiede con un POST (la stampa scrive il registro); un GET sugli stessi indirizzi riporta alle rate scadute con una frase. `{invio}` e

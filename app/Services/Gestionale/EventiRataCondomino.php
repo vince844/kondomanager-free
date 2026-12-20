@@ -83,7 +83,7 @@ final class EventiRataCondomino
         $aGiornale = $quote->contains(fn ($q) => $q->scrittura_contabile_id !== null);
         $perPersona = $quote->groupBy('anagrafica_id')->filter(fn ($sue, $id) => $sue->first()->anagrafica !== null && ! in_array((int) $id, $ceLHanno, true));
         $crediti = $this->creditiDellaRataZero($piano, $rata, $perPersona->keys()->all());
-        $categoria = CategoriaEvento::firstOrCreate(['name' => CategoriaEventoEnum::SCADENZE_RATE_CONDOMINIALI->value], ['description' => 'Auto']);
+        $categoria = CategoriaEvento::diSerie(CategoriaEventoEnum::SCADENZE_RATE_CONDOMINIALI);
         $gestione = (string) ($piano->gestione?->nome ?? 'Gestione');
 
         return $perPersona->map(function ($sue, $id) use ($piano, $rata, $condominio, $creatoDa, $gestione, $categoria, $crediti, $aGiornale) {
@@ -520,7 +520,7 @@ final class EventiRataCondomino
                 if ($anagrafica === null || $piano === null) {
                     continue;
                 }
-                $categoria ??= CategoriaEvento::firstOrCreate(['name' => CategoriaEventoEnum::SCADENZE_RATE_CONDOMINIALI->value], ['description' => 'Auto']);
+                $categoria ??= CategoriaEvento::diSerie(CategoriaEventoEnum::SCADENZE_RATE_CONDOMINIALI);
                 $piano->eDegliAddebiti()
                     ? $this->creaDellAddebito($piano, $rata, $anagrafica, $quote, $piano->condominio, $utente->id, $categoria->id)
                     : $this->crea($piano, $rata, $anagrafica, $quote, $piano->condominio, $utente->id, $piano->gestione->nome ?? 'Gestione', $categoria->id);

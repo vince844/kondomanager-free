@@ -4,65 +4,98 @@
 // @vitest-environment jsdom
 
 /**
- * L'elenco utenti con le sue tre card (Coda 398, decisione 141.3), montato con i dati che il server gli manda.
+ * L'elenco degli utenti nella grafica nuova (decisione 950), montato con i dati che il server gli manda.
  *
- * Le card mostrano i numeri del server (l'archivio intero) e un clic **sostituisce** i filtri dell'elenco con il
- * suo: «da verificare» chiede i non verificati, «sospesi» lo stato sospeso, «totale» toglie ogni filtro. A risposta
- * arrivata la tabella si ricrea e la barra mostra ciò che l'elenco mostra davvero, senza mandare una richiesta di
- * rimbalzo. Aperta senza toccare niente, la pagina non manda niente.
+ * Le tre card (Coda 398) mostrano i numeri del server e un clic **sostituisce** i filtri con il suo: «Email da
+ * verificare» chiede i non verificati, «Sospesi» lo stato sospeso, «Tutti» toglie ogni filtro; le righe per pagina e
+ * l'ordine restano, e si torna a pagina 1. La barra si riallinea a ciò che il server rimanda, senza richieste di
+ * rimbalzo; aperta senza toccare niente, la pagina non manda niente. Sono i casi che prima fissavano
+ * `ElencoUtenti.test.ts`, `UtentiStats.test.ts` e `DataTableToolbar.test.ts` della tabella.
  *
- * Il layout è finto (porta il contenuto e basta); le card, la tabella e la barra sono quelle vere.
- * Le traduzioni non sono caricate: `trans()` restituisce la chiave.
+ * Le azioni in blocco (decisione 952): la casella su ogni card, la barra al posto dei filtri, la conferma con il numero
+ * di chi la riceve prima di «Sospendi» e di «Invia l'accesso», «Riattiva» senza conferma. Col portale dei condòmini spento
+ * la conferma di «Invia l'accesso» conta solo chi ha il pannello e dice prima perché gli altri restano fuori (D4 della tappa 16).
  */
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { reactive } from 'vue';
 
-const inertia = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn() }));
+const inertia = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn(), post: vi.fn(), delete: vi.fn() }));
 const pagina = vi.hoisted(() => ({ props: {} as Record<string, unknown> }));
 
 vi.mock('@inertiajs/vue3', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@inertiajs/vue3')>()),
     Head: { template: '<div />' },
-    router: { put: inertia.put, get: inertia.get, post: vi.fn(), delete: vi.fn() },
+    router: inertia,
     usePage: () => pagina,
 }));
 vi.mock('laravel-vue-i18n', () => ({ trans: (chiave: string) => chiave }));
 (globalThis as Record<string, unknown>).route = (nome: string) => `/${nome}`;
 
 const ElencoUtenti = (await import('./ElencoUtenti.vue')).default;
+const MenuFiltriAGruppi = (await import('@/components/MenuFiltriAGruppi.vue')).default;
+const FiltroDalAl = (await import('@/components/FiltroDalAl.vue')).default;
+const MenuFiltroSelect = (await import('@/components/MenuFiltroSelect.vue')).default;
 
-const meta = { current_page: 1, per_page: 10, last_page: 1, total: 0 };
+const meta = { current_page: 1, per_page: 40, last_page: 1, total: 7 };
 const stats = { totale: 7, da_verificare: 3, sospesi: 2 };
-const layoutFinto = { template: '<div><slot /></div>' };
+const passa = { template: '<div><slot /></div>' };
+
+const anna = {
+    id: 1, name: 'Anna Bianchi', email: 'anna@example.com', suspended_at: null, email_verified_at: '2026-10-01',
+    last_login_at: null, roles: ['collaboratore'], permissions: [], anagrafica: null, gestibile: true,
+};
 
 /** La pagina come la apre il server, con i filtri dati nell'indirizzo. */
-function apri(filters: Record<string, unknown> = {}) {
+function apri(filters: Record<string, unknown> = {}, altro: Record<string, unknown> = {}) {
     pagina.props = reactive({
-        filters, meta, sort: null, direction: null, stats,
-        ruoliDisponibili: [{ value: 'collaboratore', label: 'Collaboratore' }],
-        auth: { user: { roles: [], permissions: [] } },
+        filters, meta, sort: 'last_login_at', direction: 'desc', stats,
+        ruoliDisponibili: [{ value: 'collaboratore', label: 'Collaboratore' }, { value: 'utente', label: 'Utente' }],
+        auth: { user: { roles: ['amministratore'], permissions: ['Crea utenti', 'Modifica utenti'] } },
         flash: {},
+        ...altro,
     });
 
     return mount(ElencoUtenti, {
-        props: { users: [], meta, stats },
-        global: { stubs: { AppLayout: layoutFinto, UtentiLayout: layoutFinto, DataTablePagination: true } },
+        props: { users: [anna], meta, stats, filters, ruoliDisponibili: pagina.props.ruoliDisponibili as never, sort: 'last_login_at', direction: 'desc', ...altro } as never,
+        global: {
+            mocks: { route: (nome: string) => `/${nome}` },
+            stubs: {
+                AppLayout: passa,
+                UtentiLayout: { template: '<div><slot name="azioni" /><slot /></div>' },
+                Link: { props: ['href'], template: '<a :href="href"><slot /></a>' },
+                Popover: passa, PopoverTrigger: passa, PopoverContent: passa,
+                CardUtente: {
+                    props: { utente: Object, scelto: Boolean, sceglibile: Boolean },
+                    emits: ['scegli'],
+                    template: '<article data-card-utente :data-scelto="scelto ? \'si\' : \'no\'">{{ utente.name }}<button v-if="sceglibile" type="button" data-scegli @click="$emit(\'scegli\', utente)" /></article>',
+                },
+                // Il pulsante della conferma chiude la finestra e poi conferma, nell'ordine di `AlertDialogAction`.
+                ConfirmDialog: {
+                    props: ['modelValue', 'title', 'description', 'confirmText', 'cancelText', 'variant', 'disabled'],
+                    emits: ['confirm', 'update:modelValue'],
+                    template: '<div v-if="modelValue" data-conferma :data-variant="variant"><h2>{{ title }}</h2><p>{{ description }}</p><button data-conferma-ok :disabled="disabled" @click="$emit(\'update:modelValue\', false); $emit(\'confirm\')">{{ confirmText }}</button><button data-conferma-no @click="$emit(\'update:modelValue\', false)">{{ cancelText }}</button></div>',
+                },
+                // Il calendario ha i suoi menu del mese e dell'anno: qui l'unico menu è quello dell'ordine.
+                CampoGiorno: true,
+                FinestraPermessi: true, BarraPaginazioneElenco: true,
+            },
+        },
     });
 }
 
-const card = (elenco: ReturnType<typeof apri>, chiave: string) => elenco.get(`[data-card="${chiave}"]`);
-const dopoLAttesa = () => vi.advanceTimersByTimeAsync(1000);
+type Elenco = ReturnType<typeof apri>;
+
+const card = (elenco: Elenco, chiave: string) => elenco.get(`[data-card="${chiave}"]`);
 const parametri = () => inertia.get.mock.calls.at(-1)![1] as Record<string, unknown>;
 
-/** Il server risponde alla richiesta: i filtri che rimanda sono quelli della richiesta, validati. */
-function ilServerRisponde() {
-    inertia.get.mockImplementation((_url: string, richiesta: Record<string, unknown>, opzioni?: { onSuccess?: () => void; onFinish?: () => void }) => {
-        const filtri = Object.fromEntries(
-            Object.entries(richiesta).filter(([chiave]) => ['name', 'roles', 'stato', 'verifica'].includes(chiave)),
-        );
+/** Il server risponde: rimanda i filtri della richiesta, validati, come nuove props della pagina. */
+function ilServerRisponde(elenco: () => Elenco) {
+    inertia.get.mockImplementation(async (_url: string, richiesta: Record<string, unknown>, opzioni?: { onSuccess?: () => void; onFinish?: () => void }) => {
+        const filtri = Object.fromEntries(Object.entries(richiesta).filter(([chiave]) => ['name', 'roles', 'stato', 'verifica', 'dal', 'al'].includes(chiave)));
         (pagina.props as Record<string, unknown>).filters = filtri;
+        await elenco().setProps({ filters: filtri });
         opzioni?.onSuccess?.();
         opzioni?.onFinish?.();
     });
@@ -70,172 +103,424 @@ function ilServerRisponde() {
 
 beforeEach(() => {
     vi.useFakeTimers();
-    inertia.get.mockReset();
-    inertia.put.mockReset();
+    Object.values(inertia).forEach((f) => f.mockReset());
 });
 
 afterEach(() => {
     vi.useRealTimers();
 });
 
-describe('ElencoUtenti — le card e la tabella (Coda 398)', () => {
-    test('mostra le tre card con i numeri del server', () => {
+describe('le tre card dei numeri (Coda 398)', () => {
+    test('mostrano i numeri del server; senza filtri è accesa «Tutti»', () => {
         const elenco = apri();
 
-        expect(elenco.findAll('[data-card]')).toHaveLength(3);
-        expect(card(elenco, 'totale').find('span').text()).toBe('7');
-        expect(card(elenco, 'da_verificare').find('span').text()).toBe('3');
-        expect(card(elenco, 'sospesi').find('span').text()).toBe('2');
+        expect(card(elenco, 'tutti').text()).toContain('7');
+        expect(card(elenco, 'da_verificare').text()).toContain('Email da verificare');
+        expect(card(elenco, 'da_verificare').text()).toContain('3');
+        expect(card(elenco, 'sospesi').text()).toContain('2');
+        expect(card(elenco, 'tutti').attributes('aria-pressed')).toBe('true');
     });
 
     test('aperta senza toccare niente non manda nessuna richiesta, con i filtri accesi nell\'indirizzo', async () => {
-        const elenco = apri({ name: "D'Àngelo", roles: ['collaboratore'], stato: ['sospeso'], verifica: ['non_verificato'] });
-
-        await dopoLAttesa();
+        apri({ name: 'Anna', stato: ['sospeso'] });
+        await vi.advanceTimersByTimeAsync(1000);
 
         expect(inertia.get).not.toHaveBeenCalled();
-        // I numeri sono quelli del server, non quelli dell'elenco filtrato.
-        expect(card(elenco, 'totale').find('span').text()).toBe('7');
     });
 
-    test('le card stanno sopra la tabella, nello stesso contenitore', () => {
-        const elenco = apri();
-        const html = elenco.html();
+    test('«Email da verificare» chiede i non verificati e toglie nome, ruolo e stato', async () => {
+        await card(apri({ name: 'Anna', roles: ['utente'], stato: ['attivo'] }), 'da_verificare').trigger('click');
 
-        expect(html.indexOf('data-card="totale"')).toBeGreaterThan(-1);
-        expect(html.indexOf('data-card="totale"')).toBeLessThan(html.indexOf('<table'));
-    });
-});
-
-describe('ElencoUtenti — il clic su una card applica il suo filtro (Coda 398)', () => {
-    test('«da verificare» chiede i non verificati e toglie nome, ruolo e stato accesi prima', async () => {
-        ilServerRisponde();
-        const elenco = apri({ name: 'An', roles: ['collaboratore'], stato: ['attivo'] });
-
-        await card(elenco, 'da_verificare').trigger('click');
-        await dopoLAttesa();
-
-        expect(inertia.get).toHaveBeenCalledTimes(1);
-        expect(inertia.get.mock.calls[0][0]).toBe('/utenti.index');
-        expect(parametri()).toEqual({ verifica: ['non_verificato'], per_page: 10, page: 1 });
+        expect(parametri()).toMatchObject({ verifica: ['non_verificato'], page: 1 });
+        expect(parametri()).not.toHaveProperty('name');
+        expect(parametri()).not.toHaveProperty('roles');
+        expect(parametri()).not.toHaveProperty('stato');
     });
 
-    test('«sospesi» chiede lo stato sospeso e toglie «Verifica» acceso prima', async () => {
-        ilServerRisponde();
-        const elenco = apri({ verifica: ['verificato'], name: 'An' });
+    test('«Sospesi» chiede lo stato sospeso e toglie «Verifica»', async () => {
+        await card(apri({ verifica: ['verificato'] }), 'sospesi').trigger('click');
 
-        await card(elenco, 'sospesi').trigger('click');
-        await dopoLAttesa();
-
-        expect(parametri()).toEqual({ stato: ['sospeso'], per_page: 10, page: 1 });
+        expect(parametri()).toMatchObject({ stato: ['sospeso'] });
+        expect(parametri()).not.toHaveProperty('verifica');
     });
 
-    test('«totale» toglie ogni filtro', async () => {
-        ilServerRisponde();
-        const elenco = apri({ name: 'An', roles: ['collaboratore'], stato: ['sospeso'], verifica: ['non_verificato'] });
+    test('«Tutti» toglie ogni filtro', async () => {
+        await card(apri({ name: 'Anna', verifica: ['non_verificato'] }), 'tutti').trigger('click');
 
-        await card(elenco, 'totale').trigger('click');
-        await dopoLAttesa();
-
-        expect(parametri()).toEqual({ per_page: 10, page: 1 });
+        expect(Object.keys(parametri()).filter((k) => ['name', 'roles', 'stato', 'verifica'].includes(k))).toEqual([]);
     });
 
-    test('il clic tiene le righe per pagina e l\'ordinamento dell\'elenco, e torna a pagina 1', async () => {
-        ilServerRisponde();
-        const elenco = apri({ stato: ['attivo'] });
-        Object.assign(pagina.props, { sort: 'last_login_at', direction: 'desc', meta: { ...meta, per_page: 25, current_page: 3 } });
+    test('il clic tiene le righe per pagina e l\'ordine, e torna a pagina 1', async () => {
+        await card(apri(), 'sospesi').trigger('click');
 
-        await card(elenco, 'sospesi').trigger('click');
-        await dopoLAttesa();
+        expect(parametri()).toMatchObject({ per_page: 40, sort: 'last_login_at', direction: 'desc', page: 1 });
+    });
 
-        expect(parametri()).toEqual({ stato: ['sospeso'], sort: 'last_login_at', direction: 'desc', per_page: 25, page: 1 });
+    test('un secondo clic sulla card accesa torna a «Tutti»', async () => {
+        await card(apri({ stato: ['sospeso'] }), 'sospesi').trigger('click');
+
+        expect(Object.keys(parametri())).not.toContain('stato');
     });
 
     test('a risposta arrivata la barra mostra il filtro della card e il nome cercato prima sparisce', async () => {
-        ilServerRisponde();
-        const elenco = apri({ name: 'An', stato: ['attivo'] });
-        expect((elenco.get('input').element as HTMLInputElement).value).toBe('An');
+        let elenco!: Elenco;
+        ilServerRisponde(() => elenco);
+        elenco = apri({ name: 'Anna' });
 
         await card(elenco, 'da_verificare').trigger('click');
-        await dopoLAttesa();
+        await vi.advanceTimersByTimeAsync(1000);
 
-        expect((elenco.get('input').element as HTMLInputElement).value).toBe('');
-        const badge = elenco.findAll('button').filter((b) => b.text().includes('users.table.unverified'));
-        expect(badge.length).toBeGreaterThan(0);
-        expect(elenco.findAll('button').some((b) => b.text().includes('users.table.active'))).toBe(false);
-        expect(elenco.text()).toContain('users.table.clear_all_filters');
-    });
-
-    test('dopo «totale» la barra è vuota e non manda una richiesta di rimbalzo', async () => {
-        ilServerRisponde();
-        const elenco = apri({ name: 'An', roles: ['collaboratore'], stato: ['sospeso'], verifica: ['non_verificato'] });
-
-        await card(elenco, 'totale').trigger('click');
-        await dopoLAttesa();
-
-        // Una sola richiesta: quella del clic. La barra ricreata non ne manda un'altra, e non offre più «Rimuovi filtri».
+        expect((elenco.get('[data-campo="cerca-utenti"]').element as HTMLInputElement).value).toBe('');
+        expect(elenco.find('[data-chip-voce="verifica:non_verificato"]').exists()).toBe(true);
+        expect(card(elenco, 'da_verificare').attributes('aria-pressed')).toBe('true');
         expect(inertia.get).toHaveBeenCalledTimes(1);
-        expect((elenco.get('input').element as HTMLInputElement).value).toBe('');
-        expect(elenco.text()).not.toContain('users.table.clear_all_filters');
     });
 
-    test('dopo il clic su una card, toccare un altro filtro tiene quello della card', async () => {
-        ilServerRisponde();
-        const elenco = apri({ name: 'An' });
+    test('dopo un clic su una card, toccare un altro filtro tiene quello della card', async () => {
+        let elenco!: Elenco;
+        ilServerRisponde(() => elenco);
+        elenco = apri();
 
         await card(elenco, 'sospesi').trigger('click');
-        await dopoLAttesa();
-        inertia.get.mockClear();
+        await elenco.get('[data-opzione-ruolo="utente"]').trigger('click');
 
-        await elenco.get('input').setValue('Elena');
-        await dopoLAttesa();
-
-        expect(inertia.get).toHaveBeenCalledTimes(1);
-        expect(parametri()).toEqual({ name: 'Elena', stato: ['sospeso'], per_page: 10, page: 1 });
+        expect(parametri()).toMatchObject({ stato: ['sospeso'], roles: ['utente'] });
     });
 
-    test('finché il server non risponde la tabella non si ricrea: la barra tiene ciò che si è scritto', async () => {
-        // Nessuna risposta: né `onSuccess` né `onFinish`. Chi ha scritto un nome e non ha ancora aspettato la ricerca
-        // non lo perde per un clic su una card che il server non ha ancora servito.
-        inertia.get.mockImplementation(() => undefined);
-        const elenco = apri({ name: 'An' });
-        await elenco.get('input').setValue('Anna');
+    test('i numeri delle card seguono quelli che il server manda dopo una verifica tolta (Coda 416)', async () => {
+        const elenco = apri();
+        await elenco.setProps({ stats: { totale: 7, da_verificare: 4, sospesi: 2 } });
 
-        await card(elenco, 'sospesi').trigger('click');
-
-        expect(inertia.get).toHaveBeenCalledTimes(1);
-        expect(parametri()).toEqual({ stato: ['sospeso'], per_page: 10, page: 1 });
-        expect((elenco.get('input').element as HTMLInputElement).value).toBe('Anna');
+        expect(card(elenco, 'da_verificare').get('[data-numero]').text()).toBe('4');
     });
 });
 
-describe('ElencoUtenti — togliere la verifica aggiorna anche le card (Coda 416)', () => {
-    test('dopo la verifica tolta, la risposta del server porta i numeri nuovi e la card «da verificare» dice 4', async () => {
-        const utente = {
-            id: '5', name: 'Anna', email: 'anna@example.com', suspended_at: null, email_verified_at: '2026-10-01',
-            roles: [], permissions: [], anagrafica: null, gestibile: true,
-        };
-        pagina.props = reactive({
-            filters: {}, meta, sort: null, direction: null, stats,
-            ruoliDisponibili: [], flash: {},
-            auth: { user: { roles: ['amministratore'], permissions: ['Modifica utenti'] } },
-        });
-        const elenco = mount(ElencoUtenti, {
-            props: { users: [utente], meta, stats },
-            global: { stubs: { AppLayout: layoutFinto, UtentiLayout: layoutFinto, DataTablePagination: true } },
-        });
-        // Il server risponde solo con le proprietà che la richiesta chiede (`only`), come fa Inertia.
-        inertia.put.mockImplementation(async (_url: string, _dati: unknown, opzioni: { only?: string[]; onSuccess?: () => void }) => {
-            const nuovi = { users: [{ ...utente, email_verified_at: null }], stats: { totale: 7, da_verificare: 4, sospesi: 2 } };
-            const risposta = Object.fromEntries(Object.entries(nuovi).filter(([k]) => (opzioni.only ?? []).includes(k)));
-            await elenco.setProps(risposta);
-            opzioni.onSuccess?.();
+describe('la barra: ricerca, ruoli, «Filtri», ordine', () => {
+    test('la ricerca per nome parte dopo la pausa, a pagina 1, e tiene gli altri filtri', async () => {
+        const elenco = apri({ verifica: ['non_verificato'] });
+        await elenco.get('[data-campo="cerca-utenti"]').setValue('  Mario ');
+        await vi.advanceTimersByTimeAsync(400);
+
+        expect(inertia.get).toHaveBeenCalledTimes(1);
+        expect(parametri()).toMatchObject({ name: 'Mario', verifica: ['non_verificato'], page: 1 });
+    });
+
+    test('scrivere mentre la richiesta è in corso non si perde', async () => {
+        let elenco!: Elenco;
+        elenco = apri();
+        await elenco.get('[data-campo="cerca-utenti"]').setValue('Mar');
+        await vi.advanceTimersByTimeAsync(400);
+        await elenco.get('[data-campo="cerca-utenti"]').setValue('Mario');
+
+        // Il server risponde alla prima ricerca: il nome che rimanda è quello già inviato, e la barra non lo riscrive.
+        (pagina.props as Record<string, unknown>).filters = { name: 'Mar' };
+        await elenco.setProps({ filters: { name: 'Mar' } });
+
+        expect((elenco.get('[data-campo="cerca-utenti"]').element as HTMLInputElement).value).toBe('Mario');
+    });
+
+    test('scegliere un ruolo manda `roles`, e il secondo si aggiunge', async () => {
+        const elenco = apri({ roles: ['collaboratore'] });
+        await elenco.get('[data-opzione-ruolo="utente"]').trigger('click');
+
+        expect(parametri()).toMatchObject({ roles: ['collaboratore', 'utente'], page: 1 });
+    });
+
+    test('«Filtri» manda lo stato e la verifica; tutti e due i valori vanno così come sono', async () => {
+        const elenco = apri();
+        elenco.findComponent(MenuFiltriAGruppi).vm.$emit('update:modelValue', ['stato:attivo', 'verifica:verificato', 'verifica:non_verificato']);
+        await elenco.vm.$nextTick();
+
+        expect(parametri()).toMatchObject({ stato: ['attivo'], verifica: ['verificato', 'non_verificato'] });
+    });
+
+    test('la barra nasce con i filtri dell\'indirizzo: le etichette e «Azzera filtri»', () => {
+        const elenco = apri({ roles: ['utente'], stato: ['sospeso'], verifica: ['non_verificato'] });
+
+        expect(elenco.find('[data-chip-ruolo="utente"]').exists()).toBe(true);
+        expect(elenco.find('[data-chip-voce="stato:sospeso"]').exists()).toBe(true);
+        expect(elenco.find('[data-chip-voce="verifica:non_verificato"]').exists()).toBe(true);
+        expect(elenco.find('[data-azione="azzera-filtri"]').exists()).toBe(true);
+    });
+
+    test('senza filtri non c\'è «Azzera filtri»', () => {
+        expect(apri().find('[data-azione="azzera-filtri"]').exists()).toBe(false);
+    });
+
+    test('«Azzera filtri» toglie tutto, anche la verifica', async () => {
+        await apri({ roles: ['utente'], verifica: ['non_verificato'] }).get('[data-azione="azzera-filtri"]').trigger('click');
+
+        expect(Object.keys(parametri()).filter((k) => ['name', 'roles', 'stato', 'verifica'].includes(k))).toEqual([]);
+    });
+
+    test('togliere un\'etichetta toglie solo quel filtro', async () => {
+        const elenco = apri({ stato: ['sospeso'], verifica: ['non_verificato'] });
+        await elenco.get('[data-chip-voce="stato:sospeso"] button').trigger('click');
+
+        expect(parametri()).toMatchObject({ verifica: ['non_verificato'] });
+        expect(parametri()).not.toHaveProperty('stato');
+    });
+
+    test('l\'ordine manda la colonna e il verso, a pagina 1', async () => {
+        const elenco = apri();
+        elenco.findComponent(MenuFiltroSelect).vm.$emit('update:modelValue', 'name:desc');
+        await elenco.vm.$nextTick();
+
+        expect(parametri()).toMatchObject({ sort: 'name', direction: 'desc', page: 1 });
+    });
+
+    test('si ordina per data di registrazione, dalla più recente e dalla più vecchia', async () => {
+        const elenco = apri();
+        const ordine = elenco.findComponent(MenuFiltroSelect);
+        expect((ordine.props('options') as { value: string; label: string }[]).filter((o) => o.value.startsWith('created_at'))).toEqual([
+            { value: 'created_at:desc', label: 'Registrazione, la più recente' },
+            { value: 'created_at:asc', label: 'Registrazione, la più vecchia' },
+        ]);
+        ordine.vm.$emit('update:modelValue', 'created_at:desc');
+        await elenco.vm.$nextTick();
+
+        expect(parametri()).toMatchObject({ sort: 'created_at', direction: 'desc', page: 1 });
+    });
+
+    describe('il filtro per data di registrazione', () => {
+        const scelti = (elenco: Elenco) => elenco.findAll('[data-chip-data] > span').map((c) => c.text());
+
+        test('un giorno scelto parte a pagina 1 e tiene gli altri filtri; «Filtri» lo conta', async () => {
+            const elenco = apri({ stato: ['attivo'] });
+            elenco.findComponent(FiltroDalAl).vm.$emit('date', { dal: '2026-01-01', al: '' });
+            await elenco.vm.$nextTick();
+
+            expect(parametri()).toMatchObject({ dal: '2026-01-01', stato: ['attivo'], page: 1 });
+            expect(parametri()).not.toHaveProperty('al');
+            expect(scelti(elenco)).toEqual(['Registrazione: dal 01/01/2026']);
+            expect(elenco.get('[data-filtri-accesi]').text()).toBe('2');
         });
 
-        await elenco.get('[title="users.table.verified_tooltip"]').trigger('click');
-        await dopoLAttesa();
+        test('la barra nasce con i giorni dell\'indirizzo; togliere un\'etichetta toglie solo quel giorno', async () => {
+            const elenco = apri({ dal: '2026-01-01', al: '2026-06-30' });
+            expect(scelti(elenco)).toEqual(['Registrazione: dal 01/01/2026', 'Registrazione: al 30/06/2026']);
+            await elenco.get('[data-chip-data="al"] button').trigger('click');
 
-        expect(inertia.put).toHaveBeenCalledTimes(1);
-        expect(card(elenco, 'da_verificare').find('span').text()).toBe('4');
+            expect(parametri()).toMatchObject({ dal: '2026-01-01' });
+            expect(parametri()).not.toHaveProperty('al');
+        });
+
+        test('una card dei numeri, «Azzera filtri» e «Pulisci» li tolgono; con un giorno scelto «Tutti» non è accesa', async () => {
+            const aperto = { dal: '2026-01-01', al: '2026-06-30' };
+            expect(card(apri(aperto), 'tutti').attributes('aria-pressed')).toBe('false');
+            const modi: [string, (e: Elenco) => Promise<unknown>][] = [
+                ['la card', (e) => card(e, 'sospesi').trigger('click')],
+                ['«Azzera filtri»', (e) => e.get('[data-azione="azzera-filtri"]').trigger('click')],
+                ['«Pulisci»', (e) => e.get('[data-pulisci-filtri]').trigger('click')],
+            ];
+            for (const [modo, premi] of modi) {
+                inertia.get.mockReset();
+                await premi(apri(aperto));
+                expect(Object.keys(parametri()).filter((k) => ['dal', 'al'].includes(k)), modo).toEqual([]);
+            }
+        });
+    });
+
+    test('il conteggio dice gli utenti trovati', () => {
+        expect(apri().get('[data-conteggio-utenti]').text()).toBe('7 utenti');
+    });
+});
+
+describe('i comandi della pagina', () => {
+    test('«Nuovo utente» c\'è con «Crea utenti»', () => {
+        expect(apri().find('[data-azione="nuovo-utente"]').exists()).toBe(true);
+    });
+
+    test('senza «Crea utenti» «Nuovo utente» non c\'è', () => {
+        expect(apri({}, { auth: { user: { roles: ['Segreteria'], permissions: ['Visualizza utenti'] } } }).find('[data-azione="nuovo-utente"]').exists()).toBe(false);
+    });
+
+    test('nessun utente con i filtri accesi lo dice, e invita a toglierli', async () => {
+        const elenco = apri({ name: 'Zeno' });
+        await elenco.setProps({ users: [] });
+
+        expect(elenco.get('[data-stato-vuoto]').text()).toContain('Nessun utente con questi filtri');
+    });
+});
+
+describe('le azioni in blocco (decisione 952)', () => {
+    const bruno = { ...anna, id: 2, name: 'Bruno Neri', email: 'bruno@example.com', suspended_at: '2026-11-01', last_login_at: '2026-10-20T10:00:00Z' };
+    const io = { ...anna, id: 3, name: 'Zeno Amministratore', email: 'zeno@example.com', roles: ['amministratore'], is_self: true };
+    const amministratore = { auth: { user: { roles: ['amministratore'], permissions: ['Modifica utenti', 'Sospendi utenti'] } } };
+
+    const conTre = () => apri({}, { users: [anna, bruno, io], ...amministratore });
+    const pulsanti = (elenco: Elenco) => elenco.findAll('[data-azione-blocco]').map((b) => b.attributes('data-azione-blocco'));
+
+    test('ogni card ha la casella; scelta una, la barra delle azioni prende il posto dei filtri', async () => {
+        const elenco = conTre();
+        expect(elenco.find('[data-barra-blocco]').exists()).toBe(false);
+        expect(elenco.find('[data-scegli-tutti]').exists()).toBe(true);
+
+        await elenco.findAll('[data-card-utente] [data-scegli]')[0].trigger('click');
+
+        expect(elenco.get('[data-barra-blocco]').get('[data-quanti-scelti]').text()).toBe('1 selezionato');
+        expect(elenco.find('[data-campo="cerca-utenti"]').exists()).toBe(false);
+        expect(elenco.findAll('[data-card-utente]').map((c) => c.attributes('data-scelto'))).toEqual(['si', 'no', 'no']);
+        expect(pulsanti(elenco)).toEqual(['sospendi', 'accesso', 'esporta']);
+    });
+
+    test('«Seleziona tutti» sceglie le card della pagina; «Togli la selezione» torna ai filtri', async () => {
+        const elenco = conTre();
+        await elenco.get('[data-scegli-tutti]').trigger('click');
+
+        expect(elenco.get('[data-quanti-scelti]').text()).toBe('3 selezionati');
+        expect(pulsanti(elenco)).toEqual(['sospendi', 'riattiva', 'accesso', 'esporta']);
+
+        await elenco.get('[data-annulla-scelta]').trigger('click');
+        expect(elenco.find('[data-barra-blocco]').exists()).toBe(false);
+        expect(elenco.find('[data-campo="cerca-utenti"]').exists()).toBe(true);
+    });
+
+    test('«Sospendi» chiede conferma con il numero di chi la riceve; confermare manda gli id scelti', async () => {
+        const elenco = conTre();
+        await elenco.get('[data-scegli-tutti]').trigger('click');
+        await elenco.get('[data-azione-blocco="sospendi"]').trigger('click');
+
+        const conferma = elenco.get('[data-conferma]');
+        expect(conferma.get('h2').text()).toBe('Sospendere 1 utente?');
+        expect(conferma.get('p').text()).toContain('2 dei selezionati restano come sono');
+        expect(conferma.attributes('data-variant')).toBe('destructive');
+        expect(inertia.post).not.toHaveBeenCalled();
+
+        await conferma.get('[data-conferma-ok]').trigger('click');
+
+        expect(inertia.post).toHaveBeenCalledWith(
+            '/utenti.sospendi-in-blocco',
+            { ids: [1, 2, 3] },
+            expect.objectContaining({ only: ['users', 'stats', 'meta', 'flash'], preserveScroll: true }),
+        );
+
+        (inertia.post.mock.calls[0][2] as { onFinish: () => void }).onFinish();
+        await elenco.vm.$nextTick();
+        expect(elenco.find('[data-conferma]').exists()).toBe(false);
+    });
+
+    test('«Riattiva» parte senza conferma, come nella card', async () => {
+        const elenco = conTre();
+        await elenco.findAll('[data-card-utente] [data-scegli]')[1].trigger('click');
+        await elenco.get('[data-azione-blocco="riattiva"]').trigger('click');
+
+        expect(elenco.find('[data-conferma]').exists()).toBe(false);
+        expect(inertia.post).toHaveBeenCalledWith('/utenti.riattiva-in-blocco', { ids: [2] }, expect.objectContaining({ only: ['users', 'stats', 'meta', 'flash'] }));
+    });
+
+    test('«Invia l\'accesso» dice quanto vale il link e chi resta fuori; «Annulla» non manda niente', async () => {
+        const elenco = conTre();
+        await elenco.get('[data-scegli-tutti]').trigger('click');
+        await elenco.get('[data-azione-blocco="accesso"]').trigger('click');
+
+        const conferma = elenco.get('[data-conferma]');
+        expect(conferma.get('h2').text()).toBe('Inviare l’accesso a 1 utente?');
+        expect(conferma.get('p').text()).toContain('vale tre giorni');
+        expect(conferma.get('p').text()).toContain('2 dei selezionati restano fuori');
+        expect(conferma.get('[data-conferma-ok]').text()).toBe('Invia a 1 utente');
+
+        await conferma.get('[data-conferma-no]').trigger('click');
+        expect(elenco.find('[data-conferma]').exists()).toBe(false);
+        expect(inertia.post).not.toHaveBeenCalled();
+    });
+
+    test('confermato, «Invia l\'accesso» manda l\'accesso e non «Sospendi», anche se la finestra si chiude prima', async () => {
+        const elenco = conTre();
+        await elenco.get('[data-scegli-tutti]').trigger('click');
+        await elenco.get('[data-azione-blocco="accesso"]').trigger('click');
+        await elenco.get('[data-conferma-ok]').trigger('click');
+
+        expect(inertia.post).toHaveBeenCalledTimes(1);
+        expect(inertia.post.mock.calls[0][0]).toBe('/utenti.accesso-in-blocco');
+    });
+
+    test('«Esporta CSV» è un collegamento al file, senza permessi in più', async () => {
+        const elenco = apri({}, { users: [anna, bruno], auth: { user: { roles: ['Segreteria'], permissions: ['Visualizza utenti'] } } });
+        await elenco.get('[data-scegli-tutti]').trigger('click');
+
+        expect(pulsanti(elenco)).toEqual(['esporta']);
+        expect(elenco.get('[data-azione-blocco="esporta"]').attributes('href')).toBe('/utenti.esporta-in-blocco');
+    });
+});
+
+describe('«Invia l\'accesso» in blocco col portale dei condòmini spento (D4 della tappa 16)', () => {
+    const PANNELLO = [{ name: 'Accesso pannello amministratore' }];
+    const SPENTO = { acceso: false, riga: 'Il portale dei condòmini è spento: l\'invito al condòmino non parte. Per mandarlo accendi il portale in Impostazioni generali.', url_interruttore: '/impostazioni/generali' };
+    const ACCESO = { acceso: true, riga: null, url_interruttore: '/impostazioni/generali' };
+    const amministratore = { auth: { user: { roles: ['amministratore'], permissions: ['Modifica utenti'] } } };
+    const entrato = '2026-10-20T10:00:00Z';
+
+    // Il caso della prova a video: uno dello studio già entrato, un condòmino già entrato e due condòmini mai entrati.
+    const carla = { ...anna, id: 11, name: 'Carla Studio', permissions: PANNELLO, last_login_at: entrato };
+    const bruno = { ...anna, id: 12, name: 'Bruno Neri', roles: ['utente'], last_login_at: entrato };
+    const dario = { ...anna, id: 13, name: 'Dario Galli', roles: ['utente'] };
+    const elena = { ...anna, id: 14, name: 'Elena Riva', roles: ['utente'] };
+    const quattro = [carla, bruno, dario, elena];
+    // Uno dello studio mai entrato: lui l'email la riceve anche col portale spento.
+    const franco = { ...anna, id: 15, name: 'Franco Studio', permissions: PANNELLO };
+
+    async function chiedi(users: unknown[], portale: unknown) {
+        const elenco = apri({}, { users, portale, ...amministratore });
+        await elenco.get('[data-scegli-tutti]').trigger('click');
+        await elenco.get('[data-azione-blocco="accesso"]').trigger('click');
+
+        return elenco;
+    }
+
+    test('nessuno lo riceve: la finestra lo dice prima, non conta nessuno da inviare e non manda niente', async () => {
+        const elenco = await chiedi(quattro, SPENTO);
+        const conferma = elenco.get('[data-conferma]');
+
+        expect(conferma.get('h2').text()).toBe('L’email del primo accesso non parte');
+        expect(conferma.get('p').text()).toBe(
+            '3 dei selezionati restano fuori: il portale dei condòmini è spento e l’invito ai condòmini non parte. Per mandarlo accendi il portale in Impostazioni generali.'
+            + ' Un altro resta fuori: chi è già entrato riceve l’accesso dalla sua card.',
+        );
+        expect(conferma.get('[data-conferma-ok]').attributes('disabled')).toBeDefined();
+        expect(conferma.get('[data-conferma-no]').text()).toBe('Chiudi');
+
+        await conferma.get('[data-conferma-ok]').trigger('click');
+        expect(inertia.post).not.toHaveBeenCalled();
+    });
+
+    test('scelti solo condòmini mai entrati: la frase del portale e basta', async () => {
+        const elenco = await chiedi([dario, elena], SPENTO);
+
+        expect(elenco.get('[data-conferma] h2').text()).toBe('L’email del primo accesso non parte');
+        expect(elenco.get('[data-conferma] p').text()).toBe(
+            'Il portale dei condòmini è spento e l’invito ai condòmini non parte. Per mandarlo accendi il portale in Impostazioni generali.',
+        );
+    });
+
+    test('a chi ha il pannello parte: conta solo lui, e dice perché il condòmino resta fuori', async () => {
+        const elenco = await chiedi([franco, dario, carla], SPENTO);
+        const conferma = elenco.get('[data-conferma]');
+
+        expect(conferma.get('h2').text()).toBe('Inviare l’accesso a 1 utente?');
+        expect(conferma.get('p').text()).toBe(
+            'Riceve l’email del primo accesso, con il link per scegliere la password: vale tre giorni.'
+            + ' Uno dei selezionati resta fuori: il portale dei condòmini è spento e l’invito a un condòmino non parte. Per mandarlo accendi il portale in Impostazioni generali.'
+            + ' Un altro resta fuori: chi è già entrato riceve l’accesso dalla sua card.',
+        );
+        expect(conferma.get('[data-conferma-ok]').text()).toBe('Invia a 1 utente');
+        expect(conferma.get('[data-conferma-ok]').attributes('disabled')).toBeUndefined();
+        expect(conferma.get('[data-conferma-no]').text()).toBe('Annulla');
+
+        await conferma.get('[data-conferma-ok]').trigger('click');
+        expect(inertia.post.mock.calls[0][0]).toBe('/utenti.accesso-in-blocco');
+    });
+
+    test('col portale acceso la finestra di oggi, uguale', async () => {
+        const elenco = await chiedi(quattro, ACCESO);
+        const conferma = elenco.get('[data-conferma]');
+
+        expect(conferma.get('h2').text()).toBe('Inviare l’accesso a 2 utenti?');
+        expect(conferma.get('p').text()).toBe(
+            'Ricevono l’email del primo accesso, con il link per scegliere la password: vale tre giorni. 2 dei selezionati restano fuori: chi è già entrato riceve l’accesso dalla sua card.',
+        );
+        expect(conferma.get('[data-conferma-ok]').text()).toBe('Invia a 2 utenti');
+        expect(conferma.get('[data-conferma-ok]').attributes('disabled')).toBeUndefined();
+        expect(conferma.get('[data-conferma-no]').text()).toBe('Annulla');
     });
 });

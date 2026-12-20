@@ -61,4 +61,12 @@ return [
     'approve_events'            => "You don't have sufficient permissions to approve events.",
     'report_payment_events'     => "Não podes sinalizar o pagamento deste prazo.",
 
+    // Coda 1122: la segnalazione bloccata dallo studio, a chi non ha il pannello.
+    'ticket_locked_comments'    => 'O ticket foi bloqueado pela administração: não é possível escrever comentários.',
+    'ticket_locked_attachments' => 'O ticket foi bloqueado pela administração: os anexos não podem ser adicionados, renomeados nem eliminados.',
+    'ticket_locked_edit'        => 'O ticket foi bloqueado pela administração: não pode ser modificado.',
+    'ticket_locked_comment_edit' => 'O ticket foi bloqueado pela administração: os comentários já escritos não podem ser modificados.',
+    'ticket_locked_comment_delete' => 'O ticket foi bloqueado pela administração: os comentários já escritos não podem ser eliminados.',
+    'ticket_locked_delete'      => 'O ticket foi bloqueado pela administração: não pode ser eliminado.',
+
 ];

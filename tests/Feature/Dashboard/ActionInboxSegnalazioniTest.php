@@ -21,6 +21,7 @@ use App\Services\Gestionale\Inbox\CompitoDellaSegnalazione;
 use Illuminate\Support\Carbon;
 
 require_once __DIR__.'/InboxCompitiScenario.php';
+require_once __DIR__ . '/../../Support/elenchiDelPortale.php';
 
 beforeEach(function () {
     $this->withoutVite();
@@ -53,22 +54,23 @@ it('nasce con la segnalazione dal portale, nelle due Inbox: «Approva o rifiuta�
     $condomino->assignRole(Role::UTENTE->value);
     Anagrafica::create(['user_id' => $condomino->id, 'nome' => 'Mario Rossi', 'indirizzo' => 'Via Roma 1'])->condomini()->attach($this->condominio->id);
 
-    $this->actingAs($condomino)->post(route('user.segnalazioni.store'), [
+    mandaDalPortale($condomino, [
         'subject' => 'Perdita in cantina', 'description' => 'Acqua sul pavimento.', 'priority' => 'alta', 'stato' => 'aperta',
         'condominio_id' => $this->condominio->id, 'is_private' => false,
     ])->assertSessionHasNoErrors();
     $s = Segnalazione::query()->latest('id')->firstOrFail();
     $compito = aisCompiti()->sole();
 
+    // Dalla 1.13.0-beta.5 il portale chiede «È urgente?»: il sì diventa la priorità `urgente` (scelta B4).
     expect($compito->meta)->toMatchArray(['type' => 'segnalazione_guasto', 'requires_action' => true, 'context' => ['segnalazione_id' => $s->id], 'is_approved' => false,
-        'priority' => 'alta'])
+        'priority' => 'urgente'])
         ->and($compito->eventable_id)->toBe($s->id)
         ->and($compito->is_completed)->toBeFalse()
         ->and($compito->condomini->pluck('id')->all())->toBe([$this->condominio->id]);
     $riga = aisRiga($this, 'Perdita in cantina');
     expect($riga['type'])->toBe('segnalazione_guasto')
         ->and($riga['azione'])->toBe(['testo' => 'Approva o rifiuta', 'url' => '/admin/segnalazioni/' . $s->id])
-        ->and($riga['priorita'])->toBe('alta')
+        ->and($riga['priorita'])->toBe('urgente')
         ->and(icsInboxDelCondominio($this))->toContain('Perdita in cantina');
 
     $this->actingAs($this->admin)->put(route('admin.segnalazioni.toggle-approval', $s))->assertRedirect();
@@ -177,7 +179,7 @@ it('le segnalazioni entrano in «Per tipo», in «Dove si accumulano», nel filt
     aisSegnalazione($this, ['subject' => 'Portone', 'condominio_id' => $altro->id]);
     \Illuminate\Support\Facades\Cache::flush();
 
-    $p = $this->actingAs($this->admin)->get(route('admin.inbox'))->viewData('page')['props'];
+    $p = inboxConIRiquadri($this->actingAs($this->admin));
     expect(collect($p['grafici']['tipi'])->firstWhere('tipo', 'segnalazione_guasto'))->toMatchArray(['etichetta' => 'Segnalazioni', 'valore' => 2])
         ->and(collect($p['dove'])->pluck('valore', 'nome')->all())->toBe(['Condominio Aurora' => 1, 'Corso Italia 3' => 1])
         ->and($p['counts']['segnalazioni'])->toBe(2)
@@ -209,7 +211,7 @@ it('una segnalazione non scade: aperta 267 giorni fa è nel gruppo delle segnala
     $this->travelTo(Carbon::parse('2025-08-26 10:00', 'Europe/Rome')->utc());
     aisSegnalazione($this, ['priority' => 'alta']);
     $this->travelTo(Carbon::parse('2026-05-20 10:00', 'Europe/Rome')->utc());
-    $p = $this->actingAs($this->admin)->get(route('admin.inbox'))->viewData('page')['props'];
+    $p = inboxConIRiquadri($this->actingAs($this->admin));
     $riga = aisRiga($this, 'Ascensore fermo');
 
     expect($riga['gruppo'])->toBe('segnalazioni')

@@ -18,6 +18,8 @@
  * - «Al» prima di «Dal»: l'errore rosso sotto «Al», nessun conto, «Stampa il PDF» spento; un errore del server (422) sotto il suo campo.
  * - «Stampa il PDF» apre il PDF in una scheda nuova, con i filtri e il periodo nell'indirizzo.
  * - Nel registro dello studio niente «L'esercizio», e il condominio fra i filtri.
+ * - I menu sono quelli dell'elenco delle segnalazioni (`MenuFiltroSelect`): «Tutti» e «Tutto» sono il segnaposto, la «x» ci torna. Nei test la voce si
+ *   sceglie dal menu (`update:modelValue`): il menu ha la sua prova (`MenuFiltroSelect.test.ts`).
  *
  * Che cosa non copre: il conto e il PDF del server (`tests/Feature/RegistroModifiche/StampaDelRegistroTest.php`); come il browser disegna la finestra (si
  * guarda a video, anche a 375 pixel e nel tema scuro).
@@ -44,6 +46,7 @@ vi.mock('@internationalized/date', async (importOriginal) => {
 
 const Pulsanti = (await import('./PulsantiDelRegistro.vue')).default;
 const CampoGiorno = (await import('@/components/CampoGiorno.vue')).default;
+const MenuFiltroSelect = (await import('@/components/MenuFiltroSelect.vue')).default;
 
 const contenitore = { template: '<div><slot /></div>' };
 const voce = { emits: ['select'], template: '<div role="menuitem" @click="$emit(\'select\', $event)"><slot /></div>' };
@@ -95,11 +98,18 @@ const apri = async (extra: Record<string, unknown> = {}) => {
     qs('stampa-registro')!.click();
     await flushPromises();
 };
-const menu = (testid: string) => corpo().querySelector(`[data-testid="${testid}"] .v-select`) as HTMLElement;
+/** Il menu nel riquadro con quel `data-testid`, le sue voci, quello che mostra (la voce scelta o il segnaposto). */
+const menu = (testid: string) => {
+    const pulsante = qs(testid)!.querySelector('[data-menu-filtro]');
+
+    return w!.findAllComponents(MenuFiltroSelect).find((m) => m.find('[data-menu-filtro]').element === pulsante)!;
+};
+const voci = (testid: string) => (menu(testid).props('options') as Array<{ value: string; label: string }>);
+const mostra = (testid: string) => pulito(qs(testid)!.querySelector('[data-menu-filtro]')?.textContent);
+/** Sceglie la voce con quel nome; «Tutti» e «Tutto», che sono il segnaposto, con la «x». */
 const nelMenu = async (testid: string, testo: string) => {
-    menu(testid).querySelector('.vs__search')!.dispatchEvent(new FocusEvent('focus'));
-    await flushPromises();
-    ([...menu(testid).querySelectorAll('.vs__dropdown-option')].find((o) => pulito(o.textContent) === testo) as HTMLElement).click();
+    const voce = voci(testid).find((o) => o.label === testo);
+    menu(testid).vm.$emit('update:modelValue', voce ? voce.value : null);
     await flushPromises();
 };
 const scorciatoiaAccesa = () => pulito(corpo().querySelector('[data-testid="scorciatoie-periodo"] [data-acceso="si"]')?.textContent);
@@ -144,9 +154,10 @@ describe('la finestra «Stampa il registro delle modifiche»', () => {
 
         expect(scorciatoiaAccesa()).toBe('Questo mese');
         expect(giorni()).toEqual(['01/11/2026', '30/11/2026']);
-        expect(pulito(menu('stampa-area').querySelector('.vs__selected')?.textContent)).toBe('Assemblee');
-        expect(pulito(menu('stampa-chi').querySelector('.vs__selected')?.textContent)).toBe('Tutti');
-        expect(corpo().querySelector('.vs--open')).toBeNull();
+        expect(mostra('stampa-area')).toBe('Assemblee');
+        expect(mostra('stampa-chi')).toBe('Tutti');
+        expect(corpo().querySelector('[data-menu-filtro][aria-expanded="true"]')).toBeNull();
+        expect(finestra.querySelector('.v-select')).toBeNull();
         expect(finestra.querySelector('select')).toBeNull();
 
         expect(ultimoConto()).toEqual(['/conto', { params: { area: 'assemblee', dal: '2026-11-01', al: '2026-11-30' } }]);
@@ -159,24 +170,30 @@ describe('la finestra «Stampa il registro delle modifiche»', () => {
         expect(routerGet).not.toHaveBeenCalled();
     });
 
+    test('i pulsanti del piede sono piccoli, alti 30 pixel, anche «Stampa il PDF» spento (decisione 1050 (6))', async () => {
+        await apri();
+        const annulla = [...document.body.querySelectorAll('button')].find((b) => pulito(b.textContent) === 'Annulla')!;
+        for (const pulsante of [annulla, qs('stampa-il-pdf')!]) {
+            expect(pulsante.className.split(' ')).toContain('h-[30px]');
+            expect(pulsante.className).not.toMatch(/(^|\s)h-(9|10)(\s|$)/);
+        }
+    });
+
     test('«L\'esercizio» è un menu con gli esercizi dal più recente, col nome e lo stato; scelto uno, «Dal» e «Al» prendono le sue date', async () => {
         await apri();
         expect([...corpo().querySelectorAll('[data-testid="scorciatoie-periodo"] [role="radio"]')].map((b) => pulito(b.textContent)))
             .toEqual(['Questo mese', 'Dall\'inizio', 'Scegli le date']);
         const menuEsercizio = qs('stampa-esercizio')!;
         expect(pulito(menuEsercizio.querySelector('label, span')?.textContent)).toBe('L\'esercizio');
-        menu('stampa-esercizio').querySelector('.vs__search')!.dispatchEvent(new FocusEvent('focus'));
-        await flushPromises();
-        expect([...menu('stampa-esercizio').querySelectorAll('.vs__dropdown-option')].map((o) => pulito(o.textContent)))
-            .toEqual(['Esercizio 2026 · aperto', 'Esercizio 2025 · chiuso']);
+        expect(voci('stampa-esercizio').map((o) => o.label)).toEqual(['Esercizio 2026 · aperto', 'Esercizio 2025 · chiuso']);
         await nelMenu('stampa-esercizio', 'Esercizio 2025 · chiuso');
         expect(giorni()).toEqual(['01/01/2025', '31/12/2025']);
         expect(ultimoConto()).toEqual(['/conto', { params: { area: 'assemblee', dal: '2025-01-01', al: '2025-12-31' } }]);
-        expect(pulito(menu('stampa-esercizio').querySelector('.vs__selected')?.textContent)).toBe('Esercizio 2025 · chiuso');
+        expect(mostra('stampa-esercizio')).toBe('Esercizio 2025 · chiuso');
         // Un giorno cambiato a mano: il menu si svuota.
         await cambiaGiorno(1, '2025-06-30');
         expect(scorciatoiaAccesa()).toBe('Scegli le date');
-        expect(menu('stampa-esercizio').querySelector('.vs__selected')).toBeNull();
+        expect(mostra('stampa-esercizio')).toBe('Scegli un esercizio');
     });
 
     test('«Dall\'inizio» cambia le date e il conto; oltre il limite la riga arancio con l\'azione (l\'esercizio di oggi), e «Stampa il PDF» spento', async () => {
@@ -200,7 +217,7 @@ describe('la finestra «Stampa il registro delle modifiche»', () => {
         axiosGet.mockResolvedValue({ data: { righe: 1210, limite: 5000 } });
         (qs('oltre-il-limite')!.querySelector('button') as HTMLButtonElement).click();
         await flushPromises();
-        expect(pulito(menu('stampa-esercizio').querySelector('.vs__selected')?.textContent)).toBe('Esercizio 2026 · aperto');
+        expect(mostra('stampa-esercizio')).toBe('Esercizio 2026 · aperto');
         expect(giorni()).toEqual(['01/01/2026', '31/12/2026']);
         expect(qs('oltre-il-limite')).toBeNull();
         expect(riepilogo()).toBe('Stamperai 1.210 righe, dal 01/01/2026 al 31/12/2026, sulle assemblee.');
@@ -209,6 +226,8 @@ describe('la finestra «Stampa il registro delle modifiche»', () => {
 
     test('cambiare i filtri nella finestra cambia il conto e la stampa, non la pagina; il testo da cercare dopo una breve pausa', async () => {
         await apri();
+        // «Tutti» e «Tutto» sono il segnaposto del menu, non una voce.
+        for (const m of ['stampa-chi', 'stampa-area', 'stampa-azione']) expect(voci(m).map((o) => o.value)).not.toContain('');
         await nelMenu('stampa-chi', 'Il programma');
         expect(ultimoConto()).toEqual(['/conto', { params: { chi: 'programma', area: 'assemblee', dal: '2026-11-01', al: '2026-11-30' } }]);
         await nelMenu('stampa-area', 'Tutto');
@@ -285,7 +304,7 @@ describe('la finestra «Stampa il registro delle modifiche»', () => {
         expect(qs('stampa-esercizio')).toBeNull();
         expect(scorciatoiaAccesa()).toBe('Dall\'inizio');
         expect(pulito(qs('finestra-stampa')!.textContent)).toContain('Tutti i condomini e lo studio · il PDF con la carta dello studio e l\'impronta in fondo');
-        expect(pulito(menu('stampa-condominio').querySelector('.vs__selected')?.textContent)).toBe('Via Roma 12');
+        expect(mostra('stampa-condominio')).toBe('Via Roma 12');
         expect(ultimoConto()).toEqual(['/conto', { params: { condominio: '4', dal: '2024-03-01', al: '2026-11-30' } }]);
         expect(riepilogo()).toBe('Stamperai 134 righe, dal 01/03/2024 al 30/11/2026, nel condominio Via Roma 12.');
     });

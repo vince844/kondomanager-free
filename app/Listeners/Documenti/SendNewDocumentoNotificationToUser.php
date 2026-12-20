@@ -5,6 +5,7 @@
 
 namespace App\Listeners\Documenti;
 
+use App\Support\Notifiche\DestinatariDelPortale;
 use App\Enums\NotificationType;
 use App\Events\Documenti\NotifyUserOfCreatedDocumento;
 use App\Models\Anagrafica;
@@ -44,11 +45,11 @@ class SendNewDocumentoNotificationToUser implements ShouldQueue
             $anagrafiche = $this->filterByNotificationPreference($query, NotificationType::NEW_ARCHIVE_DOCUMENT->value)
                 ->get()
                 ->reject(fn (Anagrafica $a) => $creatore !== null && (int) $a->user_id === (int) $creatore)
-                ->unique('email')
                 ->values();
 
             if ($anagrafiche->isNotEmpty()) {
-                Notification::send($anagrafiche, new NewDocumentoNotification($event->documento));
+                // All'email dell'account di chi ce l'ha, non a quella dell'anagrafica (decisione 1477, `DestinatariDelPortale`).
+                Notification::send(DestinatariDelPortale::degliAccount($anagrafiche), new NewDocumentoNotification($event->documento));
             }
 
         } catch (\Exception $e) {

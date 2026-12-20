@@ -8,7 +8,7 @@
  *
  * L'elenco chiede «Visualizza anagrafiche» (`AnagraficaPolicy::viewAny`), i moduli chiedono «Crea» o «Modifica anagrafiche»:
  * un ruolo su misura può avere il modulo senza l'elenco. «Indietro», «Annulla» e la briciola portano all'elenco solo a chi lo
- * può consultare; agli altri «Indietro» e «Annulla» portano alla dashboard del pannello, che si apre con il solo accesso, e la
+ * può consultare; agli altri «‹ Dashboard» e «Annulla» portano alla dashboard del pannello, che si apre con il solo accesso, e la
  * briciola dell'elenco non c'è. Dopo «Salva» il server riporta chi non consulta l'elenco al modulo, con il messaggio di
  * riuscita (`AnagrafichePermessiDelPannelloTest.php`, «Dopo «Salva»…»): il modulo lo mostra, anche al secondo salvataggio di
  * fila, quando il modulo resta montato (`useGiroFlash`). I ruoli di serie hanno la consultazione, e per loro non cambia niente.
@@ -121,23 +121,24 @@ beforeEach(() => {
 });
 
 describe('AnagraficheNew — il modulo nuovo porta solo dove si può entrare (decisione 137)', () => {
-    test('con «Visualizza anagrafiche», come il collaboratore di serie, «Indietro», «Annulla» e la briciola portano all\'elenco, come prima', () => {
+    test('con «Visualizza anagrafiche», come il collaboratore di serie, «‹ Anagrafiche» e «Annulla» portano all\'elenco, come prima', () => {
         const pagina = nuova();
 
-        expect(dove(pagina, 'Indietro all\'elenco')).toEqual([ELENCO]);
-        expect(dove(pagina, 'Annulla')).toEqual([ELENCO]);
-        expect(dove(pagina, 'anagrafiche.header.list_residents_title')).toEqual([ELENCO]);
+        expect(dove(pagina, 'Anagrafiche')).toEqual([ELENCO]);
+        expect(dove(pagina, 'Annulla').length).toBeGreaterThan(0);
+        expect(new Set(dove(pagina, 'Annulla'))).toEqual(new Set([ELENCO]));
     });
 
-    test('decisione 137 — con «Crea anagrafiche» senza «Visualizza anagrafiche» nessun collegamento porta all\'elenco: «Indietro» e «Annulla» portano alla dashboard', () => {
+    test('decisione 137 — con «Crea anagrafiche» senza «Visualizza anagrafiche» nessun collegamento porta all\'elenco: «‹ Dashboard» e «Annulla» portano alla dashboard', () => {
         chiGuarda.ruoli = ['Su misura'];
         chiGuarda.permessi = ['Accesso pannello amministratore', 'Crea anagrafiche', 'Modifica anagrafiche'];
         const pagina = nuova();
 
         expect(collegamenti(pagina).map((c) => c.href)).not.toContain(ELENCO);
-        expect(dove(pagina, 'anagrafiche.actions.back_to_dashboard')).toEqual([DASHBOARD]);
-        expect(dove(pagina, 'Annulla')).toEqual([DASHBOARD]);
-        expect(pagina.text()).not.toContain('Indietro all\'elenco');
+        expect(dove(pagina, 'Dashboard')).toEqual([DASHBOARD]);
+        expect(dove(pagina, 'Annulla').length).toBeGreaterThan(0);
+        expect(new Set(dove(pagina, 'Annulla'))).toEqual(new Set([DASHBOARD]));
+        expect(dove(pagina, 'Anagrafiche')).toEqual([]);
     });
 
     test('decisione 137 — dopo «Salva», chi torna al modulo nuovo vede il messaggio di riuscita', async () => {
@@ -161,23 +162,24 @@ describe('AnagraficheNew — il modulo nuovo porta solo dove si può entrare (de
 });
 
 describe('AnagraficheEdit — il modulo di modifica porta solo dove si può entrare (decisione 137)', () => {
-    test('con «Visualizza anagrafiche», come il collaboratore di serie, «Indietro», «Annulla» e le briciole portano all\'elenco, come prima', () => {
+    test('con «Visualizza anagrafiche», come il collaboratore di serie, «‹ Anagrafiche» e «Annulla» portano all\'elenco, come prima', () => {
         const pagina = modifica();
 
-        expect(dove(pagina, 'Indietro all\'elenco')).toEqual([ELENCO]);
-        expect(dove(pagina, 'Annulla')).toEqual([ELENCO]);
-        expect(dove(pagina, 'anagrafiche.header.list_residents_title')).toEqual([ELENCO, ELENCO]);
+        expect(dove(pagina, 'Anagrafiche')).toEqual([ELENCO]);
+        expect(dove(pagina, 'Annulla').length).toBeGreaterThan(0);
+        expect(new Set(dove(pagina, 'Annulla'))).toEqual(new Set([ELENCO]));
     });
 
-    test('decisione 137 — con «Modifica anagrafiche» senza «Visualizza anagrafiche» nessun collegamento porta all\'elenco: «Indietro» e «Annulla» portano alla dashboard', () => {
+    test('decisione 137 — con «Modifica anagrafiche» senza «Visualizza anagrafiche» nessun collegamento porta all\'elenco: «‹ Dashboard» e «Annulla» portano alla dashboard', () => {
         chiGuarda.ruoli = ['Su misura'];
         chiGuarda.permessi = ['Accesso pannello amministratore', 'Modifica anagrafiche'];
         const pagina = modifica();
 
         expect(collegamenti(pagina).map((c) => c.href)).not.toContain(ELENCO);
-        expect(dove(pagina, 'anagrafiche.actions.back_to_dashboard')).toEqual([DASHBOARD]);
-        expect(dove(pagina, 'Annulla')).toEqual([DASHBOARD]);
-        expect(pagina.text()).not.toContain('Indietro all\'elenco');
+        expect(dove(pagina, 'Dashboard')).toEqual([DASHBOARD]);
+        expect(dove(pagina, 'Annulla').length).toBeGreaterThan(0);
+        expect(new Set(dove(pagina, 'Annulla'))).toEqual(new Set([DASHBOARD]));
+        expect(dove(pagina, 'Anagrafiche')).toEqual([]);
     });
 
     test('decisione 137 — dopo «Salva», chi torna al modulo di modifica vede il messaggio di riuscita', async () => {

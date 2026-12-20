@@ -75,7 +75,6 @@ export const SEZIONE_ADESSO = 'Da seguire adesso';
 export const SEZIONE_AVANTI = 'Più avanti';
 export const FRASE_NIENTE_ADESSO = 'Nessuna rata da seguire entro 60 giorni.';
 export const FRASE_NIENTE_ADESSO_CASSETTO = 'Nessuna data passata o entro 60 giorni.';
-export const FRASE_NORMA_CARD = 'Art. 1129 e 1130 c.c.';
 /** Le colonne delle righe dei sei mesi, e quelle del cassetto delle persone. */
 export const COLONNE_STUDIO = ['Data', 'Condominio', 'Non versato', 'Stato', 'Prossima azione'] as const;
 export const COLONNE_PERSONE_STUDIO = ['Persona', 'Non versato'] as const;
@@ -107,11 +106,6 @@ export const descrizioneDellaColonna = (condominio: string | null): string => `$
 /** Le righe da seguire adesso (la data passata o entro 60 giorni) e quelle più avanti. */
 export const righeAdesso = <T extends { colore: string }>(righe: readonly T[]): T[] => righe.filter((r) => r.colore !== 'lontana');
 export const righeAvanti = <T extends { colore: string }>(righe: readonly T[]): T[] => righe.filter((r) => r.colore === 'lontana');
-
-/** Il numero della card «Sei mesi»: le righe da seguire adesso e i rendiconti da portare in assemblea, dei condomini arrivati. */
-export function contoSeiMesi(esiti: readonly CondominioDelloStudio[]): { adesso: number; rendiconti: number } {
-    return { adesso: righeAdesso(righeDelloStudio(esiti)).length, rendiconti: rendicontiDelloStudio(esiti).length };
-}
 
 /** «19 condomini più avanti, il primo il 30/06/2027»; vuota se non ce ne sono. Le righe sono già in ordine di data. */
 export function testoPiuAvanti(avanti: ReadonlyArray<{ data: string; condominio: CondominioBreve }>): string {

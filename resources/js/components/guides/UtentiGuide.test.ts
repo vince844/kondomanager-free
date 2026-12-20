@@ -55,3 +55,12 @@ test('l\'invito che non dà poteri è quello del modulo «Inviti»; l\'email di 
     expect(testo).toContain('L\'email di attivazione di un account già creato, anche quella di «Reinvita», non cambia il ruolo: l\'account tiene quello che ha.');
     expect(testo).not.toContain('Un invito non dà poteri');
 });
+
+test('decisione 994 — la guida dice come si riapre il cassetto dell\'esito e che cosa fanno «Rinnova» ed «Elimina» in blocco', () => {
+    const testo = testoDellaGuida();
+
+    expect(testo).toContain('Chiuso il cassetto, «Vedi com\'è andata» nella riga sopra l\'elenco lo riapre.');
+    expect(testo).toContain('Più inviti insieme');
+    expect(testo).toContain('A quell\'indirizzo parte un invito nuovo di tre giorni, con gli stessi condomini.');
+    expect(testo).toContain('Chi si è già registrato tiene il suo accesso.');
+});

@@ -18,14 +18,14 @@ defineEmits(['update:open']);
   <Sheet :open="open" @update:open="$emit('update:open', $event)">
     <SheetContent class="sm:max-w-2xl overflow-y-auto w-full sm:w-[600px] p-0">
       <div class="px-6 py-8">
-        <SheetHeader class="mb-8">
+        <SheetHeader class="mb-7">
           <div class="flex items-center gap-3 mb-2">
-            <div class="p-2 bg-indigo-100 text-indigo-700 rounded-lg dark:bg-indigo-900 dark:text-indigo-300">
-              <Printer class="w-6 h-6" />
+            <div class="rounded-lg bg-neutral-950 p-2 text-white dark:bg-white dark:text-neutral-950">
+              <Printer class="size-5" aria-hidden="true" />
             </div>
-            <SheetTitle class="text-2xl font-extrabold tracking-tight">Guida: le stampe dello studio</SheetTitle>
+            <SheetTitle class="text-xl font-bold tracking-tight">Guida: le stampe dello studio</SheetTitle>
           </div>
-          <SheetDescription class="text-base text-slate-600 dark:text-slate-400">
+          <SheetDescription class="text-sm text-muted-foreground">
             Lo studio in testa alle stampe, le carte dello studio e la carta intestata, la nota legale in fondo alle pagine e la firma.
           </SheetDescription>
         </SheetHeader>
@@ -34,7 +34,7 @@ defineEmits(['update:open']);
 
           <section>
             <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3 flex items-center gap-2">
-              <Building2 class="w-5 h-5 text-indigo-500" /> Lo studio, in testa alle stampe
+              <Building2 class="w-5 h-5 text-slate-900 dark:text-white" /> Lo studio, in testa alle stampe
             </h3>
             <p class="mb-3">
               Se scrivi il nome dello studio, lo studio va in testa a tutte le stampe del programma, tranne il modello F24, che è dell'Agenzia delle Entrate.
@@ -82,7 +82,7 @@ defineEmits(['update:open']);
               </li>
             </ul>
             <div class="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-lg border border-slate-200 dark:border-slate-800 flex items-start gap-3">
-              <CheckCircle class="w-5 h-5 text-emerald-600 mt-0.5 shrink-0" />
+              <CheckCircle class="w-5 h-5 text-slate-500 mt-0.5 shrink-0 dark:text-slate-400" />
               <div>
                 <h4 class="font-bold text-slate-900 dark:text-white mb-1">Lo spazio sulla prima pagina</h4>
                 <p class="text-[13px] text-slate-600 dark:text-slate-400">
@@ -95,7 +95,7 @@ defineEmits(['update:open']);
 
           <section>
             <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3 flex items-center gap-2 mt-6">
-              <LayoutTemplate class="w-5 h-5 text-amber-500" /> Le carte dello studio
+              <LayoutTemplate class="w-5 h-5 text-slate-900 dark:text-white" /> Le carte dello studio
             </h3>
             <p class="mb-2">Una carta dice come esce la testata delle stampe:</p>
             <ul class="mb-3 list-disc space-y-1 pl-5">
@@ -114,11 +114,11 @@ defineEmits(['update:open']);
             </p>
             <ol class="mb-2 space-y-2">
               <li class="flex gap-3">
-                <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-indigo-100 text-xs font-bold text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300">1</span>
+                <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-slate-900 text-xs font-bold text-white dark:bg-white dark:text-slate-900">1</span>
                 <span class="pt-0.5">In <strong>«Quale carta per quale documento»</strong> scegli la carta per ognuno dei cinque gruppi, o «La stessa per tutti».</span>
               </li>
               <li class="flex gap-3">
-                <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-indigo-100 text-xs font-bold text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300">2</span>
+                <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-slate-900 text-xs font-bold text-white dark:bg-white dark:text-slate-900">2</span>
                 <span class="pt-0.5">Poi «Salva la scelta delle carte».</span>
               </li>
             </ol>
@@ -131,7 +131,7 @@ defineEmits(['update:open']);
               <li>i registri e gli elenchi dello studio.</li>
             </ul>
             <div class="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-lg border border-slate-200 dark:border-slate-800 flex items-start gap-3">
-              <CheckCircle class="w-5 h-5 text-emerald-600 mt-0.5 shrink-0" />
+              <CheckCircle class="w-5 h-5 text-slate-500 mt-0.5 shrink-0 dark:text-slate-400" />
               <div>
                 <h4 class="font-bold text-slate-900 dark:text-white mb-1">Prova la carta</h4>
                 <p class="text-[13px] text-slate-600 dark:text-slate-400">
@@ -144,7 +144,7 @@ defineEmits(['update:open']);
 
           <section>
             <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3 flex items-center gap-2 mt-6">
-              <FileImage class="w-5 h-5 text-sky-500" /> La carta intestata
+              <FileImage class="w-5 h-5 text-slate-900 dark:text-white" /> La carta intestata
             </h3>
             <p class="mb-2">Carichi la carta intestata dello studio come:</p>
             <ul class="mb-3 list-disc space-y-1 pl-5">
@@ -181,7 +181,7 @@ defineEmits(['update:open']);
               </li>
             </ul>
             <div class="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-lg border border-slate-200 dark:border-slate-800 flex items-start gap-3 mb-4">
-              <CheckCircle class="w-5 h-5 text-emerald-600 mt-0.5 shrink-0" />
+              <CheckCircle class="w-5 h-5 text-slate-500 mt-0.5 shrink-0 dark:text-slate-400" />
               <div>
                 <h4 class="font-bold text-slate-900 dark:text-white mb-1">Dopo il caricamento, prova la carta</h4>
                 <p class="text-[13px] text-slate-600 dark:text-slate-400">
@@ -215,7 +215,7 @@ defineEmits(['update:open']);
 
           <section>
             <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3 flex items-center gap-2 mt-6">
-              <Info class="w-5 h-5 text-blue-500" /> La nota legale, in fondo alle pagine
+              <Info class="w-5 h-5 text-slate-900 dark:text-white" /> La nota legale, in fondo alle pagine
             </h3>
             <p class="mb-2">
               Il testo del campo «Nota legale» va in fondo alle pagine delle stampe, sotto la data di emissione (le lettere, le ricevute e gli avvisi
@@ -245,7 +245,7 @@ defineEmits(['update:open']);
 
           <section>
             <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3 flex items-center gap-2 mt-6">
-              <ImageIcon class="w-5 h-5 text-emerald-500" /> La firma
+              <ImageIcon class="w-5 h-5 text-slate-900 dark:text-white" /> La firma
             </h3>
             <h4 class="mb-1 font-semibold text-slate-900 dark:text-white">Dove esce l'immagine della firma</h4>
             <ul class="mb-3 list-disc space-y-1 pl-5">
@@ -267,9 +267,15 @@ defineEmits(['update:open']);
             <p class="mb-3">
               Si carica in PNG o JPG; il programma la salva riscritta, con il lato lungo al massimo di 1.000 pixel e con la sua trasparenza.
             </p>
+            <h4 class="mb-1 font-semibold text-slate-900 dark:text-white">Disegnarla con il dito</h4>
+            <ul class="mb-3 list-disc space-y-1 pl-5" data-testid="guida-firma-disegnata">
+              <li>«Disegna la firma», sotto la casella, apre un riquadro bianco: si firma con il dito, al computer con il mouse o il trackpad.</li>
+              <li>«Ricomincia» cancella. «Usa questa firma» la mette nella casella, in blu scuro, ritagliata attorno al tratto e senza sfondo; poi «Salva impostazioni».</li>
+              <li>Resta un'immagine della firma, come quella caricata: non è una firma digitale.</li>
+            </ul>
             <div class="grid gap-3 mb-4">
               <div class="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-lg border border-slate-200 dark:border-slate-800 flex items-start gap-3">
-                <CheckCircle class="w-5 h-5 text-emerald-600 mt-0.5 shrink-0" />
+                <CheckCircle class="w-5 h-5 text-slate-500 mt-0.5 shrink-0 dark:text-slate-400" />
                 <div>
                   <h4 class="font-bold text-slate-900 dark:text-white mb-1">Una firma rettangolare (circa 400 × 150 pixel)</h4>
                   <p class="text-[13px] text-slate-600 dark:text-slate-400">
@@ -278,7 +284,7 @@ defineEmits(['update:open']);
                 </div>
               </div>
               <div class="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-lg border border-slate-200 dark:border-slate-800 flex items-start gap-3">
-                <CheckCircle class="w-5 h-5 text-emerald-600 mt-0.5 shrink-0" />
+                <CheckCircle class="w-5 h-5 text-slate-500 mt-0.5 shrink-0 dark:text-slate-400" />
                 <div>
                   <h4 class="font-bold text-slate-900 dark:text-white mb-1">Lo sfondo trasparente resta</h4>
                   <p class="text-[13px] text-slate-600 dark:text-slate-400">
@@ -287,7 +293,7 @@ defineEmits(['update:open']);
                 </div>
               </div>
               <div class="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-lg border border-slate-200 dark:border-slate-800 flex items-start gap-3">
-                <CheckCircle class="w-5 h-5 text-emerald-600 mt-0.5 shrink-0" />
+                <CheckCircle class="w-5 h-5 text-slate-500 mt-0.5 shrink-0 dark:text-slate-400" />
                 <div>
                   <h4 class="font-bold text-slate-900 dark:text-white mb-1">Ritaglia i margini morti</h4>
                   <p class="text-[13px] text-slate-600 dark:text-slate-400">
@@ -297,7 +303,7 @@ defineEmits(['update:open']);
                 </div>
               </div>
               <div class="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-lg border border-slate-200 dark:border-slate-800 flex items-start gap-3">
-                <CheckCircle class="w-5 h-5 text-emerald-600 mt-0.5 shrink-0" />
+                <CheckCircle class="w-5 h-5 text-slate-500 mt-0.5 shrink-0 dark:text-slate-400" />
                 <div>
                   <h4 class="font-bold text-slate-900 dark:text-white mb-1">Una firma caricata con una versione più vecchia</h4>
                   <p class="text-[13px] text-slate-600 dark:text-slate-400">

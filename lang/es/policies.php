@@ -61,4 +61,12 @@ return [
     'approve_events'            => "You don't have sufficient permissions to approve events.",
     'report_payment_events'     => "No puedes informar del pago de este vencimiento.",
 
+    // Coda 1122: la segnalazione bloccata dallo studio, a chi non ha il pannello.
+    'ticket_locked_comments'    => 'El aviso ha sido bloqueado por la administración: no se pueden escribir comentarios.',
+    'ticket_locked_attachments' => 'El aviso ha sido bloqueado por la administración: los adjuntos no se pueden añadir, renombrar ni eliminar.',
+    'ticket_locked_edit'        => 'El aviso ha sido bloqueado por la administración: no se puede modificar.',
+    'ticket_locked_comment_edit' => 'El aviso ha sido bloqueado por la administración: los comentarios ya escritos no se pueden modificar.',
+    'ticket_locked_comment_delete' => 'El aviso ha sido bloqueado por la administración: los comentarios ya escritos no se pueden eliminar.',
+    'ticket_locked_delete'      => 'El aviso ha sido bloqueado por la administración: no se puede eliminar.',
+
 ];

@@ -165,15 +165,15 @@ describe('impostazioniBackups — il ripristino fermo nel backup di sicurezza', 
     test('fermo nel backup di sicurezza, la finestra dice la frase del server, con il perché e che cosa fare, al posto di quella generica', async () => {
         const { pagina } = await avviaEFermaIn('safety_backup', FRASE);
 
-        expect(pagina.find('h2 + p').text()).toBe(FRASE);
+        expect(pagina.find('[data-testid="frase-del-ripristino"]').text()).toBe(FRASE);
         expect(pagina.text()).not.toContain('impostazioni.restore_recovery.failed_body');
     });
 
     test('fermo in un\'altra fase, la finestra resta sulla frase generica: l\'errore sta nei dettagli tecnici', async () => {
         const { pagina } = await avviaEFermaIn('importing_database', 'SQLSTATE[HY000]: errore del database');
 
-        expect(pagina.find('h2 + p').text()).toBe('impostazioni.restore_recovery.failed_body');
-        expect(pagina.find('pre').text()).toContain('error: SQLSTATE[HY000]: errore del database');
+        expect(pagina.find('[data-testid="frase-del-ripristino"]').text()).toBe('impostazioni.restore_recovery.failed_body');
+        expect(pagina.find('[data-testid="log-del-ripristino"]').text()).toContain('error: SQLSTATE[HY000]: errore del database');
     });
 
     test('«Riprendi» che si ferma di nuovo nel backup di sicurezza: la finestra dice di nuovo la frase, e il log ha l\'errore nuovo', async () => {
@@ -185,8 +185,8 @@ describe('impostazioniBackups — il ripristino fermo nel backup di sicurezza', 
 
         expect(post).toHaveBeenLastCalledWith('/ripristino.resume', {}, { headers: { 'X-Restore-Token': 't-1' } });
         expect(stato.restoreToken).toBe('t-2');
-        expect(pagina.find('h2 + p').text()).toBe(`${FRASE} (di nuovo)`);
-        expect(pagina.find('pre').text()).toContain(`error: ${FRASE} (di nuovo)`);
+        expect(pagina.find('[data-testid="frase-del-ripristino"]').text()).toBe(`${FRASE} (di nuovo)`);
+        expect(pagina.find('[data-testid="log-del-ripristino"]').text()).toContain(`error: ${FRASE} (di nuovo)`);
     });
 
     test('«Riprendi» che passa il backup di sicurezza e si ferma più avanti: la finestra torna alla frase generica, e l\'errore nuovo va nei dettagli tecnici', async () => {
@@ -196,9 +196,9 @@ describe('impostazioniBackups — il ripristino fermo nel backup di sicurezza', 
         await stato.resumeRestore();
         await flushPromises();
 
-        expect(pagina.find('h2 + p').text()).toBe('impostazioni.restore_recovery.failed_body');
-        expect(pagina.find('pre').text()).toContain('failed_phase: extracting');
-        expect(pagina.find('pre').text()).toContain('error: La voce "altro/x" non può stare in un backup.');
+        expect(pagina.find('[data-testid="frase-del-ripristino"]').text()).toBe('impostazioni.restore_recovery.failed_body');
+        expect(pagina.find('[data-testid="log-del-ripristino"]').text()).toContain('failed_phase: extracting');
+        expect(pagina.find('[data-testid="log-del-ripristino"]').text()).toContain('error: La voce "altro/x" non può stare in un backup.');
     });
 
     // La risposta di «Riprendi» porta ancora la fase del fallimento di prima (com'era scritta negli stati di prima):
@@ -217,8 +217,8 @@ describe('impostazioniBackups — il ripristino fermo nel backup di sicurezza', 
             await flushPromises();
 
             expect(post).toHaveBeenCalledTimes(4);
-            expect(pagina.find('h2 + p').text()).toBe('impostazioni.restore_recovery.failed_body');
-            expect(pagina.find('pre').text()).toContain('failed_phase: importing_database');
+            expect(pagina.find('[data-testid="frase-del-ripristino"]').text()).toBe('impostazioni.restore_recovery.failed_body');
+            expect(pagina.find('[data-testid="log-del-ripristino"]').text()).toContain('failed_phase: importing_database');
             expect(pagina.text()).toContain('impostazioni.restore_recovery.unlock_note');
             expect(pagina.text()).not.toContain('impostazioni.restore_recovery.database_untouched');
         });
@@ -233,8 +233,8 @@ describe('impostazioniBackups — il ripristino fermo nel backup di sicurezza', 
         await flushPromises();
 
         expect(post).toHaveBeenCalledTimes(4);
-        expect(pagina.find('h2 + p').text()).toBe('impostazioni.restore_recovery.failed_body');
-        expect(pagina.find('pre').text()).toContain('failed_phase: safety_backup');
+        expect(pagina.find('[data-testid="frase-del-ripristino"]').text()).toBe('impostazioni.restore_recovery.failed_body');
+        expect(pagina.find('[data-testid="log-del-ripristino"]').text()).toContain('failed_phase: safety_backup');
         expect(pagina.text()).toContain('impostazioni.restore_recovery.unlock_note');
         expect(pagina.text()).not.toContain('impostazioni.restore_recovery.database_untouched');
     });
@@ -242,7 +242,7 @@ describe('impostazioniBackups — il ripristino fermo nel backup di sicurezza', 
     test('fermo nel backup di sicurezza, sotto «Sblocca» la nota dice che il ripristino non ha toccato il database, non che potrebbe restare incompleto', async () => {
         const { pagina } = await avviaEFermaIn('safety_backup', FRASE);
 
-        expect(pagina.find('h2 + p').text()).toBe(FRASE);
+        expect(pagina.find('[data-testid="frase-del-ripristino"]').text()).toBe(FRASE);
         expect(pagina.text()).toContain('impostazioni.restore_recovery.database_untouched');
         expect(pagina.text()).not.toContain('impostazioni.restore_recovery.unlock_note');
     });
@@ -284,10 +284,10 @@ describe('impostazioniBackups — il ripristino fermo nel backup di sicurezza', 
 
             expect(post).toHaveBeenCalledTimes(3);
             expect(post).toHaveBeenLastCalledWith('/ripristino.resume', {}, { headers: { 'X-Restore-Token': 't-1' } });
-            expect(pagina.find('h2 + p').text()).toBe('impostazioni.restore_recovery.failed_body');
+            expect(pagina.find('[data-testid="frase-del-ripristino"]').text()).toBe('impostazioni.restore_recovery.failed_body');
             expect(pagina.text()).toContain('impostazioni.restore_recovery.unlock_note');
             expect(pagina.text()).not.toContain('impostazioni.restore_recovery.database_untouched');
-            expect(pagina.find('pre').text()).toContain('failed_phase: safety_backup');
+            expect(pagina.find('[data-testid="log-del-ripristino"]').text()).toContain('failed_phase: safety_backup');
         });
     }
 
@@ -306,7 +306,7 @@ describe('impostazioniBackups — il ripristino fermo nel backup di sicurezza', 
             await flushPromises();
 
             expect(post).toHaveBeenCalledTimes(3);
-            expect(pagina.find('h2 + p').text()).toBe(FRASE);
+            expect(pagina.find('[data-testid="frase-del-ripristino"]').text()).toBe(FRASE);
             expect(pagina.text()).toContain('impostazioni.restore_recovery.database_untouched');
             expect(pagina.text()).not.toContain('impostazioni.restore_recovery.unlock_note');
         });

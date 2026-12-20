@@ -51,14 +51,27 @@ final class SegnalazioneDelBonifico
     /**
      * Il compito della segnalazione si è chiuso (con l'incasso dato, o con «Fatto»): la rata segnalata si riallinea alle quote, e se il versamento è andato su
      * altre rate la frase lo dice. Una rata pagata, respinta o già riallineata prima non si tocca.
+     *
+     * «Bonifico rivisto, registrato» parte solo con `$avvisa`, cioè quando il compito si chiude adesso. Il caso: lo studio registra metà della rata da
+     * «Registra l'incasso», il compito si chiude e l'avviso parte; poi registra l'altra metà dallo stesso collegamento, con il compito già chiuso. La rata si
+     * allinea ancora, ma l'avviso non riparte.
      */
-    public function chiusa(Evento $compito, ?ScritturaContabile $incasso = null): void
+    public function chiusa(Evento $compito, ?ScritturaContabile $incasso = null, bool $avvisa = true): void
     {
         $rata = self::rataSegnalata($compito);
-        if ($rata === null || ! in_array($rata->meta['status'] ?? null, ['reported', 'partial', 'pending'], true)) {
+        if ($rata === null) {
             return;
         }
-        $this->riallinea($rata, $incasso ?? $this->incassoDopoLaSegnalazione($rata));
+        if (in_array($rata->meta['status'] ?? null, ['reported', 'partial', 'pending'], true)) {
+            $incasso ??= $this->incassoDopoLaSegnalazione($rata);
+            $this->riallinea($rata, $incasso);
+        }
+        // «Bonifico rivisto» (1.13.0-beta.5): l'incasso c'è (dato da «Registra l'incasso», o scritto dopo la segnalazione), o la rata è già
+        // pagata (l'incasso l'ha allineata prima di qui). Con la frase di dove è andato il versamento, se è andato altrove.
+        if ($avvisa && ($incasso !== null || ($rata->meta['status'] ?? null) === 'paid')) {
+            \App\Support\Portale\AvvisoDelBonifico::manda($rata, \App\Notifications\Portale\BonificoRivistoNotification::REGISTRATO,
+                $rata->meta['esito_segnalazione'] ?? null);
+        }
     }
 
     /**
@@ -144,18 +157,24 @@ final class SegnalazioneDelBonifico
             : $inizio . 'è andato su altre rate: ' . $elenco . '. Questa rata resta da versare: quando l\'hai pagata, puoi segnalarlo di nuovo.';
     }
 
-    /** L'ultimo incasso della persona dopo la segnalazione della rata, se c'è. */
+    /**
+     * L'ultimo incasso della persona nel palazzo della rata dopo la segnalazione, se c'è. Solo nel palazzo della rata (1554 (5), lente decide R5):
+     * Anna Rossi segnala il bonifico della rata di via Roma, e lo studio registra un suo incasso di via Po; quell'incasso non chiude la segnalazione di via
+     * Roma né le manda «registrato». Una rata senza palazzo non ha incasso.
+     */
     private function incassoDopoLaSegnalazione(Evento $rata): ?ScritturaContabile
     {
         $persona = $rata->anagrafiche()->first();
         $dal = $rata->meta['reported_at'] ?? null;
-        if ($persona === null || $dal === null) {
+        $palazzi = $rata->condomini()->pluck('condomini.id')->map(fn ($id) => (int) $id)->all();
+        if ($persona === null || $dal === null || $palazzi === []) {
             return null;
         }
         $id = DB::table('quota_scrittura')
             ->join('rate_quote', 'rate_quote.id', '=', 'quota_scrittura.rate_quota_id')
             ->join('scritture_contabili', 'scritture_contabili.id', '=', 'quota_scrittura.scrittura_contabile_id')
             ->where('rate_quote.anagrafica_id', $persona->id)
+            ->whereIn('scritture_contabili.condominio_id', $palazzi)
             ->where('scritture_contabili.tipo_movimento', 'incasso_rata')
             ->where('scritture_contabili.created_at', '>=', CarbonImmutable::parse((string) $dal)->utc()->format('Y-m-d H:i:s'))
             ->max('scritture_contabili.id');

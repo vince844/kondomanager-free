@@ -71,7 +71,7 @@ describe('RitenuteF24Guide', () => {
     });
 
     test('Coda 718 — la guida dice il promemoria per delega e il «Prepara le deleghe F24», non più un promemoria per pagamento', () => {
-        expect(sorgente).toContain('nella tua Inbox c\'è <strong>un promemoria solo</strong> per condominio, «Prepara le deleghe F24», con la data del cumulo');
+        expect(sorgente).toContain('in «Da fare» c\'è <strong>un promemoria solo</strong> per condominio, «Prepara le deleghe F24», con la data del cumulo');
         expect(sorgente).toContain('<strong>un promemoria per ogni delega</strong>, «F24 da versare», con la sua scadenza e «Apri la delega»');
         expect(sorgente).toContain('«Segna come fatto» resta: il promemoria torna solo se la scadenza cambia.');
         expect(sorgente).not.toContain('Registrando un pagamento con ritenuta compare un promemoria nella tua Inbox');

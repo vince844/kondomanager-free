@@ -97,7 +97,7 @@ class MailSettingsController extends Controller
         return [
             'acceso' => $acceso,
             'adesso' => match (true) {
-                ! $acceso => 'Adesso: spento. Il compito resta nell\'Action inbox, senza email.',
+                ! $acceso => 'Adesso: spento. Il compito resta in «Da fare», senza email.',
                 \App\Services\Gestionale\Ricevute\EmissioneRicevute::senzaServerPosta() => 'Adesso: acceso, ma senza un server di posta il promemoria non parte.',
                 default => 'Adesso: acceso. A chi ha preparato l\'assemblea, due giorni lavorativi prima del giorno limite per spedire la convocazione e la mattina '
                     . 'di quel giorno, se restano avvisi da spedire.',

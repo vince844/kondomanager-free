@@ -304,12 +304,18 @@ it('le rotte dei documenti dell\'anagrafica sono solo quelle che il controller s
     expect($nomi)->toBe([
         'admin.anagrafiche.documenti.create',
         'admin.anagrafiche.documenti.destroy',
+        // Decisione 1006: lo scaricamento di un documento e le azioni in blocco della linguetta, che il controller sa fare.
+        'admin.anagrafiche.documenti.download',
         'admin.anagrafiche.documenti.edit',
+        'admin.anagrafiche.documenti.elimina-in-blocco',
         'admin.anagrafiche.documenti.index',
+        'admin.anagrafiche.documenti.nascondi-in-blocco',
+        'admin.anagrafiche.documenti.pubblica-in-blocco',
         'admin.anagrafiche.documenti.store',
         'admin.anagrafiche.documenti.update',
         // 1.12.0-beta.13 (decisione 559): lo scaricamento di una versione di prima del file, che il controller delle versioni sa fare.
         'admin.anagrafiche.documenti.versioni.download',
+        'admin.anagrafiche.documenti.zip-in-blocco',
     ]);
 });
 

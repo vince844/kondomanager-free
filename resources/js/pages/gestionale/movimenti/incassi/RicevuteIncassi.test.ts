@@ -416,7 +416,7 @@ describe('gli avvisi della pagina', () => {
         expect(inCoda).toContain('2 ricevute sono in coda da più di un\'ora. Di solito vuol dire che il pianificatore non gira: la dashboard lo dice, con che cosa fare.');
         expect(inCoda).not.toContain('SCHEDULE_QUEUE_WORKER');
         const ferme = document.body.querySelector('[data-testid="ricevute-ferme"]')!;
-        expect(ferme.textContent!.replace(/\s+/g, ' ').trim()).toBe('3 ricevute sono ferme dal 30/11: decidi nell\'Action inbox');
+        expect(ferme.textContent!.replace(/\s+/g, ' ').trim()).toBe('3 ricevute sono ferme dal 30/11: decidi in «Da fare»');
 
         // Le email partono mentre la pagina aspetta: il pianificatore non c'entra.
         await monta({ in_coda_da_tempo: 1, email_subito: true });

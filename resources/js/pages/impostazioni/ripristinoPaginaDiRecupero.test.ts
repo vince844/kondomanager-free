@@ -95,7 +95,9 @@ describe('la pagina 503 di un ripristino fermo', () => {
         expect(log).toContain('error: SQLSTATE[23000]: chiave doppia');
         expect(log).toContain('failed_phase: importing_database');
         expect(log).toContain('failed_at: 2025-10-27 08:20:00');
-        expect((document.querySelector('details') as HTMLDetailsElement).open).toBe(true);
+        // I dettagli tecnici sono sempre aperti, come nella pagina dell'esito (decisione 1053 (4)): niente da aprire.
+        expect(document.querySelector('details')).toBeNull();
+        expect((document.getElementById('restoreLog') as HTMLElement).closest('section')?.querySelector('h2')).not.toBeNull();
         expect(document.getElementById('msg')?.textContent).toBe(TESTI.failed_again);
 
         // «Riprendi» con la password, poi lo step con il token che «Riprendi» ha dato.
@@ -238,5 +240,42 @@ describe('la pagina 503 di un ripristino fermo', () => {
         expect(document.getElementById('msg')?.textContent).toBe(messaggio);
         expect(document.getElementById('failedBody')?.textContent).toBe(TESTI.failed_body_untouched);
         expect(document.getElementById('abortNote')?.textContent).toBe(TESTI.abort_note_untouched);
+    });
+});
+
+describe('la pagina 503 del ripristino nella veste dell\'esito (decisione 1053 (4))', () => {
+    const sorgente = fs.readFileSync('resources/views/restore/in-progress.blade.php', 'utf8');
+    const stile = sorgente.slice(sorgente.indexOf('<style>'), sorgente.indexOf('</style>'));
+    const corpo = sorgente.slice(sorgente.indexOf('<body>'), sorgente.indexOf('<script>'));
+
+    it('il fondo grigio chiaro (nero solo nel tema scuro), il quadratino «Km», la card bianca', () => {
+        expect(stile).toContain('--fondo: #f8fafc');
+        expect(stile).toContain('background: var(--fondo)');
+        expect(stile).not.toContain('#030712');
+        expect(corpo).toContain('<span class="logo" aria-label="KondoManager">Km</span>');
+        expect(stile).toMatch(/\.card \{[^}]*background: var\(--card\)/);
+    });
+
+    it('in tutti e due i volti l\'icona del colore dello stato con il titolo accanto', () => {
+        expect(stile).toMatch(/\.testa \{ display: flex; align-items: center;/);
+        const teste = [...corpo.matchAll(/<div class="testa">([\s\S]*?)<\/div>/g)].map((t) => t[1]);
+        expect(teste).toHaveLength(2);
+        expect(teste[0]).toContain('class="icona rossa"');
+        expect(teste[0]).toContain("<h1>{{ $t['failed_title'] }}</h1>");
+        expect(teste[1]).toContain('class="icona grigia"');
+        expect(teste[1]).toContain("<h1>{{ $t['running_title'] }}</h1>");
+    });
+
+    it('i dettagli tecnici aperti, nel carattere della pagina; niente sotto i 12 pixel; pulsanti alti 30 pixel', () => {
+        expect(corpo).not.toContain('<details');
+        expect(stile).not.toMatch(/monospace/);
+        expect(stile).toMatch(/\.riquadro pre \{[^}]*font-family: inherit/);
+        for (const [, n, u] of stile.matchAll(/font-size: ([\d.]+)(px|rem)/g)) {
+            expect(u === 'px' ? Number(n) : Number(n) * 16).toBeGreaterThanOrEqual(12);
+        }
+        const regolaDeiPulsanti = stile.match(/\.btn \{([^}]*)\}/)![1];
+        expect([...regolaDeiPulsanti.matchAll(/(?:^|[\s;])height: ([^;]+);/g)].map((h) => h[1])).toEqual(['30px']);
+        expect(corpo).toContain('class="btn nero" id="resumeBtn"');
+        expect(corpo).toContain('class="btn chiaro rosso" id="abortBtn"');
     });
 });

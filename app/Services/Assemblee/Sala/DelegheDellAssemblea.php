@@ -6,6 +6,7 @@
 namespace App\Services\Assemblee\Sala;
 
 use App\Enums\Assemblee\ArrivoDellaDelega;
+use App\Enums\Assemblee\EsitoSeduta;
 use App\Enums\Assemblee\StatoAssemblea;
 use App\Enums\Assemblee\StatoDelega;
 use App\Enums\Role;
@@ -22,13 +23,14 @@ use App\Settings\PrintSettings;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
  * Le deleghe dell'assemblea (R7; art. 67 c. 1 e 5 disp. att.).
  *
  * - **Dove nascono**: «Deleghe ricevute» nel passo «In sala» prima dell'assemblea (`carta_prima`, con la scansione facoltativa), o in sala (`in_sala`, un
- *   gesto). Il portale dei condòmini le manderà con `portale`, senza migrazioni: la richiesta e la firma andranno in `dati`.
+ *   gesto), o dal portale (`portale`, {@see dalPortale()}, senza migrazioni: la firma e la richiesta vanno in `dati`).
  * - **Il quinto** si conta **nel momento in cui si segna**, sulle teste e sul valore della fotografia (provvisoria prima dell'apertura), e solo con più di
  *   venti teste: le teste che il delegato rappresenta per delega, senza la sua. Oltre il quinto la delega si rifiuta con l'articolo, oppure, con la scelta
  *   «Decide il presidente», passa con il suo motivo; prima della sala si segna e la decide il presidente all'apertura.
@@ -66,6 +68,100 @@ final class DelegheDellAssemblea
         }
 
         return $this->registra($assemblea, $dati, ArrivoDellaDelega::CARTA_PRIMA, $utente, CarbonImmutable::now(), null, $ricevuta, $scansione, false);
+    }
+
+    /**
+     * «Dai la delega» dal portale (1.13.0-beta.5, tappa 15): la delega del condòmino loggato, che delega **sé stesso** (`delegante_anagrafica_id` è la sua
+     * anagrafica, scelta dal portale e mai dalla richiesta). Passa da {@see registra()} come le altre: la stessa fotografia, gli stessi controlli (il delegato
+     * non è chi delega né l'amministratore, i punti sono dell'assemblea) e lo stesso quinto; oltre il quinto con «Rifiuta» nasce rifiutata, con «Decide il
+     * presidente» resta da decidere all'apertura (senza un motivo: nessuno l'ha ancora accettata). La firma (`accesso` o `mano`, con la scansione) e la
+     * richiesta com'è arrivata stanno in `dati`, senza migrazioni. La riga del registro dice «…, data dal portale il …»: l'autore è il condòmino.
+     *
+     * Si dà fino all'apertura della sala e fino al giorno della riunione, e solo se lo studio non l'ha spenta ({@see chiusaDalPortale()}); altrimenti
+     * un errore sul campo `delega`.
+     *
+     * Con la firma `accesso` il PDF della delega ({@see DelegaInPdf::conLAccesso()}) nasce nello stesso gesto e si conserva fra i documenti dell'assemblea,
+     * come la scansione di quella firmata a mano: lo storico resta nel gestionale anche se la delega si revoca o si sostituisce. Con «Solo firmate a mano»
+     * accesa (`deleghe_solo_a_mano`, decisione 1541) la firma con l'accesso non passa. `$avvisi` dice a chi va l'email (`email_al_delegato`, l'indirizzo o
+     * `null`) e l'account del delegato la cui voce «Aggiornamento delega» decide (`account_del_delegato`, decisione 1554 (2)), e resta in `dati`: l'email
+     * parte dopo, a gesto chiuso, e la revoca rilegge la voce. Solo per la delega che vale da subito: rifiutata o da decidere dal presidente, al delegato
+     * l'email non parte, e `dati.email_al_delegato` resta `null` (tappa 16, dopo la decisione 1554).
+     *
+     * @param array{delegante_anagrafica_id: int, delegato: array{anagrafica_id?: ?int, nome?: ?string}, punti?: ?list<int>} $dati
+     * @param array<string, mixed> $richiesta come l'ha scritta la persona: `a_chi`, `tutti_i_punti`, i numeri dei punti
+     * @param array{email_al_delegato?: ?string, account_del_delegato?: ?int} $avvisi
+     */
+    public function dalPortale(Assemblea $assemblea, array $dati, string $firma, array $richiesta, User $utente, ?UploadedFile $scansione = null,
+        array $avvisi = []): DelegaDellAssemblea
+    {
+        $chiusa = self::chiusaDalPortale($assemblea);
+        if ($chiusa !== null) {
+            throw ValidationException::withMessages(['delega' => self::erroreDelPortale($chiusa)]);
+        }
+        if (! in_array($firma, ['accesso', 'mano'], true)) {
+            throw ValidationException::withMessages(['firma' => __('portale.delega.errori.firma')]);
+        }
+        if ($firma === 'accesso' && $assemblea->deleghe_solo_a_mano) {
+            throw ValidationException::withMessages(['firma' => __('portale.delega.errori.solo_a_mano')]);
+        }
+
+        // La sala si può aprire mentre la delega arriva: con la riga dell'assemblea bloccata si ricontrolla dentro la transazione, e l'apertura (che blocca
+        // la stessa riga prima di ricontare le deleghe) aspetta, o arriva prima e la delega si ferma qui. Anche il quinto si conta a riga bloccata.
+        return DB::transaction(function () use ($assemblea, $dati, $firma, $richiesta, $utente, $scansione, $avvisi) {
+            $adesso = Assemblea::query()->whereKey($assemblea->id)->lockForUpdate()->firstOrFail();
+            $chiusa = self::chiusaDalPortale($adesso);
+            if ($chiusa !== null) {
+                throw ValidationException::withMessages(['delega' => self::erroreDelPortale($chiusa)]);
+            }
+
+            if ($firma === 'accesso' && $adesso->deleghe_solo_a_mano) {
+                throw ValidationException::withMessages(['firma' => __('portale.delega.errori.solo_a_mano')]);
+            }
+            $inPiu = ['firma' => $firma, 'richiesta' => $richiesta]
+                + ($firma === 'accesso' ? ['accesso' => ['user_id' => (int) $utente->id, 'email' => (string) $utente->email]] : [])
+                + ['email_al_delegato' => filled($avvisi['email_al_delegato'] ?? null) ? (string) $avvisi['email_al_delegato'] : null]
+                + (filled($avvisi['account_del_delegato'] ?? null) ? ['account_del_delegato' => (int) $avvisi['account_del_delegato']] : []);
+            $pdf = $firma === 'accesso'
+                ? fn (DelegaDellAssemblea $d) => $d->update(['documento_id' => app(DelegaInPdf::class)->conserva($assemblea, $d, $utente)])
+                : null;
+
+            return $this->registra($assemblea, $dati, ArrivoDellaDelega::PORTALE, $utente, CarbonImmutable::now(), null, DateHelper::oggiUtente(), $scansione,
+                false, $inPiu, $pdf);
+        });
+    }
+
+    /**
+     * Perché la delega non si può dare, cambiare né revocare dal portale; `null` se si può. Una regola sola, per la pagina e per il server, e la pagina dice la
+     * frase del perché: `annullata`, `deserta`, `tenuta` (la sala è chiusa, o la riunione registrata a mano), `cominciata` (una seduta si è aperta e non è
+     * andata deserta), `passata` (il giorno della riunione è passato senza sala), `spenta` (lo studio ha spento «Deleghe dal portale»); `chiusa` per uno
+     * stato che non è «convocata» e non ha una frase sua.
+     *
+     * Una seduta aperta e poi dichiarata deserta dopo l'appello non chiude la delega: la prima deserta rimette l'assemblea «convocata» per la seconda, e la
+     * delega per la seconda si dà ancora.
+     */
+    public static function chiusaDalPortale(Assemblea $assemblea): ?string
+    {
+        $giorno = $assemblea->data?->format('Y-m-d');
+        $aperta = $assemblea->relationLoaded('sedute')
+            ? $assemblea->sedute->contains(fn ($s) => $s->aperta_il !== null && $s->esito !== EsitoSeduta::DESERTA)
+            : $assemblea->sedute()->whereNotNull('aperta_il')->where(fn ($q) => $q->whereNull('esito')->orWhere('esito', '!=', EsitoSeduta::DESERTA->value))->exists();
+
+        return match (true) {
+            $assemblea->stato === StatoAssemblea::ANNULLATA => 'annullata',
+            $assemblea->stato === StatoAssemblea::DESERTA => 'deserta',
+            in_array($assemblea->stato, [StatoAssemblea::CHIUSA, StatoAssemblea::REGISTRATA_A_MANO], true) => 'tenuta',
+            $assemblea->stato === StatoAssemblea::IN_CORSO || $aperta => 'cominciata',
+            $assemblea->stato !== StatoAssemblea::CONVOCATA => 'chiusa',
+            $giorno !== null && $giorno < DateHelper::oggiUtente() => 'passata',
+            ! $assemblea->deleghe_dal_portale => 'spenta',
+            default => null,
+        };
+    }
+
+    /** L'errore del portale per una delega chiusa: «solo su carta» se lo studio l'ha spenta, altrimenti «non si può più». */
+    public static function erroreDelPortale(string $perche): string
+    {
+        return __('portale.delega.errori.' . ($perche === 'spenta' ? 'spenta' : 'chiusa'));
     }
 
     /** La delega segnata in sala: un gesto. */
@@ -205,9 +301,10 @@ final class DelegheDellAssemblea
      * al momento; la delega di prima della stessa persona si revoca quando questa è valida.
      *
      * @param array<string, mixed> $dati
+     * @param array<string, mixed> $inPiu ciò che va in `dati` oltre al quinto: dal portale la firma e la richiesta
      */
     private function registra(Assemblea $assemblea, array $dati, ArrivoDellaDelega $arrivo, User $utente, \DateTimeInterface $quando, ?string $numero,
-        string $ricevuta, ?UploadedFile $scansione, bool $dalFoglio): DelegaDellAssemblea
+        string $ricevuta, ?UploadedFile $scansione, bool $dalFoglio, array $inPiu = [], ?\Closure $allaFine = null): DelegaDellAssemblea
     {
         $fotografia = $this->fotografiaDiAdesso($assemblea);
         $deleganteId = (int) ($dati['delegante_anagrafica_id'] ?? 0);
@@ -266,25 +363,44 @@ final class DelegheDellAssemblea
                 $nota = $oltre . ' La decide il presidente all\'apertura.';
             }
         }
+        // L'email al delegato parte solo per la delega che vale da subito ({@see \App\Support\Portale\AssembleeDelPortale}): non per quella rifiutata, né
+        // per quella oltre il quinto da decidere dal presidente, che il delegato non conta in «Rappresenti anche» finché il presidente non la accetta. Allora
+        // `dati` non tiene l'indirizzo, e il registro, la card, l'email allo studio e la revoca non dicono partita un'email che non è partita (tappa 16, dopo
+        // la decisione 1554). Il caso: la sesta delega a Gallo Enzo supera il quinto con «Decide il presidente»; a Gallo non arriva niente, né poi il «non
+        // vale più» se chi l'ha data la revoca.
+        if (array_key_exists('email_al_delegato', $inPiu) && ($stato !== StatoDelega::VALIDA || $daDecidere)) {
+            $inPiu['email_al_delegato'] = null;
+            unset($inPiu['account_del_delegato']);
+        }
 
         $frase = 'delega di ' . $deleganteNome . ' a ' . $delegatoNome . match (true) {
             $stato === StatoDelega::RIFIUTATA => ', rifiutata: oltre un quinto ' . self::diChe($quinto),
             $arrivo === ArrivoDellaDelega::IN_SALA => ', segnata in sala alle ' . CarbonImmutable::instance($quando)->setTimezone((string) config('app.user_timezone', 'Europe/Rome'))->format('H:i'),
+            $arrivo === ArrivoDellaDelega::PORTALE => ', data dal portale il ' . CarbonImmutable::parse($ricevuta)->format('d/m/Y')
+                . match ($inPiu['firma'] ?? null) {
+                    'accesso' => ', firmata con l\'accesso',
+                    'mano' => ', firmata a mano con il file caricato',
+                    default => '',
+                }
+                . (filled($inPiu['email_al_delegato'] ?? null) ? ', email al delegato' : ''),
             default => ', ricevuta su carta il ' . CarbonImmutable::parse($ricevuta)->format('d/m/Y'),
         };
 
         return RegistroModifiche::durante(GestiDelRegistro::dellaSala($assemblea, $frase, $quando, $dalFoglio, $nota, array_filter([$deleganteId, $delegatoId])),
             function () use ($assemblea, $deleganteId, $deleganteNome, $unita, $delegatoId, $delegatoNome, $punti, $arrivo, $ricevuta, $quando, $stato, $nota,
-                $quinto, $daDecidere, $numero, $utente, $scansione) {
+                $quinto, $daDecidere, $numero, $utente, $scansione, $inPiu, $allaFine) {
                 $delega = DelegaDellAssemblea::create([
                     'assemblea_id' => $assemblea->id, 'delegante_anagrafica_id' => $deleganteId, 'delegante_nome' => $deleganteNome, 'unita' => $unita,
                     'delegato_anagrafica_id' => $delegatoId, 'delegato_nome' => $delegatoNome, 'punti' => $punti === [] ? null : $punti,
                     'arrivata_come' => $arrivo->value, 'ricevuta_il' => $ricevuta, 'segnata_il' => $arrivo === ArrivoDellaDelega::IN_SALA ? $quando : null,
-                    'stato' => $stato->value, 'motivo' => $nota, 'dati' => ['quinto' => $quinto] + ($daDecidere ? ['da_decidere' => true] : []), 'gesto' => $numero,
+                    'stato' => $stato->value, 'motivo' => $nota, 'dati' => ['quinto' => $quinto] + ($daDecidere ? ['da_decidere' => true] : []) + $inPiu, 'gesto' => $numero,
                     'created_by' => $utente->id,
                 ]);
                 if ($scansione !== null) {
                     $delega->update(['documento_id' => $this->scansione($assemblea, $delega, $scansione, $utente)]);
+                }
+                if ($allaFine !== null) {
+                    $allaFine($delega);
                 }
                 if ($stato === StatoDelega::VALIDA) {
                     foreach (DelegaDellAssemblea::query()->where('assemblea_id', $assemblea->id)->where('delegante_anagrafica_id', $deleganteId)
@@ -324,10 +440,21 @@ final class DelegheDellAssemblea
         return (int) $documento->id;
     }
 
-    /** Il delegato come chiave: l'anagrafica, o il nome scritto (in minuscolo e senza spazi doppi). */
+    /**
+     * Il delegato come chiave, per il quinto quando la delega arriva e all'apertura, e per la delega sostituita del portale: l'anagrafica, o il nome scritto
+     * con lo stesso confronto del nome dell'amministratore ({@see paroleDelNome()}: le parole in qualunque ordine, senza maiuscole né accenti). Decisione 1554
+     * (5): cinque deleghe a «Luca Neri» e la sesta a «Neri Luca» o a «Lucà Neri» sono sei deleghe alla stessa persona, e la sesta supera il quinto. Un nome
+     * senza lettere latine (in cinese, in ebraico) non ha parole: resta com'è scritto, in minuscolo e senza spazi doppi, perché non diventi un nome vuoto
+     * uguale a tutti gli altri.
+     */
     public static function chiDelDelegato(?int $anagraficaId, ?string $nome): string
     {
-        return $anagraficaId !== null ? 'anagrafica:' . $anagraficaId : 'nome:' . self::normale((string) $nome);
+        if ($anagraficaId !== null) {
+            return 'anagrafica:' . $anagraficaId;
+        }
+        $parole = self::paroleDelNome((string) $nome);
+
+        return 'nome:' . ($parole !== '' ? $parole : self::normale((string) $nome));
     }
 
     /** «dei condòmini», «del valore», «dei condòmini e del valore». @param array<string, mixed> $quinto */
@@ -340,16 +467,23 @@ final class DelegheDellAssemblea
         };
     }
 
-    /** Il delegato è l'amministratore: il nome dello studio nelle stampe, o una persona con il ruolo di amministratore (anche l'utente dell'anagrafica). */
-    private static function eLAmministratore(string $nome, ?int $anagraficaId): bool
+    /**
+     * Il delegato è l'amministratore: il nome dello studio nelle stampe, o una persona con il ruolo di amministratore (anche l'utente dell'anagrafica). Il nome
+     * si confronta con le parole in qualunque ordine, senza maiuscole né accenti: l'utente è scritto «Andrea Costa», il convocato «Costa Andrea», e chi
+     * scrive a mano può fare l'uno o l'altro.
+     */
+    public static function eLAmministratore(string $nome, ?int $anagraficaId): bool
     {
-        $normale = self::normale($nome);
-        $studio = self::normale((string) app(PrintSettings::class)->studio_nome);
-        if ($studio !== '' && $normale === $studio) {
+        $parole = self::paroleDelNome($nome);
+        if ($parole === '') {
+            return false;
+        }
+        $studio = self::paroleDelNome((string) app(PrintSettings::class)->studio_nome);
+        if ($studio !== '' && $parole === $studio) {
             return true;
         }
         $amministratori = User::query()->whereHas('roles', fn ($q) => $q->where('name', Role::AMMINISTRATORE->value))->get(['id', 'name']);
-        if ($amministratori->contains(fn (User $u) => self::normale((string) $u->name) === $normale)) {
+        if ($amministratori->contains(fn (User $u) => self::paroleDelNome((string) $u->name) === $parole)) {
             return true;
         }
         $utente = $anagraficaId === null ? null : Anagrafica::query()->whereKey($anagraficaId)->value('user_id');
@@ -360,5 +494,14 @@ final class DelegheDellAssemblea
     private static function normale(string $testo): string
     {
         return mb_strtolower(trim((string) preg_replace('/\s+/u', ' ', $testo)));
+    }
+
+    /** Le parole del nome in ordine alfabetico, senza accenti né maiuscole: «Costa Andrea» e «andrea  costà» sono la stessa persona. */
+    private static function paroleDelNome(string $nome): string
+    {
+        $parole = array_filter(explode(' ', (string) preg_replace('/[^a-z0-9]+/', ' ', strtolower(Str::ascii($nome)))));
+        sort($parole);
+
+        return implode(' ', $parole);
     }
 }

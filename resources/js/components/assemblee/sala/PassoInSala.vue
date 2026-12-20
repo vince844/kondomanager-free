@@ -10,7 +10,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
  * - **Prima del giorno**: il riquadro in testa dice l'ora della prima convocazione («La prima convocazione è domenica 22/11/2026 alle 08:00: quel giorno
  *   qui si apre la sala»), come l'ha scritta l'amministratore, senza conversione di fuso. «Deleghe ricevute» (`ElencoDelleDeleghe`, lo stesso elenco del
  *   cassetto che apre la card «Vedi le deleghe»), con «Segna una delega ricevuta» e il conto del quinto per ogni delegato, sui titolari di oggi; accanto il
- *   posto «Dal portale dei condòmini», vuoto e spiegato; «Il foglio della sala» da stampare il giorno prima, con le deleghe già scritte.
+ *   posto «Dal portale dei condòmini», con le deleghe date dal portale (decisione 1541); «Il foglio della sala» da stampare il giorno prima, con le deleghe già scritte.
  * - **Dal giorno**: «Apri la sala», «Segna deserta la prima convocazione» (dallo studio, senza aprire l'assemblea) e «Registra dal foglio della sala».
  * - **Durante**: «Torna in sala»; sospesa, «Sospesa · prosegue …», e «Riapri la sala» quel giorno.
  * - **Dopo**: chiusa all'ora, con «Le presenze e i voti» e la sala in sola lettura.
@@ -37,6 +37,17 @@ const sospesa = computed(() => (stato.value === 'in_corso' && props.sala.seduta_
 const chiusa = computed(() => stato.value === 'chiusa');
 const dalGiorno = computed(() => stato.value === 'convocata' && daAprire.value?.si_apre === true);
 const delleDeleghe = computed(() => ['convocata', 'in_corso'].includes(stato.value));
+/** Le deleghe arrivate dal portale dei condòmini (decisione 1541), dalla più recente: sono anche fra le ricevute, con il conto del quinto. */
+const dalPortale = computed(() => props.sala.deleghe.filter((d) => d.arrivata_come === 'portale')
+    .sort((a, b) => (b.mandata_il ?? '').localeCompare(a.mandata_il ?? '') || b.id - a.id));
+const valideDalPortale = computed(() => dalPortale.value.filter((d) => d.stato === 'valida').length);
+const STATO_DAL_PORTALE: Record<string, string> = { rifiutata: 'rifiutata', revocata: 'revocata' };
+function quandoDalPortale(il: string | null | undefined): string {
+    if (!il) return '';
+    const [giorno, ora] = il.split(' ');
+    const [, mese, g] = giorno.split('-');
+    return `${g}/${mese} alle ${ora}`;
+}
 const ultimaChiusura = computed(() => [...props.sala.sedute].filter((s) => s.chiusa_il).sort((a, b) => (b.chiusa_il ?? '').localeCompare(a.chiusa_il ?? ''))[0] ?? null);
 
 const titolo = computed(() => {
@@ -101,16 +112,27 @@ const principale = 'inline-flex h-8 items-center justify-center rounded-md bg-sl
                 </section>
 
                 <div class="space-y-4">
-                    <!-- Dal portale dei condòmini: vuoto, finché il portale non le manda -->
-                    <section class="space-y-1.5 rounded-xl border border-dashed border-slate-300 bg-white px-4 py-4 dark:border-slate-700 dark:bg-slate-950" data-testid="dal-portale">
+                    <!-- Dal portale dei condòmini (decisione 1541): le deleghe date dal portale, chi a chi, quando, come è firmata, con il file da aprire -->
+                    <section class="space-y-1.5 rounded-xl border border-slate-200 bg-white px-4 py-4 dark:border-slate-800 dark:bg-slate-950" data-testid="dal-portale">
                         <div class="flex items-center justify-between gap-2">
                             <h3 class="text-sm font-semibold text-slate-900 dark:text-white">Dal portale dei condòmini</h3>
-                            <span :class="[BADGE, CLASSI_DEL_BADGE.neutro]">Nessuna</span>
+                            <span :class="[BADGE, CLASSI_DEL_BADGE[valideDalPortale ? 'verde' : 'neutro']]" data-testid="dal-portale-quante">{{ valideDalPortale ? (valideDalPortale === 1 ? '1 valida' : `${valideDalPortale} valide`) : 'Nessuna' }}</span>
                         </div>
+                        <ul v-if="dalPortale.length" class="divide-y divide-slate-100 text-xs dark:divide-slate-800" data-testid="dal-portale-elenco">
+                            <li v-for="d in dalPortale" :key="d.id" class="py-1.5" :data-delega="d.id">
+                                <p :class="d.stato === 'valida' ? 'text-slate-700 dark:text-slate-300' : 'text-slate-400 line-through dark:text-slate-500'">
+                                    <span class="font-medium" :class="d.stato === 'valida' ? 'text-slate-900 dark:text-white' : ''">{{ d.delegante_nome }}</span> a {{ d.delegato_nome }}
+                                </p>
+                                <p class="text-slate-500 dark:text-slate-400">
+                                    {{ quandoDalPortale(d.mandata_il) }}<template v-if="d.firma"> · {{ d.firma === 'accesso' ? 'con l\'accesso' : 'firmata a mano' }}</template><template v-if="STATO_DAL_PORTALE[d.stato]"> · {{ STATO_DAL_PORTALE[d.stato] }}</template><template v-else-if="d.da_decidere"> · la decide il presidente</template><template v-if="d.scansione"> ·
+                                        <a :href="d.scansione" target="_blank" rel="noopener" class="font-medium text-slate-700 underline underline-offset-2 dark:text-slate-300" data-testid="dal-portale-apri">Apri</a></template>
+                                </p>
+                            </li>
+                        </ul>
                         <ul class="list-disc space-y-0.5 pl-4 text-xs text-slate-600 dark:text-slate-400">
-                            <li>Qui arriveranno le deleghe che i condòmini mandano dal loro portale.</li>
-                            <li>Si accettano con un clic, con lo stesso conto del quinto.</li>
-                            <li>Oggi le deleghe arrivano su carta, per email o a mano: le segni con «Segna una delega ricevuta».</li>
+                            <li v-if="!dalPortale.length">Nessuna per ora: arrivano qui quando un condòmino la dà dal suo portale.</li>
+                            <li>Sono già fra le deleghe ricevute, con il conto del quinto; a chi gestisce le assemblee arriva anche un'email, con la delega allegata.</li>
+                            <li>Il condòmino la dà, la cambia o la revoca finché la sala non si apre, se l'assemblea è mostrata ai convocati (passo «Convocazione»).</li>
                         </ul>
                     </section>
 

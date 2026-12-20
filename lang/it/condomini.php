@@ -20,11 +20,11 @@ return [
      | Front‑end strings (headings, titles, descriptions)
      | ------------------------------------------------------------------ */
     'header' => [
-        'list_buildings_head'           => "Elenco condomini",
-        'list_buildings_title'          => "Elenco condomini",
-        'list_buildings_description'    => "Di seguito la tabella con l'elenco di tutti i profili dei condomini registrati.",
-        'new_building_head'             => "Crea condominio",
-        'new_building_title'            => "Crea condominio",
+        'list_buildings_head'           => "Condomini",
+        'list_buildings_title'          => "Condomini",
+        'list_buildings_description'    => "Scegli un condominio per entrare nel suo gestionale oppure aggiorna i dati dello stabile.",
+        'new_building_head'             => "Nuovo condominio",
+        'new_building_title'            => "Nuovo condominio",
         'new_building_description'      => "Compila il seguente modulo per la creazione di un nuovo condominio.",
         'edit_building_head'            => "Modifica condominio",
         'edit_building_title'           => "Modifica condominio",
@@ -50,7 +50,7 @@ return [
     'table' => [
         'name'           => 'Denominazione',
         'address'        => 'Indirizzo',
-        'filter_by_name' => 'Filtra per nome...',
+        'filter_by_name' => 'Cerca per nome…',
         'actions'        => 'Azioni',
         'residents'      => 'Anagrafiche',
         'residents_desc' => 'Consulta rapidamente l\'elenco completo delle persone associate a questo condominio.',
@@ -67,7 +67,7 @@ return [
         'city'               => 'Comune',
         'province'           => 'Prov.',
         'zip_code'           => 'CAP',
-        'tax_code'           => 'Codice Fiscale',
+        'tax_code'           => 'Codice fiscale',
         'email'              => 'Indirizzo email',
         'notes'              => 'Note aggiuntive interne',
         'build_year'         => 'Anno di costruzione',
@@ -85,13 +85,13 @@ return [
      | ------------------------------------------------------------------ */
     'placeholder' => [
         'name'               => 'Es. Condominio Le Vele',
-        'address'            => 'Via, Piazza, Corso...',
+        'address'            => 'Es. Via Roma 12',
         'city'               => 'Es. Roma, Milano',
         'province'           => 'RM',
         'zip_code'           => '00000',
         'tax_code'           => 'Codice fiscale',
         'email'              => 'email@condominio.it',
-        'notes'              => 'Inserisci una nota visibile solo agli amministratori...',
+        'notes'              => 'Un appunto visibile solo agli amministratori',
         'build_year'         => 'Es. 1980',
         'acquisition_year'   => 'Es. 2024',
         'floors'             => 'Es. 5',
@@ -115,11 +115,11 @@ return [
      | Action buttons (toolbar, card actions, etc.)
      | ------------------------------------------------------------------ */
     'actions' => [
-        'new_building'   => 'Crea condominio',
+        'new_building'   => 'Nuovo condominio',
         'edit_building'  => 'Modifica',
         'delete_building'=> 'Elimina',
         'save_building'  => 'Salva',
-        'update_building'=> 'Aggiorna', 
+        'update_building'=> 'Salva',
         'list_buildings' => 'Elenco',
         'cancel'         => 'Annulla',
     ],
@@ -150,5 +150,18 @@ return [
         'edit_registry_desc'     => 'Aggiorna i dati catastali per mantenere la contabilità allineata alle normative.',
         'edit_notes_title'       => 'Note Interne',
         'edit_notes_desc'        => 'Aggiorna gli appunti, i codici di accesso o le istruzioni riservate allo studio.',
+    ],
+
+    // Le azioni in blocco dell'elenco (decisione 946).
+    'in_blocco' => [
+        'csv' => [
+            'file' => 'condomini.csv',
+            'nome' => 'Nome',
+            'codice' => 'Codice',
+            'codice_fiscale' => 'Codice fiscale',
+            'indirizzo' => 'Indirizzo',
+            'email' => 'Email',
+            'persone' => 'Persone',
+        ],
     ],
 ];

@@ -24,6 +24,14 @@ export type Stats = {
   urgente: number;
 };
 
+export interface ConteggiStatoComunicazioni {
+  tutte: number;
+  pubblicate: number;
+  programmate: number;
+  bozze: number;
+  da_approvare: number;
+}
+
 export interface PriorityType {
   value: PriorityValue;
   label: string;
@@ -45,6 +53,7 @@ export interface Comunicazione {
   created_at: string;
   pubblicata_il?: string | null;
   data_programmata?: string | null;
+  data_riferimento?: string | null;
   created_by: {
     user: User;
     anagrafica: Anagrafica;

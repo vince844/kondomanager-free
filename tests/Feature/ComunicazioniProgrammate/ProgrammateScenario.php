@@ -104,12 +104,15 @@ function cprPubblica($test): void
     $test->artisan(CPR_COMANDO)->assertExitCode(0);
 }
 
-/** Gli utenti la cui anagrafica ha ricevuto una notifica della classe data (gli avvisi delle comunicazioni vanno alle anagrafiche). */
+/**
+ * Gli utenti che hanno ricevuto una notifica della classe data. La platea si sceglie per anagrafiche; dalla 1.13.0-beta.5 (decisione 1477) l'avviso
+ * parte all'account di chi ce l'ha, e si guarda lì; l'anagrafica resta nel conto per gli avvisi che le vanno ancora.
+ */
 function cprAvvisati(string $classe): array
 {
     $ids = [];
-    foreach (Anagrafica::whereNotNull('user_id')->get() as $anagrafica) {
-        if (Notification::sent($anagrafica, $classe)->isNotEmpty()) {
+    foreach (Anagrafica::whereNotNull('user_id')->with('user')->get() as $anagrafica) {
+        if (Notification::sent($anagrafica, $classe)->isNotEmpty() || ($anagrafica->user !== null && Notification::sent($anagrafica->user, $classe)->isNotEmpty())) {
             $ids[] = (int) $anagrafica->user_id;
         }
     }

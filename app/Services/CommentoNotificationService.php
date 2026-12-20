@@ -9,10 +9,10 @@ use App\Enums\NotificationType;
 use App\Enums\Permission;
 use App\Models\Commento;
 use App\Models\Comunicazione;
-use App\Models\NotificationPreference;
 use App\Models\Segnalazione;
 use App\Models\User;
 use App\Support\Commenti\RegoleCommenti;
+use App\Support\Notifiche\PreferenzeDegliAvvisi;
 use App\Support\Segnalazioni\AssegnazioneSegnalazioni;
 use Illuminate\Support\Collection;
 use Spatie\Permission\Exceptions\PermissionDoesNotExist;
@@ -36,6 +36,20 @@ class CommentoNotificationService
     public static function tipoDellaPreferenza(string $avviso, bool $comunicazione): string
     {
         return self::PREFERENZE[$avviso][$comunicazione ? 1 : 0]->value;
+    }
+
+    /**
+     * Il tipo della preferenza per chi riceve (1.13.0-beta.5, tappa 11, decisioni 1478 e 1479): un commento nuovo su una segnalazione scritto da chi
+     * ha il pannello, a chi non ce l'ha, è «Lo studio risponde» della pagina «Avvisi per email» del portale, una voce dell'essenziale accesa di
+     * serie; il commento di un vicino resta «nuovo commento». Chi ha il pannello riceve come prima.
+     */
+    public static function tipoPerChiRiceve(string $avviso, bool $comunicazione, User $chi, ?User $autore): string
+    {
+        if ($avviso === 'nuovo' && ! $comunicazione && $autore !== null && RegoleCommenti::haPannello($autore) && ! RegoleCommenti::haPannello($chi)) {
+            return NotificationType::NEW_COMMENT_FROM_STUDIO->value;
+        }
+
+        return self::tipoDellaPreferenza($avviso, $comunicazione);
     }
 
     /**
@@ -137,8 +151,10 @@ class CommentoNotificationService
 
         $chiaveDiscussione = RegoleCommenti::chiaveDelCommento($commento, $commentable);
 
-        return $utenti->filter(function (User $user) use ($commentable, $prefTipo, $chiaveDiscussione) {
-            if (! $this->preferenzaAttiva($user, $prefTipo)) {
+        $autore = $commento->autore;
+
+        return $utenti->filter(function (User $user) use ($commentable, $chiaveDiscussione, $autore) {
+            if (! $this->preferenzaAttiva($user, self::tipoPerChiRiceve('nuovo', $commentable instanceof Comunicazione, $user, $autore))) {
                 return false;
             }
 
@@ -248,10 +264,7 @@ class CommentoNotificationService
      */
     public function preferenzaAttiva(User $user, string $tipo): bool
     {
-        return NotificationPreference::query()
-            ->where('user_id', $user->id)
-            ->where('type', $tipo)
-            ->where('enabled', true)
-            ->exists();
+        // La riga salvata, o il predefinito del tipo senza riga (decisione 1479), che a portale spento non vale (`PreferenzeDegliAvvisi::accesa`).
+        return PreferenzeDegliAvvisi::accesa($user, $tipo);
     }
 }

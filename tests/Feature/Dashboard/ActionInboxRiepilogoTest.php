@@ -45,7 +45,9 @@ function airCompito($test, string $tipo, int $d, ?Condominio $condominio = null,
 /** Le props della pagina, con i filtri dati. */
 function airPagina($test, array $filtri = []): array
 {
-    return $test->actingAs($test->admin)->get(route('admin.inbox', $filtri))->assertOk()->viewData('page')['props'];
+    $test->actingAs($test->admin);
+
+    return inboxConIRiquadri($test, $filtri);
 }
 
 /** I titoli di tutte le righe dell'elenco, pagina dopo pagina. */
@@ -236,4 +238,33 @@ it('il numero nel menu: i compiti con il giorno arrivato (oggi compreso), i boni
     \Illuminate\Support\Facades\Cache::flush();
     $this->travelTo(Carbon::parse('2026-05-21 00:30', 'Europe/Rome')->utc());
     expect(icsBarra($this))->toBe(5);
+});
+
+it('i compiti senza scadenza stanno in grigio sulle tre barre del passato, per giorni da quando sono arrivati; ogni pezzo grigio filtra l\'elenco (la 982 del registro delle decisioni)', function () {
+    foreach ([-267, -91, -90, -31, -30, 0, 2] as $d) {
+        airCompito($this, 'segnalazione_guasto', $d);
+    }
+    [$bonifico] = icsBonifico($this);
+    Evento::whereKey($bonifico->id)->update(['start_time' => airGiorno(-40), 'end_time' => airGiorno(-40)]);
+    airCompito($this, 'controllo_incassi', -100);
+    airCompito($this, 'controllo_incassi', -10);
+
+    $p = airPagina($this);
+    // Il rosso resta quello degli scaduti; il grigio ha le soglie delle barre: oltre 90 giorni fa, da 31 a 90, ultimi 30. Oggi e i giorni dopo (una
+    // segnalazione con il giorno avanti) stanno negli ultimi 30.
+    expect(collect($p['grafici']['eta'])->map(fn ($b) => [$b['chiave'], $b['valore'], $b['senza_scadenza']])->all())->toBe([
+        ['oltre_90', 1, 2], ['da_31_a_90', 0, 3], ['ultimi_30', 1, 3], ['prossimi_7', 0, 0], ['fra_8_e_30', 0, 0],
+    ])->and($p['grafici']['fuori'])->toBe(['da_decidere' => 0, 'segnalazioni' => 7, 'bonifici' => 1, 'da_moderare' => 0, 'oltre_30' => 0]);
+
+    // Un clic sul grigio: i soli compiti senza scadenza arrivati in quel periodo, nella scheda «Tutti», con i gruppi contati su quelle righe.
+    $titoli = fn (array $f) => collect(airTutteLeRighe($this, $f))->pluck('title')->sort()->values()->all();
+    expect($titoli(['quando' => 'senza_scadenza_oltre_90']))->toBe(['segnalazione_guasto -267', 'segnalazione_guasto -91'])
+        ->and($titoli(['quando' => 'senza_scadenza_da_31_a_90']))->toBe(['Verifica incasso della rata 3 di Mario', 'segnalazione_guasto -31', 'segnalazione_guasto -90'])
+        ->and($titoli(['quando' => 'senza_scadenza_ultimi_30']))->toBe(['segnalazione_guasto -30', 'segnalazione_guasto 0', 'segnalazione_guasto 2']);
+    $grigio = airPagina($this, ['quando' => 'senza_scadenza_da_31_a_90']);
+    expect($grigio['filtri']['quando'])->toBe('senza_scadenza_da_31_a_90')
+        ->and($grigio['filtri']['scheda'])->toBe('tutti')
+        ->and($grigio['gruppi'])->toBe(['da_decidere' => 0, 'scaduti' => 0, 'segnalazioni' => 2, 'bonifici' => 1, 'da_moderare' => 0, 'avanti' => 0]);
+    // Un pezzo grigio che il grafico non ha non filtra.
+    expect(airPagina($this, ['quando' => 'senza_scadenza_prossimi_7'])['filtri']['quando'])->toBeNull();
 });

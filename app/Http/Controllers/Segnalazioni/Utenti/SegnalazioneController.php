@@ -10,20 +10,19 @@ use App\Enums\Permission;
 use App\Events\Notifiche\DestinatariDaAvvisare;
 use App\Events\Segnalazioni\NotifyAdminOfCreatedSegnalazione;
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Segnalazione\SegnalazioneIndexRequest;
 use App\Http\Requests\Segnalazione\UserCreateSegnalazioneRequest;
-use App\Http\Resources\Allegati\AllegatoResource;
 use App\Http\Resources\Condominio\CondominioOptionsResource;
 use App\Http\Resources\Portale\SegnalazionePortaleResource;
 use App\Models\Anagrafica;
-use App\Models\Commento;
 use App\Models\Segnalazione;
+use App\Http\Requests\Portale\MandaSegnalazioneDalPortaleRequest;
+use App\Support\Portale\SegnalazioniDelPortale;
+use App\Support\Portale\TelaioDelPortale;
+use Illuminate\Http\Request;
 use App\Services\Allegati\AllegatoService;
 use App\Services\Notifiche\DestinatariNotifica;
 use App\Services\SegnalazioneService;
 use App\Support\Allegati\RegoleAllegati;
-use App\Support\Commenti\RegoleCommenti;
-use App\Support\Segnalazioni\ContatoriElencoSegnalazioni;
 use App\Traits\HandleFlashMessages;
 use App\Traits\HandlesUserCondominioData;
 use App\Traits\HasAnagrafica;
@@ -33,7 +32,6 @@ use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Http\RedirectResponse;
-use Illuminate\Support\Arr;
 use Inertia\Response;
 use Illuminate\Support\Facades\DB;
 
@@ -51,162 +49,77 @@ class SegnalazioneController extends Controller
     ) {}
     
     /**
-     * Display a listing of segnalazioni based on the authenticated user's anagrafica and related condomini.
-     *
-     * This method retrieves the list of segnalazioni filtered by the user’s anagrafica and related condominio IDs.
-     * It also ensures the user is authenticated, and their anagrafica exists before proceeding. If any error occurs 
-     * during the fetching process, it logs the error and aborts with a 500 error.
-     *
-     * @param  \App\Http\Requests\Segnalazione\SegnalazioneIndexRequest  $request  The request object containing the validated filter parameters.
-     * @param  \App\Models\Segnalazione  $segnalazione  The segnalazione model used for authorization.
-     * @return \Inertia\Response  Returns an Inertia.js response rendering the filtered segnalazioni data along with pagination and filters.
-     *
-     * @throws \Exception  If an error occurs while fetching the user’s segnalazioni, an exception will be thrown and a 500 error will be triggered.
+     * L'elenco delle segnalazioni del portale (1.13.0-beta.5, tappa 12): «Le tue» e «Del condominio» del palazzo scelto, con il filtro dello stato e
+     * la ricerca. Le prop sono quelle di `PaginaSegnalazioni` ({@see SegnalazioniDelPortale::elenco()}). Decisione 134.4: l'elenco si apre anche a
+     * chi vede solo le proprie.
      */
-    public function index(SegnalazioneIndexRequest $request, Segnalazione $segnalazione): Response
+    public function index(Request $request): Response
     {
-        // Decisione 134.4: l'elenco si apre anche a chi vede solo le proprie, e il servizio gli mostra
-        // ciò che la regola del portale gli concede.
         Gate::authorize('elencoNelPortale', Segnalazione::class);
 
-        $validated = $request->validated();
-
-        // Le righe per pagina si risolvono qui, prima di passare il tutto alla Service: la
-        // scelta esplicita se c'è, altrimenti quella già fatta dall'utente su questo elenco.
-        $validated['per_page'] = $this->righePerPagina($request);
-    
-        try {
-
-            $userData = $this->getUserCondominioData();
-
-            // Get filtered segnalazioni from the service
-            $segnalazioni = $this->segnalazioneService->getSegnalazioni(
-                anagrafica: $userData->anagrafica,
-                condominioIds: $userData->condominioIds,
-                validated: $validated
-            );
-
-            // Decisione 453: quanti commenti e allegati vede il condòmino in ogni riga, lo stesso numero della scheda.
-            ContatoriElencoSegnalazioni::mettiSulleRighe($request->user(), $segnalazioni->getCollection(), 'user');
-
-            // Get stats using the same service
-            $stats = $this->segnalazioneService->getSegnalazioniStats();
-
-        } catch (\Exception $e) {
-
-            Log::error('Error getting user segnalazioni: ' . $e->getMessage());
-            abort(500, 'Unable to fetch reports.');
-
-        }
-
-        return Inertia::render('segnalazioni/user/SegnalazioniList', [
-
-            'segnalazioni' => [
-                // Coda 260: la risorsa minima del portale.
-                'data' => SegnalazionePortaleResource::collection($segnalazioni)->resolve(),
-                'current_page' => $segnalazioni->currentPage(),
-                'last_page' => $segnalazioni->lastPage(),
-                'per_page' => $segnalazioni->perPage(),
-                'total' => $segnalazioni->total(),
-            ],
-            'stats' => $stats,
-            'search' => $validated['search'] ?? null,
-            'filters' => Arr::only($validated, ['subject', 'priority', 'stato'])
-            
-        ]);  
-
-    } 
-
-    /**
-     * Show the form for creating a new segnalazione.
-     *
-     * This method checks if the user is authorized to create a new segnalazione. It also ensures that the user is authenticated 
-     * and has an associated anagrafica. If the user is not authenticated or does not have an anagrafica, a 403 error is returned. 
-     * The method retrieves the user's anagrafica and related condomini to pass them to the view for the creation of the new segnalazione.
-     *
-     * @param  \App\Models\Segnalazione $segnalazione  The segnalazione model used for authorization.
-     * @return \Inertia\Response Returns an Inertia.js response to render the segnalazione creation page with available condomini options.
-     *
-     * @throws \Symfony\Component\HttpKernel\Exception\HttpException  If the user is not authenticated or does not have an anagrafica, a 403 error is triggered.
-     */
-    public function create(Segnalazione $segnalazione): Response
-    {
-        Gate::authorize('create', $segnalazione);
-
-        $anagrafica = $this->getUserAnagrafica();
-        $condomini = $anagrafica->condomini;
-
-        return Inertia::render('segnalazioni/user/SegnalazioniNew',[
-            'condomini'        => CondominioOptionsResource::collection($condomini),
-            'allegati_massimo' => RegoleAllegati::massimoPerElemento(),
-            // Coda 683 (1): il limite vero di un file e i formati, come il riquadro della scheda: il modulo non scrive più «10 MB» fisso.
-            'allegati_limite_file' => \App\Support\LimiteCaricamento::etichetta(),
-            'allegati_formati' => RegoleAllegati::FORMATI,
-        ]); 
+        return Inertia::render('portale/segnalazioni/Elenco', SegnalazioniDelPortale::elenco($request));
     }
 
     /**
-     * Store a newly created segnalazione in the database.
-     *
-     * This method handles the creation of a new segnalazione. It first checks if the user is authorized to create a segnalazione 
-     * using the `Gate::authorize` method. Upon successful validation of the incoming request, the segnalazione is created and stored 
-     * in the database. Additionally, notifications are sent to the admin about the new segnalazione.
-     * If the segnalazione is approved, a success message is shown; if not, a message indicating the need for admin approval is displayed.
-     * In case of an error, the process is logged, and an error message is shown.
-     *
-     * @param  \App\Http\Requests\Segnalazione\UserCreateSegnalazioneRequest  $request  The validated request object containing the data for the new segnalazione.
-     * @param  \App\Models\Segnalazione  $segnalazione  The segnalazione model used for authorization.
-     * @return \Illuminate\Http\RedirectResponse Returns a redirect response to the user’s segnalazioni index route with a success or error message.
-     *
-     * @throws \Exception If an error occurs while creating the segnalazione, an exception will be caught, logged, and an error message will be shown.
+     * «Nuova» da un'altra pagina (la Casa): l'elenco con la finestra «Nuova segnalazione» già aperta.
      */
-    public function store(UserCreateSegnalazioneRequest $request, Segnalazione $segnalazione): RedirectResponse
+    public function create(Request $request): Response
     {
-  
-        Gate::authorize('create', $segnalazione);
+        Gate::authorize('create', Segnalazione::class);
+        Gate::authorize('elencoNelPortale', Segnalazione::class);
 
-        $validated = $request->validated();
+        return Inertia::render('portale/segnalazioni/Elenco', SegnalazioniDelPortale::elenco($request, apriLaNuova: true));
+    }
+
+    /**
+     * «Manda la segnalazione» (`SegnalazioneDaMandare`): nel palazzo dell'indirizzo, aperta, con «Dove», l'urgenza (B4) e chi la vede. Una privata
+     * si collega all'anagrafica di chi la manda, come prima. Le foto si caricano con le regole degli allegati; lo studio riceve il suo avviso.
+     */
+    public function store(MandaSegnalazioneDalPortaleRequest $request): RedirectResponse
+    {
+        Gate::authorize('create', Segnalazione::class);
+        $palazzo = TelaioDelPortale::scelto($request);
+        abort_if($palazzo === null, 404);
+
+        $user = $request->user();
+        $dati = $request->validated();
 
         if ($request->hasFile('allegati')) {
-            abort_unless($request->user()->hasPermissionTo(RegoleAllegati::permesso('segnalazioni', 'carica')), 403);
+            abort_unless($user->hasPermissionTo(RegoleAllegati::permesso('segnalazioni', 'carica')), 403);
         }
 
-        try {
+        $pubblica = $user->hasPermissionTo(Permission::PUBLISH_SEGNALAZIONI->value);
+        $privata = ! (bool) $dati['pubblica'];
 
+        try {
             DB::beginTransaction();
 
-            $segnalazione = Segnalazione::create($validated);
+            $segnalazione = Segnalazione::create([
+                'subject' => $dati['titolo'],
+                'description' => $dati['descrizione'],
+                'dove' => $dati['dove'],
+                'priority' => $dati['urgente'] ? 'urgente' : 'media',
+                'stato' => 'aperta',
+                'is_private' => $privata,
+                'condominio_id' => $palazzo,
+                'created_by' => $user->id,
+                'is_approved' => $pubblica,
+                'is_published' => $pubblica,
+            ]);
 
-            if ($validated['is_private']) {
+            if ($privata) {
                 $anagrafica = $this->getUserAnagrafica();
                 RegistroModifiche::legame($segnalazione, 'anagrafiche', 'Persone', fn () => $segnalazione->anagrafiche()->attach($anagrafica));
             }
 
             if ($request->hasFile('allegati')) {
-                abort_unless(RegoleAllegati::puoCaricare($request->user(), $segnalazione), 403);
-                app(AllegatoService::class)->carica(
-                    $request->user(),
-                    $segnalazione,
-                    (array) $request->file('allegati', []),
-                    inCreazione: true
-                );
+                abort_unless(RegoleAllegati::puoCaricare($user, $segnalazione), 403);
+                app(AllegatoService::class)->carica($user, $segnalazione, (array) $request->file('allegati', []), inCreazione: true);
             }
 
             DB::commit();
-
-            NotifyAdminOfCreatedSegnalazione::dispatch($segnalazione);
-
-            $messageText = $segnalazione->is_approved
-            ? __('segnalazioni.success_create_ticket')
-            : __('segnalazioni.success_create_ticket_in_moderation');
-
-            return to_route('user.segnalazioni.index')->with(
-                $this->flashSuccess($messageText)
-            );
-
-        } catch (\Exception $e) {
-
-            DB::rollback();
+        } catch (\Throwable $e) {
+            DB::rollBack();
 
             if ($e instanceof \Illuminate\Validation\ValidationException
                 || $e instanceof \Symfony\Component\HttpKernel\Exception\HttpExceptionInterface
@@ -216,58 +129,27 @@ class SegnalazioneController extends Controller
 
             Log::error('Error user creating user segnalazione: ' . $e->getMessage());
 
-            return to_route('user.segnalazioni.index')->with(
-                $this->flashError(__('segnalazioni.error_create_ticket'))
-            );
-
+            return to_route('user.segnalazioni.index', ['condominio' => $palazzo])->with($this->flashError(__('segnalazioni.error_create_ticket')));
         }
 
+        NotifyAdminOfCreatedSegnalazione::dispatch($segnalazione);
+
+        // Il messaggio dice chi la vede, con le parole della scheda (`portale.segnalazioni.scheda.chi_la_vede`): una privata non aspetta
+        // nessuna approvazione per essere vista dagli altri (D4 dello scettico della tappa 12).
+        return to_route('user.segnalazioni.index', ['condominio' => $palazzo])->with($this->flashSuccess(
+            __('portale.segnalazioni.mandata.' . SegnalazioniDelPortale::chiLaVede($segnalazione))
+        ));
     }
 
     /**
-     * Display the specified segnalazione.
-     *
-     * This method handles the display of a specific segnalazione. It first checks if the user is authorized to view the segnalazione
-     * using `Gate::authorize`. Then, it loads the related relationships such as `createdBy`, `assignedTo`, `condominio`, and `anagrafiche`
-     * to ensure that all necessary data is available for the view. Afterward, it renders the segnalazione view using Inertia.js, passing 
-     * the segnalazione data wrapped in a resource.
-     *
-     * @param  \App\Models\Segnalazione $segnalazione  The segnalazione model to be displayed.
-     * @return \Inertia\Response Returns an Inertia.js response to render the SegnalazioniView page with the specified segnalazione data.
-     *
-     * @throws \Illuminate\Auth\Access\AuthorizationException  If the user is not authorized to view the segnalazione, an authorization exception is thrown.
+     * La scheda della segnalazione nel portale (`PaginaSegnalazione`, {@see SegnalazioniDelPortale::scheda()}). La policy dice chi la apre: la
+     * privata di un vicino non si apre neanche con l'id scritto nell'indirizzo.
      */
-    public function show(Segnalazione $segnalazione): Response
+    public function show(Request $request, Segnalazione $segnalazione): Response
     {
         Gate::authorize('show', $segnalazione);
 
-        $user = request()->user();
-
-        // Coda 260: niente assegnatario né persone collegate, che la pagina non mostra.
-        $relazioni = [
-            'createdBy.anagrafica',
-            'condominio',
-            'commenti.autore.anagrafica',
-            ...RegoleCommenti::inAttesaInScheda($user, $segnalazione, 'user'),
-        ];
-
-        if (app(\App\Settings\GeneralSettings::class)->segnalazioni_assegnazione_visibile_nel_portale) {
-            $relazioni[] = 'assignedTo';
-        }
-
-        $segnalazioneCaricata = Segnalazione::with($relazioni)->findOrFail($segnalazione->id);
-
-        return Inertia::render('segnalazioni/user/SegnalazioniView', [
-            'segnalazione' => new SegnalazionePortaleResource($segnalazioneCaricata),
-            'commenti_config' => RegoleCommenti::configSchedaSegnalazione($user, $segnalazioneCaricata, 'user'),
-            'allegati' => AllegatoResource::perScheda(
-                RegoleAllegati::visibiliInScheda($user, $segnalazioneCaricata),
-                $user,
-                $segnalazioneCaricata,
-                'user'
-            ),
-            'allegati_config' => RegoleAllegati::configScheda($user, $segnalazioneCaricata),
-        ]);
+        return Inertia::render('portale/segnalazioni/Segnalazione', SegnalazioniDelPortale::scheda($request, $segnalazione));
     }
 
     /**

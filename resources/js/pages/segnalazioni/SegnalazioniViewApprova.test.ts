@@ -32,7 +32,7 @@ vi.mock('@/composables/permissions', () => ({
 
 const SegnalazioniView = (await import('./SegnalazioniView.vue')).default;
 
-function monta(campi: Record<string, unknown> = {}) {
+function monta(campi: Record<string, unknown> = {}, altre: Record<string, unknown> = {}) {
     return shallowMount(SegnalazioniView, {
         props: {
             segnalazione: {
@@ -45,6 +45,7 @@ function monta(campi: Record<string, unknown> = {}) {
             },
             commenti_config: { can_comment: true, can_create: true, can_moderate: true, can_publish: true },
             assegnazione: { puo_assegnare: true, io: 1, assegnabili: [] },
+            ...altre,
         } as never,
         global: {
             renderStubDefaultSlot: true,
@@ -91,5 +92,38 @@ describe('SegnalazioniView del pannello — «Approva»', () => {
         permessi.puoApprovare = false;
 
         expect(approva(monta()).exists()).toBe(false);
+    });
+});
+
+describe('SegnalazioniView del pannello — «Approva» col portale dei condòmini spento (decisione 1555 (1))', () => {
+    const RIGA = "Il portale dei condòmini è spento: la segnalazione resta non pubblicata, nel portale la vede solo chi l'ha scritta e non parte nessuna email.";
+    const aperta = (pagina: ReturnType<typeof monta>) =>
+        pagina.findAllComponents({ name: 'ConfirmDialog' }).find((c) => c.props('modelValue') === true);
+
+    test('spento: il pulsante apre la finestra della card, con la riga del server; confermata, chiama lo scudo', async () => {
+        const pagina = monta({}, { portale: { acceso: false, riga: RIGA, url_interruttore: '/impostazioni/generali' } });
+
+        await approva(pagina).trigger('click');
+        expect(vi.mocked(router.put)).not.toHaveBeenCalled();
+
+        const conferma = aperta(pagina)!;
+        expect(conferma.props('title')).toBe('Approvare «Il cancello non chiude»?');
+        expect(conferma.props('description')).toBe(RIGA);
+        expect(conferma.props('confirmText')).toBe('Approva');
+
+        conferma.vm.$emit('confirm');
+        const chiamate = vi.mocked(router.put).mock.calls;
+        expect(chiamate).toHaveLength(1);
+        expect(String(chiamate[0][0])).toContain('segnalazioni.toggle-approval');
+        expect(chiamate[0][1]).toEqual({ is_approved: true });
+    });
+
+    test('acceso: come oggi, nessuna finestra e lo scudo subito', async () => {
+        const pagina = monta({}, { portale: { acceso: true, riga: null, url_interruttore: '/impostazioni/generali' } });
+
+        await approva(pagina).trigger('click');
+
+        expect(aperta(pagina)).toBeUndefined();
+        expect(vi.mocked(router.put)).toHaveBeenCalledTimes(1);
     });
 });

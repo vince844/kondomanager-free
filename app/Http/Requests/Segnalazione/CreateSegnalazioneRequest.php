@@ -10,6 +10,7 @@ use App\Models\Segnalazione;
 use App\Models\User;
 use App\Support\Allegati\RegoleAllegati;
 use App\Support\Segnalazioni\AssegnazioneSegnalazioni;
+use App\Support\TestoFormattato;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -158,6 +159,12 @@ class CreateSegnalazioneRequest extends FormRequest
      */
     public function prepareForValidation(): void
     {
+        if ($this->has('description') && is_string($this->input('description'))) {
+            $this->merge([
+                'description' => TestoFormattato::sanifica($this->input('description')),
+            ]);
+        }
+
         if ($this->user() && ! AssegnazioneSegnalazioni::puoAssegnare($this->user())) {
             $this->offsetUnset('assigned_to');
             $this->request->remove('assigned_to');
@@ -179,6 +186,13 @@ class CreateSegnalazioneRequest extends FormRequest
             'created_by'  => $user->id,
             'is_approved' => $user->hasPermissionTo(Permission::PUBLISH_SEGNALAZIONI->value)
         ]);
+    }
+
+    public function messages(): array
+    {
+        return [
+            'condominio_id.required' => 'Seleziona un condominio.',
+        ];
     }
 
     /**

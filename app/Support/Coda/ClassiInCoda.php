@@ -35,6 +35,10 @@ final class ClassiInCoda
         // Le assemblee: il promemoria a chi prepara la convocazione e quello della seconda data. Le convocazioni vere (PEC, lettere) non passano dalla coda.
         Notifications\Assemblee\ConvocazioneDaSpedireNotification::class => 'gestionale',
         Notifications\Assemblee\PromemoriaDellAssembleaNotification::class => 'gestionale',
+        // Le due email del portale sulle assemblee (decisione 1554 (3)): «Nuova assemblea nel portale» e «Verbale pubblicato». Decide chi ha il pannello,
+        // come per gli altri messaggi delle assemblee; a portale spento non partono comunque (lo rilegge la notifica quando la coda la manda).
+        Notifications\Assemblee\AssembleaNelPortaleNotification::class => 'gestionale',
+        Notifications\Assemblee\VerbalePubblicatoNotification::class => 'gestionale',
         // L'invito a un utente.
         Notifications\InviteUserNotification::class => 'utenti',
         // Gli ascoltatori del portale: calcolano i destinatari quando girano e accodano gli avvisi.
@@ -52,6 +56,7 @@ final class ClassiInCoda
         Notifications\Comunicazioni\ApproveComunicazioneNotification::class => 'comunicazioni',
         Notifications\Comunicazioni\ApprovedComunicazioneNotification::class => 'comunicazioni',
         Notifications\Comunicazioni\ComunicazioneProgrammataPubblicataNotification::class => 'comunicazioni',
+        Notifications\Comunicazioni\ComunicazioneDaConfermareNotification::class => 'comunicazioni',
         Notifications\Comunicazioni\NewComunicazioneNotification::class => 'comunicazioni',
         Notifications\Comunicazioni\UpdatedComunicazioneNotification::class => 'comunicazioni',
         Notifications\Documenti\ApproveDocumentoNotification::class => 'documenti',

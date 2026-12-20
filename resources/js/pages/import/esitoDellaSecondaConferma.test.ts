@@ -41,9 +41,9 @@ describe('l\'esito dopo la seconda conferma', () => {
         });
         pagina = mount(Esito, {
             props: {
-                lotto: { uuid: 'u-1', stato: 'completato', condominio: 'Condominio Esempio', condominio_id: 1, url_condominio: '/c/1', url_controlli: null, url_rapporto: null, url_piano_conti: null, riferimento: 'X', completato_at: '2026-11-23' },
+                lotto: { uuid: 'u-1', stato: 'completato', condominio: 'Condominio Esempio', condominio_id: 1, url_condominio: '/c/1', url_controlli: null, url_rapporto: null, url_piano_conti: null, url_saldi: null, riferimento: 'X', completato_at: '2026-11-23' },
                 rapporto: { livelli: [livello('condominio', 'Condominio'), livello('unita', 'Unità')], saldi: null },
-                creati: 4,
+                saltati: {}, controlli: [],
                 annullamento: { possibile: false, motivo: null, aiuto: null, impedimenti: {}, conteggi: {}, condominio: null },
             } as never,
             global: { stubs: STUBS, mocks: MOCKS },

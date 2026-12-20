@@ -213,27 +213,37 @@ class EmissioneRicevute
      * andare a chi ha versato o a un altro indirizzo, e l'indirizzo di casa di una persona non deve seguirla. Il registro è lo stesso: una
      * stampa per ricevuta.
      *
+     * Con `$copia` il PDF è la copia della ricevuta già emessa che il condòmino scarica dal portale (decisione 1499): come
+     * l'anteprima non scrive niente nel registro e non chiede il bollo, ma non porta «ANTEPRIMA» né «Non emessa». Ha il numero
+     * dell'originale e in testa «Copia — l'originale è stato emesso il …», e il file è `ricevuta-<numero>-copia.pdf`. Senza l'originale non c'è.
+     *
      * @param string $ordine persona, unita o data: l'ordine delle persone; le ricevute della stessa persona restano insieme
      * @return array{pdf: string, nome: string}
      */
-    public function stampa(Condominio $condominio, Collection $incassi, array $scelte, ?User $utente, string $ordine = 'persona', bool $anteprima = false, bool $perEmail = false): array
+    public function stampa(Condominio $condominio, Collection $incassi, array $scelte, ?User $utente, string $ordine = 'persona', bool $anteprima = false, bool $perEmail = false,
+        bool $copia = false): array
     {
         if ($incassi->count() > self::TETTO_PDF) {
             throw new RicevutaNonEmettibileException('Le ricevute scelte sono ' . $incassi->count() . ': in un PDF ne stanno al massimo '
                 . self::TETTO_PDF . '. Restringi i filtri, per esempio il periodo, e stampa in più volte.');
         }
 
-        $emetti = function () use ($condominio, $incassi, $scelte, $utente, $ordine, $anteprima, $perEmail) {
+        // L'anteprima e la copia del portale non scrivono il registro.
+        $senzaRegistro = $anteprima || $copia;
+        $emetti = function () use ($condominio, $incassi, $scelte, $utente, $ordine, $anteprima, $perEmail, $copia, $senzaRegistro) {
             $adesso = now();
             $originali = $this->originali($incassi->pluck('id')->all());
             $contenuti = $incassi->map(fn (ScritturaContabile $i) => $this->contenutoDaEmettere($i, $originali[$i->id] ?? null))->values();
             foreach ($contenuti as $c) {
                 self::emettibile($c);
-                if (! $anteprima) {
+                if ($copia && ! isset($originali[$c['incasso_id']])) {
+                    throw new RicevutaNonEmettibileException('La ricevuta di questo versamento non è ancora stata emessa: non c\'è una copia da scaricare.');
+                }
+                if (! $senzaRegistro) {
                     $this->bolloPer($c['sopra_soglia'], $scelte);
                 }
             }
-            if (! $anteprima) {
+            if (! $senzaRegistro) {
                 $this->unContrassegnoPerRicevuta($contenuti->pluck('sopra_soglia')->all(), $scelte);
             }
             $voci = $contenuti->count() === 1
@@ -248,9 +258,12 @@ class EmissioneRicevute
             $ids = [];
             foreach ($voci as $k => $voce) {
                 $c = $voce['contenuto'];
-                if ($anteprima) {
-                    $voci[$k] += $this->sceltePerLaVista($this->datiDellAnteprima($c['sopra_soglia'], $scelte, $originali[$c['incasso_id']] ?? null))
-                        + ['emessa_il' => self::giorno($adesso), 'etichetta' => self::ETICHETTA_ANTEPRIMA];
+                if ($senzaRegistro) {
+                    $originale = $originali[$c['incasso_id']] ?? null;
+                    $voci[$k] += $this->sceltePerLaVista($this->datiDellAnteprima($c['sopra_soglia'], $scelte, $originale))
+                        + ($copia
+                            ? ['emessa_il' => \Carbon\Carbon::parse($originale['giorno'])->format('d/m/Y'), 'copia_per_il_portale' => true]
+                            : ['emessa_il' => self::giorno($adesso), 'etichetta' => self::ETICHETTA_ANTEPRIMA]);
 
                     continue;
                 }
@@ -274,14 +287,17 @@ class EmissioneRicevute
             }
 
             $pdf = $this->rendi($condominio, $voci, $adesso);
-            if (! $anteprima) {
+            if (! $senzaRegistro) {
                 RegistroInvio::whereIn('id', $ids)->update(['impronta' => hash('sha256', $pdf)]);
             }
+            $contenutiDelPdf = array_column($voci, 'contenuto');
 
-            return ['pdf' => $pdf, 'nome' => self::nomeFile($condominio, array_column($voci, 'contenuto'), $anteprima)];
+            return ['pdf' => $pdf, 'nome' => $copia && count($contenutiDelPdf) === 1
+                ? 'ricevuta-' . trim((string) preg_replace('/[^A-Za-z0-9._-]+/', '-', (string) $contenutiDelPdf[0]['numero']), '-') . '-copia.pdf'
+                : self::nomeFile($condominio, $contenutiDelPdf, $anteprima)];
         };
 
-        return $anteprima ? $emetti() : DB::transaction($emetti);
+        return $senzaRegistro ? $emetti() : DB::transaction($emetti);
     }
 
     /** Il file dell'archivio con gli indirizzi email delle persone. */

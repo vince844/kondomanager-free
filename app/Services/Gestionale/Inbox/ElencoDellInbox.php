@@ -57,7 +57,7 @@ final class ElencoDellInbox
     public static function filtri(array $dati, ?User $chiLegge): array
     {
         $mie = in_array($dati['mie'] ?? null, [1, '1', true, 'true'], true) && $chiLegge !== null ? (int) $chiLegge->id : null;
-        $quando = is_string($dati['quando'] ?? null) && array_key_exists($dati['quando'], FasceDeiCompiti::QUANDO) ? $dati['quando'] : null;
+        $quando = FasceDeiCompiti::quandoValido($dati['quando'] ?? null);
         $tipo = is_string($dati['tipo'] ?? null) && array_key_exists($dati['tipo'], TipiDeiCompiti::TIPI) ? TipiDeiCompiti::canonico($dati['tipo']) : null;
         $cerca = is_string($dati['cerca'] ?? null) ? mb_substr(trim($dati['cerca']), 0, self::CERCA_FINO_A) : '';
         $ordine = is_string($dati['ordine'] ?? null) && in_array($dati['ordine'], self::ORDINI, true) ? $dati['ordine'] : 'vecchi';
@@ -163,6 +163,29 @@ final class ElencoDellInbox
         }
 
         return $gruppi;
+    }
+
+    /**
+     * Il numero di ogni gruppo con tutti i filtri: dalle fasce già contate ({@see gruppi()}), o, per un pezzo a righe del grafico (la 982 del registro delle
+     * decisioni), con una lettura che tiene anche il giorno, perché la fascia di un compito senza scadenza non dice da quanto aspetta.
+     *
+     * @param  callable(): array<string, int>  $perFascia
+     * @return array{scaduti: int, segnalazioni: int, bonifici: int, da_moderare: int, avanti: int}
+     */
+    public function gruppiDelFiltro(array $filtri, callable $perFascia): array
+    {
+        if (! isset(FasceDeiCompiti::SENZA_SCADENZA[(string) $filtri['quando']])) {
+            return self::gruppi($perFascia(), $filtri['quando']);
+        }
+        [$fasciaSql, $valori] = $this->fasce->sqlFascia(FasceDeiCompiti::sqlTipo());
+        $conLaData = $this->query($filtri)->toBase()
+            ->selectRaw("{$fasciaSql} as fascia_compito, COUNT(*) as quanti", $valori)
+            ->groupByRaw('fascia_compito')
+            ->pluck('quanti', 'fascia_compito')
+            ->map(fn ($n) => (int) $n)
+            ->all();
+
+        return self::gruppi($conLaData, null);
     }
 
     /** La forma dell'elenco: l'anteprima dei gruppi con «Tutti» e più di un gruppo; altrimenti l'elenco 15 alla volta. */

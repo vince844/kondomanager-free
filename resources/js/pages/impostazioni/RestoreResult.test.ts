@@ -52,12 +52,12 @@ describe('RestoreResult', () => {
         });
 
         expect(pagina.text()).toContain('impostazioni.restore_result.title_failed');
-        expect(pagina.find('details').exists()).toBe(false);
-        expect(pagina.find('pre').exists()).toBe(false);
+        expect(pagina.find('[data-testid="dettagli-tecnici"]').exists()).toBe(false);
+        expect(pagina.find('[data-testid="copia-il-log"]').exists()).toBe(false);
         expect(pagina.find('[data-testid="dettagli-dopo-accesso"]').exists()).toBe(true);
     });
 
-    test('Coda 343 — con il dettaglio il log tecnico c\'è, con versione ed errore', () => {
+    test('Coda 343 — con il dettaglio i dettagli tecnici ci sono, con versione ed errore (nella grafica nuova una tabellina, decisione 1050)', () => {
         const pagina = shallowMount(PaginaEsito, {
             props: {
                 restore: {
@@ -74,11 +74,11 @@ describe('RestoreResult', () => {
                 dettaglio: true,
             },
         });
-        const log = pagina.find('pre').text();
+        const dato = (nome: string) => pagina.find(`[data-dato="${nome}"]`).text();
 
-        expect(log).toContain('uuid: r1');
-        expect(log).toContain('version: 1.11.0');
-        expect(log).toContain('error: Errore di prova');
+        expect(dato('Identificativo')).toBe('r1');
+        expect(dato('Versione')).toBe('1.11.0');
+        expect(dato('Errore')).toBe('Errore di prova');
         expect(pagina.find('[data-testid="dettagli-dopo-accesso"]').exists()).toBe(false);
     });
 

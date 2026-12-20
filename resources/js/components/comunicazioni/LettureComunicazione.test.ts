@@ -274,3 +274,46 @@ describe('LettureComunicazione — con molti destinatari va a pagine', () => {
         expect(w.find('[data-letture="pagina"]').text()).toContain('"pages":2');
     });
 });
+
+describe('LettureComunicazione — le card di riepilogo fungono da filtro rapido', () => {
+    test('cliccare «Aperte», «Prese visione» e «Senza accesso» filtra l\'elenco e ricliccare ripristina tutti', async () => {
+        const w = monta();
+        const cardAperte = w.get('button[data-letture="riassunto-aperte"]');
+        const cardPrese = w.get('button[data-letture="riassunto-prese-visione"]');
+        const cardSenza = w.get('button[data-letture="riassunto-senza-accesso"]');
+
+        await cardAperte.trigger('click');
+        expect(cardAperte.attributes('aria-pressed')).toBe('true');
+        expect(nomi(w)).toEqual(['Mario Rossi', 'Paolo Neri']);
+
+        await cardPrese.trigger('click');
+        expect(cardPrese.attributes('aria-pressed')).toBe('true');
+        expect(cardAperte.attributes('aria-pressed')).toBe('false');
+        expect(nomi(w)).toEqual(['Mario Rossi']);
+
+        await cardSenza.trigger('click');
+        expect(cardSenza.attributes('aria-pressed')).toBe('true');
+        expect(nomi(w)).toEqual(['Giulia Senzaccount']);
+
+        await cardSenza.trigger('click');
+        expect(cardSenza.attributes('aria-pressed')).toBe('false');
+        expect(righe(w)).toHaveLength(4);
+    });
+
+    test('«Chi manca» e i filtri delle card si escludono a vicenda', async () => {
+        const w = monta();
+        const cardPrese = w.get('button[data-letture="riassunto-prese-visione"]');
+
+        await cardPrese.trigger('click');
+        expect(nomi(w)).toEqual(['Mario Rossi']);
+
+        await filtro(w).trigger('click');
+        expect(filtro(w).attributes('aria-pressed')).toBe('true');
+        expect(cardPrese.attributes('aria-pressed')).toBe('false');
+        expect(nomi(w)).toEqual(['Anna Collaboratrice', 'Giulia Senzaccount', 'Paolo Neri']);
+
+        await cardPrese.trigger('click');
+        expect(filtro(w).attributes('aria-pressed')).toBe('false');
+        expect(nomi(w)).toEqual(['Mario Rossi']);
+    });
+});

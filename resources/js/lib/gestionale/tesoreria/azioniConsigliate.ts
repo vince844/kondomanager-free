@@ -474,8 +474,8 @@ function azioneDeiBonifici(dati: DatiDelleAzioni): AzioneConsigliata | null {
         : uno ? `, rimandato al ${quando}`
             : `, di cui ${rimandatiDaDire} ${rimandatiDaDire === 1 ? 'rimandato' : 'rimandati'}${unGiorno ? ` al ${quando}` : `, il primo al ${quando}`}`;
     const tornano = rimandatiDaDire === 0 ? ''
-        : rimandatiDaDire === 1 ? ` Rimandato con «Ricordamelo»: nell'Action inbox torna il ${quando}.`
-            : ` Rimandati con «Ricordamelo»: nell'Action inbox tornano ${unGiorno ? 'il' : 'dal'} ${quando}.`;
+        : rimandatiDaDire === 1 ? ` Rimandato con «Ricordamelo»: in «Da fare» torna il ${quando}.`
+            : ` Rimandati con «Ricordamelo»: in «Da fare» tornano ${unGiorno ? 'il' : 'dal'} ${quando}.`;
 
     return {
         chiave: 'bonifici',

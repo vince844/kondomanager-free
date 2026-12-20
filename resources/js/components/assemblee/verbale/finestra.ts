@@ -22,12 +22,13 @@ export const PULSANTI = 'ml-auto flex flex-wrap justify-end gap-2';
 export const SCELTE = 'grid gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-900';
 export const scelta = (attiva: boolean) => ['min-h-8 rounded-md px-2 py-1 text-xs font-medium', attiva
     ? 'bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-white' : 'text-slate-600 dark:text-slate-400'];
-export const PULSANTE = 'inline-flex h-8 items-center justify-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 shadow-sm transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800';
+/** I pulsanti del piede, alti 30 px come quelli delle pagine (decisione 1050 (6): «i pulsanti devono sempre essere piccoli anche dentro le modali»). */
+export const PULSANTE = 'inline-flex h-[30px] items-center justify-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 shadow-sm transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800';
 /** Il pulsante piccolo e chiaro di una riga o di una card (decisione 645): `outline`, alto 28 px, mai il pulsante nero grande. */
-export const PICCOLO = PULSANTE.replace('h-8', 'h-7').replace('px-3', 'px-2.5');
+export const PICCOLO = PULSANTE.replace('h-[30px]', 'h-7').replace('px-3', 'px-2.5');
 /** Il gesto principale di una card, piccolo come gli altri: scuro, alto 28 px (decisione 656). */
 export const PRINCIPALE_PICCOLO = 'inline-flex h-7 items-center justify-center gap-1.5 rounded-md bg-slate-900 px-2.5 text-xs font-semibold text-white shadow-sm hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-100';
-export const PRINCIPALE = 'inline-flex h-9 items-center justify-center gap-1.5 rounded-md bg-slate-900 px-3.5 text-sm font-semibold text-white shadow-sm hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-100';
+export const PRINCIPALE = 'inline-flex h-[30px] items-center justify-center gap-1.5 rounded-md bg-slate-900 px-3 text-xs font-semibold text-white shadow-sm hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-100';
 export const CARD = 'rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950';
 
 /** I percorsi che si costruiscono da quelli della pagina (le rotte del verbale sono annidate sotto l'assemblea). */

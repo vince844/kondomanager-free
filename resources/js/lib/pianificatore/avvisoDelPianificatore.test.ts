@@ -7,7 +7,7 @@
  * l'amministratore dello studio». Il server: `tests/Feature/Dashboard/AvvisoDelPianificatoreTest.php`.
  */
 import { describe, expect, test } from 'vitest';
-import { conCheCosaGira, daQuando, daQuanto, quantoFa, testiDellAvviso, type AvvisoPianificatore } from './avvisoDelPianificatore';
+import { conCheCosaGira, daQuando, daQuanto, quantoFa, testiDellAvviso, tonoDellAvviso, type AvvisoPianificatore } from './avvisoDelPianificatore';
 
 const adesso = new Date(2026, 11, 2, 9, 30);
 const avviso = (a: Partial<AvvisoPianificatore>): AvvisoPianificatore => ({
@@ -39,7 +39,10 @@ describe("l'avviso", () => {
     test('fermo da tre giorni, sul proprio computer: «Accendi il pianificatore interno»', () => {
         const t = testiDellAvviso(avviso({ dal: new Date(2026, 10, 29, 9, 0).toISOString() }), adesso);
         expect(t.titolo).toBe('Il pianificatore non gira da 3 giorni');
-        expect(t.testo).toContain("non arrivano nell'Action inbox");
+        // Decisione 1207: sul proprio computer basta accenderlo, senza cron.
+        expect(t.testo).toBe(
+            "Le scadenze e i promemoria F24 non arrivano in «Da fare» e le email restano in coda. Se KondoManager è sul tuo computer, basta accendere il pianificatore interno: non serve nessun cron.",
+        );
         expect(t.pulsante).toBe('Accendi il pianificatore interno');
     });
 
@@ -51,17 +54,28 @@ describe("l'avviso", () => {
         expect(testiDellAvviso(avviso({ rimedio: 'automazione_cloud' }), adesso).pulsante).toBe('Apri Automazione cloud');
     });
 
-    test('cPanel con la riga sola: i lavori in attesa e «Aggiungi la seconda riga»', () => {
+    test('cPanel con la riga sola: i lavori in attesa, che cosa manca e «Mostra la riga da aggiungere» (decisione 1207)', () => {
         const t = testiDellAvviso(avviso({ tipo: 'arretrato', lavori_in_attesa: 12, rimedio: 'seconda_riga', dal: new Date(2026, 11, 1, 18, 40).toISOString() }), adesso);
         expect(t.titolo).toBe('12 lavori in attesa da ieri, 18:40');
-        expect(t.testo).toBe("Lo scadenziario e l'F24 non si aggiornano: sul server manca la riga che li fa partire.");
-        expect(t.pulsante).toBe('Aggiungi la seconda riga');
+        expect(t.testo).toBe(
+            'Il cron del server fa partire i lavori a orario, ma non la coda: le email e gli aggiornamenti dello scadenziario restano fermi. Sul server manca la seconda riga.',
+        );
+        expect(t.pulsante).toBe('Mostra la riga da aggiungere');
     });
 
-    test('con il pianificatore interno e lavori in attesa: partono alle prossime pagine, nessun pulsante (non cron-job.org)', () => {
-        const t = testiDellAvviso(avviso({ tipo: 'arretrato', lavori_in_attesa: 3, rimedio: 'alle_richieste', link: null }), adesso);
-        expect(t.testo).toBe("Lo scadenziario e l'F24 si aggiornano con un po' di ritardo: i lavori in attesa partono alle prossime pagine che apri.");
-        expect(t.pulsante).toBeNull();
+    test('con il pianificatore interno e lavori in attesa: «Non devi fare niente», nessun pulsante, la stessa frase per chi non gestisce le impostazioni', () => {
+        for (const puo_cambiare of [true, false]) {
+            const t = testiDellAvviso(avviso({ tipo: 'arretrato', lavori_in_attesa: 3, rimedio: 'alle_richieste', link: null, puo_cambiare }), adesso);
+            expect(t.testo).toBe('Non devi fare niente: con il pianificatore interno i lavori in coda partono alla prossima pagina che apri.');
+            expect(t.pulsante).toBeNull();
+        }
+    });
+
+    test('il tono del riquadro: rosso fermo, grigio con il pianificatore interno, ambra negli altri casi', () => {
+        expect(tonoDellAvviso(avviso({}))).toBe('rosso');
+        expect(tonoDellAvviso(avviso({ tipo: 'arretrato', rimedio: 'alle_richieste' }))).toBe('neutro');
+        expect(tonoDellAvviso(avviso({ tipo: 'arretrato', rimedio: 'seconda_riga' }))).toBe('ambra');
+        expect(tonoDellAvviso(avviso({ tipo: 'arretrato', rimedio: 'automazione_cloud' }))).toBe('ambra');
     });
 
     test('dove lo gestisce chi ospita: una frase, nessun pulsante', () => {

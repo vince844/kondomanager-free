@@ -117,7 +117,7 @@ const conti = computed(() => contiDelleDelibere(confermate.value, props.seguito?
 
             <template v-if="confermate.length">
                 <p v-if="!daConfermare" class="text-xs text-slate-600 dark:text-slate-400">Ogni delibera dice com'è andata e che cosa manca. Le cose da fare con una data sono
-                    anche nell'Action inbox.</p>
+                    anche in «Da fare».</p>
                 <TabellaDelleDelibere :condominio-id="condominioId" :condominio-nome="condominioNome" :assemblea-id="assembleaId" :righe="confermate"
                     :puo-gestire="seguito.puo.gestire" :evidenzia="evidenzia" />
             </template>

@@ -33,10 +33,10 @@ import {
     partonoOra, persone as quantePersone, testoEsito, testoTetto, testoUltimoInvio, voceDelMenu,
     type ChiRiceve, type Conteggi, type IndirizziDellaStampaDelRiporto, type UltimoInvioDellaStampa,
 } from '@/lib/gestionale/esercizi/invioDellaStampaDelRiporto';
+import { PULSANTE_CHIARO } from '@/components/impostazioni/caselle/classi';
 
 const props = defineProps<{ indirizzi: IndirizziDellaStampaDelRiporto }>();
 
-const PULSANTE_CHIARO = 'inline-flex h-[30px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-neutral-300 bg-card px-2.5 text-xs font-semibold whitespace-nowrap text-foreground shadow-2xs transition-colors hover:bg-muted/70 disabled:cursor-not-allowed disabled:opacity-50 dark:border-border';
 const PULSANTE_NERO = 'inline-flex h-[30px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-neutral-950 px-2.5 text-xs font-semibold whitespace-nowrap text-white shadow-2xs transition-colors hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-white dark:text-neutral-950 dark:hover:bg-neutral-200';
 const CAMPO = 'h-9 text-sm';
 

@@ -48,11 +48,13 @@ it('ogni classe che chiama il metodo usa davvero il trait', function (string $me
             continue;
         }
 
-        // Dal percorso al nome della classe: `app/Http/Controllers/X.php` → `App\Http\Controllers\X`.
+        // Dal percorso al nome della classe: `app/Http/Controllers/X.php` → `App\Http\Controllers\X`. Davanti si tolgono «/» e «\»: su Windows
+        // il percorso ha «\», e con un «\» in testa il nome diventa `App\\Http\…`, che l'autoloader porta allo stesso file e lo include di nuovo
+        // («Cannot redeclare class»).
         $classe = 'App\\'.str_replace(
             ['/', '.php'],
             ['\\', ''],
-            ltrim(str_replace(app_path(), '', $f->getPathname()), '/')
+            ltrim(str_replace(app_path(), '', $f->getPathname()), '/\\')
         );
 
         if (! class_exists($classe)) {

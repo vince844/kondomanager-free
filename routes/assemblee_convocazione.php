@@ -41,6 +41,12 @@ Route::prefix('/gestionale/{condominio}')
         Route::post('assemblee/{assemblea}/convocazione/bacheca', [ConvocazioneController::class, 'bacheca'])->name('assemblee.convocazione.bacheca');
         Route::patch('assemblee/{assemblea}/convocazione/raccomandate-entro', [ConvocazioneController::class, 'raccomandateEntro'])
             ->name('assemblee.convocazione.raccomandate-entro');
+        // Il portale dei condòmini (decisione 684): mostrare l'assemblea ai convocati e le deleghe dal portale.
+        Route::patch('assemblee/{assemblea}/convocazione/nel-portale', [ConvocazioneController::class, 'nelPortale'])->name('assemblee.convocazione.nel-portale');
+        Route::patch('assemblee/{assemblea}/convocazione/deleghe-dal-portale', [ConvocazioneController::class, 'delegheDalPortale'])
+            ->name('assemblee.convocazione.deleghe-dal-portale');
+        Route::patch('assemblee/{assemblea}/convocazione/firma-delle-deleghe', [ConvocazioneController::class, 'firmaDelleDeleghe'])
+            ->name('assemblee.convocazione.firma-delle-deleghe');
         Route::post('assemblee/{assemblea}/riconvoca', [ConvocazioneController::class, 'riconvoca'])->name('assemblee.riconvoca');
 
         // Un invio della convocazione: la consegna, la prova, la ricevuta PEC letta dal file, il PDF conservato.

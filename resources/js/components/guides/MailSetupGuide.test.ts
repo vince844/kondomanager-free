@@ -47,9 +47,11 @@ describe('MailSetupGuide — il mittente (Coda 121)', () => {
 
     test('controprova: il consiglio sul pulsante di prova e le altre schede non cambiano', () => {
         expect(sorgente).toContain('<strong>Pulsante di prova:</strong> Prima di salvare la configurazione, digita il tuo indirizzo personale ed esegui il test per verificare la connessione immediata.');
-        expect(sorgente).toContain('Host: <code>smtps.aruba.it</code>');
-        expect(sorgente).toContain('Host: <code>smtp.gmail.com</code>');
-        expect(sorgente).toContain('Host: <code>mail.smtp2go.com</code>');
+        // I nomi dei server in grassetto, non nel carattere a spaziatura fissa (decisione 1041).
+        expect(sorgente).toContain('Host: <span class="font-semibold text-slate-900 dark:text-white">smtps.aruba.it</span>');
+        expect(sorgente).toContain('Host: <span class="font-semibold text-slate-900 dark:text-white">smtp.gmail.com</span>');
+        expect(sorgente).toContain('Host: <span class="font-semibold text-slate-900 dark:text-white">mail.smtp2go.com</span>');
+        expect(sorgente).not.toMatch(/<code>|font-mono/);
     });
 });
 
@@ -90,7 +92,7 @@ describe('MailSetupGuide — il promemoria per email delle convocazioni da spedi
         expect(sorgente).toContain('<b class="block text-slate-900 dark:text-white mb-0.5">Promemoria per email delle convocazioni da spedire</b>');
         expect(sorgente).toContain('A chi ha preparato l\'assemblea, due giorni lavorativi prima del giorno limite del compito «Spedire la convocazione entro il …» e la mattina di quel giorno, se restano avvisi da spedire.');
         expect(sorgente).toContain('Acceso di serie; si spegne qui, con il suo interruttore, anche dove la posta la prepara chi gestisce l\'installazione.');
-        expect(sorgente).toContain('Senza un server di posta non parte, e non dà errori: il compito resta nell\'Action inbox.');
+        expect(sorgente).toContain('Senza un server di posta non parte, e non dà errori: il compito resta in «Da fare».');
         expect(sorgente).toContain('<!-- prova: app/Services/Assemblee/Convocazione/PromemoriaDellaConvocazione.php');
         expect(sorgente).toContain('<!-- prova: app/Http/Controllers/Impostazioni/MailSettingsController.php');
     });

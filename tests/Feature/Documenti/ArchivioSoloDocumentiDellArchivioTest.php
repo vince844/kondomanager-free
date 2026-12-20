@@ -29,7 +29,7 @@
  *
  * Cosa NON copre: i documenti della persona e del fornitore dalle loro schede (`DocumentiDellaPersonaPermessiTest.php`,
  * `DocumentiDelFornitoreSoloSuoiTest.php`); il portale per chi non ha il pannello (`DocumentoUnitaEScaricamentoTest.php`); i
- * comandi delle pagine (`resources/js/components/fornitori/documenti/columns.test.ts`,
+ * comandi delle pagine (`resources/js/components/fornitori/CardDocumentoFornitore.test.ts`,
  * `gestionale/immobili/documenti/columns.test.ts`).
  */
 

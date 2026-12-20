@@ -43,6 +43,7 @@ import {
   Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog';
 import { Search, LoaderCircle, MapPin, AlertCircle } from 'lucide-vue-next';
+import { CAMPO } from '@/lib/moduli/campi';
 
 type ComuneTrovato = {
   codice_catasto: string;
@@ -170,7 +171,7 @@ const dataItaliana = (iso: string | null) => {
 
   <Dialog v-model:open="aperto">
     <DialogContent class="sm:max-w-lg">
-      <DialogHeader>
+      <DialogHeader class="text-left">
         <DialogTitle>{{ trans('comuni.dialog_title') }}</DialogTitle>
         <DialogDescription>{{ trans('comuni.dialog_description') }}</DialogDescription>
       </DialogHeader>
@@ -180,7 +181,7 @@ const dataItaliana = (iso: string | null) => {
           v-model="testo"
           autofocus
           :placeholder="trans('comuni.placeholder')"
-          class="bg-white dark:bg-slate-950"
+          :class="CAMPO"
         />
 
         <div class="min-h-[8rem] max-h-72 overflow-y-auto rounded-md border border-input">

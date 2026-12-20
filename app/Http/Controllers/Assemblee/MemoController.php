@@ -147,7 +147,7 @@ class MemoController extends Controller
             default => 'a te',
         };
 
-        return 'Adesso: dal ' . $memo->ricordami_dal->format('d/m/Y') . ' nell\'Action inbox e nell\'agenda, ' . $aChi . '.';
+        return 'Adesso: dal ' . $memo->ricordami_dal->format('d/m/Y') . ' fra le cose da fare e nell\'agenda, ' . $aChi . '.';
     }
 
     /** L'indirizzo della scheda di origine, per «Apri», dove la pagina c'è. */

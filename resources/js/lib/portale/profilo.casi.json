@@ -1,0 +1,468 @@
+{
+    "_nota": "Dati di prova del profilo, degli avvisi per email e della pagina di benvenuto (compito 7 del portale), per i casi di posizione.casi.json. Li leggono casiDiProva.ts e routes/anteprima_portale.php; le pagine non li importano. Il mondo è al 22/11/2026. «essenziale» e la mappa delle voci sono del server: non arrivano al browser.",
+    "oggi": "2026-11-22",
+    "persona": {
+        "nome": "Mario Rossi",
+        "email": "mario.rossi@email.it",
+        "nel_portale_dal": "2025-03-14"
+    },
+    "voci": {
+        "bacheca": [
+            "comunicazione_nuova",
+            "comunicazione_da_confermare",
+            "commento_comunicazione"
+        ],
+        "segnalazioni": [
+            "studio_risponde",
+            "a_che_punto",
+            "commento_vicino"
+        ],
+        "assemblee": [
+            "assemblea_nel_portale",
+            "delega",
+            "verbale"
+        ],
+        "rate": [
+            "bonifico"
+        ]
+    },
+    "essenziale": [
+        "comunicazione_da_confermare",
+        "studio_risponde",
+        "delega",
+        "bonifico"
+    ],
+    "unita": {
+        "1": [
+            {
+                "id": 990701,
+                "nome": "Interno 7",
+                "descrizione": "abitazione · terzo piano",
+                "qualifica": "Proprietario",
+                "millesimi": 52.3,
+                "quota": 5.23
+            }
+        ],
+        "2": [
+            {
+                "id": 990702,
+                "nome": "Scala A, interno 2",
+                "descrizione": "abitazione · primo piano",
+                "qualifica": "Inquilino",
+                "millesimi": null,
+                "quota": null
+            }
+        ],
+        "3": [
+            {
+                "id": 990703,
+                "nome": "Interno 1",
+                "descrizione": "abitazione · piano terra",
+                "qualifica": "Proprietario",
+                "millesimi": 61.0,
+                "quota": 6.1
+            }
+        ],
+        "4": [
+            {
+                "id": 990704,
+                "nome": "Interno 3",
+                "descrizione": null,
+                "qualifica": null,
+                "millesimi": 45.8,
+                "quota": 4.58
+            }
+        ],
+        "5": [
+            {
+                "id": 990705,
+                "nome": "Interno 9",
+                "descrizione": "abitazione · quarto piano",
+                "qualifica": "Usufruttuario",
+                "millesimi": 40.0,
+                "quota": 4.0
+            },
+            {
+                "id": 990706,
+                "nome": "Cantina 3",
+                "descrizione": "cantina · piano interrato",
+                "qualifica": "Usufruttuario",
+                "millesimi": 2.5,
+                "quota": 0.25
+            }
+        ],
+        "6": [
+            {
+                "id": 990707,
+                "nome": "Scala B, interno 4",
+                "descrizione": "abitazione · secondo piano",
+                "qualifica": "Proprietario",
+                "millesimi": 38.5,
+                "quota": 3.85
+            },
+            {
+                "id": 990708,
+                "nome": "Box 2",
+                "descrizione": "autorimessa · piano interrato",
+                "qualifica": "Proprietario",
+                "millesimi": 4.2,
+                "quota": 0.42
+            }
+        ],
+        "7": [
+            {
+                "id": 990709,
+                "nome": "Interno 5",
+                "descrizione": "abitazione · secondo piano",
+                "qualifica": "Proprietario",
+                "millesimi": 35.75,
+                "quota": 3.575
+            }
+        ]
+    },
+    "casi": {
+        "con_assemblea": {
+            "raggiunge": {
+                "convocazioni": {
+                    "mezzo": "pec",
+                    "indirizzo": "mario.rossi@pec.it"
+                },
+                "rate": "mario.rossi@email.it"
+            },
+            "sicurezza": {
+                "due_passaggi": false,
+                "ultimo_accesso": "2026-11-22 18:12"
+            },
+            "avvisi": {
+                "gruppi": [
+                    "bacheca",
+                    "segnalazioni",
+                    "assemblee",
+                    "rate"
+                ],
+                "accese": [
+                    "comunicazione_nuova",
+                    "comunicazione_da_confermare",
+                    "studio_risponde",
+                    "a_che_punto",
+                    "assemblea_nel_portale",
+                    "delega",
+                    "bonifico"
+                ]
+            },
+            "gia_scritta": {
+                "titolo": "Correzione dei miei indirizzi",
+                "descrizione": "Nei miei dati del condominio ci sono:\n- per le convocazioni delle assemblee, la PEC: mario.rossi@pec.it\n- per gli avvisi delle rate e le ricevute: mario.rossi@email.it\n\nNon sono più giusti. Quelli giusti sono:\n",
+                "dove": "altro",
+                "pubblica": false
+            },
+            "eliminazione": null,
+            "due_passaggi_dal": null
+        },
+        "in_regola": {
+            "raggiunge": {
+                "convocazioni": {
+                    "mezzo": "raccomandata",
+                    "indirizzo": "Via dei Tigli 3, 20121 Milano"
+                },
+                "rate": "mario.rossi@email.it"
+            },
+            "sicurezza": {
+                "due_passaggi": true,
+                "ultimo_accesso": "2026-11-20 09:05"
+            },
+            "avvisi": {
+                "gruppi": [
+                    "bacheca",
+                    "segnalazioni",
+                    "assemblee",
+                    "rate"
+                ],
+                "accese": [
+                    "comunicazione_da_confermare",
+                    "studio_risponde",
+                    "delega",
+                    "bonifico"
+                ]
+            },
+            "gia_scritta": {
+                "titolo": "Correzione dei miei indirizzi",
+                "descrizione": "Nei miei dati del condominio ci sono:\n- per le convocazioni delle assemblee, la raccomandata a: Via dei Tigli 3, 20121 Milano\n- per gli avvisi delle rate e le ricevute: mario.rossi@email.it\n\nNon sono più giusti. Quelli giusti sono:\n",
+                "dove": "altro",
+                "pubblica": false
+            },
+            "eliminazione": null,
+            "due_passaggi_dal": "2026-10-15"
+        },
+        "scaduto": {
+            "raggiunge": {
+                "convocazioni": {
+                    "mezzo": "a_mano",
+                    "indirizzo": null
+                },
+                "rate": null
+            },
+            "sicurezza": {
+                "due_passaggi": false,
+                "ultimo_accesso": null
+            },
+            "avvisi": {
+                "gruppi": [
+                    "bacheca",
+                    "segnalazioni",
+                    "rate"
+                ],
+                "accese": [
+                    "comunicazione_da_confermare",
+                    "studio_risponde",
+                    "bonifico"
+                ]
+            },
+            "gia_scritta": {
+                "titolo": "Correzione dei miei indirizzi",
+                "descrizione": "Nei miei dati del condominio ci sono:\n- per le convocazioni delle assemblee: a mano\n- per gli avvisi delle rate e le ricevute: nessuna email\n\nNon sono più giusti. Quelli giusti sono:\n",
+                "dove": "altro",
+                "pubblica": false
+            },
+            "eliminazione": null,
+            "due_passaggi_dal": null
+        },
+        "due_palazzi": {
+            "raggiunge": {
+                "convocazioni": {
+                    "mezzo": "pec",
+                    "indirizzo": "mario.rossi@pec.it"
+                },
+                "rate": "mario.rossi@email.it"
+            },
+            "sicurezza": {
+                "due_passaggi": false,
+                "ultimo_accesso": "2026-11-22 08:30"
+            },
+            "avvisi": {
+                "gruppi": [
+                    "bacheca",
+                    "segnalazioni",
+                    "assemblee",
+                    "rate"
+                ],
+                "accese": [
+                    "comunicazione_da_confermare",
+                    "studio_risponde",
+                    "delega",
+                    "bonifico"
+                ]
+            },
+            "gia_scritta": {
+                "titolo": "Correzione dei miei indirizzi",
+                "descrizione": "Nei miei dati del condominio ci sono:\n- per le convocazioni delle assemblee, la PEC: mario.rossi@pec.it\n- per gli avvisi delle rate e le ricevute: mario.rossi@email.it\n\nNon sono più giusti. Quelli giusti sono:\n",
+                "dove": "altro",
+                "pubblica": false
+            },
+            "eliminazione": null,
+            "due_passaggi_dal": null
+        },
+        "spenta": {
+            "raggiunge": {
+                "convocazioni": {
+                    "mezzo": "fax",
+                    "indirizzo": null
+                },
+                "rate": "mario.rossi@email.it"
+            },
+            "sicurezza": {
+                "due_passaggi": true,
+                "ultimo_accesso": "2025-12-30 21:40"
+            },
+            "avvisi": {
+                "gruppi": [
+                    "bacheca",
+                    "segnalazioni",
+                    "assemblee",
+                    "rate"
+                ],
+                "accese": [
+                    "comunicazione_nuova",
+                    "comunicazione_da_confermare",
+                    "commento_comunicazione",
+                    "studio_risponde",
+                    "a_che_punto",
+                    "commento_vicino",
+                    "assemblea_nel_portale",
+                    "delega",
+                    "verbale",
+                    "bonifico"
+                ]
+            },
+            "gia_scritta": {
+                "titolo": "Correzione dei miei indirizzi",
+                "descrizione": "Nei miei dati del condominio ci sono:\n- per le convocazioni delle assemblee: il fax\n- per gli avvisi delle rate e le ricevute: mario.rossi@email.it\n\nNon sono più giusti. Quelli giusti sono:\n",
+                "dove": "altro",
+                "pubblica": false
+            },
+            "eliminazione": null,
+            "due_passaggi_dal": "2026-10-15"
+        },
+        "senza_piano": {
+            "raggiunge": {
+                "convocazioni": {
+                    "mezzo": "raccomandata",
+                    "indirizzo": null
+                },
+                "rate": "mario.rossi@email.it"
+            },
+            "sicurezza": {
+                "due_passaggi": false,
+                "ultimo_accesso": "2026-11-21 19:00"
+            },
+            "avvisi": {
+                "gruppi": [
+                    "bacheca",
+                    "segnalazioni",
+                    "assemblee",
+                    "rate"
+                ],
+                "accese": [
+                    "comunicazione_da_confermare",
+                    "studio_risponde",
+                    "delega",
+                    "bonifico"
+                ]
+            },
+            "gia_scritta": {
+                "titolo": "Correzione dei miei indirizzi",
+                "descrizione": "Nei miei dati del condominio ci sono:\n- per le convocazioni delle assemblee, la raccomandata, senza indirizzo\n- per gli avvisi delle rate e le ricevute: mario.rossi@email.it\n\nNon sono più giusti. Quelli giusti sono:\n",
+                "dove": "altro",
+                "pubblica": false
+            },
+            "eliminazione": null,
+            "due_passaggi_dal": null
+        },
+        "senza_conto": {
+            "raggiunge": {
+                "convocazioni": {
+                    "mezzo": "pec",
+                    "indirizzo": "mario.rossi@pec.it"
+                },
+                "rate": "mario.rossi@email.it"
+            },
+            "sicurezza": {
+                "due_passaggi": false,
+                "ultimo_accesso": "2026-11-22 10:15"
+            },
+            "avvisi": {
+                "gruppi": [
+                    "bacheca",
+                    "segnalazioni",
+                    "assemblee",
+                    "rate"
+                ],
+                "accese": [
+                    "comunicazione_da_confermare",
+                    "studio_risponde",
+                    "delega",
+                    "bonifico"
+                ]
+            },
+            "gia_scritta": {
+                "titolo": "Correzione dei miei indirizzi",
+                "descrizione": "Nei miei dati del condominio ci sono:\n- per le convocazioni delle assemblee, la PEC: mario.rossi@pec.it\n- per gli avvisi delle rate e le ricevute: mario.rossi@email.it\n\nNon sono più giusti. Quelli giusti sono:\n",
+                "dove": "altro",
+                "pubblica": false
+            },
+            "eliminazione": "2026-11-20",
+            "due_passaggi_dal": null
+        },
+        "tutti": {
+            "raggiunge": {
+                "convocazioni": {
+                    "mezzo": "pec",
+                    "indirizzo": "mario.rossi@pec.it"
+                },
+                "rate": "mario.rossi@email.it"
+            },
+            "sicurezza": {
+                "due_passaggi": true,
+                "ultimo_accesso": "2026-11-22 07:55"
+            },
+            "avvisi": {
+                "gruppi": [
+                    "bacheca",
+                    "segnalazioni",
+                    "assemblee",
+                    "rate"
+                ],
+                "accese": [
+                    "comunicazione_nuova",
+                    "comunicazione_da_confermare",
+                    "commento_comunicazione",
+                    "studio_risponde",
+                    "a_che_punto",
+                    "commento_vicino",
+                    "assemblea_nel_portale",
+                    "delega",
+                    "verbale",
+                    "bonifico"
+                ]
+            },
+            "gia_scritta": {
+                "titolo": "Correzione dei miei indirizzi",
+                "descrizione": "Nei miei dati del condominio ci sono:\n- per le convocazioni delle assemblee, la PEC: mario.rossi@pec.it\n- per gli avvisi delle rate e le ricevute: mario.rossi@email.it\n\nNon sono più giusti. Quelli giusti sono:\n",
+                "dove": "altro",
+                "pubblica": false
+            },
+            "eliminazione": null,
+            "due_passaggi_dal": "2026-10-15"
+        },
+        "niente_da_fare": {
+            "raggiunge": {
+                "convocazioni": {
+                    "mezzo": "pec",
+                    "indirizzo": "mario.rossi@pec.it"
+                },
+                "rate": "mario.rossi@email.it"
+            },
+            "sicurezza": {
+                "due_passaggi": false,
+                "ultimo_accesso": "2026-11-19 12:00"
+            },
+            "avvisi": {
+                "gruppi": [
+                    "bacheca",
+                    "segnalazioni",
+                    "assemblee",
+                    "rate"
+                ],
+                "accese": [
+                    "comunicazione_da_confermare",
+                    "studio_risponde",
+                    "delega",
+                    "bonifico"
+                ]
+            },
+            "gia_scritta": {
+                "titolo": "Correzione dei miei indirizzi",
+                "descrizione": "Nei miei dati del condominio ci sono:\n- per le convocazioni delle assemblee, la PEC: mario.rossi@pec.it\n- per gli avvisi delle rate e le ricevute: mario.rossi@email.it\n\nNon sono più giusti. Quelli giusti sono:\n",
+                "dove": "altro",
+                "pubblica": false
+            },
+            "eliminazione": null,
+            "due_passaggi_dal": null
+        }
+    },
+    "benvenuto": {
+        "nome_breve": "Mario",
+        "email": "mario.rossi@email.it",
+        "scrivi_url": "mailto:segreteria@studio-esempio.it",
+        "dati": {
+            "nome": "Mario Rossi",
+            "indirizzo": null,
+            "codice_fiscale": null,
+            "cellulare": null,
+            "pec": null,
+            "tipologia_documento": null,
+            "numero_documento": null,
+            "scadenza_documento": null
+        }
+    }
+}

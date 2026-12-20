@@ -1159,7 +1159,7 @@ const invia = () => {
                         </Button>
                       </span>
                     </TooltipTrigger>
-                    <TooltipContent side="top" class="max-w-[280px] text-xs" data-test="riporta-suggerimento">
+                    <TooltipContent side="top" data-test="riporta-suggerimento">
                       {{ riportabile.si ? suggerimentoRiporta : riportabile.perche }}
                     </TooltipContent>
                   </Tooltip>

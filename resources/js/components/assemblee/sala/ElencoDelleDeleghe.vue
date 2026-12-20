@@ -41,6 +41,15 @@ const STATO: Record<string, { parola: string; colore: keyof typeof CLASSI_DEL_BA
 const valide = computed(() => props.sala.deleghe.filter((d) => d.stato === 'valida'));
 const rifiutate = computed(() => props.sala.deleghe.filter((d) => d.stato === 'rifiutata'));
 const revocate = computed(() => props.sala.deleghe.filter((d) => d.stato === 'revocata'));
+/** Dal portale (decisione 1541): «dal portale il 19/12 · con l'accesso»; le altre «ricevuta il 19/12». */
+function arrivo(d: DelegaDellaSala): string {
+    if (d.arrivata_come !== 'portale') return `ricevuta il ${giornoBreve(d.ricevuta_il)}`;
+    return `dal portale il ${giornoBreve(d.ricevuta_il)}` + (d.firma === 'accesso' ? ' · con l\'accesso' : d.firma === 'mano' ? ' · firmata a mano' : '');
+}
+/** Il file della delega: il PDF di quella firmata con l'accesso, o la scansione. */
+function apri(d: DelegaDellaSala): string {
+    return d.firma === 'accesso' ? 'Apri la delega' : 'Apri la scansione';
+}
 /** «1 valida · 1 rifiutata · 1 revocata»: le valide sempre, le altre quando ci sono. */
 const conto = computed(() => [valide.value.length === 1 ? '1 valida' : `${valide.value.length} valide`,
     rifiutate.value.length ? (rifiutate.value.length === 1 ? '1 rifiutata' : `${rifiutate.value.length} rifiutate`) : null,
@@ -105,8 +114,8 @@ const piccoloPieno = 'inline-flex h-7 w-full items-center justify-center rounded
                         <span :class="[BADGE, CLASSI_DEL_BADGE[STATO[d.stato]?.colore ?? 'neutro']]">{{ STATO[d.stato]?.parola ?? d.stato }}</span>
                     </div>
                     <p class="text-xs text-slate-500 dark:text-slate-400">
-                        {{ millesimiDi(d) }} · ricevuta il {{ giornoBreve(d.ricevuta_il) }}<template v-if="d.scansione"> ·
-                            <a :href="d.scansione" target="_blank" rel="noopener" class="underline underline-offset-2" data-testid="apri-scansione">Apri la scansione</a></template>
+                        {{ millesimiDi(d) }} · {{ arrivo(d) }}<template v-if="d.scansione"> ·
+                            <a :href="d.scansione" target="_blank" rel="noopener" class="underline underline-offset-2" data-testid="apri-scansione">{{ apri(d) }}</a></template>
                         <template v-if="d.delegato_anagrafica_id === null"> · non è un condòmino</template>
                     </p>
                     <p v-if="d.motivo" class="break-words text-xs text-slate-500 dark:text-slate-400">{{ d.motivo }}</p>
@@ -129,10 +138,11 @@ const piccoloPieno = 'inline-flex h-7 w-full items-center justify-center rounded
                                 <p v-if="d.delegato_anagrafica_id === null" class="text-xs text-slate-500 dark:text-slate-400">non è un condòmino</p>
                                 <p v-if="d.punti?.length" class="text-xs text-slate-500 dark:text-slate-400">per i punti {{ puntiDi(d) }}</p>
                             </td>
-                            <td class="py-2 pr-2 align-top tabular-nums text-slate-700 dark:text-slate-300">{{ giornoBreve(d.ricevuta_il) }}</td>
+                            <td class="py-2 pr-2 align-top tabular-nums text-slate-700 dark:text-slate-300">{{ giornoBreve(d.ricevuta_il) }}<p v-if="d.arrivata_come === 'portale'"
+                                class="text-xs text-slate-500 dark:text-slate-400" data-testid="dal-portale-riga">dal portale{{ d.firma === 'accesso' ? ', con l\'accesso' : d.firma === 'mano' ? ', firmata a mano' : '' }}</p></td>
                             <td class="py-2 pr-2 align-top text-slate-700 dark:text-slate-300" data-testid="scansione">
                                 <a v-if="d.scansione" :href="d.scansione" target="_blank" rel="noopener" class="font-medium underline underline-offset-2"
-                                    :aria-label="`Apri la scansione della delega di ${d.delegante_nome}`">Apri</a>
+                                    :aria-label="`${apri(d)} di ${d.delegante_nome}`">Apri</a>
                                 <template v-else>—</template>
                             </td>
                             <td class="py-2 pr-2 align-top" data-testid="stato-delega">
@@ -173,12 +183,12 @@ const piccoloPieno = 'inline-flex h-7 w-full items-center justify-center rounded
                             </span>
                         </div>
                         <p class="mt-0.5 break-words text-xs text-slate-500 dark:text-slate-400">
-                            <template v-if="unitaDi(d)">{{ unitaDi(d) }} · </template>{{ millesimiDi(d) }} · ricevuta il {{ giornoBreve(d.ricevuta_il) }}<template
+                            <template v-if="unitaDi(d)">{{ unitaDi(d) }} · </template>{{ millesimiDi(d) }} · {{ arrivo(d) }}<template
                                 v-if="d.delegato_anagrafica_id === null"> · non è un condòmino</template><template v-if="d.punti?.length"> · per i punti {{ puntiDi(d) }}</template>
                         </p>
                         <p v-if="d.motivo" class="mt-0.5 break-words text-xs text-slate-500 dark:text-slate-400">{{ d.motivo }}</p>
                         <div v-if="d.scansione || (puoGestire && d.stato === 'valida')" class="mt-2 flex flex-wrap gap-1.5">
-                            <a v-if="d.scansione" :href="d.scansione" target="_blank" rel="noopener" :class="piccolo" data-testid="apri-scansione">Apri la scansione</a>
+                            <a v-if="d.scansione" :href="d.scansione" target="_blank" rel="noopener" :class="piccolo" data-testid="apri-scansione">{{ apri(d) }}</a>
                             <button v-if="puoGestire && d.stato === 'valida'" type="button" :class="piccolo" data-testid="revoca-delega" @click="revoca(d)">Revoca</button>
                         </div>
                     </li>

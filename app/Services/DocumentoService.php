@@ -13,6 +13,8 @@ use App\Enums\Permission;
 use App\Enums\Role;
 use App\Models\Anagrafica;
 use App\Models\Documento;
+use App\Models\DocumentoVersione;
+use App\Services\Documenti\CardElencoDocumenti;
 use Illuminate\Support\Collection;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -71,9 +73,21 @@ class DocumentoService
     protected function getAdminBaseQuery(array $validated): Builder
     {
         return Documento::with(['createdBy', 'condomini', 'anagrafiche', 'categorie'])
+                        // «Versioni di prima N» nella striscia della card (decisione 933).
+                        ->withCount('versioni')
                         ->whereNull('documentable_type')
                         ->orderBy('created_at', 'desc')
                         ->orderBy('id', 'desc');
+    }
+
+    /**
+     * I documenti che una persona vede nel portale (1.13.0-beta.5, tappa 12): la regola del condòmino qui sotto, per chiunque guardi. Chi ha il
+     * pannello e un'anagrafica vede nel portale solo ciò che vede un condòmino (D3 della tappa 11): `getScopedBaseQuery()` gli mostrerebbe l'archivio
+     * intero, e per questo il portale non la usa.
+     */
+    public function visibiliNelPortale(?Anagrafica $anagrafica, Collection $condominioIds): Builder
+    {
+        return $this->getUserBaseQuery($anagrafica, $condominioIds);
     }
 
     /**
@@ -93,9 +107,16 @@ class DocumentoService
             return Documento::query()->whereRaw('0 = 1');
         }
 
+        // Lo stato è la regola dello scaricamento (`DocumentoPolicy::view`), come per le segnalazioni e le comunicazioni dalla Coda 389 (decisione
+        // 262): pubblicati e approvati, più i propri in ogni stato. Dal 19/12/2026 chi carica un documento che aspetta lo studio lo ritrova con
+        // «Da approvare» (o «Bozza», se lo studio l'ha approvato senza pubblicarlo) e non pensa che il caricamento sia andato perso; gli altri non
+        // lo vedono, non lo contano e non lo scaricano finché non è uscito.
+        $autore = $anagrafica->user_id;
+
         return Documento::with(['anagrafiche', 'condomini', 'createdBy.anagrafica', 'categorie'])
-            ->where('is_published', true)
-            ->where('is_approved', true)
+            ->where(fn ($stato) => $stato
+                ->where(fn ($uscito) => $uscito->where('is_published', true)->where('is_approved', true))
+                ->when($autore !== null, fn ($q) => $q->orWhere('created_by', $autore)))
             ->whereNull('documentable_type')
             ->where(function ($query) use ($anagrafica, $condominioIds) {
                 $query->whereHas('anagrafiche', fn($q) => $q->where('anagrafica_id', $anagrafica->id))
@@ -137,7 +158,13 @@ class DocumentoService
                 $q->whereHas('condomini', function ($subQ) use ($condominioIds) {
                     $subQ->whereIn('condomini.id', (array) $condominioIds);
                 });
-            });
+            })
+            // Le linguette, le card e il menu «Filtri» della pagina nuova dell'archivio (decisioni 927, 933 e 965): il perché
+            // di ogni regola è nel servizio. Il portale non li manda; se li mandasse, la sua base (pubblicati e approvati, più
+            // i propri dal 19/12/2026) li restringe.
+            ->tap(fn ($q) => app(CardElencoDocumenti::class)->applicaStato($q, $validated['stato'] ?? null))
+            ->tap(fn ($q) => app(CardElencoDocumenti::class)->applicaCard($q, $validated['card'] ?? null))
+            ->tap(fn ($q) => app(CardElencoDocumenti::class)->applicaFiltri($q, array_values((array) ($validated['filtri'] ?? []))));
     }
 
     /**
@@ -224,6 +251,11 @@ class DocumentoService
             'total_documents'     => (int) ($stats->total_documents ?? 0),
             'uploaded_this_month' => (int) ($stats->uploaded_this_month ?? 0),
             'average_size_bytes'  => (float) ($stats->average_size_bytes ?? 0),
+            // Le versioni di prima dei documenti dell'archivio occupano spazio come gli altri file (decisione 518 (4)): la riga
+            // sotto l'elenco le dice a parte, ora che si possono eliminare (Coda 921, decisione 933).
+            'versioni_bytes'      => (int) DocumentoVersione::query()
+                ->whereHas('documento', fn ($q) => $q->whereNull('documentable_type'))
+                ->sum('file_size'),
         ];
     }
 

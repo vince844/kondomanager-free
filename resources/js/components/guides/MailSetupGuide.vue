@@ -12,7 +12,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
  * 1.12.0-beta.16 la posta dell'hosting, la funzione mail() di PHP per gli hosting condivisi (Coda 720).
  */
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
-import { BellRing, CheckCircle2, Globe, Key, Mail, MailCheck, Server, ShieldCheck, Terminal } from 'lucide-vue-next';
+import { BellRing, CheckCircle2, ChevronRight, Globe, Key, Mail, MailCheck, MousePointerClick, Server, ShieldCheck, Terminal } from 'lucide-vue-next';
 
 defineProps<{
     open: boolean;
@@ -25,14 +25,14 @@ defineEmits(['update:open']);
   <Sheet :open="open" @update:open="$emit('update:open', $event)">
     <SheetContent class="sm:max-w-2xl overflow-y-auto w-full sm:w-[600px] p-0" data-testid="guida-caselle">
       <div class="px-6 py-8">
-        <SheetHeader class="mb-8">
+        <SheetHeader class="mb-7">
           <div class="flex items-center gap-3 mb-2">
-            <div class="p-2 bg-indigo-100 text-indigo-700 rounded-lg dark:bg-indigo-900 dark:text-indigo-300">
-              <Mail class="w-6 h-6" />
+            <div class="rounded-lg bg-neutral-950 p-2 text-white dark:bg-white dark:text-neutral-950">
+              <Mail class="size-5" aria-hidden="true" />
             </div>
-            <SheetTitle class="text-2xl font-extrabold tracking-tight">Guida: le caselle di posta dello studio</SheetTitle>
+            <SheetTitle class="text-xl font-bold tracking-tight">Guida: le caselle di posta dello studio</SheetTitle>
           </div>
-          <SheetDescription class="text-base text-slate-600 dark:text-slate-400">
+          <SheetDescription class="text-sm text-muted-foreground">
             Come si imposta e si prova la posta dello studio, da cui partono le email ai condòmini, e la casella PEC, da cui partono le convocazioni e le lettere a chi è
             in ritardo che mandi per PEC.
           </SheetDescription>
@@ -43,11 +43,11 @@ defineEmits(['update:open']);
           <!-- La posta: come si manda -->
           <section>
             <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3 flex items-center gap-2">
-              <Server class="w-5 h-5 text-blue-500" /> La posta dello studio: come si manda
+              <Server class="w-5 h-5 text-slate-900 dark:text-white" /> La posta dello studio: come si manda
             </h3>
             <div class="grid gap-3 mb-4">
               <div class="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-xl border border-slate-200 dark:border-slate-800 flex items-start gap-3">
-                <CheckCircle2 class="w-5 h-5 text-emerald-600 mt-0.5 shrink-0" />
+                <CheckCircle2 class="w-5 h-5 text-slate-900 dark:text-white mt-0.5 shrink-0" />
                 <div>
                   <h4 class="font-bold text-slate-900 dark:text-white mb-1">Un server di posta (SMTP), il consigliato</h4>
                   <p class="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
@@ -57,7 +57,7 @@ defineEmits(['update:open']);
               </div>
 
               <div class="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-xl border border-slate-200 dark:border-slate-800 flex items-start gap-3" data-testid="guida-posta-hosting">
-                <Globe class="w-5 h-5 text-sky-500 mt-0.5 shrink-0" />
+                <Globe class="w-5 h-5 text-slate-900 dark:text-white mt-0.5 shrink-0" />
                 <div>
                   <h4 class="font-bold text-slate-900 dark:text-white mb-1">La posta dell'hosting, su Altervista e simili</h4>
                   <ul class="list-disc pl-5 space-y-1 text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
@@ -71,7 +71,7 @@ defineEmits(['update:open']);
               </div>
 
               <div class="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-xl border border-slate-200 dark:border-slate-800 flex items-start gap-3">
-                <Terminal class="w-5 h-5 text-amber-500 mt-0.5 shrink-0" />
+                <Terminal class="w-5 h-5 text-slate-900 dark:text-white mt-0.5 shrink-0" />
                 <div>
                   <h4 class="font-bold text-slate-900 dark:text-white mb-1">La posta del server (Sendmail), solo su un server dedicato</h4>
                   <p class="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
@@ -86,7 +86,7 @@ defineEmits(['update:open']);
           <!-- I dati dei gestori più diffusi, compresi i due riquadri che stavano nella card -->
           <section>
             <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3 flex items-center gap-2">
-              <Key class="w-5 h-5 text-emerald-500" /> I dati dei gestori più diffusi
+              <Key class="w-5 h-5 text-slate-900 dark:text-white" /> I dati dei gestori più diffusi
             </h3>
             <p class="mb-3">
               I dati della posta in uscita dei gestori più usati dagli studi di amministrazione condominiale:
@@ -95,24 +95,24 @@ defineEmits(['update:open']);
             <div class="space-y-3">
               <div class="p-3 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900">
                 <h4 class="font-bold text-slate-800 dark:text-slate-200 text-sm mb-1">Aruba, posta e PEC</h4>
-                <p class="text-xs text-slate-600 dark:text-slate-400">Host: <code>smtps.aruba.it</code> | Porta: <code>465</code> (SSL) o <code>587</code> (TLS)</p>
-                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Utente: il tuo indirizzo email completo (es. <code>info@studiocondominio.it</code>).</p>
+                <p class="text-xs text-slate-600 dark:text-slate-400">Host: <span class="font-semibold text-slate-900 dark:text-white">smtps.aruba.it</span> | Porta: <span class="font-semibold text-slate-900 dark:text-white">465</span> (SSL) o <span class="font-semibold text-slate-900 dark:text-white">587</span> (TLS)</p>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Utente: il tuo indirizzo email completo (es. <span class="font-semibold text-slate-900 dark:text-white">info@studiocondominio.it</span>).</p>
               </div>
 
               <div class="p-3 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900">
                 <h4 class="font-bold text-slate-800 dark:text-slate-200 text-sm mb-1">Gmail e Google Workspace, va bene per tutti</h4>
-                <p class="text-xs text-slate-600 dark:text-slate-400">Host: <code>smtp.gmail.com</code> | Porta: <code>587</code> (TLS)</p>
-                <p class="text-xs text-amber-700 dark:text-amber-400 mt-0.5 font-medium">
+                <p class="text-xs text-slate-600 dark:text-slate-400">Host: <span class="font-semibold text-slate-900 dark:text-white">smtp.gmail.com</span> | Porta: <span class="font-semibold text-slate-900 dark:text-white">587</span> (TLS)</p>
+                <p class="text-xs text-slate-900 dark:text-white mt-0.5 font-medium">
                   Attiva la verifica in due passaggi e genera una <strong>password per le app</strong> nella sicurezza dell'account Google: va scritta al posto della
                   tua password solita. Funziona su qualsiasi hosting, senza impostare il DNS.
                 </p>
               </div>
 
               <div class="p-3 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 flex items-start gap-2">
-                <Globe class="w-4 h-4 text-blue-500 mt-0.5 shrink-0" />
+                <Globe class="w-4 h-4 text-slate-900 dark:text-white mt-0.5 shrink-0" />
                 <div>
                   <h4 class="font-bold text-slate-800 dark:text-slate-200 text-sm mb-1">Gli altri fornitori (SMTP2GO, Brevo, Mailgun)</h4>
-                  <p class="text-xs text-slate-600 dark:text-slate-400">Host: <code>mail.smtp2go.com</code> | Porta: <code>2525</code> o <code>587</code> (TLS)</p>
+                  <p class="text-xs text-slate-600 dark:text-slate-400">Host: <span class="font-semibold text-slate-900 dark:text-white">mail.smtp2go.com</span> | Porta: <span class="font-semibold text-slate-900 dark:text-white">2525</span> o <span class="font-semibold text-slate-900 dark:text-white">587</span> (TLS)</p>
                   <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Chiedono di verificare il dominio del mittente con i record DNS (SPF e DKIM): scegli
                     questa strada solo se hai un dominio tuo e l'accesso al suo pannello DNS. Sono adatti a tanti invii, con il resoconto di quelli consegnati.</p>
                 </div>
@@ -123,36 +123,40 @@ defineEmits(['update:open']);
           <!-- Per non finire nella posta indesiderata -->
           <section>
             <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3 flex items-center gap-2">
-              <ShieldCheck class="w-5 h-5 text-indigo-500" /> Per non finire nella posta indesiderata
+              <ShieldCheck class="w-5 h-5 text-slate-900 dark:text-white" /> Per non finire nella posta indesiderata
             </h3>
-            <ul class="space-y-2 list-disc pl-5 text-xs text-slate-600 dark:text-slate-400">
-              <li>
-                <strong>Indirizzo del mittente:</strong> dipende dal gestore.
-                Con una casella di posta (Aruba, Gmail) è l'indirizzo della casella con cui ti autentichi (con Gmail, anche un alias che hai aggiunto nell'account).
-              </li>
-              <li>
-                Con un servizio di invio (SMTP2GO, Brevo, Mailgun) il nome utente è quello che ti dà il servizio, anche quando ha la forma di un indirizzo email: il mittente dev'essere un indirizzo, o un dominio, che hai verificato nel pannello del servizio, altrimenti il servizio rifiuta l'invio anche se server e password sono giusti.
-              </li>
-              <li>
-                <strong>Pulsante di prova:</strong> Prima di salvare la configurazione, digita il tuo indirizzo personale ed esegui il test per verificare la connessione immediata.
-              </li>
-              <li>
-                <strong>Se la prova fallisce:</strong> il motivo è scritto sotto la prova e, se la prova arriva all'invio, anche in «Registri», scheda «Email».
-              </li>
-              <li>
-                <!-- prova: resources/js/pages/impostazioni/impostazioniMail.vue:118 «data-testid="scheda-posta"» -->
-                <strong>Le due schede:</strong> «La posta dello studio» e «La casella PEC»; si aprono anche dalle card in alto. I campi sono già lì: cambi e salvi dalla barra in fondo, dove c'è anche «Prova l'invio». Con un gestore nuovo scrivi i suoi dati e salva: prendono il posto dei vecchi, e la prova fatta con i dati di prima non vale per i nuovi.
-              </li>
-              <li>
-                <strong>Mai provata:</strong> dopo un aggiornamento la posta che va da tempo risulta «Da provare», con il consiglio «Fai una prova quando puoi: gli invii continuano.». Non è un allarme: le email partono lo stesso.
-              </li>
-            </ul>
+            <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-800/50">
+              <ul class="space-y-2">
+                <li class="flex gap-2"><ChevronRight class="mt-0.5 h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400" /><span><strong>Indirizzo del mittente:</strong> dipende dal gestore.
+                  Con una casella di posta (Aruba, Gmail) è l'indirizzo della casella con cui ti autentichi (con Gmail, anche un alias che hai aggiunto nell'account).</span></li>
+                <li class="flex gap-2"><ChevronRight class="mt-0.5 h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400" /><span><strong>Nome utente:</strong> Con un servizio di invio (SMTP2GO, Brevo, Mailgun) il nome utente è quello che ti dà il servizio, anche quando ha la forma di un indirizzo email: il mittente dev'essere un indirizzo, o un dominio, che hai verificato nel pannello del servizio, altrimenti il servizio rifiuta l'invio anche se server e password sono giusti.</span></li>
+              </ul>
+            </div>
+          </section>
+
+          <!-- Usare la pagina: le schede, la barra in fondo, la prova -->
+          <section data-testid="guida-usare-la-pagina">
+            <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3 flex items-center gap-2">
+              <MousePointerClick class="w-5 h-5 text-slate-900 dark:text-white" /> Usare la pagina
+            </h3>
+            <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-800/50">
+              <ul class="space-y-2">
+                <!-- prova: resources/js/pages/impostazioni/impostazioniMail.vue:131 «data-testid="scheda-posta"» -->
+                <li class="flex gap-2"><ChevronRight class="mt-0.5 h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400" /><span><strong>Le due schede:</strong> «La posta dello studio» e «La casella PEC»; si aprono anche dalle card in alto. Ognuna si salva per sé, e ciò che hai scritto in una resta passando all'altra.</span></li>
+                <li class="flex gap-2"><ChevronRight class="mt-0.5 h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400" /><span><strong>La barra in fondo:</strong> i campi sono già lì; cambi e salvi dalla barra in fondo, dove c'è anche «Prova l'invio». «Annulla», accanto a «Salva», torna all'elenco delle impostazioni senza salvare.</span></li>
+                <li class="flex gap-2"><ChevronRight class="mt-0.5 h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400" /><span><strong>Pulsante di prova:</strong> Prima di salvare la configurazione, digita il tuo indirizzo personale ed esegui il test per verificare la connessione immediata.</span></li>
+                <li class="flex gap-2"><ChevronRight class="mt-0.5 h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400" /><span><strong>Se la prova fallisce:</strong> il motivo è scritto sotto la prova e, se la prova arriva all'invio, anche in «Registri», scheda «Email».</span></li>
+                <li class="flex gap-2"><ChevronRight class="mt-0.5 h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400" /><span><strong>Cambio di gestore:</strong> Con un gestore nuovo scrivi i suoi dati e salva: prendono il posto dei vecchi, e la prova fatta con i dati di prima non vale per i nuovi.</span></li>
+                <li class="flex gap-2"><ChevronRight class="mt-0.5 h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400" /><span><strong>Mai provata:</strong> dopo un aggiornamento la posta che va da tempo risulta «Da provare», con il consiglio «Fai una prova quando puoi: gli invii continuano.». Non è un allarme: le email partono lo stesso.</span></li>
+                <li class="flex gap-2"><ChevronRight class="mt-0.5 h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400" /><span><strong>«Storia»</strong>, in alto, dice chi ha cambiato che cosa e quando.</span></li>
+              </ul>
+            </div>
           </section>
 
           <!-- La password che non si legge più (Coda 760) -->
           <section data-testid="guida-password-illeggibile">
             <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3 flex items-center gap-2">
-              <Key class="w-5 h-5 text-amber-500" /> La password non si legge più
+              <Key class="w-5 h-5 text-slate-900 dark:text-white" /> La password non si legge più
             </h3>
             <div class="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-slate-50 dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-800/50">
               <div class="px-4 py-3">
@@ -179,14 +183,14 @@ defineEmits(['update:open']);
           <!-- La casella PEC (scena 2 della bozza) -->
           <section data-testid="guida-pec">
             <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3 flex items-center gap-2">
-              <MailCheck class="w-5 h-5 text-sky-500" /> La casella PEC
+              <MailCheck class="w-5 h-5 text-slate-900 dark:text-white" /> La casella PEC
             </h3>
             <div class="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-slate-50 dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-800/50">
               <div class="px-4 py-3">
                 <!-- prova: app/Services/Posta/CaselleDelloStudio.php:72 «le convocazioni e le lettere per PEC partono da qui» -->
                 <b class="block text-slate-900 dark:text-white mb-0.5">A che cosa serve</b>
                 Le convocazioni delle assemblee e le lettere a chi è in ritardo che scegli di mandare per PEC: sollecito, diffida, messa in mora.
-                <!-- prova: resources/js/components/assemblee/convocazione/SchedaConvocazione.vue:251 «Manda le PEC» -->
+                <!-- prova: resources/js/components/assemblee/convocazione/SchedaConvocazione.vue:252 «Manda le PEC» -->
                 <!-- prova: resources/js/components/gestionale/lettere/LettereDialog.vue:888 «Manda {{ conteggi.pec }} PEC» -->
                 Le convocazioni partono con «Manda le PEC», nel passo «Convocazione» dell'assemblea; le lettere con «Manda N PEC», nella finestra delle lettere.
                 Una PEC per condòmino, ognuna segnata nel registro degli invii.
@@ -210,7 +214,7 @@ defineEmits(['update:open']);
               </div>
               <div class="px-4 py-3">
                 <b class="block text-slate-900 dark:text-white mb-0.5">Togli la casella PEC</b>
-                Per un cambio di gestore, o per fermare le PEC: «Togli la casella PEC», in fondo ai campi della sua scheda, chiede conferma. La casella torna «Da impostare» e
+                Per un cambio di gestore, o per fermare le PEC: «Togli la casella PEC», nella riga in fondo ai campi della sua scheda, chiede conferma. La casella torna «Da impostare» e
                 «Manda le PEC» lo dice; le PEC già partite restano.
               </div>
               <div class="px-4 py-3">
@@ -223,7 +227,7 @@ defineEmits(['update:open']);
           <!-- I promemoria per email, sotto le caselle -->
           <section data-testid="guida-promemoria">
             <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3 flex items-center gap-2">
-              <BellRing class="w-5 h-5 text-amber-500" /> I promemoria per email
+              <BellRing class="w-5 h-5 text-slate-900 dark:text-white" /> I promemoria per email
             </h3>
             <div class="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-slate-50 dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-800/50">
               <div class="px-4 py-3">
@@ -236,12 +240,12 @@ defineEmits(['update:open']);
                 <!-- prova: app/Settings/MailSettings.php:27 «public bool $promemoria_convocazioni = true;» -->
                 <!-- prova: app/Http/Controllers/Impostazioni/MailSettingsController.php:83 «public function promemoria(Request $request, MailSettings $settings)» -->
                 <b class="block text-slate-900 dark:text-white mb-0.5">L'interruttore</b>
-                Acceso di serie; si spegne qui, con il suo interruttore, anche dove la posta la prepara chi gestisce l'installazione.
+                Acceso di serie; si spegne qui, con il suo interruttore, anche dove la posta la prepara chi gestisce l'installazione. Si salva da solo, appena lo muovi: non serve «Salva».
               </div>
               <div class="px-4 py-3">
                 <!-- prova: app/Services/Assemblee/Convocazione/PromemoriaDellaConvocazione.php:136 «if (EmissioneRicevute::senzaServerPosta()) {» -->
                 <b class="block text-slate-900 dark:text-white mb-0.5">Senza la posta</b>
-                Senza un server di posta non parte, e non dà errori: il compito resta nell'Action inbox.
+                Senza un server di posta non parte, e non dà errori: il compito resta in «Da fare».
               </div>
             </div>
           </section>

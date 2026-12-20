@@ -124,4 +124,4 @@ export function fraseDelPromemoriaAParte(tipo: string): string {
 
 /** Il giorno scelto viene dopo la scadenza: fino a quel giorno il compito non si vede. */
 export const fraseDopoLaScadenza = (scadenza: string): string =>
-    `Il giorno scelto viene dopo la scadenza del ${giornoItaliano(scadenza)}: fino a quel giorno il compito non è nell'Inbox.`;
+    `Il giorno scelto viene dopo la scadenza del ${giornoItaliano(scadenza)}: fino a quel giorno il compito non è in «Da fare».`;

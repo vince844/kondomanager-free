@@ -102,7 +102,7 @@ describe('l\'elenco, l\'accordo, l\'origine', () => {
         const origine = sorgente('resources/js/components/gestionale/saldi/DichiaraOrigineDialog.vue');
         expect(origine).toContain('L\\\'origine non è stata dichiarata. Riprova.');
         expect(origine).toContain('Togli l\\\'origine da');
-        expect(sorgente('resources/js/pages/import/ImportAnteprima.vue')).toContain('non sono esercizi di questo file: li cerco fra gli esercizi del condominio quando importi');
+        expect(sorgente('resources/js/components/import/SaldiDiApertura.vue').replace(/\s+/g, ' ')).toContain('non sono esercizi di questo file: li cerco fra gli esercizi del condominio quando importi');
         expect(sorgente('resources/js/components/guides/FattureGuide.vue')).toContain('storna prima il pagamento, da Pagamenti.');
     });
 });

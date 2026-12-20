@@ -55,6 +55,10 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Spatie\Permission\Models\Role as SpatieRole;
 
+require_once __DIR__ . '/../../Support/elenchiDelPortale.php';
+
+// Dalla 1.13.0-beta.5 (decisione 1477) gli avvisi della bacheca, delle segnalazioni e dei documenti partono all'account di chi ce l'ha, non
+// alla sua anagrafica: le prove sul destinatario guardano l'account.
 beforeEach(function () {
     $this->seed(RolesAndPermissionsSeeder::class);
     Notification::fake();
@@ -155,9 +159,9 @@ test('Coda 302 — una segnalazione creata dall\'amministratore e indirizzata a 
         'anagrafiche' => [$this->anna->anagrafica->id],
     ])->assertRedirect()->assertSessionHasNoErrors();
 
-    Notification::assertSentTo($this->anna->anagrafica, NewSegnalazioneNotification::class);
-    Notification::assertNotSentTo($this->luigi->anagrafica, NewSegnalazioneNotification::class);
-    Notification::assertNotSentTo($this->mario->anagrafica, NewSegnalazioneNotification::class);
+    Notification::assertSentTo($this->anna, NewSegnalazioneNotification::class);
+    Notification::assertNotSentTo($this->luigi, NewSegnalazioneNotification::class);
+    Notification::assertNotSentTo($this->mario, NewSegnalazioneNotification::class);
 });
 
 test('Coda 302 — una segnalazione creata dall\'amministratore senza destinatari avvisa il condominio', function () {
@@ -168,7 +172,7 @@ test('Coda 302 — una segnalazione creata dall\'amministratore senza destinatar
     ])->assertRedirect()->assertSessionHasNoErrors();
 
     foreach ([$this->mario, $this->luigi, $this->anna] as $persona) {
-        Notification::assertSentTo($persona->anagrafica, NewSegnalazioneNotification::class);
+        Notification::assertSentTo($persona, NewSegnalazioneNotification::class);
     }
 });
 
@@ -178,33 +182,33 @@ test('Coda 302 — l\'approvazione di una segnalazione indirizzata a una persona
     $this->actingAs($this->admin)->put(route('admin.segnalazioni.toggle-approval', $s))->assertRedirect();
 
     Notification::assertSentTo($this->mario, ApprovedSegnalazioneNotification::class);
-    Notification::assertSentTo($this->anna->anagrafica, NewSegnalazioneNotification::class);
-    Notification::assertNotSentTo($this->luigi->anagrafica, NewSegnalazioneNotification::class);
+    Notification::assertSentTo($this->anna, NewSegnalazioneNotification::class);
+    Notification::assertNotSentTo($this->luigi, NewSegnalazioneNotification::class);
 });
 
 test('Coda 302 — una privata creata da un condòmino che pubblica da sé avvisa gli amministratori, non il palazzo', function () {
     $autore = plateaResidente($this->condominio, [Permission::PUBLISH_SEGNALAZIONI->value]);
 
-    $this->actingAs($autore)->post(route('user.segnalazioni.store'), [
+    mandaDalPortale($autore, [
         'subject' => 'Rumori notturni', 'description' => 'Dal piano di sopra', 'priority' => 'media', 'stato' => 'aperta',
         'condominio_id' => $this->condominio->id, 'is_private' => true,
     ])->assertRedirect();
 
     Notification::assertSentTo($this->admin, NewSegnalazioneNotification::class);
-    Notification::assertNotSentTo($this->luigi->anagrafica, NewSegnalazioneNotification::class);
+    Notification::assertNotSentTo($this->luigi, NewSegnalazioneNotification::class);
     Notification::assertNotSentTo($this->luigi, NewSegnalazioneNotification::class);
 });
 
 test('Coda 302 — la stessa, non privata, avvisa gli amministratori e il palazzo', function () {
     $autore = plateaResidente($this->condominio, [Permission::PUBLISH_SEGNALAZIONI->value]);
 
-    $this->actingAs($autore)->post(route('user.segnalazioni.store'), [
+    mandaDalPortale($autore, [
         'subject' => 'Cancello rotto', 'description' => 'Non si chiude', 'priority' => 'alta', 'stato' => 'aperta',
         'condominio_id' => $this->condominio->id, 'is_private' => false,
     ])->assertRedirect();
 
     Notification::assertSentTo($this->admin, NewSegnalazioneNotification::class);
-    Notification::assertSentTo($this->luigi->anagrafica, NewSegnalazioneNotification::class);
+    Notification::assertSentTo($this->luigi, NewSegnalazioneNotification::class);
 });
 
 test('Coda 302 — l\'avviso della segnalazione creata dal portale, che parte in coda, segue la platea di quando parte: indirizzata a Luigi prima del lavoro in coda, non va ad Anna', function () {
@@ -214,7 +218,7 @@ test('Coda 302 — l\'avviso della segnalazione creata dal portale, che parte in
     Event::fake([NotifyAdminOfCreatedSegnalazione::class]);
     $autore = plateaResidente($this->condominio, [Permission::PUBLISH_SEGNALAZIONI->value]);
 
-    $this->actingAs($autore)->post(route('user.segnalazioni.store'), [
+    mandaDalPortale($autore, [
         'subject' => 'Ascensore fermo', 'description' => "Al terzo piano\nda ieri", 'priority' => 'alta', 'stato' => 'aperta',
         'condominio_id' => $this->condominio->id, 'is_private' => false,
     ])->assertRedirect();
@@ -228,9 +232,9 @@ test('Coda 302 — l\'avviso della segnalazione creata dal portale, che parte in
     app(SendNewSegnalazioneNotificationToAdmin::class)->handle(new NotifyAdminOfCreatedSegnalazione($s->fresh()));
 
     Notification::assertSentTo($this->admin, NewSegnalazioneNotification::class);
-    Notification::assertSentTo($this->luigi->anagrafica, NewSegnalazioneNotification::class);
-    Notification::assertNotSentTo($this->anna->anagrafica, NewSegnalazioneNotification::class);
-    Notification::assertNotSentTo($autore->anagrafica, NewSegnalazioneNotification::class);
+    Notification::assertSentTo($this->luigi, NewSegnalazioneNotification::class);
+    Notification::assertNotSentTo($this->anna, NewSegnalazioneNotification::class);
+    Notification::assertNotSentTo($autore, NewSegnalazioneNotification::class);
 });
 
 test('Coda 302 — «avvisa i destinatari» su una segnalazione indirizzata a una persona avvisa solo lei', function () {
@@ -240,8 +244,8 @@ test('Coda 302 — «avvisa i destinatari» su una segnalazione indirizzata a un
         ->put(route('admin.segnalazioni.update', $s), plateaModuloSegnalazione($s, ['avvisa_destinatari' => true]))
         ->assertRedirect()->assertSessionHasNoErrors();
 
-    Notification::assertSentTo($this->anna->anagrafica, UpdatedSegnalazioneNotification::class);
-    Notification::assertNotSentTo($this->luigi->anagrafica, UpdatedSegnalazioneNotification::class);
+    Notification::assertSentTo($this->anna, UpdatedSegnalazioneNotification::class);
+    Notification::assertNotSentTo($this->luigi, UpdatedSegnalazioneNotification::class);
 });
 
 test('Coda 302 — la platea calcolata segue la privacy e i destinatari, come l\'elenco del portale', function () {
@@ -276,8 +280,7 @@ test('Coda 302 — la platea di ogni segnalazione uscita è esattamente chi la t
     }
 
     foreach ($persone as $persona) {
-        $elenco = collect($this->actingAs($persona)->get(route('user.segnalazioni.index', ['per_page' => 100]))
-            ->viewData('page')['props']['segnalazioni']['data'])->pluck('id')->all();
+        $elenco = idNegliElenchiDelPortale($persona, 'segnalazioni');
 
         foreach ($segnalazioni as $s) {
             $inPlatea = $risolutore->perModello($s)->contains($persona->anagrafica->id);
@@ -306,8 +309,8 @@ test('Coda 198 — una comunicazione creata in bozza non avvisa nessuno', functi
         'condomini_ids' => [$this->condominio->id], 'anagrafiche' => [],
     ])->assertRedirect()->assertSessionHasNoErrors();
 
-    Notification::assertNotSentTo($this->luigi->anagrafica, NewComunicazioneNotification::class);
-    Notification::assertNotSentTo($this->mario->anagrafica, NewComunicazioneNotification::class);
+    Notification::assertNotSentTo($this->luigi, NewComunicazioneNotification::class);
+    Notification::assertNotSentTo($this->mario, NewComunicazioneNotification::class);
 });
 
 test('Coda 198 — una comunicazione creata pubblicata avvisa il condominio', function () {
@@ -317,7 +320,7 @@ test('Coda 198 — una comunicazione creata pubblicata avvisa il condominio', fu
         'condomini_ids' => [$this->condominio->id], 'anagrafiche' => [],
     ])->assertRedirect()->assertSessionHasNoErrors();
 
-    Notification::assertSentTo($this->luigi->anagrafica, NewComunicazioneNotification::class);
+    Notification::assertSentTo($this->luigi, NewComunicazioneNotification::class);
 });
 
 test('Coda 198 — pubblicare in modifica una bozza avvisa da sola tutta la platea, e ripubblicarla la riavvisa', function () {
@@ -327,20 +330,20 @@ test('Coda 198 — pubblicare in modifica una bozza avvisa da sola tutta la plat
         ->put(route('admin.comunicazioni.update', $c), plateaModuloComunicazione($c, ['is_published' => true]))
         ->assertSessionHasNoErrors();
 
-    Notification::assertSentToTimes($this->luigi->anagrafica, NewComunicazioneNotification::class, 1);
-    Notification::assertSentToTimes($this->anna->anagrafica, NewComunicazioneNotification::class, 1);
+    Notification::assertSentToTimes($this->luigi, NewComunicazioneNotification::class, 1);
+    Notification::assertSentToTimes($this->anna, NewComunicazioneNotification::class, 1);
 
     // Rimessa in bozza: nessun avviso, neanche con la casella.
     $this->actingAs($this->admin)
         ->put(route('admin.comunicazioni.update', $c), plateaModuloComunicazione($c->fresh(), ['is_published' => false, 'avvisa_destinatari' => true]))
         ->assertSessionHasNoErrors();
-    Notification::assertNotSentTo($this->luigi->anagrafica, UpdatedComunicazioneNotification::class);
+    Notification::assertNotSentTo($this->luigi, UpdatedComunicazioneNotification::class);
 
     // Ripubblicata: senza memoria, l'avviso riparte.
     $this->actingAs($this->admin)
         ->put(route('admin.comunicazioni.update', $c), plateaModuloComunicazione($c->fresh(), ['is_published' => true]))
         ->assertSessionHasNoErrors();
-    Notification::assertSentToTimes($this->luigi->anagrafica, NewComunicazioneNotification::class, 2);
+    Notification::assertSentToTimes($this->luigi, NewComunicazioneNotification::class, 2);
 });
 
 test('Coda 198 — la modifica di una bozza non avvisa nessuno, neanche i destinatari aggiunti o con la casella', function () {
@@ -352,8 +355,11 @@ test('Coda 198 — la modifica di una bozza non avvisa nessuno, neanche i destin
             'avvisa_destinatari' => true,
         ]))->assertSessionHasNoErrors();
 
+    // All'account e all'anagrafica: dalla 1.13.0-beta.5 (decisione 1477) l'avviso partirebbe all'account.
     Notification::assertNothingSentTo($this->anna->anagrafica);
     Notification::assertNothingSentTo($this->mario->anagrafica);
+    Notification::assertNothingSentTo($this->anna);
+    Notification::assertNothingSentTo($this->mario);
 });
 
 test('Coda 198 — l\'approvazione di una comunicazione indirizzata a una persona avvisa lei, non il vicino', function () {
@@ -363,8 +369,8 @@ test('Coda 198 — l\'approvazione di una comunicazione indirizzata a una person
     $this->actingAs($this->admin)->put(route('admin.comunicazioni.toggle-approval', $c))->assertRedirect();
 
     Notification::assertSentTo($autore, ApprovedComunicazioneNotification::class);
-    Notification::assertSentTo($this->anna->anagrafica, NewComunicazioneNotification::class);
-    Notification::assertNotSentTo($this->luigi->anagrafica, NewComunicazioneNotification::class);
+    Notification::assertSentTo($this->anna, NewComunicazioneNotification::class);
+    Notification::assertNotSentTo($this->luigi, NewComunicazioneNotification::class);
 });
 
 test('Coda 198 — pubblicare in modifica una segnalazione in bozza avvisa da sola il condominio', function () {
@@ -374,7 +380,7 @@ test('Coda 198 — pubblicare in modifica una segnalazione in bozza avvisa da so
         ->put(route('admin.segnalazioni.update', $s), plateaModuloSegnalazione($s, ['is_published' => true]))
         ->assertSessionHasNoErrors();
 
-    Notification::assertSentTo($this->luigi->anagrafica, NewSegnalazioneNotification::class);
+    Notification::assertSentTo($this->luigi, NewSegnalazioneNotification::class);
 });
 
 test('Coda 198 — una segnalazione creata in bozza non avvisa nessuno', function () {
@@ -384,7 +390,7 @@ test('Coda 198 — una segnalazione creata in bozza non avvisa nessuno', functio
         'anagrafiche' => [],
     ])->assertRedirect()->assertSessionHasNoErrors();
 
-    Notification::assertNotSentTo($this->luigi->anagrafica, NewSegnalazioneNotification::class);
+    Notification::assertNotSentTo($this->luigi, NewSegnalazioneNotification::class);
 });
 
 test('Coda 198 — un documento caricato in bozza non avvisa nessuno; pubblicato in modifica avvisa il condominio', function () {
@@ -396,14 +402,14 @@ test('Coda 198 — un documento caricato in bozza non avvisa nessuno; pubblicato
         'file' => UploadedFile::fake()->create('verbale.pdf', 12, 'application/pdf'),
     ])->assertRedirect()->assertSessionHasNoErrors();
 
-    Notification::assertNotSentTo($this->luigi->anagrafica, NewDocumentoNotification::class);
+    Notification::assertNotSentTo($this->luigi, NewDocumentoNotification::class);
 
     $d = Documento::latest('id')->firstOrFail();
     $this->actingAs($this->admin)
         ->put(route('admin.documenti.update', $d), ['is_published' => true])
         ->assertSessionHasNoErrors();
 
-    Notification::assertSentTo($this->luigi->anagrafica, NewDocumentoNotification::class);
+    Notification::assertSentTo($this->luigi, NewDocumentoNotification::class);
 });
 
 test('Coda 198 — l\'approvazione di un documento indirizzato a una persona avvisa lei, non il vicino', function () {
@@ -417,8 +423,8 @@ test('Coda 198 — l\'approvazione di un documento indirizzato a una persona avv
 
     $this->actingAs($this->admin)->put(route('admin.documenti.toggle-approval', $d))->assertRedirect();
 
-    Notification::assertSentTo($this->anna->anagrafica, NewDocumentoNotification::class);
-    Notification::assertNotSentTo($this->luigi->anagrafica, NewDocumentoNotification::class);
+    Notification::assertSentTo($this->anna, NewDocumentoNotification::class);
+    Notification::assertNotSentTo($this->luigi, NewDocumentoNotification::class);
 });
 
 // ─── Gli altri canali ───────────────────────────────────────────────────────────────────────

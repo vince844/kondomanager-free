@@ -107,7 +107,7 @@ function pulisciFiltri() {
     <!-- Left Section: Input -->
     <div class="flex flex-wrap items-center gap-2">
         <Input
-          placeholder="Filtra per ragione sociale..."
+          placeholder="Cerca per ragione sociale…"
           v-model="ragioneSocialeFilter"
           class="h-8 w-[150px] lg:w-[250px]"
         />

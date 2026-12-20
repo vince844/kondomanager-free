@@ -5,11 +5,14 @@
 
 namespace App\Services\Import\Controlli;
 
+use App\Models\Anagrafica;
 use App\Services\Import\Controlli\Verificatori\CodiceFiscaleDelCondominio;
 use App\Services\Import\Controlli\Verificatori\CodiciFiscaliDeiSoggetti;
 use App\Services\Import\Controlli\Verificatori\TabelleCollegateAiCapitoli;
 use App\Services\Import\Controlli\Verificatori\TitolaritaDeiSaldi;
 use App\Services\Import\Controlli\Verificatori\UnitaConTitolare;
+use App\Services\Import\ImportVerificaService;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 
 /**
@@ -32,6 +35,15 @@ use Illuminate\Support\Facades\Route;
  */
 final class CatalogoControlli
 {
+    /** Il piano dei conti è di un esercizio: l'indirizzo vuole anche quello aperto. */
+    private const PIANI_CONTI = 'admin.gestionale.esercizi.piani-conti.index';
+
+    /** Anche le gestioni sono di un esercizio. */
+    private const GESTIONI = 'admin.gestionale.esercizi.gestioni.index';
+
+    /** Le persone stanno nell'elenco di tutto lo studio: si apre già filtrato sul condominio. */
+    private const ANAGRAFICHE = 'admin.anagrafiche.index';
+
     /**
      * Codice → cosa ne sappiamo.
      *
@@ -73,7 +85,7 @@ final class CatalogoControlli
             ),
             'soggetto.cf_mancante' => new VoceCatalogo(
                 verificatore: CodiciFiscaliDeiSoggetti::class,
-                rotta: $immobili,
+                rotta: self::ANAGRAFICHE,
                 etichettaAzione: 'Vai alle anagrafiche',
             ),
 
@@ -105,6 +117,7 @@ final class CatalogoControlli
                     .'valutazione giuridica, non una query.',
             ),
             'saldi.righe_fuse_su_una_posizione' => new VoceCatalogo(
+                nota: true,
                 rotta: $saldi,
                 etichettaAzione: 'Vai ai saldi',
                 perche: 'Due righe del file riguardavano la stessa persona sulla stessa unità e le '
@@ -136,13 +149,14 @@ final class CatalogoControlli
                     .'lo sai solo tu.',
             ),
             'esercizio.straordinario_in_gestione_dedicata' => new VoceCatalogo(
-                rotta: $struttura,
+                rotta: self::GESTIONI,
                 etichettaAzione: 'Vai alle gestioni',
                 perche: 'La gestione straordinaria è stata creata e le spese ci sono finite dentro, '
                     .'ma se quella separazione corrisponda a come è stato deliberato lo sai solo tu: '
                     .'il file dichiara «straordinario», non quale delibera ci sta sotto.',
             ),
                         'capitoli.spese_personali_non_importate' => new VoceCatalogo(
+                nota: true,
                 rotta: $saldi,
                 etichettaAzione: 'Vai ai saldi',
                 perche: 'Non c\'è niente da rimettere a posto: quelle spese sono già dentro i saldi '
@@ -151,33 +165,34 @@ final class CatalogoControlli
                     .'capitoli e non le troverebbe.',
             ),
             'capitoli.senza_preventivo' => new VoceCatalogo(
-                rotta: $struttura,
+                rotta: self::PIANI_CONTI,
                 etichettaAzione: 'Vai al piano dei conti',
                 perche: 'Quanto chiedere ai condòmini quest\'anno lo decide l\'assemblea, non il '
                     .'consuntivo dell\'anno scorso: nessuna query può scrivere un preventivo al posto '
                     .'di chi lo delibera.',
             ),
             'capitoli.senza_voci' => new VoceCatalogo(
-                rotta: $struttura,
+                rotta: self::PIANI_CONTI,
                 etichettaAzione: 'Vai al piano dei conti',
                 perche: 'Se quel capitolo serva davvero, e con quali voci sotto, lo sa solo chi '
                     .'gestisce il condominio: il file lo porta senza contenuto, e un contenitore '
                     .'vuoto non si può né preventivare né ripartire.',
             ),
             'bilancio.non_quadra' => new VoceCatalogo(
-                rotta: $struttura,
+                rotta: self::PIANI_CONTI,
                 etichettaAzione: 'Vai al piano dei conti',
                 perche: 'La differenza è fra i numeri del file e il totale che il file stesso '
                     .'dichiara: solo chi ha quella stampa in mano può dire quale dei due è giusto.',
             ),
             'capitolo.non_quadra' => new VoceCatalogo(
-                rotta: $struttura,
+                rotta: self::PIANI_CONTI,
                 etichettaAzione: 'Vai al piano dei conti',
                 perche: 'Come sopra, ma su un capitolo solo. Gli importi di un consuntivo non entrano '
                     .'in archivio come preventivo, quindi la differenza non sposta nessun numero: '
                     .'resta però un segnale che quella stampa va guardata.',
             ),
                         'tabella.parziale' => new VoceCatalogo(
+                nota: true,
                 rotta: $tabelle,
                 etichettaAzione: 'Vai alle tabelle',
                 perche: 'Una tabella parziale è un modo normale di ripartire: solo tu sai se quelle '
@@ -190,13 +205,14 @@ final class CatalogoControlli
                     .'dopo il nome. Come chiamarle per distinguerle lo decidi tu.',
             ),
             'tabella.parti_uguali' => new VoceCatalogo(
+                nota: true,
                 rotta: $tabelle,
                 etichettaAzione: 'Vai alle tabelle',
                 perche: 'Ripartire in parti uguali può essere voluto: nessuna query può distinguerlo '
                     .'da un millesimo sbagliato.',
             ),
             'soggetto.recapito_gia_usato' => new VoceCatalogo(
-                rotta: $immobili,
+                rotta: self::ANAGRAFICHE,
                 etichettaAzione: 'Vai alle anagrafiche',
                 perche: 'Quale delle due persone debba tenere quel recapito il file non lo dice, e '
                     .'una query risponderebbe a una domanda diversa.',
@@ -260,6 +276,7 @@ final class CatalogoControlli
                     .'file non racconta.',
             ),
             'esercizi.nasce_terminato' => new VoceCatalogo(
+                nota: true,
                 rotta: 'admin.gestionale.index',
                 etichettaAzione: 'Vai al condominio',
                 perche: 'Non c\'è niente da rimettere a posto: un anno passato nasce terminato e i suoi saldi entrano nell\'esercizio in corso, '
@@ -279,12 +296,13 @@ final class CatalogoControlli
                     .'la posizione: il programma non sceglie fra due importi di una persona.',
             ),
             'capitoli.nell_anno_in_corso' => new VoceCatalogo(
-                rotta: $struttura,
+                rotta: self::PIANI_CONTI,
                 etichettaAzione: 'Vai al piano dei conti',
                 perche: 'Il piano dei conti è della gestione, la stessa dell\'esercizio in corso: le voci nuove ci compaiono a zero, e il preventivo '
                     .'di quell\'esercizio non è cambiato. Se ti servono, la cifra la scrive chi lo delibera.',
             ),
             'soggetti.non_ricavabili_da_questo_report' => new VoceCatalogo(
+                nota: true,
                 perche: 'Il file caricato non conteneva le persone: la strada è un altro export, non '
                     .'una correzione in archivio.',
             ),
@@ -297,32 +315,32 @@ final class CatalogoControlli
             // esattamente la domanda che questi avvisi pongono.
             // 1.12.0-beta.14 (Coda 769): i campi dell'anagrafica del modello Excel. Il valore è rimasto fuori dall'archivio, e quale sia quello giusto sta nel file.
             'modello.recapito_non_valido' => new VoceCatalogo(
-                rotta: $immobili,
+                rotta: self::ANAGRAFICHE,
                 etichettaAzione: 'Vai alle anagrafiche',
                 perche: 'Un indirizzo di posta scritto male non è entrato: quello giusto lo sai solo tu guardando il file, e va scritto sulla scheda della persona.',
             ),
             'modello.recapito_ripetuto' => new VoceCatalogo(
-                rotta: $immobili,
+                rotta: self::ANAGRAFICHE,
                 etichettaAzione: 'Vai alle anagrafiche',
                 perche: 'La seconda email era uguale alla prima ed è entrata una volta sola: se la persona ne ha una seconda vera, la conosci solo tu.',
             ),
             'modello.mezzo_sconosciuto' => new VoceCatalogo(
-                rotta: $immobili,
+                rotta: self::ANAGRAFICHE,
                 etichettaAzione: 'Vai alle anagrafiche',
                 perche: 'Il mezzo di convocazione scritto non era uno dei quattro: è rimasto vuoto e il programma lo propone dai dati della persona. Se volevi un mezzo preciso, lo scegli sulla scheda.',
             ),
             'modello.data_non_valida' => new VoceCatalogo(
-                rotta: $immobili,
+                rotta: self::ANAGRAFICHE,
                 etichettaAzione: 'Vai alle anagrafiche',
                 perche: 'Una data scritta male o impossibile non è entrata: quella giusta sta nel file e la scrivi sulla scheda della persona.',
             ),
             'modello.documento_sconosciuto' => new VoceCatalogo(
-                rotta: $immobili,
+                rotta: self::ANAGRAFICHE,
                 etichettaAzione: 'Vai alle anagrafiche',
                 perche: 'Il tipo di documento scritto non era passaporto né carta d\'identità: è rimasto vuoto, il numero è entrato. Il tipo giusto lo scegli sulla scheda.',
             ),
             'modello.contatti_diversi' => new VoceCatalogo(
-                rotta: $immobili,
+                rotta: self::ANAGRAFICHE,
                 etichettaAzione: 'Vai alle anagrafiche',
                 perche: 'La stessa persona era scritta su più righe con contatti diversi: è entrato il primo valore non vuoto, e quale fosse quello giusto lo dice solo il file.',
             ),
@@ -404,9 +422,28 @@ final class CatalogoControlli
             return null;
         }
 
+        if ($voce->rotta === self::ANAGRAFICHE) {
+            // Chi lavora sul condominio può non avere il permesso sull'elenco delle persone: le raggiunge dalle unità, e il pulsante lo dice.
+            return Gate::allows('viewAny', Anagrafica::class)
+                ? ['etichetta' => $voce->etichettaAzione ?? 'Vai', 'url' => route(self::ANAGRAFICHE, ['condominio_id' => [$condominioId]])]
+                : ['etichetta' => 'Vai alle unità', 'url' => route('admin.gestionale.immobili.index', $condominioId)];
+        }
+
+        $dove = [$condominioId];
+
+        if (in_array($voce->rotta, [self::PIANI_CONTI, self::GESTIONI], true)) {
+            $esercizio = ImportVerificaService::esercizioApertoDi($condominioId);
+
+            if ($esercizio === null) {
+                return null;
+            }
+
+            $dove[] = $esercizio->id;
+        }
+
         return [
             'etichetta' => $voce->etichettaAzione ?? 'Vai',
-            'url' => route($voce->rotta, $condominioId),
+            'url' => route($voce->rotta, $dove),
         ];
     }
 }

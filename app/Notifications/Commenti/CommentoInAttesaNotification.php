@@ -69,8 +69,8 @@ class CommentoInAttesaNotification extends LocalizedNotification implements Shou
         $line2Key = "notifications.pending_{$key}_comment.line_2";
 
         $url = $commentable instanceof Comunicazione
-            ? route("{$prefix}.comunicazioni.show", $commentable) . '#commenti'
-            : route("{$prefix}.segnalazioni.show", $commentable) . '#commenti';
+            ? route("{$prefix}.comunicazioni.show", $commentable) . \App\Support\Commenti\AncoraDeiCommenti::per($prefix)
+            : route("{$prefix}.segnalazioni.show", $commentable) . \App\Support\Commenti\AncoraDeiCommenti::per($prefix);
 
         return (new MailMessage)
             // L'oggetto dice quale segnalazione o comunicazione, non il tipo (Coda 588, punto 6).

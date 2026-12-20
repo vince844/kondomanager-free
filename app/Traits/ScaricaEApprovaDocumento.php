@@ -8,6 +8,7 @@ namespace App\Traits;
 use App\Events\Documenti\NotifyUserOfApprovedDocumento;
 use App\Models\Documento;
 use App\Services\Documenti\ArchivioDocumenti;
+use App\Support\PortaleCondomini;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
@@ -54,14 +55,24 @@ trait ScaricaEApprovaDocumento
     /**
      * Approvato diventa non approvato e viceversa; la pubblicazione segue l'approvazione, e chi ha caricato il documento
      * riceve l'avviso dell'approvazione.
+     *
+     * Con il portale dei condòmini spento (decisione 1438, la regola delle comunicazioni dalla 1.12.0-beta.16):
+     * l'approvazione vale, ma il documento non si pubblica e non parte nessun avviso; la frase lo dice. Lo stesso in blocco
+     * (`DocumentiInBloccoController::approva`). Toglierla lo toglie dal portale come sempre.
      */
     protected function alternaLApprovazione(Documento $documento): RedirectResponse
     {
         try {
 
+            $portaleSpento = PortaleCondomini::spento();
+
             $documento->is_approved = ! $documento->is_approved;
-            $documento->is_published = $documento->is_approved;
+            $documento->is_published = $documento->is_approved && ! $portaleSpento;
             $documento->save();
+
+            if ($documento->is_approved && $portaleSpento) {
+                return back()->with($this->flashWarning(PortaleCondomini::DOCUMENTO_APPROVATO_NON_PUBBLICATO));
+            }
 
             if ($documento->is_approved) {
 
@@ -80,8 +91,10 @@ trait ScaricaEApprovaDocumento
 
             }
 
+            // ⚠️ Togliere l'approvazione passa di qui come darla: fino al 03/12/2026 il messaggio era lo stesso, «approvato
+            // con successo», anche per un documento appena tolto dal portale.
             return back()->with(
-                $this->flashSuccess(__('documenti.success_approve_document'))
+                $this->flashSuccess(__($documento->is_approved ? 'documenti.success_approve_document' : 'documenti.success_unapprove_document'))
             );
 
         } catch (\Throwable $e) {

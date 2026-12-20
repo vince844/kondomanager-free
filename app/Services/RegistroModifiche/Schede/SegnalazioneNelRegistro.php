@@ -37,9 +37,12 @@ final class SegnalazioneNelRegistro extends SchedaNelRegistro
         'allegati_accesso' => 'Accesso agli allegati',
         'allegati_moderati' => 'Allegati in moderazione',
         'commenti_moderati' => 'Commenti in moderazione',
+        'dove' => 'Dove',
     ];
 
     public const FORMATI = [
+        // Scritta con l'editor: la «Storia» la dice come testo, il ripristino rimette l'HTML del valore grezzo.
+        'description' => 'testo_formattato',
         'assigned_to' => ['chiave', User::class, 'name'],
         'condominio_id' => ['chiave', Condominio::class, 'nome'],
         'priority' => ['scelta', ComunicazioneNelRegistro::PRIORITA],
@@ -53,13 +56,14 @@ final class SegnalazioneNelRegistro extends SchedaNelRegistro
         'allegati_accesso' => ['scelta', ComunicazioneNelRegistro::ACCESSO_ALLEGATI],
         'allegati_moderati' => 'si_no',
         'commenti_moderati' => 'si_no',
+        'dove' => ['scelta', \App\Support\Portale\SegnalazioniDelPortale::DOVE],
     ];
 
     /** Nessuna pagina la scrive. */
     public const ESCLUSI = ['is_resolved'];
 
-    /** Chi ha assegnato e quando: la riga stessa lo dice. */
-    public const DEL_PROGRAMMA = ['assegnata_da', 'assegnata_il'];
+    /** Chi ha assegnato e quando: la riga stessa lo dice. I giorni di «Presa in carico» e di «Chiusa» li scrive il modello con lo stato (decisione 1488). */
+    public const DEL_PROGRAMMA = ['assegnata_da', 'assegnata_il', 'presa_in_carico_il', 'chiusa_il'];
 
     public const RIPRISTINABILI = ['subject', 'description'];
 

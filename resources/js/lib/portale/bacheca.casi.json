@@ -1,0 +1,1364 @@
+{
+  "_nota": "Dati di prova per la Bacheca del portale (compito 4, decisioni 700 e 724). Persone, palazzi, comunicazioni, allegati e commenti sono inventati; gli id stanno da 991001 in su (comunicazioni), da 991201 (commenti), da 991301 (allegati) e non esistono in nessun database né si sovrappongono alle segnalazioni o alle assemblee. Il mondo dei dati è al 22/11/2026. I casi hanno gli stessi nomi e gli stessi palazzi di posizione.casi.json; i palazzi di una comunicazione si filtrano sempre sui soli palazzi della persona.",
+  "oggi": "2026-11-22",
+  "per_pagina": 10,
+  "comunicazioni": {
+    "991001": {
+      "palazzi_ids": [6],
+      "riga": {
+        "id": 991001,
+        "titolo": "Lavori al tetto: il ponteggio dal 1° dicembre",
+        "giorno": "2026-11-20",
+        "mese": "2026-11",
+        "in_evidenza": true,
+        "priorita": "importante",
+        "solo_per_te": false,
+        "allegati": 2,
+        "commenti": 3,
+        "href": "/user/comunicazioni/991001"
+      },
+      "scheda": {
+        "comunicazione": {
+          "id": 991001,
+          "titolo": "Lavori al tetto: il ponteggio dal 1° dicembre",
+          "testo": "Gentili condòmini, come deliberato nell'assemblea del 12/05, dal 1° dicembre l'impresa Tetti Sicuri monterà il ponteggio sulla facciata di via Roma per il rifacimento del manto del tetto.\n\nPer tutta la durata dei lavori (circa sei settimane) il marciapiede davanti al portone resterà libero, ma il cortile sarà occupato in parte dai materiali. Vi chiediamo di non lasciare biciclette sotto il porticato.\n\nIl calendario dei lavori e la planimetria del cantiere sono negli allegati.",
+          "giorno": "2026-11-20",
+          "ora": "10:15",
+          "palazzo": "Condominio Via Roma 12",
+          "in_evidenza": true,
+          "priorita": "importante",
+          "solo_per_te": false
+        },
+        "allegati": [
+          {
+            "id": 991301,
+            "nome": "Calendario dei lavori.pdf",
+            "tipo": "pdf",
+            "peso": 245760,
+            "scarica_url": "/user/allegati/991301/scarica"
+          },
+          {
+            "id": 991302,
+            "nome": "Planimetria del cantiere.pdf",
+            "tipo": "pdf",
+            "peso": 1153434,
+            "scarica_url": "/user/allegati/991302/scarica"
+          }
+        ],
+        "chiedi_presa_visione": true,
+        "destinatari": {
+          "tipo": "palazzi",
+          "palazzi": ["Condominio Via Roma 12"],
+          "email_il": "2026-11-20"
+        },
+        "discussione": {
+          "tipo": "tutti",
+          "aperta": true,
+          "moderata": true,
+          "commenti": [
+            {
+              "id": 991201,
+              "autore": "Lucia Bianchi",
+              "sigla": "LB",
+              "dello_studio": false,
+              "tuo": false,
+              "giorno": "2026-11-20",
+              "ora": null,
+              "testo": "Le auto in cortile si possono lasciare o vanno spostate?",
+              "in_attesa": false,
+              "modifica_url": null,
+              "elimina_url": null
+            },
+            {
+              "id": 991202,
+              "autore": "Lo studio",
+              "sigla": "St",
+              "dello_studio": true,
+              "tuo": false,
+              "giorno": "2026-11-20",
+              "ora": null,
+              "testo": "Possono restare, tranne i due posti vicino al cancello: li segniamo con il nastro.",
+              "in_attesa": false,
+              "modifica_url": null,
+              "elimina_url": null
+            },
+            {
+              "id": 991203,
+              "autore": "Giulia Esposito",
+              "sigla": "GE",
+              "dello_studio": false,
+              "tuo": false,
+              "giorno": "2026-11-21",
+              "ora": null,
+              "testo": "Grazie per l'avviso.",
+              "in_attesa": false,
+              "modifica_url": null,
+              "elimina_url": null
+            },
+            {
+              "id": 991204,
+              "autore": "Mario Rossi",
+              "sigla": "MR",
+              "dello_studio": false,
+              "tuo": true,
+              "giorno": "2026-11-22",
+              "ora": "18:02",
+              "testo": "Il ponteggio coprirà anche il balcone del secondo piano?",
+              "in_attesa": true,
+              "modifica_url": "/user/commenti/991204",
+              "elimina_url": "/user/commenti/991204"
+            }
+          ],
+          "manda_url": "/user/comunicazioni/991001/commenti"
+        }
+      }
+    },
+    "991002": {
+      "palazzi_ids": [6],
+      "riga": {
+        "id": 991002,
+        "titolo": "Chiusura dell'acqua giovedì 27/11, dalle 9 alle 13",
+        "giorno": "2026-11-18",
+        "mese": "2026-11",
+        "in_evidenza": false,
+        "priorita": "urgente",
+        "solo_per_te": false,
+        "allegati": 0,
+        "commenti": 0,
+        "href": "/user/comunicazioni/991002"
+      },
+      "scheda": {
+        "comunicazione": {
+          "id": 991002,
+          "titolo": "Chiusura dell'acqua giovedì 27/11, dalle 9 alle 13",
+          "testo": "Giovedì 27 novembre l'acqua sarà chiusa dalle 9 alle 13 per la sostituzione della valvola principale in cantina.\n\nConsigliamo di fare scorta prima delle 9 e di controllare che i rubinetti restino chiusi.",
+          "giorno": "2026-11-18",
+          "ora": "09:00",
+          "palazzo": "Condominio Via Roma 12",
+          "in_evidenza": false,
+          "priorita": "urgente",
+          "solo_per_te": false
+        },
+        "allegati": [],
+        "chiedi_presa_visione": false,
+        "destinatari": {
+          "tipo": "palazzi",
+          "palazzi": ["Condominio Via Roma 12"],
+          "email_il": "2026-11-18"
+        },
+        "discussione": {
+          "tipo": "tutti",
+          "aperta": true,
+          "moderata": false,
+          "commenti": [],
+          "manda_url": "/user/comunicazioni/991002/commenti"
+        }
+      }
+    },
+    "991003": {
+      "palazzi_ids": [6],
+      "riga": {
+        "id": 991003,
+        "titolo": "L'assemblea ordinaria del 15/12 è nel portale",
+        "giorno": "2026-11-12",
+        "mese": "2026-11",
+        "in_evidenza": false,
+        "priorita": null,
+        "solo_per_te": false,
+        "allegati": 0,
+        "commenti": 0,
+        "href": "/user/comunicazioni/991003"
+      },
+      "scheda": {
+        "comunicazione": {
+          "id": 991003,
+          "titolo": "L'assemblea ordinaria del 15/12 è nel portale",
+          "testo": "L'ordine del giorno e i documenti dell'assemblea ordinaria del 15 dicembre sono già consultabili nella sezione Assemblee del portale.",
+          "giorno": "2026-11-12",
+          "ora": "15:30",
+          "palazzo": "Condominio Via Roma 12",
+          "in_evidenza": false,
+          "priorita": null,
+          "solo_per_te": false
+        },
+        "allegati": [],
+        "chiedi_presa_visione": false,
+        "destinatari": {
+          "tipo": "palazzi",
+          "palazzi": ["Condominio Via Roma 12"],
+          "email_il": "2026-11-12"
+        },
+        "discussione": null
+      }
+    },
+    "991004": {
+      "palazzi_ids": [6],
+      "riga": {
+        "id": 991004,
+        "titolo": "Nuove regole per la raccolta differenziata",
+        "giorno": "2026-11-05",
+        "mese": "2026-11",
+        "in_evidenza": false,
+        "priorita": null,
+        "solo_per_te": false,
+        "allegati": 1,
+        "commenti": 2,
+        "href": "/user/comunicazioni/991004"
+      },
+      "scheda": {
+        "comunicazione": {
+          "id": 991004,
+          "titolo": "Nuove regole per la raccolta differenziata",
+          "testo": "Da lunedì prossimo i bidoni della carta e della plastica vanno esposti la sera prima dopo le 20.\n\nIn allegato il calendario aggiornato con i giorni di ritiro del quartiere.",
+          "giorno": "2026-11-05",
+          "ora": "11:20",
+          "palazzo": "Condominio Via Roma 12",
+          "in_evidenza": false,
+          "priorita": null,
+          "solo_per_te": false
+        },
+        "allegati": [
+          {
+            "id": 991303,
+            "nome": "Calendario raccolta.pdf",
+            "tipo": "pdf",
+            "peso": 153600,
+            "scarica_url": "/user/allegati/991303/scarica"
+          }
+        ],
+        "chiedi_presa_visione": false,
+        "destinatari": {
+          "tipo": "palazzi",
+          "palazzi": ["Condominio Via Roma 12"],
+          "email_il": "2026-11-05"
+        },
+        "discussione": {
+          "tipo": "tutti",
+          "aperta": false,
+          "moderata": true,
+          "commenti": [
+            {
+              "id": 991205,
+              "autore": "Lucia Bianchi",
+              "sigla": "LB",
+              "dello_studio": false,
+              "tuo": false,
+              "giorno": "2026-11-05",
+              "ora": null,
+              "testo": "I bidoni del vetro restano nel cortile interno?",
+              "in_attesa": false,
+              "modifica_url": null,
+              "elimina_url": null
+            },
+            {
+              "id": 991206,
+              "autore": "Lo studio",
+              "sigla": "St",
+              "dello_studio": true,
+              "tuo": false,
+              "giorno": "2026-11-06",
+              "ora": null,
+              "testo": "Sì, per il vetro non cambia nulla.",
+              "in_attesa": false,
+              "modifica_url": null,
+              "elimina_url": null
+            }
+          ],
+          "manda_url": null
+        }
+      }
+    },
+    "991005": {
+      "palazzi_ids": [6],
+      "riga": {
+        "id": 991005,
+        "titolo": "Pulizia delle scale: cambia l'impresa",
+        "giorno": "2026-10-28",
+        "mese": "2026-10",
+        "in_evidenza": false,
+        "priorita": null,
+        "solo_per_te": false,
+        "allegati": 0,
+        "commenti": 0,
+        "href": "/user/comunicazioni/991005"
+      },
+      "scheda": {
+        "comunicazione": {
+          "id": 991005,
+          "titolo": "Pulizia delle scale: cambia l'impresa",
+          "testo": "Dal mese di novembre la pulizia delle scale è affidata all'impresa Pulito Rapido, ogni martedì e venerdì mattina dalle 8 alle 10.",
+          "giorno": "2026-10-28",
+          "ora": "14:00",
+          "palazzo": "Condominio Via Roma 12",
+          "in_evidenza": false,
+          "priorita": null,
+          "solo_per_te": false
+        },
+        "allegati": [],
+        "chiedi_presa_visione": false,
+        "destinatari": {
+          "tipo": "palazzi",
+          "palazzi": ["Condominio Via Roma 12"],
+          "email_il": null
+        },
+        "discussione": null
+      }
+    },
+    "991006": {
+      "palazzi_ids": [6],
+      "riga": {
+        "id": 991006,
+        "titolo": "Il bonifico della rata di ottobre",
+        "giorno": "2026-11-21",
+        "mese": "2026-11",
+        "in_evidenza": false,
+        "priorita": null,
+        "solo_per_te": true,
+        "allegati": 0,
+        "commenti": 1,
+        "href": "/user/comunicazioni/991006"
+      },
+      "scheda": {
+        "comunicazione": {
+          "id": 991006,
+          "titolo": "Il bonifico della rata di ottobre",
+          "testo": "Gentile signor Rossi, il bonifico della rata di ottobre che ci ha segnalato il 10/10 non risulta ancora sul conto del condominio. Ci manda la ricevuta della banca?",
+          "giorno": "2026-11-21",
+          "ora": "09:40",
+          "palazzo": "Condominio Via Roma 12",
+          "in_evidenza": false,
+          "priorita": null,
+          "solo_per_te": true
+        },
+        "allegati": [],
+        "chiedi_presa_visione": false,
+        "destinatari": {
+          "tipo": "solo_a_te",
+          "palazzi": ["Condominio Via Roma 12"],
+          "email_il": "2026-11-21"
+        },
+        "discussione": {
+          "tipo": "con_lo_studio",
+          "aperta": true,
+          "moderata": false,
+          "commenti": [
+            {
+              "id": 991207,
+              "autore": "Lo studio",
+              "sigla": "St",
+              "dello_studio": true,
+              "tuo": false,
+              "giorno": "2026-11-21",
+              "ora": null,
+              "testo": "Può risponderci qui, e mandare la ricevuta per email.",
+              "in_attesa": false,
+              "modifica_url": null,
+              "elimina_url": null
+            }
+          ],
+          "manda_url": "/user/comunicazioni/991006/commenti"
+        }
+      }
+    },
+    "991007": {
+      "palazzi_ids": [6],
+      "riga": {
+        "id": 991007,
+        "titolo": "Accensione del riscaldamento centralizzato",
+        "giorno": "2026-10-15",
+        "mese": "2026-10",
+        "in_evidenza": false,
+        "priorita": null,
+        "solo_per_te": false,
+        "allegati": 1,
+        "commenti": 0,
+        "href": "/user/comunicazioni/991007"
+      },
+      "scheda": {
+        "comunicazione": {
+          "id": 991007,
+          "titolo": "Accensione del riscaldamento centralizzato",
+          "testo": "L'impianto di riscaldamento si accende lunedì 19 ottobre secondo gli orari fissati dal comune.",
+          "giorno": "2026-10-15",
+          "ora": "10:00",
+          "palazzo": "Condominio Via Roma 12",
+          "in_evidenza": false,
+          "priorita": null,
+          "solo_per_te": false
+        },
+        "allegati": [
+          {
+            "id": 991304,
+            "nome": "Orari caldaia.jpg",
+            "tipo": "immagine",
+            "peso": 419840,
+            "scarica_url": "/user/allegati/991304/scarica"
+          }
+        ],
+        "chiedi_presa_visione": false,
+        "destinatari": {
+          "tipo": "palazzi",
+          "palazzi": ["Condominio Via Roma 12"],
+          "email_il": "2026-10-15"
+        },
+        "discussione": null
+      }
+    },
+    "991008": {
+      "palazzi_ids": [6],
+      "riga": {
+        "id": 991008,
+        "titolo": "Verifica periodica dell'ascensore",
+        "giorno": "2026-10-08",
+        "mese": "2026-10",
+        "in_evidenza": false,
+        "priorita": null,
+        "solo_per_te": false,
+        "allegati": 0,
+        "commenti": 0,
+        "href": "/user/comunicazioni/991008"
+      },
+      "scheda": {
+        "comunicazione": {
+          "id": 991008,
+          "titolo": "Verifica periodica dell'ascensore",
+          "testo": "Il tecnico eseguirà la verifica semestrale giovedì 15 ottobre tra le 10 e le 11.",
+          "giorno": "2026-10-08",
+          "ora": "16:20",
+          "palazzo": "Condominio Via Roma 12",
+          "in_evidenza": false,
+          "priorita": null,
+          "solo_per_te": false
+        },
+        "allegati": [],
+        "chiedi_presa_visione": false,
+        "destinatari": {
+          "tipo": "palazzi",
+          "palazzi": ["Condominio Via Roma 12"],
+          "email_il": "2026-10-08"
+        },
+        "discussione": null
+      }
+    },
+    "991009": {
+      "palazzi_ids": [6],
+      "riga": {
+        "id": 991009,
+        "titolo": "Lettura dei contabilizzatori di calore",
+        "giorno": "2026-10-01",
+        "mese": "2026-10",
+        "in_evidenza": false,
+        "priorita": null,
+        "solo_per_te": false,
+        "allegati": 0,
+        "commenti": 0,
+        "href": "/user/comunicazioni/991009"
+      },
+      "scheda": {
+        "comunicazione": {
+          "id": 991009,
+          "titolo": "Lettura dei contabilizzatori di calore",
+          "testo": "La lettura avviene da remoto nella settimana dal 5 al 9 ottobre: non è necessario essere in casa.",
+          "giorno": "2026-10-01",
+          "ora": "09:15",
+          "palazzo": "Condominio Via Roma 12",
+          "in_evidenza": false,
+          "priorita": null,
+          "solo_per_te": false
+        },
+        "allegati": [],
+        "chiedi_presa_visione": false,
+        "destinatari": {
+          "tipo": "palazzi",
+          "palazzi": ["Condominio Via Roma 12"],
+          "email_il": "2026-10-01"
+        },
+        "discussione": null
+      }
+    },
+    "991010": {
+      "palazzi_ids": [6],
+      "riga": {
+        "id": 991010,
+        "titolo": "Lavaggio delle grondaie",
+        "giorno": "2026-09-22",
+        "mese": "2026-09",
+        "in_evidenza": false,
+        "priorita": null,
+        "solo_per_te": false,
+        "allegati": 0,
+        "commenti": 0,
+        "href": "/user/comunicazioni/991010"
+      },
+      "scheda": {
+        "comunicazione": {
+          "id": 991010,
+          "titolo": "Lavaggio delle grondaie",
+          "testo": "Venerdì 25 settembre l'impresa pulirà le grondaie e i pluviali del cortile interno.",
+          "giorno": "2026-09-22",
+          "ora": "11:00",
+          "palazzo": "Condominio Via Roma 12",
+          "in_evidenza": false,
+          "priorita": null,
+          "solo_per_te": false
+        },
+        "allegati": [],
+        "chiedi_presa_visione": false,
+        "destinatari": {
+          "tipo": "palazzi",
+          "palazzi": ["Condominio Via Roma 12"],
+          "email_il": "2026-09-22"
+        },
+        "discussione": null
+      }
+    },
+    "991031": {
+      "palazzi_ids": [6],
+      "riga": {
+        "id": 991031,
+        "titolo": "Disinfestazione del cortile",
+        "giorno": "2026-09-10",
+        "mese": "2026-09",
+        "in_evidenza": false,
+        "priorita": null,
+        "solo_per_te": false,
+        "allegati": 0,
+        "commenti": 0,
+        "href": "/user/comunicazioni/991031"
+      },
+      "scheda": {
+        "comunicazione": {
+          "id": 991031,
+          "titolo": "Disinfestazione del cortile",
+          "testo": "Il trattamento antizanzare si svolge venerdì 11 settembre alle 7 del mattino.",
+          "giorno": "2026-09-10",
+          "ora": "12:00",
+          "palazzo": "Condominio Via Roma 12",
+          "in_evidenza": false,
+          "priorita": null,
+          "solo_per_te": false
+        },
+        "allegati": [],
+        "chiedi_presa_visione": false,
+        "destinatari": {
+          "tipo": "palazzi",
+          "palazzi": ["Condominio Via Roma 12"],
+          "email_il": "2026-09-10"
+        },
+        "discussione": null
+      }
+    },
+    "991032": {
+      "palazzi_ids": [6],
+      "riga": {
+        "id": 991032,
+        "titolo": "Orari estivi dello studio",
+        "giorno": "2026-08-03",
+        "mese": "2026-08",
+        "in_evidenza": false,
+        "priorita": null,
+        "solo_per_te": false,
+        "allegati": 0,
+        "commenti": 0,
+        "href": "/user/comunicazioni/991032"
+      },
+      "scheda": {
+        "comunicazione": {
+          "id": 991032,
+          "titolo": "Orari estivi dello studio",
+          "testo": "Dal 10 al 21 agosto lo studio risponde solo per le urgenze al numero dedicato.",
+          "giorno": "2026-08-03",
+          "ora": "09:30",
+          "palazzo": "Condominio Via Roma 12",
+          "in_evidenza": false,
+          "priorita": null,
+          "solo_per_te": false
+        },
+        "allegati": [],
+        "chiedi_presa_visione": false,
+        "destinatari": {
+          "tipo": "palazzi",
+          "palazzi": ["Condominio Via Roma 12"],
+          "email_il": "2026-08-03"
+        },
+        "discussione": null
+      }
+    },
+    "991033": {
+      "palazzi_ids": [6],
+      "riga": {
+        "id": 991033,
+        "titolo": "Manutenzione delle luci delle scale",
+        "giorno": "2026-07-18",
+        "mese": "2026-07",
+        "in_evidenza": false,
+        "priorita": null,
+        "solo_per_te": false,
+        "allegati": 0,
+        "commenti": 0,
+        "href": "/user/comunicazioni/991033"
+      },
+      "scheda": {
+        "comunicazione": {
+          "id": 991033,
+          "titolo": "Manutenzione delle luci delle scale",
+          "testo": "L'elettricista sostituirà le plafoniere difettose della scala B nella mattinata di martedì 21 luglio.",
+          "giorno": "2026-07-18",
+          "ora": "15:10",
+          "palazzo": "Condominio Via Roma 12",
+          "in_evidenza": false,
+          "priorita": null,
+          "solo_per_te": false
+        },
+        "allegati": [],
+        "chiedi_presa_visione": false,
+        "destinatari": {
+          "tipo": "palazzi",
+          "palazzi": ["Condominio Via Roma 12"],
+          "email_il": "2026-07-18"
+        },
+        "discussione": null
+      }
+    },
+    "991034": {
+      "palazzi_ids": [6],
+      "riga": {
+        "id": 991034,
+        "titolo": "Pubblicato il verbale dell'assemblea di maggio",
+        "giorno": "2026-06-02",
+        "mese": "2026-06",
+        "in_evidenza": false,
+        "priorita": null,
+        "solo_per_te": false,
+        "allegati": 0,
+        "commenti": 0,
+        "href": "/user/comunicazioni/991034"
+      },
+      "scheda": {
+        "comunicazione": {
+          "id": 991034,
+          "titolo": "Pubblicato il verbale dell'assemblea di maggio",
+          "testo": "Il verbale dell'assemblea del 12 maggio è disponibile nella sezione Assemblee.",
+          "giorno": "2026-06-02",
+          "ora": "17:00",
+          "palazzo": "Condominio Via Roma 12",
+          "in_evidenza": false,
+          "priorita": null,
+          "solo_per_te": false
+        },
+        "allegati": [],
+        "chiedi_presa_visione": false,
+        "destinatari": {
+          "tipo": "palazzi",
+          "palazzi": ["Condominio Via Roma 12"],
+          "email_il": "2026-06-02"
+        },
+        "discussione": null
+      }
+    },
+    "991011": {
+      "palazzi_ids": [1, 2],
+      "riga": {
+        "id": 991011,
+        "titolo": "Assemblea straordinaria dei due condomini: il cortile comune",
+        "giorno": "2026-11-22",
+        "mese": "2026-11",
+        "in_evidenza": false,
+        "priorita": "importante",
+        "solo_per_te": false,
+        "allegati": 1,
+        "commenti": 1,
+        "href": "/user/comunicazioni/991011"
+      },
+      "scheda": {
+        "comunicazione": {
+          "id": 991011,
+          "titolo": "Assemblea straordinaria dei due condomini: il cortile comune",
+          "testo": "I condòmini del Condominio dei Tigli e del Condominio delle Magnolie sono invitati a consultare il progetto di rifacimento del cortile comune prima dell'assemblea straordinaria.",
+          "giorno": "2026-11-22",
+          "ora": "09:15",
+          "palazzo": "Condominio dei Tigli",
+          "in_evidenza": false,
+          "priorita": "importante",
+          "solo_per_te": false
+        },
+        "allegati": [
+          {
+            "id": 991305,
+            "nome": "Progetto cortile comune.pdf",
+            "tipo": "pdf",
+            "peso": 512000,
+            "scarica_url": "/user/allegati/991305/scarica"
+          }
+        ],
+        "chiedi_presa_visione": false,
+        "destinatari": {
+          "tipo": "palazzi",
+          "palazzi": ["Condominio dei Tigli", "Condominio delle Magnolie"],
+          "email_il": "2026-11-22"
+        },
+        "discussione": {
+          "tipo": "tutti",
+          "aperta": true,
+          "moderata": true,
+          "commenti": [
+            {
+              "id": 991208,
+              "autore": "Paolo Neri",
+              "sigla": "PN",
+              "dello_studio": false,
+              "tuo": false,
+              "giorno": "2026-11-22",
+              "ora": "11:10",
+              "testo": "Il progetto prevede anche la sistemazione della rampa?",
+              "in_attesa": false,
+              "modifica_url": null,
+              "elimina_url": null
+            }
+          ],
+          "manda_url": "/user/comunicazioni/991011/commenti"
+        }
+      }
+    },
+    "991012": {
+      "palazzi_ids": [2],
+      "riga": {
+        "id": 991012,
+        "titolo": "Pulizia delle scale: il nuovo orario",
+        "giorno": "2026-11-21",
+        "mese": "2026-11",
+        "in_evidenza": true,
+        "priorita": "importante",
+        "solo_per_te": false,
+        "allegati": 1,
+        "commenti": 0,
+        "href": "/user/comunicazioni/991012"
+      },
+      "scheda": {
+        "comunicazione": {
+          "id": 991012,
+          "titolo": "Pulizia delle scale: il nuovo orario",
+          "testo": "Dal 1° dicembre la pulizia delle scale delle Magnolie passa al lunedì e al giovedì mattina dalle 8 alle 10.",
+          "giorno": "2026-11-21",
+          "ora": "10:30",
+          "palazzo": "Condominio delle Magnolie",
+          "in_evidenza": true,
+          "priorita": "importante",
+          "solo_per_te": false
+        },
+        "allegati": [
+          {
+            "id": 991306,
+            "nome": "Turni pulizie.pdf",
+            "tipo": "pdf",
+            "peso": 122880,
+            "scarica_url": "/user/allegati/991306/scarica"
+          }
+        ],
+        "chiedi_presa_visione": true,
+        "destinatari": {
+          "tipo": "palazzi",
+          "palazzi": ["Condominio delle Magnolie"],
+          "email_il": "2026-11-21"
+        },
+        "discussione": null
+      }
+    },
+    "991013": {
+      "palazzi_ids": [2],
+      "riga": {
+        "id": 991013,
+        "titolo": "Lettura dei contatori",
+        "giorno": "2026-11-17",
+        "mese": "2026-11",
+        "in_evidenza": false,
+        "priorita": null,
+        "solo_per_te": false,
+        "allegati": 0,
+        "commenti": 0,
+        "href": "/user/comunicazioni/991013"
+      },
+      "scheda": {
+        "comunicazione": {
+          "id": 991013,
+          "titolo": "Lettura dei contatori",
+          "testo": "Venerdì 27 novembre dalle 8 alle 12 il tecnico passerà per la lettura dei contatori dell'acqua.",
+          "giorno": "2026-11-17",
+          "ora": "09:00",
+          "palazzo": "Condominio delle Magnolie",
+          "in_evidenza": false,
+          "priorita": null,
+          "solo_per_te": false
+        },
+        "allegati": [],
+        "chiedi_presa_visione": false,
+        "destinatari": {
+          "tipo": "palazzi",
+          "palazzi": ["Condominio delle Magnolie"],
+          "email_il": "2026-11-17"
+        },
+        "discussione": null
+      }
+    },
+    "991014": {
+      "palazzi_ids": [2],
+      "riga": {
+        "id": 991014,
+        "titolo": "Il verbale dell'assemblea del 20/10",
+        "giorno": "2026-11-15",
+        "mese": "2026-11",
+        "in_evidenza": false,
+        "priorita": null,
+        "solo_per_te": false,
+        "allegati": 3,
+        "commenti": 0,
+        "href": "/user/comunicazioni/991014"
+      },
+      "scheda": {
+        "comunicazione": {
+          "id": 991014,
+          "titolo": "Il verbale dell'assemblea del 20/10",
+          "testo": "È pubblicato il verbale dell'assemblea del 20 ottobre con i relativi allegati contabili.",
+          "giorno": "2026-11-15",
+          "ora": "16:45",
+          "palazzo": "Condominio delle Magnolie",
+          "in_evidenza": false,
+          "priorita": null,
+          "solo_per_te": false
+        },
+        "allegati": [
+          {
+            "id": 991307,
+            "nome": "Verbale 20 ottobre.pdf",
+            "tipo": "pdf",
+            "peso": 307200,
+            "scarica_url": "/user/allegati/991307/scarica"
+          },
+          {
+            "id": 991308,
+            "nome": "Rendiconto allegato.pdf",
+            "tipo": "pdf",
+            "peso": 614400,
+            "scarica_url": "/user/allegati/991308/scarica"
+          },
+          {
+            "id": 991309,
+            "nome": "Riparto spese.pdf",
+            "tipo": "pdf",
+            "peso": 204800,
+            "scarica_url": "/user/allegati/991309/scarica"
+          }
+        ],
+        "chiedi_presa_visione": false,
+        "destinatari": {
+          "tipo": "palazzi",
+          "palazzi": ["Condominio delle Magnolie"],
+          "email_il": "2026-11-15"
+        },
+        "discussione": null
+      }
+    },
+    "991015": {
+      "palazzi_ids": [2],
+      "riga": {
+        "id": 991015,
+        "titolo": "Potatura degli alberi del cortile",
+        "giorno": "2026-11-10",
+        "mese": "2026-11",
+        "in_evidenza": false,
+        "priorita": null,
+        "solo_per_te": false,
+        "allegati": 0,
+        "commenti": 0,
+        "href": "/user/comunicazioni/991015"
+      },
+      "scheda": {
+        "comunicazione": {
+          "id": 991015,
+          "titolo": "Potatura degli alberi del cortile",
+          "testo": "Il giardiniere interverrà per la potatura degli alberi del cortile nella mattinata del 15 gennaio.",
+          "giorno": "2026-11-10",
+          "ora": "10:00",
+          "palazzo": "Condominio delle Magnolie",
+          "in_evidenza": false,
+          "priorita": null,
+          "solo_per_te": false
+        },
+        "allegati": [],
+        "chiedi_presa_visione": false,
+        "destinatari": {
+          "tipo": "palazzi",
+          "palazzi": ["Condominio delle Magnolie"],
+          "email_il": "2026-11-10"
+        },
+        "discussione": null
+      }
+    },
+    "991016": {
+      "palazzi_ids": [2],
+      "riga": {
+        "id": 991016,
+        "titolo": "Nuovo numero per i guasti",
+        "giorno": "2026-11-02",
+        "mese": "2026-11",
+        "in_evidenza": false,
+        "priorita": null,
+        "solo_per_te": false,
+        "allegati": 0,
+        "commenti": 0,
+        "href": "/user/comunicazioni/991016"
+      },
+      "scheda": {
+        "comunicazione": {
+          "id": 991016,
+          "titolo": "Nuovo numero per i guasti",
+          "testo": "Per le urgenze fuori orario è attivo il nuovo numero reperibile 24 ore su 24, indicato anche nella bacheca dell'androne.",
+          "giorno": "2026-11-02",
+          "ora": "12:15",
+          "palazzo": "Condominio delle Magnolie",
+          "in_evidenza": false,
+          "priorita": null,
+          "solo_per_te": false
+        },
+        "allegati": [],
+        "chiedi_presa_visione": false,
+        "destinatari": {
+          "tipo": "palazzi",
+          "palazzi": ["Condominio delle Magnolie"],
+          "email_il": "2026-11-02"
+        },
+        "discussione": null
+      }
+    },
+    "991017": {
+      "palazzi_ids": [2],
+      "riga": {
+        "id": 991017,
+        "titolo": "Chiusura dello studio per ferie",
+        "giorno": "2026-10-28",
+        "mese": "2026-10",
+        "in_evidenza": false,
+        "priorita": null,
+        "solo_per_te": false,
+        "allegati": 0,
+        "commenti": 0,
+        "href": "/user/comunicazioni/991017"
+      },
+      "scheda": {
+        "comunicazione": {
+          "id": 991017,
+          "titolo": "Chiusura dello studio per ferie",
+          "testo": "Lo studio resterà chiuso dal 2 al 4 novembre per il ponte. Le segnalazioni urgenti possono essere inviate dal portale.",
+          "giorno": "2026-10-28",
+          "ora": "17:00",
+          "palazzo": "Condominio delle Magnolie",
+          "in_evidenza": false,
+          "priorita": null,
+          "solo_per_te": false
+        },
+        "allegati": [],
+        "chiedi_presa_visione": false,
+        "destinatari": {
+          "tipo": "palazzi",
+          "palazzi": ["Condominio delle Magnolie"],
+          "email_il": "2026-10-28"
+        },
+        "discussione": null
+      }
+    },
+    "991018": {
+      "palazzi_ids": [3],
+      "riga": {
+        "id": 991018,
+        "titolo": "L'assemblea del 30/11 è rinviata",
+        "giorno": "2026-11-19",
+        "mese": "2026-11",
+        "in_evidenza": false,
+        "priorita": "importante",
+        "solo_per_te": false,
+        "allegati": 0,
+        "commenti": 0,
+        "href": "/user/comunicazioni/991018"
+      },
+      "scheda": {
+        "comunicazione": {
+          "id": 991018,
+          "titolo": "L'assemblea del 30/11 è rinviata",
+          "testo": "L'assemblea inizialmente prevista per il 30 novembre è rinviata a gennaio. La nuova data verrà comunicata con la convocazione.",
+          "giorno": "2026-11-19",
+          "ora": "15:00",
+          "palazzo": "Condominio degli Oleandri",
+          "in_evidenza": false,
+          "priorita": "importante",
+          "solo_per_te": false
+        },
+        "allegati": [],
+        "chiedi_presa_visione": true,
+        "destinatari": {
+          "tipo": "palazzi",
+          "palazzi": ["Condominio degli Oleandri"],
+          "email_il": "2026-11-19"
+        },
+        "discussione": null
+      }
+    },
+    "991019": {
+      "palazzi_ids": [3],
+      "riga": {
+        "id": 991019,
+        "titolo": "Sostituzione delle lampade delle scale",
+        "giorno": "2026-11-06",
+        "mese": "2026-11",
+        "in_evidenza": false,
+        "priorita": null,
+        "solo_per_te": false,
+        "allegati": 0,
+        "commenti": 0,
+        "href": "/user/comunicazioni/991019"
+      },
+      "scheda": {
+        "comunicazione": {
+          "id": 991019,
+          "titolo": "Sostituzione delle lampade delle scale",
+          "testo": "Sono state sostituite tutte le lampade dei pianerottoli con luci LED a basso consumo.",
+          "giorno": "2026-11-06",
+          "ora": "11:30",
+          "palazzo": "Condominio degli Oleandri",
+          "in_evidenza": false,
+          "priorita": null,
+          "solo_per_te": false
+        },
+        "allegati": [],
+        "chiedi_presa_visione": false,
+        "destinatari": {
+          "tipo": "palazzi",
+          "palazzi": ["Condominio degli Oleandri"],
+          "email_il": "2026-11-06"
+        },
+        "discussione": null
+      }
+    },
+    "991020": {
+      "palazzi_ids": [7],
+      "riga": {
+        "id": 991020,
+        "titolo": "Gli auguri dello studio",
+        "giorno": "2026-11-20",
+        "mese": "2026-11",
+        "in_evidenza": false,
+        "priorita": null,
+        "solo_per_te": false,
+        "allegati": 0,
+        "commenti": 0,
+        "href": "/user/comunicazioni/991020"
+      },
+      "scheda": {
+        "comunicazione": {
+          "id": 991020,
+          "titolo": "Gli auguri dello studio",
+          "testo": "Lo studio ringrazia tutti i condòmini per la collaborazione durante l'anno appena trascorso.",
+          "giorno": "2026-11-20",
+          "ora": "10:00",
+          "palazzo": "Condominio dei Larici",
+          "in_evidenza": false,
+          "priorita": null,
+          "solo_per_te": false
+        },
+        "allegati": [],
+        "chiedi_presa_visione": false,
+        "destinatari": {
+          "tipo": "palazzi",
+          "palazzi": ["Condominio dei Larici"],
+          "email_il": "2026-11-20"
+        },
+        "discussione": null
+      }
+    },
+    "991021": {
+      "palazzi_ids": [5],
+      "riga": {
+        "id": 991021,
+        "titolo": "Il nuovo conto del condominio",
+        "giorno": "2026-11-20",
+        "mese": "2026-11",
+        "in_evidenza": false,
+        "priorita": "importante",
+        "solo_per_te": false,
+        "allegati": 0,
+        "commenti": 0,
+        "href": "/user/comunicazioni/991021"
+      },
+      "scheda": {
+        "comunicazione": {
+          "id": 991021,
+          "titolo": "Il nuovo conto del condominio",
+          "testo": "Stiamo completando il passaggio al nuovo conto corrente condominiale. Le nuove coordinate saranno visibili nella pagina La mia posizione.",
+          "giorno": "2026-11-20",
+          "ora": "14:30",
+          "palazzo": "Condominio dei Cedri",
+          "in_evidenza": false,
+          "priorita": "importante",
+          "solo_per_te": false
+        },
+        "allegati": [],
+        "chiedi_presa_visione": false,
+        "destinatari": {
+          "tipo": "palazzi",
+          "palazzi": ["Condominio dei Cedri"],
+          "email_il": "2026-11-20"
+        },
+        "discussione": null
+      }
+    },
+    "991022": {
+      "palazzi_ids": [4],
+      "riga": {
+        "id": 991022,
+        "titolo": "Verifica della caldaia",
+        "giorno": "2026-11-18",
+        "mese": "2026-11",
+        "in_evidenza": false,
+        "priorita": null,
+        "solo_per_te": false,
+        "allegati": 0,
+        "commenti": 0,
+        "href": "/user/comunicazioni/991022"
+      },
+      "scheda": {
+        "comunicazione": {
+          "id": 991022,
+          "titolo": "Verifica della caldaia",
+          "testo": "Il 10 dicembre dalle 14 alle 18 il tecnico effettuerà il controllo annuale della centrale termica.",
+          "giorno": "2026-11-18",
+          "ora": "10:15",
+          "palazzo": "Condominio dei Pini",
+          "in_evidenza": false,
+          "priorita": null,
+          "solo_per_te": false
+        },
+        "allegati": [],
+        "chiedi_presa_visione": false,
+        "destinatari": {
+          "tipo": "palazzi",
+          "palazzi": ["Condominio dei Pini"],
+          "email_il": "2026-11-18"
+        },
+        "discussione": null
+      }
+    },
+    "991023": {
+      "palazzi_ids": [4],
+      "riga": {
+        "id": 991023,
+        "titolo": "Pulizia straordinaria del cortile",
+        "giorno": "2026-11-10",
+        "mese": "2026-11",
+        "in_evidenza": false,
+        "priorita": null,
+        "solo_per_te": false,
+        "allegati": 0,
+        "commenti": 0,
+        "href": "/user/comunicazioni/991023"
+      },
+      "scheda": {
+        "comunicazione": {
+          "id": 991023,
+          "titolo": "Pulizia straordinaria del cortile",
+          "testo": "Sabato 5 dicembre dalle 8 è previsto il lavaggio del cortile: vi chiediamo di lasciare liberi gli spazi comuni.",
+          "giorno": "2026-11-10",
+          "ora": "09:45",
+          "palazzo": "Condominio dei Pini",
+          "in_evidenza": false,
+          "priorita": null,
+          "solo_per_te": false
+        },
+        "allegati": [],
+        "chiedi_presa_visione": false,
+        "destinatari": {
+          "tipo": "palazzi",
+          "palazzi": ["Condominio dei Pini"],
+          "email_il": "2026-11-10"
+        },
+        "discussione": null
+      }
+    },
+    "991024": {
+      "palazzi_ids": [5],
+      "riga": {
+        "id": 991024,
+        "titolo": "Preventivo 2026/2027 in archivio",
+        "giorno": "2026-11-10",
+        "mese": "2026-11",
+        "in_evidenza": false,
+        "priorita": null,
+        "solo_per_te": false,
+        "allegati": 0,
+        "commenti": 0,
+        "href": "/user/comunicazioni/991024"
+      },
+      "scheda": {
+        "comunicazione": {
+          "id": 991024,
+          "titolo": "Preventivo 2026/2027 in archivio",
+          "testo": "Il preventivo della nuova gestione è disponibile nella sezione Documenti del portale.",
+          "giorno": "2026-11-10",
+          "ora": "16:00",
+          "palazzo": "Condominio dei Cedri",
+          "in_evidenza": false,
+          "priorita": null,
+          "solo_per_te": false
+        },
+        "allegati": [],
+        "chiedi_presa_visione": false,
+        "destinatari": {
+          "tipo": "palazzi",
+          "palazzi": ["Condominio dei Cedri"],
+          "email_il": "2026-11-10"
+        },
+        "discussione": null
+      }
+    }
+  },
+  "casi": {
+    "in_regola": {
+      "registra_aperture": true,
+      "nuova_href": null,
+      "palazzi": {
+        "1": []
+      },
+      "letture": {}
+    },
+    "scaduto": {
+      "registra_aperture": true,
+      "nuova_href": null,
+      "palazzi": {
+        "2": [991012, 991013, 991014, 991015, 991016, 991017]
+      },
+      "letture": {
+        "991012": { "apertura": { "il": "21/11/2026", "alle": "11:20" }, "puo_confermare": true, "presa_visione": null },
+        "991013": { "apertura": null, "puo_confermare": false, "presa_visione": null },
+        "991014": { "apertura": { "il": "15/11/2026", "alle": "18:00" }, "puo_confermare": false, "presa_visione": null },
+        "991015": { "apertura": { "il": "10/11/2026", "alle": "12:10" }, "puo_confermare": false, "presa_visione": null },
+        "991016": { "apertura": { "il": "02/11/2026", "alle": "14:00" }, "puo_confermare": false, "presa_visione": null },
+        "991017": { "apertura": { "il": "28/10/2026", "alle": "19:00" }, "puo_confermare": false, "presa_visione": null }
+      }
+    },
+    "due_palazzi": {
+      "registra_aperture": false,
+      "nuova_href": null,
+      "palazzi": {
+        "1": [991011],
+        "2": [991012, 991011, 991013, 991014, 991015, 991016, 991017]
+      },
+      "letture": {
+        "991011": { "apertura": null, "puo_confermare": false, "presa_visione": null },
+        "991012": { "apertura": null, "puo_confermare": true, "presa_visione": null },
+        "991013": { "apertura": null, "puo_confermare": false, "presa_visione": null },
+        "991014": { "apertura": null, "puo_confermare": false, "presa_visione": null },
+        "991015": { "apertura": null, "puo_confermare": false, "presa_visione": null },
+        "991016": { "apertura": null, "puo_confermare": false, "presa_visione": null },
+        "991017": { "apertura": null, "puo_confermare": false, "presa_visione": null }
+      }
+    },
+    "spenta": {
+      "registra_aperture": false,
+      "nuova_href": null,
+      "palazzi": {
+        "3": [991018, 991019]
+      },
+      "letture": {
+        "991018": { "apertura": null, "puo_confermare": true, "presa_visione": null },
+        "991019": { "apertura": null, "puo_confermare": false, "presa_visione": null }
+      }
+    },
+    "senza_piano": {
+      "registra_aperture": false,
+      "nuova_href": null,
+      "palazzi": {
+        "4": [991022, 991023]
+      },
+      "letture": {
+        "991022": { "apertura": null, "puo_confermare": false, "presa_visione": null },
+        "991023": { "apertura": null, "puo_confermare": false, "presa_visione": null }
+      }
+    },
+    "senza_conto": {
+      "registra_aperture": true,
+      "nuova_href": "/user/comunicazioni/create",
+      "palazzi": {
+        "5": [991021, 991024]
+      },
+      "letture": {
+        "991021": { "apertura": null, "puo_confermare": false, "presa_visione": null },
+        "991024": { "apertura": { "il": "11/11/2026", "alle": "09:15" }, "puo_confermare": false, "presa_visione": null }
+      }
+    },
+    "tutti": {
+      "registra_aperture": true,
+      "nuova_href": null,
+      "palazzi": {
+        "1": [],
+        "2": [991012, 991013, 991014, 991015, 991016, 991017],
+        "3": [991018, 991019],
+        "4": [991022, 991023],
+        "5": [991021, 991024]
+      },
+      "letture": {
+        "991012": { "apertura": { "il": "21/11/2026", "alle": "11:20" }, "puo_confermare": true, "presa_visione": null },
+        "991013": { "apertura": null, "puo_confermare": false, "presa_visione": null },
+        "991014": { "apertura": { "il": "15/11/2026", "alle": "18:00" }, "puo_confermare": false, "presa_visione": null },
+        "991015": { "apertura": { "il": "10/11/2026", "alle": "12:10" }, "puo_confermare": false, "presa_visione": null },
+        "991016": { "apertura": { "il": "02/11/2026", "alle": "14:00" }, "puo_confermare": false, "presa_visione": null },
+        "991017": { "apertura": { "il": "28/10/2026", "alle": "19:00" }, "puo_confermare": false, "presa_visione": null },
+        "991018": { "apertura": { "il": "19/11/2026", "alle": "16:10" }, "puo_confermare": true, "presa_visione": null },
+        "991019": { "apertura": { "il": "07/11/2026", "alle": "08:30" }, "puo_confermare": false, "presa_visione": null },
+        "991021": { "apertura": null, "puo_confermare": false, "presa_visione": null },
+        "991022": { "apertura": { "il": "18/11/2026", "alle": "11:00" }, "puo_confermare": false, "presa_visione": null },
+        "991023": { "apertura": { "il": "11/11/2026", "alle": "10:00" }, "puo_confermare": false, "presa_visione": null },
+        "991024": { "apertura": { "il": "11/11/2026", "alle": "09:15" }, "puo_confermare": false, "presa_visione": null }
+      }
+    },
+    "niente_da_fare": {
+      "registra_aperture": true,
+      "nuova_href": null,
+      "palazzi": {
+        "7": [991001, 991020]
+      },
+      "letture": {
+        "991001": {
+          "apertura": { "il": "20/11/2026", "alle": "11:05" },
+          "puo_confermare": false,
+          "presa_visione": { "il": "22/11/2026", "alle": "18:40" }
+        },
+        "991020": {
+          "apertura": { "il": "20/11/2026", "alle": "12:00" },
+          "puo_confermare": false,
+          "presa_visione": null
+        }
+      }
+    },
+    "con_assemblea": {
+      "registra_aperture": true,
+      "nuova_href": null,
+      "palazzi": {
+        "6": [991001, 991006, 991002, 991003, 991004, 991005, 991007, 991008, 991009, 991010, 991031, 991032, 991033, 991034]
+      },
+      "letture": {
+        "991001": { "apertura": { "il": "20/11/2026", "alle": "11:05" }, "puo_confermare": true, "presa_visione": null },
+        "991006": { "apertura": { "il": "21/11/2026", "alle": "10:00" }, "puo_confermare": false, "presa_visione": null },
+        "991002": { "apertura": null, "puo_confermare": false, "presa_visione": null },
+        "991003": { "apertura": null, "puo_confermare": false, "presa_visione": null },
+        "991004": { "apertura": { "il": "05/11/2026", "alle": "14:20" }, "puo_confermare": false, "presa_visione": null },
+        "991005": { "apertura": { "il": "28/10/2026", "alle": "18:00" }, "puo_confermare": false, "presa_visione": null },
+        "991007": { "apertura": { "il": "15/10/2026", "alle": "12:30" }, "puo_confermare": false, "presa_visione": null },
+        "991008": { "apertura": { "il": "08/10/2026", "alle": "19:00" }, "puo_confermare": false, "presa_visione": null },
+        "991009": { "apertura": { "il": "01/10/2026", "alle": "10:40" }, "puo_confermare": false, "presa_visione": null },
+        "991010": { "apertura": { "il": "22/09/2026", "alle": "13:05" }, "puo_confermare": false, "presa_visione": null },
+        "991031": { "apertura": { "il": "10/09/2026", "alle": "15:00" }, "puo_confermare": false, "presa_visione": null },
+        "991032": { "apertura": { "il": "03/08/2026", "alle": "11:15" }, "puo_confermare": false, "presa_visione": null },
+        "991033": { "apertura": { "il": "18/07/2026", "alle": "17:45" }, "puo_confermare": false, "presa_visione": null },
+        "991034": { "apertura": { "il": "02/06/2026", "alle": "18:30" }, "puo_confermare": false, "presa_visione": null }
+      }
+    }
+  }
+}

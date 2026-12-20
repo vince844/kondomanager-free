@@ -26,6 +26,9 @@ enum StatoControllo: string
     /** Non lo riguarda, e l'ha detto. Una riga che non si può chiudere diventa una segnalazione. */
     case MessoDaParte = 'messo_da_parte';
 
+    /** Non chiede niente: dice com'è andata («la tabella riguarda solo una scala»). Si legge, non si spunta, e non conta fra le cose da controllare. */
+    case Nota = 'nota';
+
     public function chiuso(): bool
     {
         return $this !== self::Aperto;

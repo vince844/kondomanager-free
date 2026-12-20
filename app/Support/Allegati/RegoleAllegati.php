@@ -10,6 +10,7 @@ use App\Models\Comunicazione;
 use App\Models\Documento;
 use App\Models\Segnalazione;
 use App\Models\User;
+use App\Support\Segnalazioni\SegnalazioneBloccata;
 use App\Services\Documenti\SpazioDocumenti;
 use App\Support\FileComeIlNome;
 use App\Support\LimiteCaricamento;
@@ -164,6 +165,11 @@ final class RegoleAllegati
             return false;
         }
 
+        // Bloccata dallo studio (Coda 1122): fuori dal pannello niente allegati nuovi.
+        if (SegnalazioneBloccata::ferma($user, $elemento)) {
+            return false;
+        }
+
         if ($elemento instanceof Segnalazione) {
             if (self::haPannello($user)) {
                 return self::apreSchedaPannello($user, $elemento);
@@ -216,6 +222,11 @@ final class RegoleAllegati
             return false;
         }
 
+        // Bloccata dallo studio (Coda 1122): fuori dal pannello gli allegati restano come sono.
+        if (SegnalazioneBloccata::ferma($user, $elemento)) {
+            return false;
+        }
+
         if (self::haPannello($user) && self::haPermesso($user, self::permesso($elemento, 'modifica'))) {
             return true;
         }
@@ -229,6 +240,11 @@ final class RegoleAllegati
     {
         $elemento ??= self::elementoDellAllegato($allegato);
         if ($elemento === null || ! self::puoVedere($user, $allegato, $elemento)) {
+            return false;
+        }
+
+        // Bloccata dallo studio (Coda 1122): fuori dal pannello gli allegati restano come sono.
+        if (SegnalazioneBloccata::ferma($user, $elemento)) {
             return false;
         }
 

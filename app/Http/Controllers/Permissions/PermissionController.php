@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Permissions;
 
 use App\Http\Controllers\Controller;
 use App\Http\Resources\PermissionResource;
+use App\Support\Utenti\SchedeDellaSezioneUtenti;
 use Inertia\Inertia;
 use Spatie\Permission\Models\Permission;
 use Illuminate\Support\Facades\Gate;
@@ -21,7 +22,9 @@ class PermissionController extends Controller
         Gate::authorize('view', Permission::class);
 
         return Inertia::render('permessi/ElencoPermessi', [
-            'permissions' => PermissionResource::collection(Permission::all())
+            'permissions' => PermissionResource::collection(Permission::all()),
+            // Le schede della sezione con i loro numeri (decisione 950 (3)), in una chiusura: un ricarico parziale non la ricalcola.
+            'schede' => fn () => SchedeDellaSezioneUtenti::per(request()->user()),
         ]);
     }
 }

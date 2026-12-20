@@ -116,7 +116,7 @@ const totaleGenerale = computed(() => {
                                 Quota Ordinaria / Ad Personam
                                 <TooltipProvider>
                                     <Tooltip>
-                                        <TooltipTrigger><Info class="w-3 h-3 text-slate-300 cursor-help" /></TooltipTrigger>
+                                        <TooltipTrigger><Info class="h-3.5 w-3.5 cursor-help text-muted-foreground transition-colors hover:text-foreground" /></TooltipTrigger>
                                         <TooltipContent><p class="text-xs max-w-[200px]">Include sia le spese ripartite a millesimi, sia eventuali spese fatturate direttamente sull'immobile (Art. 63).</p></TooltipContent>
                                     </Tooltip>
                                 </TooltipProvider>

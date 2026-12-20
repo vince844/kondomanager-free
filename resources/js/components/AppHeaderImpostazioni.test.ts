@@ -13,6 +13,7 @@
 
 import { describe, expect, test, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
+import { nextTick } from 'vue';
 
 const utente = vi.hoisted(() => ({ permissions: [] as string[], roles: [] as string[], url: '/admin/dashboard' }));
 
@@ -35,10 +36,11 @@ function voci(permessi: string[], ruoli: string[] = []): string[] {
     return monta(permessi, ruoli).findAll('a').map((a) => a.attributes('href') ?? '');
 }
 
-function monta(permessi: string[], ruoli: string[] = [], altri: Record<string, unknown> = {}) {
+function monta(permessi: string[], ruoli: string[] = [], altri: Record<string, unknown> = {}, nelDocumento = false) {
     utente.permissions = permessi;
     utente.roles = ruoli;
     return mount(AppHeader, {
+        ...(nelDocumento ? { attachTo: document.body } : {}),
         global: {
             stubs: { Sheet: true, SheetContent: true, SheetTrigger: true, DropdownMenu: true, HoverCard: true, Tooltip: { template: '<div><slot /></div>' }, TooltipTrigger: { template: '<div><slot /></div>' }, TooltipContent: true, TooltipProvider: { template: '<div><slot /></div>' }, Breadcrumbs: true, UserMenuContent: true, AppLogo: true, AppLogoIcon: true, ...altri },
         },
@@ -64,15 +66,30 @@ describe('AppHeader — la voce «Impostazioni»', () => {
 });
 
 describe('AppHeader — la voce accesa (Coda 1069)', () => {
-    const passa = { template: '<div><slot /></div>' };
-    /** Gli indirizzi delle voci accese: il colore sta sul collegamento, o sul pulsante tondo dell'ingranaggio che lo contiene. */
-    const accese = (url: string, permessi = ['Accesso pannello amministratore', 'Visualizza condomini', 'Visualizza segnalazioni', 'Visualizza documenti archivio'], ruoli = ['amministratore']) => {
+    /**
+     * Gli indirizzi delle voci accese: il colore sta sul collegamento, o sul pulsante tondo dell'ingranaggio che lo contiene. Le voci di «Condomini» e
+     * «Rubrica» stanno nella tendina comune (decisione 1444), che si disegna solo aperta: si aprono una alla volta e si legge la voce accesa
+     * (`data-active`), con il raggruppamento acceso nella barra.
+     */
+    const accese = async (url: string, permessi = ['Accesso pannello amministratore', 'Visualizza condomini', 'Visualizza segnalazioni', 'Visualizza documenti archivio'], ruoli = ['amministratore']) => {
         utente.url = url;
-        const w = monta(permessi, ruoli,
-            { HoverCard: passa, HoverCardTrigger: passa, HoverCardContent: passa });
-        utente.url = '/admin/dashboard';
+        const w = monta(permessi, ruoli, {}, true);
         const acceso = (e: Element | null) => !!e && e.classList.contains('bg-accent') && e.classList.contains('text-accent-foreground');
-        return w.findAll('a').filter((a) => acceso(a.element) || acceso(a.element.closest('button'))).map((a) => a.attributes('href'));
+        const trovate = w.findAll('a').filter((a) => acceso(a.element) || acceso(a.element.closest('button'))).map((a) => a.attributes('href'));
+        for (const tendina of w.findAll('[data-tendina] button')) {
+            await tendina.trigger('click');
+            await nextTick();
+            await nextTick();
+            const nellaTendina = [...document.querySelectorAll<HTMLAnchorElement>('[data-voce-tendina][data-active]')].map((a) => a.getAttribute('href') ?? '');
+            // Una voce accesa nella tendina accende anche il raggruppamento nella barra, e viceversa.
+            expect(acceso(tendina.element), tendina.text()).toBe(nellaTendina.length > 0);
+            trovate.push(...nellaTendina);
+            await tendina.trigger('click');
+            await nextTick();
+        }
+        utente.url = '/admin/dashboard';
+        w.unmount();
+        return trovate;
     };
 
     test.each([
@@ -82,8 +99,8 @@ describe('AppHeader — la voce accesa (Coda 1069)', () => {
         ['/admin/inbox', '/admin/dashboard'],
         ['/impostazioni/generali', '/impostazioni'],
         ['/utenti?page=2', '/impostazioni'],
-    ])('in %s è accesa %s, e solo quella', (url, voce) => {
-        expect([...new Set(accese(url))]).toEqual([voce]);
+    ])('in %s è accesa %s, e solo quella', async (url, voce) => {
+        expect([...new Set(await accese(url))]).toEqual([voce]);
     });
 
     // Nel portale «Documenti» porta alle categorie, e «Nuovo» e «Modifica» hanno un indirizzo loro.
@@ -92,7 +109,7 @@ describe('AppHeader — la voce accesa (Coda 1069)', () => {
         ['/user/segnalazioni/66', '/user/segnalazioni'],
         ['/user/categorie-documenti/3?page=2', '/user/categorie-documenti'],
         ['/user/documenti/12/edit', '/user/categorie-documenti'],
-    ])('per il condòmino, in %s è accesa %s, e solo quella', (url, voce) => {
-        expect([...new Set(accese(url, ['Visualizza segnalazioni', 'Visualizza documenti archivio'], ['utente']))]).toEqual([voce]);
+    ])('per il condòmino, in %s è accesa %s, e solo quella', async (url, voce) => {
+        expect([...new Set(await accese(url, ['Visualizza segnalazioni', 'Visualizza documenti archivio'], ['utente']))]).toEqual([voce]);
     });
 });

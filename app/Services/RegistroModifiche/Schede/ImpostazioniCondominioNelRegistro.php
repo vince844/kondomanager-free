@@ -34,6 +34,8 @@ final class ImpostazioniCondominioNelRegistro extends SchedaNelRegistro
         'eredi_buco_continuano' => 'Con «continuano a suo nome», gli eredi coprono il buco fino alla scadenza',
         'eredi_interessi_defunto_agli_eredi' => 'Gli interessi del defunto registrati dopo vanno agli eredi',
         'assemblee_teste' => 'Le teste nel caso misto',
+        'portale_mostra_situazione' => 'I condòmini vedono la loro posizione',
+        'portale_conto_corrente_id' => 'Il conto per i bonifici',
     ];
 
     public const FORMATI = [
@@ -48,6 +50,8 @@ final class ImpostazioniCondominioNelRegistro extends SchedaNelRegistro
         'eredi_buco_continuano' => 'si_no',
         'eredi_interessi_defunto_agli_eredi' => 'si_no',
         'assemblee_teste' => ['scelta', ['una_testa' => 'Una testa per le persone legate da una comproprietà', 'due_teste' => 'La persona e l\'unità in comproprietà a parte']],
+        'portale_mostra_situazione' => 'si_no',
+        'portale_conto_corrente_id' => ['chiave', \App\Models\ContoCorrente::class, 'iban'],
     ];
 
     public const ESCLUSI = ['condominio_id'];

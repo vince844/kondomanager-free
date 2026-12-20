@@ -7,12 +7,13 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 /**
  * Il cassetto «Sei mesi per agire · tutti i condomini» dell'Action inbox: si apre a destra, sopra la pagina, senza lasciarla; chiuso di serie, lo aprono
  * «Apri l'elenco» della colonna e la card «Sei mesi». Dentro la lista dello studio in tre sezioni (`SeiMesiDelloStudio`), con lo stato della fila della pagina:
- * il cassetto non chiede niente da sé. «Chiudi» in alto a destra.
+ * il cassetto non chiede niente da sé. La crocetta in alto a destra, come nelle guide.
  */
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Hourglass, X } from 'lucide-vue-next';
 import SeiMesiDelloStudio from '@/components/gestionale/seiMesi/SeiMesiDelloStudio.vue';
 import { DESCRIZIONE_CASSETTO, titoloDelCassetto, type StatoDelloStudio } from '@/lib/gestionale/debiti/seiMesiDelloStudio';
+import { CROCETTA } from '@/lib/finestre/pulsanti';
 
 defineProps<{ open: boolean; stato: StatoDelloStudio; condominio: string | null }>();
 defineEmits<{ (e: 'update:open', aperto: boolean): void; (e: 'riprova'): void }>();
@@ -28,10 +29,7 @@ defineEmits<{ (e: 'update:open', aperto: boolean): void; (e: 'riprova'): void }>
                         <div class="shrink-0 rounded-lg bg-amber-100 p-1.5 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300"><Hourglass class="h-4 w-4" /></div>
                         <SheetTitle class="text-lg font-bold text-slate-900 dark:text-white">{{ titoloDelCassetto(condominio) }}</SheetTitle>
                     </div>
-                    <SheetClose data-testid="chiudi-cassetto"
-                        class="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-bold text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200">
-                        <X class="h-4 w-4" /> Chiudi
-                    </SheetClose>
+                    <SheetClose data-testid="chiudi-cassetto" :class="CROCETTA"><X class="size-4" aria-hidden="true" /><span class="sr-only">Chiudi</span></SheetClose>
                 </div>
                 <SheetDescription class="mt-1.5 text-sm text-slate-500 dark:text-slate-400">{{ DESCRIZIONE_CASSETTO }}</SheetDescription>
             </SheetHeader>

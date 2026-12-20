@@ -4,13 +4,13 @@
 // @vitest-environment jsdom
 
 /**
- * La pagina dei debiti pregressi di un fornitore (Coda 409 e Coda 402).
+ * La pagina dei debiti pregressi di un fornitore (Coda 409 e Coda 402; nella grafica nuova dalla decisione 947).
  *
- * - «Elimina» chiama la rotta `admin.fornitori.situazione-debitoria.destroy` con i parametri che la rotta dichiara: in
+ * - «Togli il debito», dal menu «…» della riga e dopo la conferma, chiama la rotta `admin.fornitori.situazione-debitoria.destroy` con i parametri che la rotta dichiara: in
  *   `routes/admin.php` la risorsa `fornitori.situazione-debitoria` chiama il debito `saldo` (`->parameters([...])`), e la
  *   pagina glielo passa con quel nome. Il test legge i nomi dal file delle rotte e risolve l'indirizzo come Ziggy: un
  *   parametro che la rotta richiede e la pagina non manda è un errore, e il pulsante non parte.
- * - «Aggiungi pendenza» e «Elimina» chiedono «Modifica anagrafiche», il permesso con cui `FornitorePolicy::update` apre le
+ * - «Aggiungi debito» e il menu «…» della riga chiedono «Modifica anagrafiche», il permesso con cui `FornitorePolicy::update` apre le
  *   due rotte (`store` e `destroy`): chi ha la sola consultazione non li vede. I ruoli di serie hanno il permesso.
  *
  * Le traduzioni non sono caricate: `trans()` restituisce la chiave.
@@ -58,18 +58,28 @@ const FornitoreSituazioneDebitoria = (await import('./FornitoreSituazioneDebitor
 
 const passa = { template: '<div><slot /></div>' };
 
+/** La conferma: «Togli il debito» la apre; `conferma` e `annulla` sono i due pulsanti. */
+const Conferma = {
+    props: ['modelValue', 'title', 'description', 'confirmText'],
+    emits: ['update:modelValue', 'confirm'],
+    // Come `AlertDialogAction` di reka-ui: il pulsante chiude la finestra **prima** di dire «confermato».
+    template: `<div v-if="modelValue" class="conferma"><button class="conferma-si" @click="$emit('update:modelValue', false); $emit('confirm')">{{ confirmText }}</button>
+        <button class="conferma-no" @click="$emit('update:modelValue', false)">Annulla</button></div>`,
+};
+
 function monta() {
     return mount(FornitoreSituazioneDebitoria, {
         props: {
             fornitore: { id: 9, ragione_sociale: "Idraulica D'Àngelo S.r.l." } as never,
             debiti: [{ id: 5, condominio: 'Condominio Aurora', esercizio: '2026', descrizione: 'Fattura idraulico 2025', importo: 38000, data_inserimento: '01/10/2026' }],
-            condomini: [{ id: 3, nome: 'Condominio Aurora' }],
         },
         global: {
             mocks: { route },
             stubs: {
-                AppLayout: passa, FornitoreLayout: passa, MoneyInput: true,
-                PageHeaderGuide: { template: '<div><slot name="actions" /></div>' },
+                AppLayout: passa, FornitoreLayout: passa, TestaSchedaFornitore: passa, GuidaSchedaFornitore: true, FinestraDebitoPregresso: true,
+                ConfirmDialog: Conferma,
+                DropdownMenu: passa, DropdownMenuTrigger: passa, DropdownMenuContent: passa,
+                DropdownMenuItem: { emits: ['select'], template: '<button class="voce" @click="$emit(\'select\')"><slot /></button>' },
             },
         },
     });
@@ -77,8 +87,8 @@ function monta() {
 
 function comandi(pagina: ReturnType<typeof monta>) {
     return {
-        aggiungi: pagina.findAll('button').filter((b) => b.text().includes('Aggiungi pendenza')),
-        elimina: pagina.findAll('tbody tr').flatMap((riga) => riga.findAll('button')),
+        aggiungi: pagina.findAll('[data-azione="aggiungi-debito"]'),
+        elimina: pagina.findAll('[data-riga-debito] [data-azione="togli-debito"]'),
     };
 }
 
@@ -88,7 +98,6 @@ beforeEach(() => {
     route.mockClear();
     vi.spyOn(router, 'delete').mockImplementation(() => undefined as never);
     vi.mocked(router.delete).mockClear();
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
 });
 
 describe('FornitoreSituazioneDebitoria — «Elimina» passa alla rotta i parametri che la rotta dichiara (Coda 409)', () => {
@@ -96,11 +105,16 @@ describe('FornitoreSituazioneDebitoria — «Elimina» passa alla rotta i parame
         expect(PARAMETRI).toEqual(['fornitore', 'saldo']);
     });
 
-    test('«Elimina» chiama la rotta con tutti i parametri per nome e il debito è quello della riga', () => {
-        const elimina = comandi(monta()).elimina;
+    test('«Togli il debito» chiede conferma, poi chiama la rotta con tutti i parametri per nome e il debito è quello della riga', async () => {
+        const pagina = monta();
+        const elimina = comandi(pagina).elimina;
         expect(elimina).toHaveLength(1);
 
-        elimina[0].trigger('click');
+        await elimina[0].trigger('click');
+        expect(router.delete, 'prima della conferma non parte').not.toHaveBeenCalled();
+        expect(pagina.get('.conferma').exists()).toBe(true);
+
+        await pagina.get('.conferma-si').trigger('click');
 
         const chiamata = route.mock.calls.find(([nome]) => nome === 'admin.fornitori.situazione-debitoria.destroy')!;
         expect(chiamata, 'la pagina chiama la rotta').toBeDefined();
@@ -109,12 +123,24 @@ describe('FornitoreSituazioneDebitoria — «Elimina» passa alla rotta i parame
         expect(vi.mocked(router.delete).mock.calls[0][0]).toBe('/admin.fornitori.situazione-debitoria.destroy/9/5');
     });
 
-    test('senza la conferma non parte niente', () => {
-        vi.mocked(window.confirm).mockReturnValue(false);
+    test('con «Annulla» nella conferma non parte niente', async () => {
+        const pagina = monta();
 
-        comandi(monta()).elimina[0].trigger('click');
+        await comandi(pagina).elimina[0].trigger('click');
+        await pagina.get('.conferma-no').trigger('click');
 
+        expect(pagina.find('.conferma').exists()).toBe(false);
         expect(router.delete).not.toHaveBeenCalled();
+    });
+
+    test('il totale è la somma dei debiti, in euro', () => {
+        expect(monta().get('[data-totale-debiti]').text()).toBe('€\u00A0380,00');
+    });
+
+    test('la barra non ha «Come si legge»: la spiegazione si apre dalla Guida della testa (decisione 1004)', () => {
+        const pagina = monta();
+        expect(pagina.find('[data-azione="come-si-legge"]').exists()).toBe(false);
+        expect(pagina.text()).not.toContain('Come si legge');
     });
 });
 
@@ -123,7 +149,7 @@ describe('FornitoreSituazioneDebitoria — i comandi chiedono il permesso delle 
         ['il collaboratore di serie', 'collaboratore', ['Accesso pannello amministratore', 'Visualizza anagrafiche', 'Crea anagrafiche', 'Modifica anagrafiche']],
         ['l\'amministratore', 'amministratore', ['Accesso pannello amministratore', 'Visualizza anagrafiche', 'Crea anagrafiche', 'Modifica anagrafiche', 'Elimina anagrafiche']],
         ['«Modifica anagrafiche» da solo', 'Su misura', ['Accesso pannello amministratore', 'Modifica anagrafiche']],
-    ])('con %s «Aggiungi pendenza» e «Elimina» ci sono', (_chi, ruolo, permessi) => {
+    ])('con %s «Aggiungi debito» e «Togli il debito» ci sono', (_chi, ruolo, permessi) => {
         chiGuarda.ruoli = [ruolo];
         chiGuarda.permessi = permessi;
         const { aggiungi, elimina } = comandi(monta());
@@ -136,7 +162,7 @@ describe('FornitoreSituazioneDebitoria — i comandi chiedono il permesso delle 
         ['la sola consultazione', ['Accesso pannello amministratore', 'Visualizza anagrafiche']],
         ['«Crea anagrafiche» senza «Modifica anagrafiche»', ['Accesso pannello amministratore', 'Visualizza anagrafiche', 'Crea anagrafiche']],
         ['«Modifica utenti» e «Crea utenti»', ['Accesso pannello amministratore', 'Visualizza anagrafiche', 'Modifica utenti', 'Crea utenti']],
-    ])('con %s «Aggiungi pendenza» e «Elimina» non ci sono', (_caso, permessi) => {
+    ])('con %s «Aggiungi debito» e «Togli il debito» non ci sono', (_caso, permessi) => {
         chiGuarda.ruoli = ['Su misura'];
         chiGuarda.permessi = permessi;
         const { aggiungi, elimina } = comandi(monta());

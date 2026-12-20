@@ -61,8 +61,8 @@ const cassettoAperto = ref(false);
                 <h3 class="text-xs font-bold uppercase tracking-widest text-slate-500">Saldo previsto</h3>
                 <TooltipProvider>
                     <Tooltip>
-                        <TooltipTrigger aria-label="Che cosa dice il grafico"><Info class="w-3.5 h-3.5 text-slate-300 hover:text-primary cursor-help" /></TooltipTrigger>
-                        <TooltipContent side="bottom" class="max-w-xs">
+                        <TooltipTrigger aria-label="Che cosa dice il grafico"><Info class="h-3.5 w-3.5 cursor-help text-muted-foreground transition-colors hover:text-foreground" /></TooltipTrigger>
+                        <TooltipContent side="bottom">
                             <p class="text-xs">Ogni gradino è un giorno: il saldo a fine giornata. «Senza le rate» conta solo le fatture e i movimenti già registrati; «Con le rate
                                 in scadenza» anche le rate che scadono nei 30 giorni, al loro giorno; «Se pagano tutti» anche quelle già scadute, da oggi. Per esempio: con
                                 € 1.462,03 oggi e € 3.830,80 di fatture il 20/11, senza le rate il saldo va sotto zero il 20/11; se il 30/11 scadono € 2.400,00 di rate, con le

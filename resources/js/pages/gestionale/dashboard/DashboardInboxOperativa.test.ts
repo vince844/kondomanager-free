@@ -165,7 +165,7 @@ describe('le schede «Tutte», «Scadute», «In arrivo»', () => {
         // Nella testata, nella stessa fila del titolo: a destra da sm in su, sotto al telefono, larghe quanto la card.
         expect(testata.contains(gruppo)).toBe(true);
         const fila = gruppo.parentElement as HTMLElement;
-        expect(pulito(fila.textContent)).toContain('Inbox operativa');
+        expect(pulito(fila.textContent)).toContain('Da fare');
         expect(fila.className).toContain('flex-col');
         expect(fila.className).toContain('sm:flex-row');
         expect(gruppo.className).toContain('w-full');

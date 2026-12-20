@@ -63,6 +63,8 @@ class ImpostazioniStampeController extends Controller
                 'codice_fiscale' => (string) $settings->studio_codice_fiscale,
                 'sito'           => (string) $settings->studio_sito,
             ],
+            // Decisione 966: indirizzo, telefono ed email dello studio nella pagina iniziale, per chi non è entrato.
+            'studio_recapiti_pubblici' => (bool) $settings->studio_recapiti_pubblici,
             // Le carte dello studio, chi le usa, la carta di ogni gruppo di documenti (nullo: la predefinita, anche per una carta che non c'è più). Una
             // carta con il file della carta intestata (anche tornata a campi) dice il tipo del file, le pagine, i margini e, se è con la carta intestata e
             // il file non si legge, perché le stampe escono a campi.
@@ -171,6 +173,9 @@ class ImpostazioniStampeController extends Controller
                     $valore = trim((string) ($validated[$campo] ?? ''));
                     $settings->{$campo} = $valore === '' ? null : $valore;
                 }
+            }
+            if ($request->has('studio_recapiti_pubblici')) {
+                $settings->studio_recapiti_pubblici = (bool) ($validated['studio_recapiti_pubblici'] ?? false);
             }
 
             // Il file nuovo si salva prima di cancellare il vecchio, e il vecchio si cancella solo dopo che le impostazioni sono salvate: se

@@ -214,6 +214,9 @@ it('la frase della chiave c\'è nelle quattro lingue', function (string $lingua)
 
 it('Coda 760 (1) — la pagina della verifica in due passaggi del profilo si apre anche con codici che non si leggono', function () {
     $utente = utenteConDueFattoriCifrati(chiaveDiPrima());
+    // Dalla 1.13.0-beta.5 la pagina è dello studio: un account senza ruolo è del portale e va al suo profilo (`portale.rimanda`). Qui l'account è di
+    // una collaboratrice.
+    $utente->assignRole(Role::COLLABORATORE->value);
 
     $this->actingAs($utente)->withSession(['auth.password_confirmed_at' => time()])->get(route('two-factor.show'))
         ->assertOk()

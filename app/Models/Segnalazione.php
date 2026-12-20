@@ -46,6 +46,8 @@ class Segnalazione extends Model implements Commentable
         'commenti_moderati',
         'allegati_accesso',
         'allegati_moderati',
+        // «Dove» (1.13.0-beta.5, tappa 12, M1): la parte del palazzo, dall'elenco fisso del portale.
+        'dove',
     ];
 
     protected $casts = [
@@ -53,7 +55,36 @@ class Segnalazione extends Model implements Commentable
         'commenti_moderati' => 'boolean',
         'allegati_moderati' => 'boolean',
         'assegnata_il' => 'datetime',
+        'presa_in_carico_il' => 'datetime',
+        'chiusa_il' => 'datetime',
     ];
+
+    /**
+     * I giorni dello stato, quando lo stato cambia (decisione 1488). «In lavorazione»: la presa in carico, se non c'era già (tornare in lavorazione da
+     * chiusa tiene la prima), e la chiusura tolta. «Chiusa»: il giorno della chiusura, ogni volta (richiusa dopo una riapertura è il giorno nuovo).
+     * «Aperta»: tutti e due tolti, perché il percorso riparte. Una segnalazione nata già in lavorazione o chiusa (lo studio la scrive così) ha il giorno
+     * della nascita. Lo stato che non cambia non tocca niente: le segnalazioni di prima della migrazione restano senza giorni.
+     */
+    public function segnaIGiorniDelloStato(): void
+    {
+        if (! $this->isDirty('stato') && $this->exists) {
+            return;
+        }
+        $adesso = now();
+        switch ($this->stato) {
+            case 'in lavorazione':
+                $this->presa_in_carico_il ??= $adesso;
+                $this->chiusa_il = null;
+                break;
+            case 'chiusa':
+                $this->chiusa_il = $adesso;
+                break;
+            case 'aperta':
+                $this->presa_in_carico_il = null;
+                $this->chiusa_il = null;
+                break;
+        }
+    }
 
     protected static function booted(): void
     {
@@ -68,6 +99,11 @@ class Segnalazione extends Model implements Commentable
                 $segnalazione->allegati_moderati = app(\App\Settings\GeneralSettings::class)->allegati_moderati_di_serie;
             }
         });
+
+        // Il giorno di «Presa in carico» e di «Chiusa» (decisione 1488), che il portale mostra in «Com'è andata»: li scrive il modello quando lo stato
+        // cambia, da qualunque strada (la modifica, le azioni veloci, quelle in blocco, l'assegnazione, il ripristino dal registro). La regola è in
+        // `segnaIGiorniDelloStato()`, e solo lì.
+        static::saving(fn (self $segnalazione) => $segnalazione->segnaIGiorniDelloStato());
 
         static::deleting(function (self $segnalazione) {
             app(\App\Services\Allegati\AllegatoService::class)->preparaPuliziaPerElemento($segnalazione);

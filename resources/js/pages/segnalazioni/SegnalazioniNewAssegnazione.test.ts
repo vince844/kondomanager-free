@@ -19,7 +19,7 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { flushPromises, shallowMount, type VueWrapper } from '@vue/test-utils';
 import { router } from '@inertiajs/core';
-import vSelect from 'vue-select';
+import MenuFiltroSelect from '@/components/MenuFiltroSelect.vue';
 
 vi.mock('@inertiajs/vue3', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@inertiajs/vue3')>()),
@@ -45,7 +45,7 @@ function monta(altreProps: Record<string, unknown> = { assegnazione }) {
 
 type Stato = { form: Record<string, unknown>; submit: () => void };
 const stato = (w: VueWrapper) => (w.vm as unknown as { $: { setupState: Stato } }).$.setupState;
-const tendina = (w: VueWrapper) => w.findAllComponents(vSelect).find((c) => c.attributes('id') === 'assigned_to');
+const tendina = (w: VueWrapper) => w.findAllComponents(MenuFiltroSelect).find((c) => c.props('id') === 'assigned_to');
 const campo = (w: VueWrapper) => w.find('form [data-campo="assegnata-a"]');
 
 /** Preme «Salva» e restituisce ciò che parte: l'indirizzo e i campi. */
@@ -89,11 +89,12 @@ describe('SegnalazioniNew — «Assegnata a»', () => {
 
         expect(campo(w).exists()).toBe(true);
         expect(campo(w).text()).toContain('segnalazioni.assignment.label');
-        expect(campo(w).find('#assigned_to').exists()).toBe(true);
-        expect(tendina(w)!.props('options')).toEqual(assegnazione.assegnabili);
-        expect(tendina(w)!.props('label')).toBe('name');
+        expect(tendina(w)).toBeDefined();
+        expect(tendina(w)!.props('options')).toEqual([
+            { value: '9', label: 'Elena Studio' },
+            { value: '1', label: 'Studio Bianchi' },
+        ]);
         expect(tendina(w)!.props('modelValue')).toBeNull();
-        expect((tendina(w)!.props('reduce') as (p: unknown) => unknown)({ id: 9, name: 'Elena Studio' })).toBe(9);
     });
 
     test('sta dopo la priorità e prima della visibilità, largo un terzo della riga come loro', async () => {
@@ -112,7 +113,7 @@ describe('SegnalazioniNew — «Assegnata a»', () => {
         const w = monta();
         await flushPromises();
 
-        tendina(w)!.vm.$emit('update:modelValue', 9);
+        tendina(w)!.vm.$emit('update:modelValue', '9');
         await flushPromises();
 
         const { indirizzo, campi } = salva(w);

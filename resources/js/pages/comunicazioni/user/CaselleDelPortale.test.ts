@@ -10,6 +10,9 @@
  * due caselle scambiati: togliendo la spunta un condòmino rendeva pubblica a tutto il palazzo la sua comunicazione privata, perché il controller,
  * con `is_private` falso, stacca l'autore (`ComunicazioneController::update`). Nel modulo nuovo la casella «In evidenza» aveva l'id di «Privata», e
  * la sua etichetta non la accendeva. Le pagine si leggono come testo: il difetto è nel collegamento fra la casella e la sua etichetta.
+ *
+ * Dal 19/12/2026 (decisione 1547 (3)) i moduli hanno la forma di quelli dello studio: la casella è un interruttore (`Switch`) con l'etichetta
+ * davanti, e l'etichetta porta il titolo e la spiegazione. Le regole restano le stesse, per l'una e per l'altra forma.
  */
 
 import { readFileSync } from 'node:fs';
@@ -18,16 +21,28 @@ import { describe, expect, test } from 'vitest';
 
 type Casella = { modello: string; id: string | null; per: string | null; chiavi: string[] };
 
-/** Le caselle di una pagina seguite dalla loro etichetta: il campo del modulo, l'id, il `for` dell'etichetta e le chiavi dei testi dentro l'etichetta. */
+/**
+ * Le caselle di una pagina con la loro etichetta: il campo del modulo, l'id, il `for` dell'etichetta e le chiavi dei testi dentro l'etichetta.
+ * Due forme: la casella seguita dalla sua etichetta (`<Checkbox/>` e `<label>`), o l'etichetta seguita dal suo interruttore (`<label>` e
+ * `<Switch/>`, come nei moduli dello studio). Un'etichetta non ne attraversa un'altra.
+ */
 function caselle(pagina: string): Casella[] {
     const sorgente = readFileSync(fileURLToPath(new URL(`../../${pagina}`, import.meta.url)), 'utf8');
-
-    return [...sorgente.matchAll(/<Checkbox\b([\s\S]*?)\/>\s*<label\b([^>]*)>([\s\S]*?)<\/label>/g)].map(([, attributi, etichetta, dentro]) => ({
+    const casella = (attributi: string, etichetta: string, dentro: string): Casella => ({
         modello: /v-model="form\.(\w+)"/.exec(attributi)?.[1] ?? '',
         id: /\bid="([^"]+)"/.exec(attributi)?.[1] ?? null,
         per: /\bfor="([^"]+)"/.exec(etichetta)?.[1] ?? null,
         chiavi: [...dentro.matchAll(/trans\('([^']+)'\)/g)].map((k) => k[1]),
-    }));
+    });
+
+    return [
+        ...[...sorgente.matchAll(/<Checkbox\b([\s\S]*?)\/>\s*<label\b([^>]*)>([\s\S]*?)<\/label>/g)].map(([, attributi, etichetta, dentro]) =>
+            casella(attributi, etichetta, dentro),
+        ),
+        ...[...sorgente.matchAll(/<label\b([^>]*)>((?:(?!<label\b)[\s\S])*?)<\/label>\s*<Switch\b([\s\S]*?)\/>/g)].map(([, etichetta, dentro, attributi]) =>
+            casella(attributi, etichetta, dentro),
+        ),
+    ];
 }
 
 const PAGINE = ['comunicazioni/user/ComunicazioniEdit.vue', 'comunicazioni/user/ComunicazioniNew.vue', 'segnalazioni/user/SegnalazioniEdit.vue'];
@@ -48,7 +63,8 @@ describe('le caselle dei moduli del portale', () => {
             const trovate = caselle(pagina);
             const privata = trovate.find((c) => c.modello === 'is_private');
 
-            expect(privata?.chiavi).toEqual(['comunicazioni.label.private', 'comunicazioni.label.private', 'comunicazioni.tooltip.private']);
+            // Dal 05/12/2026 (decisione 1034) la spiegazione è il suggerimento della «i», senza il titolo che ripeteva l'etichetta.
+            expect(privata?.chiavi).toEqual(['comunicazioni.label.private', 'comunicazioni.tooltip.private']);
             expect(trovate.flatMap((c) => c.chiavi)).not.toContain('comunicazioni.label.comments');
         },
     );

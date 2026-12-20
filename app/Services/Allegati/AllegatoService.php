@@ -28,6 +28,7 @@ final class AllegatoService
         private readonly ArchivioDocumenti $archivio,
         private readonly AllegatoEventoService $eventoService,
         private readonly AllegatoNotificationService $notificationService,
+        private readonly CardElencoAllegati $cardElenco,
     ) {}
 
     /**
@@ -391,13 +392,8 @@ final class AllegatoService
                 }
             });
 
-        if (! empty($filtri['stato'])) {
-            if ($filtri['stato'] === 'in_attesa') {
-                $query->where(fn (Builder $q) => $q->where('is_approved', false)->orWhere('is_published', false));
-            } elseif ($filtri['stato'] === 'pubblicato') {
-                $query->where('is_published', true)->where('is_approved', true);
-            }
-        }
+        // La linguetta (decisione 971), con i valori dei collegamenti di prima: `in_attesa` e `pubblicato`.
+        $this->cardElenco->applicaStato($query, isset($filtri['stato']) ? (string) $filtri['stato'] : null);
 
         if (! empty($filtri['tipo'])) {
             if ($filtri['tipo'] === 'segnalazioni') {
@@ -435,11 +431,19 @@ final class AllegatoService
         }
 
         if (! empty($filtri['dal']) && is_string($filtri['dal']) && strtotime($filtri['dal']) !== false) {
-            $query->whereDate('created_at', '>=', $filtri['dal']);
+            $query->where('created_at', '>=', DateHelper::inizioDelGiorno($filtri['dal']));
         }
 
         if (! empty($filtri['al']) && is_string($filtri['al']) && strtotime($filtri['al']) !== false) {
-            $query->whereDate('created_at', '<=', $filtri['al']);
+            $query->where('created_at', '<', DateHelper::inizioDelGiorno($filtri['al'], 1));
+        }
+
+        // La pagina nuova (decisione 940): la ricerca, una card, le voci del menu «Filtri» e, per lo ZIP, gli allegati scelti.
+        $this->cardElenco->applicaRicerca($query, isset($filtri['cerca']) ? (string) $filtri['cerca'] : null);
+        $this->cardElenco->applicaCard($query, isset($filtri['card']) ? (string) $filtri['card'] : null);
+        $this->cardElenco->applicaFiltri($query, array_values(array_map('strval', (array) ($filtri['filtri'] ?? []))));
+        if (! empty($filtri['ids']) && is_array($filtri['ids'])) {
+            $query->whereIn('documenti.id', array_map('intval', $filtri['ids']));
         }
 
         return $query;

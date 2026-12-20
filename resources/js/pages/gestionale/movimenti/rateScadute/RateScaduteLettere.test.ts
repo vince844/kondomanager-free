@@ -83,7 +83,7 @@ describe('le lettere nell\'elenco', () => {
         expect(t).toContain('poi: Diffida in coda dal 18/03/2026');
         expect(pulito(w!.get('[data-testid="lettere-da-riprovare"]').text())).toContain('2 lettere per email non sono partite.');
         expect(pulito(w!.get('[data-testid="lettere-in-coda"]').text())).toBe('1 lettera per email è in coda da più di un\'ora: non è ancora partita. Di solito vuol '
-            + 'dire che il pianificatore non gira: la dashboard lo dice, con che cosa fare. Dopo 3 giorni non partono più da sole: si fermano e decidi tu nell\'Action inbox.');
+            + 'dire che il pianificatore non gira: la dashboard lo dice, con che cosa fare. Dopo 3 giorni non partono più da sole: si fermano e decidi tu in «Da fare».');
         expect(w!.find('[data-testid="lettere-ferme"]').exists()).toBe(false);
         // Le email partono mentre la pagina aspetta: il pianificatore non c'entra.
         expect(pulito(monta({ email_subito: true }).get('[data-testid="lettere-in-coda"]').text())).toBe('1 lettera per email è in coda da più di un\'ora: non è ancora '
@@ -97,7 +97,7 @@ describe('le lettere nell\'elenco', () => {
         monta({ lettere_in_coda_da_tempo: 0, lettere_ferme: { quante: 2, dal: '2026-11-30', url: '/admin/inbox?condominio_id=3&email_ferme=3' } });
         expect(w!.find('[data-testid="lettere-in-coda"]').exists()).toBe(false);
         const ferme = w!.get('[data-testid="lettere-ferme"]');
-        expect(pulito(ferme.text())).toBe('2 lettere per email sono ferme dal 30/11: decidi nell\'Action inbox');
+        expect(pulito(ferme.text())).toBe('2 lettere per email sono ferme dal 30/11: decidi in «Da fare»');
         expect(ferme.get('a').attributes('href')).toBe('/admin/inbox?condominio_id=3&email_ferme=3');
     });
 
