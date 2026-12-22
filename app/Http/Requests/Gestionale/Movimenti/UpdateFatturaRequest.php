@@ -101,8 +101,8 @@ class UpdateFatturaRequest extends FormRequest
             'dati_extra.fiscal.conferma_codice_tributo_mancante' => 'nullable|boolean',
 
             'righe'                      => 'required|array|min:1',
-            // Fino a 1000 caratteri, come la riga della fattura elettronica (Coda 1093).
-            'righe.*.descrizione'        => 'required|string|max:1000',
+            // Fino a 1000 caratteri, come la riga della fattura elettronica (Coda 1093); oltre, il rifiuto dice quanti ne ha (Coda 1111).
+            'righe.*.descrizione'        => StoreFatturaRequest::regolaCausaleRiga(),
             'righe.*.importo_imponibile' => 'required|numeric',
             'righe.*.aliquota_iva'       => 'required|numeric|min:0|max:100',
             'righe.*.conto_id'           => PerimetroFattura::regolaVoce($condominioId),
@@ -150,7 +150,6 @@ class UpdateFatturaRequest extends FormRequest
             'esercizio_id.integer' => 'La fattura si sposta solo nell\'esercizio in corso o in quello terminato: un esercizio approvato o bloccato non riceve più fatture.',
             'righe.required'                          => 'Devi inserire almeno una voce di spesa.',
             'righe.*.descrizione.required'            => 'La causale della riga è obbligatoria.',
-            'righe.*.descrizione.max'                 => 'La causale della riga può avere al massimo 1.000 caratteri.',
             'righe.*.importo_imponibile.required'     => "L'importo è obbligatorio.",
             'righe.*.importo_imponibile.numeric'      => "L'importo deve essere un numero.",
             'righe.*.importo_imponibile.min'          => "Su una nota di credito l'importo di riga non può essere negativo: "

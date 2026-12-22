@@ -1,0 +1,157 @@
+[
+  {
+    "caso": "serie",
+    "nome": "Mario Rossi",
+    "interni": [
+      "8",
+      "12"
+    ],
+    "sigle": [
+      "1",
+      "R3"
+    ],
+    "atteso": "Mario Rossi, int. 8 e 12, rate 1 e R3"
+  },
+  {
+    "caso": "una rata",
+    "nome": "Mario Rossi",
+    "interni": [
+      "8"
+    ],
+    "sigle": [
+      "F2"
+    ],
+    "atteso": "Mario Rossi, int. 8, rata F2"
+  },
+  {
+    "caso": "senza interni",
+    "nome": "Mario Rossi",
+    "interni": [],
+    "sigle": [
+      "1",
+      "R3"
+    ],
+    "atteso": "Mario Rossi, rate 1 e R3"
+  },
+  {
+    "caso": "tre interni",
+    "nome": "Mario Rossi",
+    "interni": [
+      "1",
+      "2",
+      "3"
+    ],
+    "sigle": [
+      "1"
+    ],
+    "atteso": "Mario Rossi, int. 1, 2 e 3, rata 1"
+  },
+  {
+    "caso": "inizio gestione",
+    "nome": "Anna Bianchi",
+    "interni": [
+      "3"
+    ],
+    "sigle": [
+      "situazione a inizio gestione"
+    ],
+    "atteso": "Anna Bianchi, int. 3, rata situazione a inizio gestione"
+  },
+  {
+    "caso": "nome con spazi",
+    "nome": "  Anna Bianchi ",
+    "interni": [
+      "3"
+    ],
+    "sigle": [
+      "1",
+      "2"
+    ],
+    "atteso": "Anna Bianchi, int. 3, rate 1 e 2"
+  },
+  {
+    "caso": "spazi del server: il non separabile resta, il carattere nullo no",
+    "nome": "\u0000Anna Bianchi\u00a0",
+    "interni": [
+      "3"
+    ],
+    "sigle": [
+      "1"
+    ],
+    "atteso": "Anna Bianchi\u00a0, int. 3, rata 1"
+  },
+  {
+    "caso": "troppe rate: e altre N",
+    "nome": "Mario Rossi Bianchi Verdi Neri Gialli Rosa Celeste Azzurri Bianchissimi",
+    "interni": [
+      "8",
+      "12",
+      "14",
+      "15"
+    ],
+    "sigle": [
+      "101",
+      "102",
+      "103",
+      "104",
+      "105",
+      "106",
+      "107",
+      "108",
+      "109"
+    ],
+    "atteso": "Mario Rossi Bianchi Verdi Neri Gialli Rosa Celeste Azzurri Bianchissimi, int. 8, 12, 14 e 15, rate 101, 102, 103, 104, 105, 106 e altre 3"
+  },
+  {
+    "caso": "troppe rate, l'ultima lunga: e un'altra",
+    "nome": "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX",
+    "interni": [
+      "8"
+    ],
+    "sigle": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "7",
+      "8",
+      "9",
+      "10",
+      "11",
+      "12",
+      "13",
+      "14",
+      "15",
+      "situazione a inizio gestione"
+    ],
+    "atteso": "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX, int. 8, rate 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 e un'altra"
+  },
+  {
+    "caso": "nome lunghissimo: si tronca a 140",
+    "nome": "Cognome Cognome Cognome Cognome Cognome Cognome Cognome Cognome Cognome Cognome Cognome Cognome Cognome Cognome Cognome Cognome Cognome Cognome Cognome Cognome ",
+    "interni": [
+      "8"
+    ],
+    "sigle": [
+      "1",
+      "2",
+      "3"
+    ],
+    "atteso": "Cognome Cognome Cognome Cognome Cognome Cognome Cognome Cognome Cognome Cognome Cognome Cognome Cognome Cognome Cognome Cognome Cognome Cogn"
+  },
+  {
+    "caso": "accenti: si contano le lettere",
+    "nome": "Niccolò Perché Città",
+    "interni": [
+      "8",
+      "12"
+    ],
+    "sigle": [
+      "1",
+      "R3"
+    ],
+    "atteso": "Niccolò Perché Città, int. 8 e 12, rate 1 e R3"
+  }
+]

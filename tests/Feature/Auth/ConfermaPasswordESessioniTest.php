@@ -9,7 +9,7 @@
  *
  * ## Perché questo file esiste
  *
- * La 2FA (attivarla, disattivarla, leggere e rigenerare i codici di recupero), il
+ * La 2FA (attivarla, disattivarla, rigenerare i codici di recupero), il
  * cambio dell'email, lo scarico del backup, la password dei backup e la posta in
  * uscita chiedono la password ridigitata da non più di 15 minuti (decisione 127.7); il
  * login non vale come conferma. Il cambio dell'email dal profilo sta nello stesso
@@ -82,15 +82,16 @@ function backupCompletato(): Backup
 
 // ─── La 2FA ──────────────────────────────────────────────────────────────────
 
-it('Coda 261 — la pagina della 2FA, che mostra i codici di recupero, chiede la password', function () {
+it('Coda 261 — la pagina della 2FA, che avvia l\'attivazione, chiede la password', function () {
     $this->actingAs($this->conDueFattori)
         ->get(route('two-factor.show'))
         ->assertRedirect(route('password.confirm'));
 
+    // Coda 1184: la pagina dice quanti codici di recupero restano, non quali.
     $this->actingAs($this->conDueFattori)->withSession(confermataDa(60))
         ->get(route('two-factor.show'))
         ->assertOk()
-        ->assertInertia(fn ($pagina) => $pagina->component('settings/TwoFactor')->where('recoveryCodes', ['recupero-uno-0001']));
+        ->assertInertia(fn ($pagina) => $pagina->component('settings/TwoFactor')->where('codiciRimasti', 1)->missing('recoveryCodes'));
 });
 
 it('Coda 261 — dopo la conferma si torna alla pagina della 2FA', function () {

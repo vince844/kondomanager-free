@@ -468,7 +468,7 @@ describe('ComunicazioniList — «Approva» in blocco col portale dei condòmini
         const conferma = await chiedi([daApprovare(201), daApprovare(202), daApprovare(203)], ACCESO);
 
         expect(conferma.props('title')).toBe('Approvi e pubblichi 3 comunicazioni?');
-        expect(conferma.props('description')).toBe("Escono subito in bacheca e partono le email dell'avviso ai destinatari, come dalla card.");
+        expect(conferma.props('description')).toBe("Escono subito in bacheca e partono le email dell'avviso ai destinatari che lo ricevono, come dalla card.");
         expect(conferma.props('confirmText')).toBe('Approva 3');
     });
 });

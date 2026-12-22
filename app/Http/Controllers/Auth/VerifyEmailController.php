@@ -24,7 +24,7 @@ class VerifyEmailController extends Controller
 
         if ($request->user()->hasVerifiedEmail()) {
 
-            return redirect()->intended(RedirectHelper::userHomeRoute() . '?verified=1');
+            return RedirectHelper::versoLaPaginaChiesta(RedirectHelper::userHomeRoute() . '?verified=1');
         }
 
         if ($request->user()->markEmailAsVerified()) {
@@ -33,7 +33,7 @@ class VerifyEmailController extends Controller
             event(new Verified($user));
         }
 
-        return redirect()->intended(RedirectHelper::userHomeRoute() . '?verified=1');
+        return RedirectHelper::versoLaPaginaChiesta(RedirectHelper::userHomeRoute() . '?verified=1');
 
     }
 }

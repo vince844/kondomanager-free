@@ -328,3 +328,67 @@ describe('il modo «codici»', () => {
         expect(qq('[data-codice]')).toHaveLength(8);
     });
 });
+
+describe('lasciare la pagina (Coda 1196)', () => {
+    const evento = (nome: string, persisted: boolean) => {
+        const e = new Event(nome);
+        Object.defineProperty(e, 'persisted', { value: persisted });
+        return e;
+    };
+
+    test.each(['pagehide', 'pageshow'])('con i codici a video, chi lascia la pagina e torna (%s dalla memoria) non li ritrova', async (nome) => {
+        await apri(NON_ATTIVI(true));
+        await clic('[data-azione="avanti"]');
+        await scriviIlCodice('481207');
+        expect(qq('[data-codice]')).toHaveLength(8);
+
+        // Una pagina nuova (`pageshow` senza `persisted`) non cancella niente, e nemmeno `pagehide` senza `persisted` (sotto).
+        window.dispatchEvent(evento(nome, false));
+        await aspetta();
+        expect(qq('[data-codice]')).toHaveLength(8);
+
+        window.dispatchEvent(evento(nome, true));
+        await aspetta();
+
+        expect(qq('[data-codice]')).toHaveLength(0);
+        expect(document.body.textContent).not.toContain(CODICI[0]);
+        expect(w!.emitted('update:open')?.at(-1)).toEqual([false]);
+    });
+
+    test('al telefono, copiata la chiave e passati all\'app dell\'autenticatore (`pagehide` senza `persisted`), la finestra resta com\'era', async () => {
+        await apri(NON_ATTIVI(true));
+        expect(q('[data-chiave]')).not.toBeNull();
+
+        // Sul telefono `pagehide` arriva anche quando si passa a un'altra app e la pagina non entra nella memoria del browser: la chiave serve ancora.
+        window.dispatchEvent(evento('pagehide', false));
+        await aspetta();
+
+        expect(q('[data-chiave]')).not.toBeNull();
+        expect(w!.emitted('update:open')).toBeUndefined();
+        await clic('[data-azione="avanti"]');
+        await scriviIlCodice('481207');
+        expect(qq('[data-codice]')).toHaveLength(8);
+    });
+
+    test('la chiave e il QR dell\'inquadra non restano a video', async () => {
+        await apri(NON_ATTIVI(true));
+        expect(q('[data-chiave]')).not.toBeNull();
+
+        window.dispatchEvent(evento('pagehide', true));
+        await aspetta();
+
+        expect(q('[data-chiave]')).toBeNull();
+        expect(q('img[data-campo="qr"]')).toBeNull();
+    });
+
+    test('smontata la finestra, gli ascoltatori non ci sono più', async () => {
+        await apri(NON_ATTIVI(true));
+        const finestra = w!;
+        finestra.unmount();
+        w = null;
+
+        window.dispatchEvent(evento('pagehide', true));
+        window.dispatchEvent(evento('pageshow', true));
+        expect(finestra.emitted('update:open')).toBeUndefined();
+    });
+});

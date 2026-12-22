@@ -86,7 +86,7 @@ describe('SegnalazioniEdit — la riga sotto la tendina «Pubblicata» (decision
         expect(chiamata[1]).toEqual({
             subject: "Muffa nell'angolo della camera «nord»", description: "Prima riga\nseconda riga",
             priority: 'urgente', stato: 'in lavorazione', condominio_id: 3, can_comment: false, is_featured: true,
-            is_published: false, anagrafiche: [], is_approved: false, avvisa_destinatari: false,
+            is_published: false, anagrafiche: [], is_approved: false, avvisa_destinatari: false, dove: null, dove_altro: '',
         });
     });
 });
@@ -148,7 +148,7 @@ describe('SegnalazioniEdit — un destinatario che non è più nel palazzo', () 
         expect(vi.mocked(router.put).mock.calls.at(-1)![1]).toEqual({
             subject: "Muffa nell'angolo della camera «nord»", description: "Prima riga\nseconda riga",
             priority: 'urgente', stato: 'in lavorazione', condominio_id: 3, can_comment: false, is_featured: true,
-            is_published: true, anagrafiche: [41, 42], is_approved: true, avvisa_destinatari: false,
+            is_published: true, anagrafiche: [41, 42], is_approved: true, avvisa_destinatari: false, dove: null, dove_altro: '',
         });
 
         await pagina.setProps({ segnalazione: segnalazione(dati) });
@@ -178,7 +178,7 @@ describe('SegnalazioniEdit — un destinatario che non è più nel palazzo', () 
         expect(vi.mocked(router.put).mock.calls.at(-1)![1]).toEqual({
             subject: "Muffa nell'angolo della camera «nord»", description: "Prima riga\nseconda riga",
             priority: 'urgente', stato: 'in lavorazione', condominio_id: 5, can_comment: false, is_featured: true,
-            is_published: true, anagrafiche: [41, 42], is_approved: true, avvisa_destinatari: false,
+            is_published: true, anagrafiche: [41, 42], is_approved: true, avvisa_destinatari: false, dove: null, dove_altro: '',
         });
     });
 });

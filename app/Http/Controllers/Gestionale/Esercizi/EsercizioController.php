@@ -361,16 +361,16 @@ class EsercizioController extends Controller
                 // decisione 1105): la frase dice dove si vedono, e non manda a cercare i saldi di un esercizio che lì non compare (Coda 1097).
                 // Senza un esercizio aperto la sezione non si apre (`SaldoInizialeController::index`), e la frase lo dice.
                 .match (true) {
-                    self::esercizioApertoPiuRecente((int) $esercizio->condominio_id) === null => ' (la sezione «Saldi Iniziali» si apre quando c\'è un esercizio aperto)',
-                    $esercizio->terminato() => ' (nella sezione «Saldi Iniziali» ' . ($saldiCondomini === 1 ? 'si vede' : 'si vedono') . ' scegliendo «' . $esercizio->nome . ', terminato»)',
-                    default => ' (la sezione «Saldi Iniziali» mostra quelli dell\'esercizio in corso e, a scelta, di un terminato)',
+                    self::esercizioApertoPiuRecente((int) $esercizio->condominio_id) === null => ' (la sezione «Saldi iniziali» si apre quando c\'è un esercizio aperto)',
+                    $esercizio->terminato() => ' (nella sezione «Saldi iniziali» ' . ($saldiCondomini === 1 ? 'si vede' : 'si vedono') . ' scegliendo «' . $esercizio->nome . ', terminato»)',
+                    default => ' (la sezione «Saldi iniziali» mostra quelli dell\'esercizio in corso e, a scelta, di un terminato)',
                 };
         }
 
         $debitiFornitori = DB::table('saldi')->where('esercizio_id', $esercizio->id)->whereNotNull('fornitore_id')->count();
         if ($debitiFornitori > 0) {
             $frasi[] = ($debitiFornitori === 1 ? '1 debito iniziale verso un fornitore' : "{$debitiFornitori} debiti iniziali verso fornitori")
-                .' (nella situazione debitoria del fornitore, non nella sezione «Saldi Iniziali»)';
+                .' (nella situazione debitoria del fornitore, non nella sezione «Saldi iniziali»)';
         }
 
         // Decisione 1139: l'origine dichiarata dei saldi di un altro esercizio (`saldi.esercizio_origine_id`). La chiave la metterebbe a null, e il saldo

@@ -72,7 +72,7 @@ it('le cifre della parte legate a un altro passaggio dell\'unità non sono la pa
     expect($voce)->not->toBeNull();
     expect($voce['cifra'])->toBe(39452)
         ->and(str_contains($voce['frase'], 'I saldi ci sono già'))->toBeFalse($voce['frase'])
-        ->and(str_contains($voce['frase'], 'registra dal Wallet i saldi legati alla successione del 1 maggio 2026'))->toBeTrue($voce['frase']);
+        ->and(str_contains($voce['frase'], 'registra in «Saldi iniziali» i saldi legati alla successione del 1 maggio 2026'))->toBeTrue($voce['frase']);
 });
 
 it('le righe legate alla successione che un altro piano della gestione ha già assorbito: il cancello non dice che ci sono già, dice dove sono e non le chiede di nuovo', function () {
@@ -90,9 +90,9 @@ it('le righe legate alla successione che un altro piano della gestione ha già a
     expect($voce)->not->toBeNull();
     expect(str_contains($voce['frase'], 'I saldi ci sono già'))->toBeFalse($voce['frase'])
         ->and(str_contains($voce['frase'], 'sono già nel piano «Conguaglio 2026», che non è ancora emesso'))->toBeTrue($voce['frase'])
-        ->and(str_contains($voce['frase'], 'Per passare la parte agli eredi registra dal Wallet'))->toBeFalse($voce['frase'])
+        ->and(str_contains($voce['frase'], 'Per passare la parte agli eredi registra in «Saldi iniziali»'))->toBeFalse($voce['frase'])
         // Che questo piano le assorba lo dice solo come esito di una strada: eliminato prima l'altro piano.
-        ->and(str_contains($voce['frase'], 'questo piano li assorbe'))->toBe(str_contains($voce['frase'], 'elimina «Conguaglio 2026» dalla sua pagina: tornano liberi nel Wallet, e questo piano li assorbe'));
+        ->and(str_contains($voce['frase'], 'questo piano li assorbe'))->toBe(str_contains($voce['frase'], 'elimina «Conguaglio 2026» dalla sua pagina: tornano fra i saldi liberi, e questo piano li assorbe'));
 });
 
 /** Una riga legata alla successione dalla porta; fallisce se è rifiutata. */
@@ -129,7 +129,7 @@ it('righe miste — Ugo e Anna con i saldi di prima, non legati, che sono la lor
     $frase = sl53yFrase($s);
 
     expect(str_contains($frase, 'I saldi ci sono già: Ugo, Anna e Bruno hanno un saldo su quella gestione e quell\'unità (quello di Bruno legato alla successione del 1 maggio 2026), e questo piano li assorbe nelle loro quote con questa generazione. Non serve registrare altro.'))->toBeTrue($frase)
-        ->and(str_contains($frase, 'registra dal Wallet'))->toBeFalse($frase)
+        ->and(str_contains($frase, 'registra in «Saldi iniziali»'))->toBeFalse($frase)
         ->and(sl53yRighe($s))->toBe([['ugo', -39452, false], ['anna', 23671, false], ['bruno', 15781, true]]);
 });
 
@@ -140,7 +140,7 @@ it('righe miste — Ugo con un riporto non legato, Anna senza niente, Bruno con 
 
     $frase = sl53yFrase($s);
 
-    expect(str_contains($frase, 'Ugo ha su quella gestione e quell\'unità saldi non legati alla successione, e il programma non sa se comprendono la parte: registra dal Wallet il saldo legato alla successione del 1 maggio 2026 che manca (€ 236,71 a debito di Anna) e, se quelli non legati non la comprendono, anche € 394,52 a credito di Ugo; il piano li assorbe alla prossima generazione. Quello di Bruno c\'è già.'))->toBeTrue($frase)
+    expect(str_contains($frase, 'Ugo ha su quella gestione e quell\'unità saldi non legati alla successione, e il programma non sa se comprendono la parte: registra in «Saldi iniziali» il saldo legato alla successione del 1 maggio 2026 che manca (€ 236,71 a debito di Anna) e, se quelli non legati non la comprendono, anche € 394,52 a credito di Ugo; il piano li assorbe alla prossima generazione. Quello di Bruno c\'è già.'))->toBeTrue($frase)
         ->and(str_contains($frase, 'a debito di Bruno'))->toBeFalse($frase);
 
     // Il riporto di Ugo non è la parte: si registrano la riga di Anna e quella di Ugo, legate.
@@ -160,8 +160,8 @@ it('una riga legata che non è la parte (Anna € 100,00 invece di € 236,71): 
 
     $frase = sl53yFrase($s);
 
-    expect(str_contains($frase, 'Per Anna il saldo legato alla successione è di € 100,00 a debito invece di € 236,71 a debito: correggilo dal Wallet. Quelli di Ugo e Bruno ci sono già.'))->toBeTrue($frase)
-        ->and(str_contains($frase, 'registra dal Wallet'))->toBeFalse($frase)
+    expect(str_contains($frase, 'Per Anna il saldo legato alla successione è di € 100,00 a debito invece di € 236,71 a debito: correggilo in «Saldi iniziali». Quelli di Ugo e Bruno ci sono già.'))->toBeTrue($frase)
+        ->and(str_contains($frase, 'registra in «Saldi iniziali»'))->toBeFalse($frase)
         ->and(str_contains($frase, 'I saldi ci sono già'))->toBeFalse($frase);
 });
 
@@ -171,6 +171,6 @@ it('senza righe legate, Ugo con un riporto e Anna e Bruno senza niente: il cance
 
     $frase = sl53yFrase($s);
 
-    expect(str_contains($frase, 'Ugo ha su quella gestione e quell\'unità saldi non legati alla successione, e il programma non sa se comprendono la parte: registra dal Wallet i saldi legati alla successione del 1 maggio 2026 che mancano (€ 236,71 a debito di Anna e € 157,81 a debito di Bruno) e, se quelli non legati non la comprendono, anche € 394,52 a credito di Ugo; il piano li assorbe alla prossima generazione.'))->toBeTrue($frase)
+    expect(str_contains($frase, 'Ugo ha su quella gestione e quell\'unità saldi non legati alla successione, e il programma non sa se comprendono la parte: registra in «Saldi iniziali» i saldi legati alla successione del 1 maggio 2026 che mancano (€ 236,71 a debito di Anna e € 157,81 a debito di Bruno) e, se quelli non legati non la comprendono, anche € 394,52 a credito di Ugo; il piano li assorbe alla prossima generazione.'))->toBeTrue($frase)
         ->and(str_contains($frase, 'se la comprendono non serve registrare altro'))->toBeFalse($frase);
 });

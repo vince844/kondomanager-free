@@ -46,6 +46,29 @@ describe('Togli da un condominio', () => {
         expect(t.fuori.map((p) => p.nome)).toEqual(['Carla Dini']);
     });
 
+    test('Coda 1125: resta anche chi lì ha ancora quote o saldi, e conta una volta sola chi ha anche unità', () => {
+        const t = anteprimaTogli(
+            [anna, bruno, carla],
+            VERDI.id,
+            [{ anagrafica_id: 11, condominio_id: VERDI.id }],
+            [
+                { anagrafica_id: 10, condominio_id: VERDI.id },
+                { anagrafica_id: 11, condominio_id: VERDI.id },
+                { anagrafica_id: 12, condominio_id: VERDI.id },
+            ],
+        );
+        expect(t.escono).toEqual([]);
+        expect(t.restano.map((p) => p.nome)).toEqual(['Bruno Conti']);
+        expect(t.conDati.map((p) => p.nome)).toEqual(['Anna Bassi']);
+        expect(t.fuori.map((p) => p.nome)).toEqual(['Carla Dini']);
+    });
+
+    test('Coda 1125: le quote o i saldi in un altro condominio non tengono nessuno qui', () => {
+        const t = anteprimaTogli([anna, bruno], VERDI.id, [], [{ anagrafica_id: 10, condominio_id: ROSSI.id }]);
+        expect(t.escono.map((p) => p.nome)).toEqual(['Anna Bassi', 'Bruno Conti']);
+        expect(t.conDati).toEqual([]);
+    });
+
     test('il menu ha solo i condomini delle persone scelte, per nome, con quante su quante', () => {
         expect(opzioniTogli([anna, bruno, carla])).toEqual([
             { value: '2', label: 'Condominio Rossi', nota: '1 di 3' },

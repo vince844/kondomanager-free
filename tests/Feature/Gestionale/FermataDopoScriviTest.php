@@ -189,7 +189,7 @@ it('successione di Ugo il 1/10 con l\'arretrato al defunto e «Scrivi»: Anna e 
         ->and(fds50CifrePerPersona($successione))->toBe([(int) $s['persone']['Ugo']->id => 9074]);
     fds50DiceLaFermata($anteprima, '€ 90,74', 'Ugo', 'Anna');
     // Gli eredi sono due: la frase del Wallet nomina anche Bruno (revisione dei test della Fase 1).
-    expect(collect(fds50Con($anteprima, '€ 90,74'))->contains(fn (string $t) => str_contains($t, 'Wallet') && str_contains($t, 'Bruno')))->toBeTrue();
+    expect(collect(fds50Con($anteprima, '€ 90,74'))->contains(fn (string $t) => str_contains($t, 'Saldi iniziali') && str_contains($t, 'Bruno')))->toBeTrue();
 });
 
 it('lo storico della vendita dopo «Scrivi» dice la fermata: € 90,74 restati a carico di Ugo', function () {
@@ -275,7 +275,7 @@ it('decisione 80 con la riga legata: Ugo ha già un saldo (€ 50,00 di riporto)
     expect(fds50CifrePerPersona($vendita))->toBe([(int) $s['persone']['Ugo']->id => 9074]);
     $conLaCifra = fds50Con($anteprima, '€ 90,74');
     expect($conLaCifra)->not->toBeEmpty()
-        ->and(collect($conLaCifra)->contains(fn (string $t) => str_contains($t, 'registra dal Wallet i saldi legati a questo passaggio, sulla stessa gestione: € 90,74 a credito di Ugo e € 90,74 a debito di Elsa')))
+        ->and(collect($conLaCifra)->contains(fn (string $t) => str_contains($t, 'registra in «Saldi iniziali» i saldi legati a questo passaggio, sulla stessa gestione: € 90,74 a credito di Ugo e € 90,74 a debito di Elsa')))
         ->toBeTrue('La frase della fermata non indica il Wallet con i saldi legati: ' . implode(' | ', $conLaCifra))
         ->and(collect($conLaCifra)->contains(fn (string $t) => str_contains($t, 'fra le parti')))
         ->toBeFalse('La frase dice ancora «fra le parti»: ' . implode(' | ', $conLaCifra));
@@ -298,7 +298,7 @@ it('decisione 80 con la riga legata, il saldo ce l\'ha chi riceve: Elsa ha già 
     expect(fds50CifrePerPersona($vendita))->toBe([(int) $s['persone']['Ugo']->id => 9074]);
     $conLaCifra = fds50Con($anteprima, '€ 90,74');
     expect($conLaCifra)->not->toBeEmpty()
-        ->and(collect($conLaCifra)->contains(fn (string $t) => str_contains($t, 'registra dal Wallet i saldi legati a questo passaggio, sulla stessa gestione: € 90,74 a credito di Ugo e € 90,74 a debito di Elsa')))
+        ->and(collect($conLaCifra)->contains(fn (string $t) => str_contains($t, 'registra in «Saldi iniziali» i saldi legati a questo passaggio, sulla stessa gestione: € 90,74 a credito di Ugo e € 90,74 a debito di Elsa')))
         ->toBeTrue('La frase della fermata non indica il Wallet con i saldi legati: ' . implode(' | ', $conLaCifra))
         ->and(collect($conLaCifra)->contains(fn (string $t) => str_contains($t, 'fra le parti')))
         ->toBeFalse('La frase dice ancora «fra le parti»: ' . implode(' | ', $conLaCifra));

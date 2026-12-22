@@ -59,7 +59,7 @@ it('le righe legate alla successione già in un altro piano che non si riscrive 
     $voce = Beta51Scenario::voceDelDefunto($s->cancello('Preventivo 2026'));
     expect($voce)->not->toBeNull()
         ->and($voce['cifra'])->toBe(39452)
-        ->and($voce['frase'])->toContain('Per passare la parte agli eredi registra dal Wallet i saldi legati alla successione del 1 maggio 2026, sulla stessa gestione: '
+        ->and($voce['frase'])->toContain('Per passare la parte agli eredi registra in «Saldi iniziali» i saldi legati alla successione del 1 maggio 2026, sulla stessa gestione: '
             . '€ 394,52 a credito di Ugo, € 236,71 a debito di Anna e € 157,81 a debito di Bruno; il piano li assorbe alla prossima generazione.')
         ->and($voce['frase'])->not->toContain('che non è ancora emesso');
 

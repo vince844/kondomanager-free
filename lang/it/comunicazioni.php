@@ -205,9 +205,10 @@ return [
         'priority'    => 'Seleziona il livello di priorità con cui questa comunicazione deve essere trattata. Le priorità possono influenzare la visibilità o l\'urgenza nella bacheca.',
         'comments'    => 'Quando viene selezionata questa opzione verranno abilitati i commenti per questa comunicazione',
         'commenti_moderati' => 'I commenti scritti dai destinatari attendono l\'approvazione dello studio prima di diventare visibili.',
-        'ask_acknowledgement' => 'Sotto la comunicazione il condòmino trova il pulsante «Confermo di aver letto», e nella scheda vedi chi ha confermato e chi no. Non ha valore legale.',
+        'ask_acknowledgement' => 'Sotto la comunicazione il condòmino trova il pulsante «Ho letto», e nella scheda vedi chi ha confermato e chi no. Non ha valore legale.',
+        'ask_acknowledgement_email' => 'Quando salvi parte l\'email «Comunicazione da confermare» a chi la vede già e non ha ancora confermato. Non la riceve chi ha spento quell\'avviso.',
         'featured'    => 'Le comunicazioni in evidenza sono evidenziate nella bacheca per attirare maggiore attenzione.',
-        'notify_update' => "Manda una mail a chi era già destinatario, per dirgli che la comunicazione è cambiata. Lasciala spenta se stai correggendo un refuso: chi viene aggiunto adesso alla platea la riceve comunque, perché per lui è nuova. Finché è una bozza o è in attesa di approvazione non parte niente; quando è pubblicata e approvata, la ricevono tutti i destinatari.",
+        'notify_update' => "Manda una mail a chi era già destinatario, per dirgli che la comunicazione è cambiata. Lasciala spenta se stai correggendo un refuso: chi viene aggiunto adesso alla platea la riceve comunque, perché per lui è nuova. Finché è una bozza o è in attesa di approvazione non parte niente; quando è pubblicata e approvata, la ricevono tutti i destinatari. Ogni email arriva solo a chi ha acceso quell'avviso.",
         'private'     => 'Le comunicazioni private possono essere visualizzate solo dagli amministratori e da te.',
     ],
 
@@ -307,7 +308,7 @@ return [
         'list_acknowledged'           => 'Prese visione: :count',
         'portal_opened'               => 'Lo studio vede che hai aperto questa comunicazione il :date alle :time.',
         'confirm_hint'                => 'Lo studio chiede di confermare che hai letto questa comunicazione.',
-        'confirm_button'              => 'Confermo di aver letto',
+        'confirm_button'              => 'Ho letto',
         'confirmed_on'                => 'Hai confermato la presa visione il :date alle :time.',
     ],
 

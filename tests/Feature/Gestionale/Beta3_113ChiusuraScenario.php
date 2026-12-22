@@ -31,9 +31,9 @@ require_once __DIR__.'/../../Support/Gestionale/GiornaleDellaChiusura.php';
 
 /**
  * @param array{spesa?: int, emesse?: list<int>, pagate?: array<string, array<int,int>>, unita?: array<string, array{0:string,1:int}>, versione?: bool, agganciata?: bool,
- *     prima_di_terminare?: \Closure, anni?: array{0: array{0:string,1:string}, 1: array{0:string,1:string}}, giorno?: string, preventivo?: int} $o
+ *     prima_di_terminare?: \Closure, anni?: array{0: array{0:string,1:string}, 1: array{0:string,1:string}}, giorno?: string, preventivo?: int, visibili?: bool} $o
  *     pagate: persona => [numero della rata => centesimi]; `prima_di_terminare` riceve lo scenario con il 2026 ancora in corso; `anni` sono le date dei due
- *     esercizi (un anno a cavallo), e `giorno` quello delle registrazioni
+ *     esercizi (un anno a cavallo), e `giorno` quello delle registrazioni; `visibili` è «Rendi visibili ai condòmini» all'emissione
  */
 function chiCaso($test, array $o = []): array
 {
@@ -57,7 +57,7 @@ function chiCaso($test, array $o = []): array
     ];
     $emesse = $o['emesse'] ?? [1, 2, 3, 4];
     if ($emesse !== []) {
-        lcdEmetti($test, $s, $emesse, $giorno);
+        lcdEmetti($test, $s, $emesse, $giorno, $o['visibili'] ?? false);
     }
     foreach ($o['pagate'] ?? ['bianchi' => [1 => 30000, 2 => 30000, 3 => 30000, 4 => 10000], 'rossi' => [1 => 30000, 2 => 30000, 3 => 30000, 4 => 30000]] as $chi => $perRata) {
         foreach ($perRata as $n => $centesimi) {

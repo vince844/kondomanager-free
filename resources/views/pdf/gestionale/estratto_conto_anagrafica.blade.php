@@ -131,8 +131,10 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
             &nbsp;&nbsp;<span style="font-size: 10pt; font-weight: bold; color: #2b6cb0;">{{ $stats['credito_disponibile'] }}</span>
             <span style="font-size: 7pt; color: #4a5568;">
                 &nbsp;— compensabile sulle prossime rate o rimborsabile{{ !empty($stats['compensabile_frase']) ? '. ' . $stats['compensabile_frase'] : '.' }}
-                @if(!empty($stats['credito_conguaglio']))
-                    Compreso il conguaglio del passaggio di proprietà: {{ $stats['credito_conguaglio'] }}.
+                @if(!empty($stats['credito_conguaglio']) && ($stats['credito_conguaglio_dei_passaggi'] ?? true))
+                    Compreso il conguaglio del passaggio di proprietà: {{ $stats['credito_conguaglio'] }}{{ empty($stats['credito_conguaglio_non_emesse']) ? '' : ', meno ' . $stats['credito_conguaglio_non_emesse'] . ' di rate non ancora emesse' }}.
+                @elseif(!empty($stats['credito_conguaglio']))
+                    Compresi i saldi non ancora in un piano rate: {{ $stats['credito_conguaglio'] }}{{ empty($stats['credito_conguaglio_non_emesse']) ? '' : ', meno ' . $stats['credito_conguaglio_non_emesse'] . ' di rate non ancora emesse' }}.
                 @endif
             </span>
         </td>

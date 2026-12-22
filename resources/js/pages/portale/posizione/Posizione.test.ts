@@ -23,7 +23,8 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { router } from '@inertiajs/core';
-import { paginaDelCaso, palazzoDiProva, posizioneDiProva, promemoriaDiProva } from '@/lib/portale/casiDiProva';
+import { paginaDelCaso, palazzoDiProva, promemoriaDiProva } from '@/lib/portale/casiDiProva';
+import { RATA_1, RATA_R3, bonificoDeiLavoriAParte, bonificoDiRossi, conIBonifici, daPagareAdessoDiRossi, rataDelBonifico } from '@/lib/portale/bonificoDiProva';
 import type { PaginaPosizione } from '@/types/portale';
 
 vi.mock('laravel-vue-i18n', () => ({
@@ -48,6 +49,9 @@ vi.mock('@/components/portale/GuidaDellaPosizione.vue', () => ({
 vi.mock('@/components/eventi/EventDetailsDialog.vue', () => ({
     default: { name: 'EventDetailsDialog', props: ['isOpen', 'evento'], emits: ['close'], template: '<div data-finestra-rata />' },
 }));
+vi.mock('@/components/portale/FinestraDelBonifico.vue', () => ({
+    default: { name: 'FinestraDelBonifico', props: ['open', 'bonifico', 'condominio', 'promemoria'], emits: ['update:open'], template: '<div data-finestra-bonifico />' },
+}));
 vi.mock('vue-chartjs', async () => {
     const { defineComponent, h } = await import('vue');
     const finto = (nome: string) => defineComponent({ name: nome, props: ['data', 'options'], setup: () => () => h('canvas') });
@@ -69,6 +73,8 @@ const precede = (a: Element, b: Element) => Boolean(a.compareDocumentPosition(b)
 const piano = (t: string) => t.split(String.fromCharCode(160)).join(' ').split(String.fromCharCode(8239)).join(' ');
 const finestre = (w: ReturnType<typeof monta>) => w.findAllComponents({ name: 'EventDetailsDialog' });
 const aperte = (w: ReturnType<typeof monta>) => finestre(w).filter((f) => f.props('isOpen') === true);
+const finestreDelBonifico = (w: ReturnType<typeof monta>) => w.findAllComponents({ name: 'FinestraDelBonifico' });
+const delBonificoAperte = (w: ReturnType<typeof monta>) => finestreDelBonifico(w).filter((f) => f.props('open') === true);
 const VIOLA = /\b(?:[a-z0-9]+:)*(?:bg|text|border|ring|fill|stroke|divide)-(?:violet|indigo|purple|fuchsia)-\d/;
 
 beforeEach(() => {
@@ -323,35 +329,50 @@ describe('Posizione — le tre cifre', () => {
     });
 });
 
-describe('Posizione — «Da pagare adesso», «Come pagare» e le scadenze dell\'anno', () => {
-    test('«Da pagare adesso» largo due colonne su tre, con l\'elenco e il credito del server; accanto «Come pagare» con la causale', () => {
+describe('Posizione — «Da pagare adesso» e le scadenze dell\'anno', () => {
+    test('«Da pagare adesso» prende tutta la riga, con l\'elenco, il credito, il conto e il giorno del server; «Come pagare» accanto non c\'è più (decisione 1630)', () => {
         const pagina = paginaDelCaso('scaduto');
         const w = monta(pagina);
         const daPagare = w.findComponent({ name: 'DaPagareAdesso' });
-        const come = riga(w, 'da-fare-e-pagare').find('[data-riquadro="come-pagare"]');
 
-        expect(riga(w, 'da-fare-e-pagare').classes()).toEqual(expect.arrayContaining(['grid', 'gap-4', 'md:grid-cols-3']));
-        // Le due schede alla stessa altezza (decisione 1533 (5)): la griglia le allunga insieme, senza `items-start`.
-        expect(riga(w, 'da-fare-e-pagare').classes()).not.toContain('items-start');
-        expect(daPagare.classes()).toContain('md:col-span-2');
+        expect(riga(w, 'da-fare-e-pagare').classes()).toEqual(expect.arrayContaining(['flex', 'flex-col', 'gap-4']));
+        expect(riga(w, 'da-fare-e-pagare').classes()).not.toContain('md:grid-cols-3');
         expect(daPagare.props('elenco')).toEqual(pagina.posizione!.da_pagare_adesso);
         expect(daPagare.props('credito')).toBe(0);
-        expect(come.exists()).toBe(true);
+        expect(daPagare.props('comePagare')).toEqual(pagina.posizione!.come_pagare);
+        expect(daPagare.props('oggi')).toBe(pagina.posizione!.palazzo.riepilogo!.alla);
+        expect(w.find('[data-riquadro="come-pagare"]').exists()).toBe(false);
         expect(w.findAll('[data-riquadro="da-pagare-adesso"] [data-da-pagare]').map((r) => r.attributes('data-scaduta'))).toEqual(['si', 'si', 'si', 'no']);
     });
 
-    test('il badge di «Da pagare adesso» dice la stessa cifra dello scaduto della casella', () => {
+    test('lo scaduto lo dice la casella in alto; il riquadro non ha più il badge delle scadute', () => {
         const w = monta(paginaDelCaso('scaduto'));
 
-        expect(piano(w.find('[data-badge="scadute"]').text())).toBe('portale.posizione.da_pagare_adesso.scadute#3 {"importo":"€ 670,00"}');
+        expect(w.find('[data-riquadro="da-pagare-adesso"] [data-badge="scadute"]').exists()).toBe(false);
         expect(piano(cifra(w, 'da-pagare').find('[data-campo="scaduto"]').text())).toContain('€ 670,00');
     });
 
-    test('«Come pagare» con l\'IBAN e la causale', () => {
-        const come = riga(monta(paginaDelCaso('con_assemblea')), 'da-fare-e-pagare').find('[data-riquadro="come-pagare"]');
+    test('con i dati di prima (senza la cifra) l\'IBAN del condominio resta, in una riga', () => {
+        const iban = riga(monta(paginaDelCaso('con_assemblea')), 'da-fare-e-pagare').find('[data-campo="riga-dell-iban"] [data-campo="iban"]');
 
-        expect(come.find('[data-campo="iban"]').text()).toBe('IT75 K030 6909 6061 0000 0012 345');
-        expect(come.find('[data-campo="causale"]').text()).toContain('Rossi, int. 4, rata 4/2026');
+        expect(iban.text()).toBe('IT75 K030 6909 6061 0000 0012 345');
+    });
+
+    test('decisione 1611 (3): con una rata di una gestione a parte nella linea il sottotitolo lo dice; senza, resta «tutte le gestioni insieme»', () => {
+        const pagina = paginaDelCaso('con_assemblea');
+        const sottotitolo = (w: ReturnType<typeof monta>) => riga(w, 'scadenze').find('[data-riquadro="scadenze"] p').text();
+
+        expect(sottotitolo(monta(pagina))).toBe('portale.posizione.scadenze.descrizione');
+
+        pagina.posizione!.rate_grafico = [{
+            etichetta: '30/11', importo: 12000, stato: 'scaduta', versato: 0, pagata_il: null, passata: true, giorno: '2026-11-30', a_parte: false,
+            parti: [
+                { id: 'rata-1', titolo: 'Rata 1', unita: 'Interno 2', piano: 'Ordinaria 2026', importo: 12000, versato: 0, residuo: 12000, stato: 'scaduta', pagata_il: null, giorni_ritardo: 21, a_parte: false },
+                { id: 'rata-2', titolo: 'Rata T1', unita: 'Interno 2', piano: 'Rate del tetto', importo: 8000, versato: 0, residuo: 8000, stato: 'scaduta', pagata_il: null, giorni_ritardo: 21, a_parte: true },
+            ],
+        }] as never;
+
+        expect(sottotitolo(monta(pagina))).toBe('portale.posizione.scadenze.descrizione_a_parte');
     });
 
     test('«Le scadenze dell\'anno»: la linea del tempo della Casa con le rate del server e la sua legenda, il badge dell\'anno', () => {
@@ -460,6 +481,10 @@ describe('Posizione — le strade senza cifre', () => {
         const w = monta(paginaDelCaso(motivo));
 
         expect(riga(w, 'non-disponibile').find(`[data-stato-pagina="${motivo}"]`).text()).toContain(`portale.non_disponibile.${motivo}`);
+        // Il vuoto comune del portale, con il titolo e la frase (decisione 1673).
+        const vuoto = riga(w, 'non-disponibile').findComponent({ name: 'VuotoNellaScheda' });
+        expect(vuoto.props('titolo')).toBe(`portale.non_disponibile.titoli.${motivo}`);
+        expect(vuoto.props('testo')).toBe(`portale.non_disponibile.${motivo}`);
         expect(riga(w, 'cifre').exists()).toBe(false);
         expect(riga(w, 'rate').exists()).toBe(false);
         expect(w.text()).not.toContain('€');
@@ -480,70 +505,190 @@ describe('Posizione — le strade senza cifre', () => {
     });
 });
 
-describe('Posizione — la finestra della rata', () => {
+describe('Posizione — la finestra della rata (i dati di prima, senza `bonifici`)', () => {
     const nelleRate = (w: ReturnType<typeof monta>, rata: string, azione: string) => w.find(`[data-riga="rate"] [data-rata="${rata}"] [data-azione="${azione}"]`);
-    const daPagare = (w: ReturnType<typeof monta>, id: string, azione: string) => w.find(`[data-riquadro="da-pagare-adesso"] [data-da-pagare="${id}"] [data-azione="${azione}"]`);
 
     test('finché non si preme nessuna finestra è aperta', () => {
         expect(aperte(monta(paginaDelCaso('con_assemblea')))).toHaveLength(0);
+        expect(delBonificoAperte(monta(paginaDelCaso('con_assemblea')))).toHaveLength(0);
     });
 
-    test('«Ho fatto il bonifico» in «Da pagare adesso» apre la finestra di oggi con il promemoria di quella rata', async () => {
-        const w = monta(paginaDelCaso('con_assemblea'));
-
-        await daPagare(w, 'rata-o4', 'ho-fatto-il-bonifico').trigger('click');
-
-        expect(aperte(w)).toHaveLength(1);
-        expect(aperte(w)[0].props('evento')).toEqual(promemoriaDiProva(6, 'o4-61'));
-    });
-
-    test('lo stesso da «Tutte le rate»; e la finestra resta una sola', async () => {
+    test('«Ho fatto il bonifico» da «Tutte le rate», se la rata non è in nessun bonifico, apre il dettaglio di sempre; la finestra resta una sola', async () => {
         const w = monta(paginaDelCaso('scaduto'));
 
         await nelleRate(w, '4-21', 'ho-fatto-il-bonifico').trigger('click');
-        await daPagare(w, 'rata-2', 'dettaglio').trigger('click');
+        expect(aperte(w)[0].props('evento')).toEqual(promemoriaDiProva(2, '4-21'));
+        await nelleRate(w, '2-21', 'dettaglio').trigger('click');
 
         expect(finestre(w)).toHaveLength(1);
         expect(aperte(w)).toHaveLength(1);
         expect(aperte(w)[0].props('evento')).toEqual(promemoriaDiProva(2, '2-21'));
+        expect(delBonificoAperte(w)).toHaveLength(0);
     });
 
     test('quando la finestra chiede di chiudersi, si chiude', async () => {
         const w = monta(paginaDelCaso('con_assemblea'));
         await nelleRate(w, 'o4-61', 'ho-fatto-il-bonifico').trigger('click');
-
         aperte(w)[0].vm.$emit('close');
         await w.vm.$nextTick();
 
         expect(aperte(w)).toHaveLength(0);
     });
 
-    test('quando la pagina si ricarica, la finestra aperta mostra il promemoria di adesso', async () => {
-        const w = monta(paginaDelCaso('con_assemblea'));
-        await nelleRate(w, 'o4-61', 'ho-fatto-il-bonifico').trigger('click');
-
-        const dopo = posizioneDiProva(6)!;
-        const rata = dopo.unita[0].rate.find((r) => r.id === 'o4-61')!;
-        rata.segnalazione = 'in_verifica';
-        rata.segnalabile = false;
-        rata.promemoria!.meta.status = 'reported';
-        await w.setProps({ posizione: dopo } as never);
-
-        expect(aperte(w)).toHaveLength(1);
-        expect(aperte(w)[0].props('evento').meta.status).toBe('reported');
-        expect(nelleRate(w, 'o4-61', 'dettaglio').exists()).toBe(true);
-        expect(nelleRate(w, 'o4-61', 'ho-fatto-il-bonifico').exists()).toBe(false);
-    });
-
     test('la pagina non manda niente al server: la segnalazione la manda la finestra', async () => {
         const w = monta(paginaDelCaso('con_assemblea'));
 
-        await daPagare(w, 'rata-o4', 'ho-fatto-il-bonifico').trigger('click');
+        await nelleRate(w, 'o4-61', 'ho-fatto-il-bonifico').trigger('click');
         aperte(w)[0].vm.$emit('close');
         await w.vm.$nextTick();
 
         expect(router.post).not.toHaveBeenCalled();
         expect(router.get).not.toHaveBeenCalled();
+    });
+});
+
+/**
+ * La cifra unica (1.13.0-beta.6, Coda 1054): Mario Rossi, int. 8 e box 12, il 20/01/2027. «Ho fatto il bonifico» sulla cifra apre la finestra del bonifico del
+ * palazzo; sulla riga di una rata la apre con quella rata sola; il server può chiedere di aprirla (`apri_bonifico`), una volta sola; le gestioni a parte hanno
+ * la loro scheda e la loro finestra.
+ */
+describe('Posizione — la finestra del bonifico', () => {
+    const base = () => paginaDelCaso('con_assemblea');
+    const conRossi = (campi: Partial<NonNullable<PaginaPosizione['posizione']>> = {}, bonifici = [bonificoDiRossi()]) => {
+        const pagina = base();
+        pagina.posizione!.da_pagare_adesso = daPagareAdessoDiRossi();
+
+        return conIBonifici(pagina, bonifici, campi);
+    };
+    const daPagare = (w: ReturnType<typeof monta>) => w.find('[data-riquadro="da-pagare-adesso"] [data-campo="cifra"] [data-azione="ho-fatto-il-bonifico"]');
+
+    test('«Ho fatto il bonifico» sotto la cifra apre la finestra del bonifico del palazzo, con il palazzo scelto, senza una rata spuntata', async () => {
+        const w = monta(conRossi());
+
+        await daPagare(w).trigger('click');
+
+        expect(delBonificoAperte(w)).toHaveLength(1);
+        expect(delBonificoAperte(w)[0].props('bonifico').chiave).toBe('palazzo');
+        expect(delBonificoAperte(w)[0].props('condominio')).toBe(base().scelto);
+        expect(delBonificoAperte(w)[0].props('promemoria')).toBeNull();
+        expect(aperte(w)).toHaveLength(0);
+    });
+
+    test('«Poi, entro il 15/02…»: la pagina passa a «Da pagare adesso» le rate che si possono aggiungere', () => {
+        const w = monta(conRossi());
+
+        expect(w.findComponent({ name: 'DaPagareAdesso' }).props('poi').map((r: { chiave: number }) => r.chiave)).toEqual([1003]);
+    });
+
+    test('il bollettino del palazzo ha la cifra di serie, l\'IBAN e la causale da copiare, e chi paga', () => {
+        const pagina = conRossi();
+        const w = monta(pagina);
+        const bollettino = w.find('[data-riquadro="da-pagare-adesso"] [data-modulo]');
+
+        expect(w.findComponent({ name: 'DaPagareAdesso' }).props('bonifico').chiave).toBe('palazzo');
+        expect(bollettino.find('[data-campo="cifra-importo"]').text()).toMatch(/^€\s200,00$/);
+        expect(bollettino.find('[data-valore="importo"]').text()).toMatch(/^€\s200,00$/);
+        expect(bollettino.find('[data-azione="copia-importo"]').exists()).toBe(true);
+        expect(bollettino.find('[data-valore="iban"]').text()).toBe(pagina.posizione!.come_pagare!.iban);
+        expect(bollettino.find('[data-valore="causale"]').text()).toBe(pagina.posizione!.come_pagare!.causale);
+        expect(bollettino.find('[data-campo="nome"]').text()).toBe('Mario Rossi');
+    });
+
+    test('la riga di una rata in «Tutte le rate»: la finestra del suo bonifico con quella rata sola (`promemoria`)', async () => {
+        const pagina = conRossi({}, [bonificoDiRossi({ rate: [rataDelBonifico({ ...RATA_1, chiave: 990604 }), RATA_R3] })]);
+        const w = monta(pagina);
+
+        await w.find('[data-riga="rate"] [data-rata="o4-61"] [data-azione="ho-fatto-il-bonifico"]').trigger('click');
+
+        expect(delBonificoAperte(w)).toHaveLength(1);
+        expect(delBonificoAperte(w)[0].props('promemoria')).toBe(990604);
+        expect(aperte(w)).toHaveLength(0);
+    });
+
+    test('`apri_bonifico` del server: la finestra si apre da sola, una volta; chiusa, una ricarica con gli stessi dati non la riapre', async () => {
+        const w = monta(conRossi({ apri_bonifico: { chiave: 'palazzo', promemoria: 1002 } }));
+
+        expect(delBonificoAperte(w)).toHaveLength(1);
+        expect(delBonificoAperte(w)[0].props('promemoria')).toBe(1002);
+
+        delBonificoAperte(w)[0].vm.$emit('update:open', false);
+        await w.vm.$nextTick();
+        expect(delBonificoAperte(w)).toHaveLength(0);
+
+        await w.setProps(conRossi({ apri_bonifico: { chiave: 'palazzo', promemoria: 1002 } }) as never);
+        expect(delBonificoAperte(w)).toHaveLength(0);
+    });
+
+    test('`apri_bonifico` con una chiave che la pagina non ha: niente finestra', () => {
+        expect(delBonificoAperte(monta(conRossi({ apri_bonifico: { chiave: 'gestione-99', promemoria: null } })))).toHaveLength(0);
+    });
+
+    test('senza `apri_bonifico` nessuna finestra si apre da sola', () => {
+        expect(delBonificoAperte(monta(conRossi()))).toHaveLength(0);
+    });
+
+    test('una gestione a parte ha la sua scheda e il suo pulsante, che apre la finestra con le sole sue rate; la cifra comune non la conta', async () => {
+        const w = monta(conRossi({}, [bonificoDiRossi(), bonificoDeiLavoriAParte()]));
+        const schede = w.findAllComponents({ name: 'GestioneAParte' });
+
+        expect(schede).toHaveLength(1);
+        expect(w.find('[data-riga="a-parte"] [data-riquadro="a-parte-gestione-12"] [data-badge="a-parte"]').exists()).toBe(true);
+        // Il secondo bollettino sta sotto quello del palazzo (decisione 1630, scena 7), e quello del palazzo lo dice nel titolo.
+        expect(w.find('[data-riga="a-parte"]').classes()).toEqual(expect.arrayContaining(['flex', 'flex-col']));
+        expect(w.findComponent({ name: 'DaPagareAdesso' }).props('conAParte')).toBe(true);
+        expect(w.find('[data-riquadro="da-pagare-adesso"] [data-valore="importo"]').text()).toMatch(/^€\s200,00$/);
+        expect(schede[0].props('oggi')).toBe(base().posizione!.palazzo.riepilogo!.alla);
+
+        await w.find('[data-riquadro="a-parte-gestione-12"] [data-azione="ho-fatto-il-bonifico"]').trigger('click');
+
+        expect(delBonificoAperte(w)).toHaveLength(1);
+        expect(delBonificoAperte(w)[0].props('bonifico').chiave).toBe('gestione-12');
+    });
+
+    test('con tutte le gestioni a parte non c\'è una cifra comune: «Da pagare adesso» dice che le rate si pagano a parte, e le schede ci sono', () => {
+        const pagina = conRossi({}, [bonificoDeiLavoriAParte()]);
+        pagina.posizione!.da_pagare_adesso = daPagareAdessoDiRossi({ rate: [], cifra: 0, numero_rate: 0, entro: null, totale: 0 });
+        const w = monta(pagina);
+
+        expect(w.find('[data-riquadro="da-pagare-adesso"] [data-modulo]').exists()).toBe(false);
+        expect(w.find('[data-riquadro="da-pagare-adesso"] [data-campo="solo-a-parte"]').text()).toBe('portale.come_pagare.solo_a_parte');
+        expect(w.find('[data-riquadro="da-pagare-adesso"] [data-campo="titolo"]').exists()).toBe(false);
+        expect(w.findAllComponents({ name: 'GestioneAParte' })).toHaveLength(1);
+    });
+
+    test('senza gestioni a parte nessuna sezione «a parte»', () => {
+        expect(monta(conRossi()).find('[data-riga="a-parte"]').exists()).toBe(false);
+    });
+});
+
+describe('Posizione — la compensazione fra i versamenti (Coda 1147)', () => {
+    const conCompensazione = (avviso: string | null) => {
+        const pagina = paginaDelCaso('con_assemblea');
+        pagina.posizione!.versamenti = [
+            { id: 'c-1', giorno: '2026-12-20', importo: 30000, descrizione: 'Compensazione · rate A3, A4 e A5', ricevuta_url: null, tipo: 'compensazione', avviso_url: avviso },
+            ...pagina.posizione!.versamenti,
+        ];
+
+        return pagina;
+    };
+
+    test('«Compensazione · rate A3, A4 e A5», con la frase che dice che non è un versamento nuovo e il pulsante «Avviso» col PDF', () => {
+        const riga = monta(conCompensazione('/user/avvisi-compensazione/5')).find('[data-versamento="c-1"]');
+
+        expect(riga.text()).toContain('Compensazione · rate A3, A4 e A5');
+        expect(riga.find('[data-campo="compensazione-aiuto"]').text()).toBe('portale.versamenti.compensazione_aiuto');
+        expect(riga.find('a[data-azione="avviso"]').attributes('href')).toBe('/user/avvisi-compensazione/5');
+        expect(riga.find('a[data-azione="avviso"]').text()).toBe('portale.versamenti.avviso');
+        expect(riga.find('[data-azione="ricevuta"]').exists()).toBe(false);
+    });
+
+    test('se lo studio non ha ancora emesso l\'avviso il pulsante non c\'è; un versamento vero non ha né frase né «Avviso»', () => {
+        const w = monta(conCompensazione(null));
+
+        expect(w.find('[data-versamento="c-1"] [data-azione="avviso"]').exists()).toBe(false);
+        expect(w.find('[data-versamento="v-6-4"] [data-azione="avviso"]').exists()).toBe(false);
+        expect(w.find('[data-versamento="v-6-4"] [data-campo="compensazione-aiuto"]').exists()).toBe(false);
+        expect(w.find('[data-versamento="v-6-4"] [data-azione="ricevuta"]').exists()).toBe(true);
     });
 });
 

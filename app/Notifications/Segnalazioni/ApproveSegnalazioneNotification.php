@@ -10,6 +10,7 @@ use App\Http\Resources\Documenti\DocumentoResource;
 use App\Models\Segnalazione;
 use App\Notifications\Concerns\TestoScrittoDaAltri;
 use App\Notifications\LocalizedNotification;
+use App\Support\Segnalazioni\DoveDellaSegnalazione;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -49,6 +50,9 @@ class ApproveSegnalazioneNotification extends LocalizedNotification implements S
     {
         $routePrefix = RouteHelper::getRoutePrefixForUser($notifiable);
 
+        // «Dove» (Coda 1179): la parola dello studio (con «Altro», anche il testo del condòmino, intero e senza Markdown: `testoLiberoComeTesto`), solo se la segnalazione ce l'ha (una dello studio o di prima del portale può non averlo).
+        $dove = DoveDellaSegnalazione::parola($this->segnalazione->dove, self::testoLiberoComeTesto($this->segnalazione->dove_altro));
+
         return (new MailMessage)
             ->subject(__('notifications.approve_ticket.subject'))
             ->greeting(__('notifications.approve_ticket.greeting', [
@@ -59,6 +63,7 @@ class ApproveSegnalazioneNotification extends LocalizedNotification implements S
             ]))
             ->line(__('notifications.approve_ticket.line_2'))
             ->line('**' . __('notifications.approve_ticket.object') . ':** ' . self::testoComeTesto($this->segnalazione->subject))
+            ->when($dove !== null, fn (MailMessage $mail) => $mail->line('**' . __('notifications.approve_ticket.where') . ':** ' . $dove))
             ->line('**' . __('notifications.approve_ticket.priority') . ':** ' . Str::ucfirst($this->segnalazione->priority))
             ->line('**' . __('notifications.approve_ticket.status') . ':** ' . Str::ucfirst($this->segnalazione->stato))
             ->action(__('notifications.approve_ticket.action'), url("/{$routePrefix}/segnalazioni/{$this->segnalazione->id}"));

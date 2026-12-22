@@ -158,22 +158,27 @@ defineEmits(['update:open']);
           <section>
             <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3">Come finiscono nel piano rate</h3>
             <p class="mb-3">
-              I saldi non si riscuotono da soli: entrano nel prossimo piano rate che li assorbe. Al momento di crearlo scegli <strong>come</strong> distribuirli:
+              I saldi non si riscuotono da soli: entrano nel prossimo piano rate che li assorbe. Al momento di crearlo scegli <strong>come</strong> distribuirli, con due menu, «Debiti pregressi» e «Crediti pregressi»:
             </p>
+            <p class="mb-3">Il piano di «Rendi incassabili questi saldi» ha un menu solo, «Metodo di distribuzione», con i nomi di prima: «Crea rata separata (Rata 0)», «Somma alla prima rata» e «Spalma su tutte le rate».</p>
             <p class="mb-3">Se la persona ha versato un acconto prima che la gestione avesse una rata, accanto al suo debito c'è «acconto di € 200,00 versato il 20/04/2027»: la prima emissione propone di scalarlo.</p>
             <div class="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
               <ul class="space-y-2">
                 <li class="flex gap-2">
                   <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
-                  <span><strong>Crea rata separata (Rata 0)</strong> — la scelta consigliata: il pregresso resta leggibile e distinto dalle quote dell'anno.</span>
+                  <span><strong>Rata 0 separata (consigliata)</strong> — il pregresso resta leggibile e distinto dalle quote dell'anno.</span>
                 </li>
                 <li class="flex gap-2">
                   <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
-                  <span><strong>Somma alla prima rata</strong> — meno righe, ma il pregresso si confonde con la competenza dell'anno.</span>
+                  <span><strong>Prima rata</strong> o <strong>Una rata a scelta</strong> — il debito si aggiunge a quella rata, il credito la riduce: meno righe, ma il pregresso si confonde con la competenza dell'anno.</span>
                 </li>
                 <li class="flex gap-2">
                   <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
-                  <span><strong>Spalma su tutte le rate</strong> — più leggero per il condòmino, più difficile da spiegare in assemblea.</span>
+                  <span><strong>Tutte le rate in parti uguali</strong> — più leggero per il condòmino, più difficile da spiegare in assemblea.</span>
+                </li>
+                <li class="flex gap-2">
+                  <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
+                  <span><strong>A esaurimento</strong>, solo per i crediti — il credito scala le rate della stessa unità dalla prima, finché basta: €&nbsp;400,00 di credito e tre rate da €&nbsp;300,00 danno €&nbsp;0,00 · €&nbsp;200,00 · €&nbsp;300,00.</span>
                 </li>
               </ul>
             </div>
@@ -182,7 +187,7 @@ defineEmits(['update:open']);
           <section data-testid="guida-saldi-incassabili">
             <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3">Saldi da un altro gestionale</h3>
             <p class="mb-3">
-              La pagina dice quanti saldi non sono ancora in un piano rate: quelli a debito, da incassare, e quelli a credito, che scala la prima rata. Il pulsante <strong>«Rendi incassabili questi saldi»</strong> c'è solo se c'è almeno un debito.
+              La pagina dice quanti saldi non sono ancora in un piano rate: quelli a debito, da incassare, e quelli a credito. Il pulsante <strong>«Rendi incassabili questi saldi»</strong> c'è solo se c'è almeno un debito.
             </p>
             <ul class="space-y-2">
               <li class="flex gap-2">
@@ -196,6 +201,10 @@ defineEmits(['update:open']);
               <li class="flex gap-2">
                 <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
                 <span><strong>Che cosa fa</strong>: crea un piano con i soli saldi; le voci della gestione restano libere per il piano del preventivo.</span>
+              </li>
+              <li class="flex gap-2" data-testid="guida-saldi-crediti">
+                <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
+                <span><strong>I crediti</strong>: li scala il piano della gestione che applica i saldi, quando lo crei o al prossimo «Ricalcola», nelle rate che sceglie per i crediti (il menu «Crediti pregressi» nel nuovo piano rate, il «Metodo di distribuzione» in quello di «Rendi incassabili questi saldi»).</span>
               </li>
               <li class="flex gap-2">
                 <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
@@ -399,7 +408,7 @@ defineEmits(['update:open']);
                 </li>
                 <li class="flex gap-2">
                   <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
-                  <span><strong>Non occupa il posto del riporto.</strong> Il Wallet tiene un solo saldo per persona, gestione, unità ed esercizio, senza contare quelli scritti da un passaggio né quelli legati a un passaggio: lo scrivi anche a chi ha già il suo. Per la stessa persona e lo stesso passaggio, finché il primo si modifica, ce n'è uno solo: si corregge quello.</span>
+                  <span><strong>Non occupa il posto del riporto.</strong> C'è un solo saldo per persona, gestione, unità ed esercizio, senza contare quelli scritti da un passaggio né quelli legati a un passaggio: lo scrivi anche a chi ha già il suo. Per la stessa persona e lo stesso passaggio, finché il primo si modifica, ce n'è uno solo: si corregge quello.</span>
                 </li>
                 <li class="flex gap-2">
                   <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
@@ -522,11 +531,20 @@ defineEmits(['update:open']);
                 </li>
                 <li class="flex gap-2">
                   <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
+                  <span>Quel saldo non cambia le rate già emesse, e un piano che ne ha non lo prende: lo prende il prossimo piano della gestione che applica i saldi. Il messaggio dopo il saldo, o dopo una sua modifica, lo dice, con il nome del piano.</span>
+                </li>
+                <li class="flex gap-2">
+                  <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
                   <span>Non occupano il posto di un saldo scritto a mano: la persona può avere anche il suo, e le due righe si sommano.</span>
                 </li>
                 <li class="flex gap-2">
                   <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
                   <span>Il piano rate del nuovo esercizio le prende come ogni saldo libero.</span>
+                </li>
+                <!-- Coda 1115: la scritta della riga porta al conguaglio da cui viene. -->
+                <li class="flex gap-2" data-testid="guida-da-dove-viene-il-riporto">
+                  <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
+                  <span>La scritta sotto la riga porta al conguaglio da cui viene. Per esempio, sotto i € 100,00 di Rossi c'è Dal 2026: conguaglio € 100,00; un clic apre la scheda «Conguaglio» del 2026 con le sole righe di Rossi, e sopra la cifra riportata.</span>
                 </li>
               </ul>
             </div>

@@ -53,6 +53,16 @@ describe('«Due importi»: la seconda cifra si calcola', () => {
         expect(dueImporti(9000, '   ')).toBeNull();
         expect(dueImporti(9000, '90,01')).toBeNull();
     });
+
+    test('su un credito vale anche scritto senza il meno: − 73,52 − (− 20,00) = − 53,52 (Coda 1220)', () => {
+        const atteso = { inquilino: -2000, proprietario: -5352 };
+        expect(dueImporti(-7352, '20,00')).toEqual(atteso);
+        expect(dueImporti(-7352, '20.00')).toEqual(atteso);
+        expect(dueImporti(-7352, '-20,00')).toEqual(atteso);
+        expect(dueImporti(-7352, '73,52')).toEqual({ inquilino: -7352, proprietario: 0 });
+        expect(dueImporti(-7352, '0,00')).toEqual({ inquilino: 0, proprietario: -7352 });
+        expect(dueImporti(-7352, '73,53')).toBeNull();
+    });
 });
 
 describe('le rate mai emesse', () => {
@@ -87,6 +97,14 @@ describe('la pila dei cassetti', () => {
     });
 });
 
+describe('«Due importi» già salvato su un credito (Coda 1220)', () => {
+    test('il campo parte da «20,00», senza il meno che non si può scrivere', () => {
+        const carta = { chiave: 'inquilino', gestione_id: 1, immobile_id: 3, anagrafica_id: 8, parte: -7352, scelta: 'due_importi', importo_inquilino: -2000, nota: null } as unknown as Carta;
+
+        expect(scelteIniziali({}, [carta]).inquilini['1|3|8'].importo).toBe('20,00');
+    });
+});
+
 describe('«Due importi»: un campo vuoto o che non è un importo non vale «€ 0,00»', () => {
     const carta = { chiave: 'inquilino', da_scegliere: true, gestione_id: 1, immobile_id: 3, anagrafica_id: 8, nome: 'Giuseppe Verdi', unita: 'Int. 3', parte: 9000, a_chi: ['Paola Galli'],
         scelta: null, importo_inquilino: null, nota: null, scelte: {}, frase: 'x' } as unknown as Carta;
@@ -106,7 +124,12 @@ describe('«Due importi»: un campo vuoto o che non è un importo non vale «€
     test('la carta ha la sua scelta solo con un importo vero', () => {
         expect(haLaScelta(carta, scelte(''))).toBe(false);
         expect(haLaScelta(carta, scelte('abc'))).toBe(false);
-        expect(haLaScelta(carta, scelte('1.250,50'))).toBe(true);
+        expect(haLaScelta({ ...carta, parte: 300000 } as Carta, scelte('1.250,50'))).toBe(true);
+        // Più della sua parte non è una scelta: come in «Conguaglio», che lo rifiuta (Coda 1220).
+        expect(haLaScelta(carta, scelte('90,00'))).toBe(true);
+        expect(haLaScelta(carta, scelte('90,01'))).toBe(false);
+        expect(haLaScelta({ ...carta, parte: -7352 } as Carta, scelte('20,00'))).toBe(true);
+        expect(haLaScelta({ ...carta, parte: -7352 } as Carta, scelte('73,53'))).toBe(false);
         expect(eUnImporto('12,5')).toBe(true);
         expect(eUnImporto('1,2,3')).toBe(false);
     });

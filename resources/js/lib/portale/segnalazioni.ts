@@ -112,8 +112,12 @@ export function oraBreve(ora: string | null | undefined): string {
     return minuti === '00' ? ore : `${ore}:${minuti}`;
 }
 
-export function doveBreve(dove: DoveDellaSegnalazione | null | undefined): string {
-    if (!dove || dove === 'altro') {
+export function doveBreve(dove: DoveDellaSegnalazione | null | undefined, altro?: string | null): string {
+    if (dove === 'altro') {
+        // Con «Altro» il testo scritto da chi segnala («locale caldaia»); senza testo niente (decisione 1601).
+        return altro?.trim() ?? '';
+    }
+    if (!dove) {
         return '';
     }
 
@@ -121,14 +125,14 @@ export function doveBreve(dove: DoveDellaSegnalazione | null | undefined): strin
 }
 
 export function testoDelSommario(
-    riga: Pick<SegnalazioneNellElenco, 'giorno' | 'autore' | 'mittente' | 'dove'>,
+    riga: Pick<SegnalazioneNellElenco, 'giorno' | 'autore' | 'mittente' | 'dove'> & { dove_altro?: string | null },
     oggi: string,
 ): string {
     const mittente = riga.autore ?? riga.mittente ?? null;
     const base = mittente
         ? etichettaInvio(mittente, riga.giorno, oggi)
         : trans('portale.segnalazioni.dal', { giorno: giornoCorto(riga.giorno, oggi) });
-    const luogo = doveBreve(riga.dove);
+    const luogo = doveBreve(riga.dove, riga.dove_altro);
 
     return luogo ? `${base} · ${luogo}` : base;
 }
@@ -257,14 +261,17 @@ export function badgeDellaPriorita(priorita: PrioritaDellaSegnalazione): BadgeDe
  * I badge della scheda nell'elenco (tappa 14): lo stato con il pallino (verde aperta, ambra in lavorazione, grigio risolta), la priorità con i
  * colori della card dello studio, poi il luogo come etichetta grigia (scelta 5).
  */
-export function badgeDellaSegnalazione(voce: Pick<SegnalazioneNellElenco, 'stato' | 'priorita' | 'dove'>): BadgeDellaScheda[] {
+export function badgeDellaSegnalazione(voce: Pick<SegnalazioneNellElenco, 'stato' | 'priorita' | 'dove' | 'dove_altro'>): BadgeDellaScheda[] {
     const stato = TONI_STATO_DEL_LAVORO[voce.stato] ?? TONI_STATO_DEL_LAVORO.aperta;
     const elenco: BadgeDellaScheda[] = [
         { chiave: 'stato', testo: trans(`portale.segnalazioni.stati.${voce.stato}`), classi: stato.classi, pallino: stato.pallino },
         { chiave: 'priorita', testo: trans(`portale.segnalazioni.priorita.${voce.priorita}`), classi: TONI_PRIORITA_DEL_LAVORO[voce.priorita] ?? TONI_PRIORITA_DEL_LAVORO.media },
     ];
     if (voce.dove) {
-        elenco.push(badge('dove', trans(`portale.segnalazioni.dove.${voce.dove}`), 'etichetta'));
+        const testo = voce.dove === 'altro' ? voce.dove_altro?.trim() : '';
+        const luogo = badge('dove', testo || trans(`portale.segnalazioni.dove.${voce.dove}`), 'etichetta');
+        // Il testo libero di «Altro» può arrivare a 60 caratteri: il badge lo tronca con i puntini e il testo intero sta nel `title`.
+        elenco.push(testo ? { ...luogo, classi: `${luogo.classi} max-w-[11rem]`, titolo: testo } : luogo);
     }
 
     return elenco;
@@ -321,7 +328,7 @@ export function testoDellAssemblea(voce: Pick<SegnalazioneNellElenco, 'passi'>):
         : trans('portale.segnalazioni.in_assemblea', { punto: assemblea.punto });
 }
 
-/** A destra nel piede: «2 foto · 3 commenti», o «Nessun commento o allegato». */
+/** A destra nel piede: «3 commenti · 2 allegati», o «Nessun commento o allegato». Gli allegati sono foto e PDF: il conto non dice «foto». */
 export function numeriDellaSegnalazione(voce: Pick<SegnalazioneNellElenco, 'foto' | 'commenti'>): string[] {
     const numeri = [
         voce.commenti > 0 ? transChoice('portale.segnalazioni.commenti', voce.commenti) : null,
@@ -381,6 +388,34 @@ export function eliminaIlFile(url: string, opzioni: VisitOptions = {}): void {
         only: ['segnalazione', 'flash'],
         ...opzioni,
     });
+}
+
+/** Un file scelto che non si può aggiungere: perché pesa troppo o perché non è una foto né un PDF. */
+export interface FileRifiutato {
+    nome: string;
+    motivo: 'peso' | 'formato';
+    peso: number;
+}
+
+/**
+ * I file scelti che si possono mandare e quelli no (Coda 1238), con le stesse regole di chi li riceve. Il caso: Giulia sceglie un PDF da 22 MB, e prima
+ * la pagina restava uguale, senza una parola. Così il PDF non parte nemmeno, e le foto scelte insieme si aggiungono lo stesso.
+ */
+export function divideIFile(file: File[], regole: { limite_byte?: number; formati?: string[] }): { buoni: File[]; rifiutati: FileRifiutato[] } {
+    const buoni: File[] = [];
+    const rifiutati: FileRifiutato[] = [];
+    for (const voce of file) {
+        const estensione = voce.name.includes('.') ? voce.name.split('.').pop()!.toLowerCase() : '';
+        if (regole.formati && !regole.formati.includes(estensione)) {
+            rifiutati.push({ nome: voce.name, motivo: 'formato', peso: voce.size });
+        } else if (regole.limite_byte !== undefined && voce.size > regole.limite_byte) {
+            rifiutati.push({ nome: voce.name, motivo: 'peso', peso: voce.size });
+        } else {
+            buoni.push(voce);
+        }
+    }
+
+    return { buoni, rifiutati };
 }
 
 export function aggiungiLeFoto(url: string, file: File[], opzioni: VisitOptions = {}): void {

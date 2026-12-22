@@ -34,6 +34,8 @@ import ScopertoWarning, { type ScopertoCents } from '@/components/gestionale/pia
 import DestinatariWarning, { type DestinatarioCambiato } from '@/components/gestionale/pianiRate/DestinatariWarning.vue';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+// Le due scelte dello scadenziario senza il pallino del menu: un interruttore a due posizioni, con il suo «menuitemradio» per la tastiera.
+import { DropdownMenuRadioGroup, DropdownMenuRadioItem } from 'reka-ui';
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import ScegliLaDelibera from '@/components/assemblee/ScegliLaDelibera.vue';
@@ -1087,12 +1089,17 @@ const executePublishSilent = () => {
     });
 };
 
+// «Tutto il piano» o «Solo quanto resta» (Coda 1126, decisione 1598): di serie, all'apertura della pagina, le rate come sono nel piano.
+const importiScadenziario = ref<'tutto' | 'resta'>('tutto');
+// Il clic sull'interruttore sceglie e lascia il menu aperto: la stampa parte dal clic su una delle tre forme.
+const scegliImportiScadenziario = (evento: Event) => evento.preventDefault();
+
 const printScadenziario = (modalita: 'anagrafica' | 'immobile' | 'entrambi') => {
     const url = route('admin.gestionale.esercizi.piani-rate.print-scadenziario', {
         condominio: props.condominio.id,
         esercizio: props.esercizio.id,
         pianoRate: props.pianoRate.id
-    }) + '?modalita=' + modalita;
+    }) + '?modalita=' + modalita + (importiScadenziario.value === 'resta' ? '&importi=resta' : '');
     window.open(url, '_blank');
 }
 
@@ -1148,6 +1155,10 @@ const printRipartoCapitoli = () => {
       <p v-if="distribuzionePreventivo" class="mt-2 text-sm text-muted-foreground" data-testid="distribuzione-preventivo">
         Distribuzione del preventivo: <strong class="tabular-nums">{{ distribuzionePreventivo }}</strong>
         <span v-if="pianoRate.regole_rate.modalita === 'importi'">, in proporzione se il preventivo cambia</span>
+      </p>
+      <!-- Le due regole dei saldi degli anni prima (PR 86, Coda 782), con i nomi dei due menu del nuovo piano: dopo la creazione la scheda le dice. -->
+      <p v-if="pianoRate.regole_pregresso" class="mt-1 text-sm text-muted-foreground" data-testid="regole-pregresso">
+        Distribuzione dei saldi pregressi: <strong>{{ pianoRate.regole_pregresso }}</strong>
       </p>
 
       <div class="w-full">
@@ -1751,11 +1762,29 @@ const printRipartoCapitoli = () => {
                                 <ChevronDown class="w-3 h-3 opacity-60" />
                             </Button>
                         </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" class="w-56 shadow-xl rounded-xl border-slate-100 p-1.5 dark:border-neutral-800">
+                        <DropdownMenuContent align="end" class="w-64 shadow-xl rounded-xl border-slate-100 p-1.5 dark:border-neutral-800">
                             <DropdownMenuLabel class="text-[10px] text-slate-400 uppercase tracking-widest px-2 py-1.5 font-bold">
                                 Scadenziario Rate
                             </DropdownMenuLabel>
                             <DropdownMenuSeparator class="bg-slate-100 dark:bg-neutral-800" />
+                            <DropdownMenuRadioGroup v-model="importiScadenziario" class="mx-1.5 mb-1 flex gap-1 rounded-lg bg-slate-100 p-[3px] dark:bg-neutral-800">
+                                <DropdownMenuRadioItem
+                                    value="tutto"
+                                    @select="scegliImportiScadenziario"
+                                    class="flex-1 cursor-pointer select-none rounded-md px-1 py-1 text-center text-[11.5px] font-medium text-slate-600 outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 data-[state=checked]:bg-white data-[state=checked]:font-semibold data-[state=checked]:text-indigo-900 data-[state=checked]:shadow-sm dark:text-neutral-300 dark:data-[state=checked]:bg-neutral-950 dark:data-[state=checked]:text-indigo-200">
+                                    Tutto il piano
+                                </DropdownMenuRadioItem>
+                                <DropdownMenuRadioItem
+                                    value="resta"
+                                    @select="scegliImportiScadenziario"
+                                    class="flex-1 cursor-pointer select-none rounded-md px-1 py-1 text-center text-[11.5px] font-medium text-slate-600 outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 data-[state=checked]:bg-white data-[state=checked]:font-semibold data-[state=checked]:text-indigo-900 data-[state=checked]:shadow-sm dark:text-neutral-300 dark:data-[state=checked]:bg-neutral-950 dark:data-[state=checked]:text-indigo-200">
+                                    Solo quanto resta
+                                </DropdownMenuRadioItem>
+                            </DropdownMenuRadioGroup>
+                            <p class="px-2.5 pb-1.5 text-[11px] leading-snug text-slate-500 dark:text-neutral-400">
+                                <template v-if="importiScadenziario === 'resta'">Ogni rata al netto di quanto è già pagato e degli acconti non ancora scalati, al {{ giornoItaliano(oggiDiRoma()) }}.</template>
+                                <template v-else>Le rate come sono nel piano.</template>
+                            </p>
                             <DropdownMenuItem 
                                 @click="printScadenziario('anagrafica')"
                                 class="cursor-pointer flex items-center gap-2.5 px-2 py-2 rounded-lg hover:bg-indigo-50 focus:bg-indigo-50 text-slate-700 dark:hover:bg-indigo-950/40 dark:focus:bg-indigo-950/40 dark:text-neutral-300">
@@ -1825,7 +1854,7 @@ const printRipartoCapitoli = () => {
                                     >
                                         <RotateCw class="w-4 h-4" :class="{'text-amber-600 dark:text-amber-400': (copertura?.scoperto_count ?? 0) > 0 && !isRecalculateBlocked}" />
                                         <span class="hidden 2xl:inline" :class="{'text-amber-700 font-bold dark:text-amber-300': (copertura?.scoperto_count ?? 0) > 0 && !isRecalculateBlocked}">
-                                            {{ (copertura?.scoperto_count ?? 0) > 0 ? 'Sincronizza' : 'Ricalcola' }}
+                                            {{ (copertura?.scoperto_count ?? 0) > 0 ? 'Sincronizza e ricalcola' : 'Ricalcola' }}
                                         </span>
                                     </Button>
                                 </span>
@@ -2049,7 +2078,7 @@ const printRipartoCapitoli = () => {
                               </div>
                               <div class="flex flex-col items-center relative z-20 pointer-events-none">
                                   <div class="font-semibold text-gray-700 flex items-center gap-1 dark:text-neutral-300">
-                                       {{ col.numero === 0 ? 'Saldi Iniziali' : 'Rata ' + col.numero }}
+                                       {{ col.numero === 0 ? 'Saldi iniziali' : 'Rata ' + col.numero }}
                                        <TooltipProvider v-if="col.is_emessa" :delayDuration="100">
                                             <Tooltip>
                                                 <TooltipTrigger class="pointer-events-auto cursor-help">
@@ -2389,10 +2418,12 @@ const printRipartoCapitoli = () => {
         title="Conferma emissione"
         confirm-text="Emetti ora"
         variant="default"
+        size="lg"
         :loading="formEmissione.processing"
         @confirm="submitEmissione"
     >
-        <div class="grid gap-4 py-4">
+        <!-- Il corpo scorre e il titolo e «Emetti ora» restano a video: con 25 condòmini con l'acconto la finestra era alta 2.126 px su uno schermo di 767. -->
+        <div data-testid="corpo-conferma-emissione" class="grid max-h-[calc(100dvh-11rem)] gap-4 overflow-y-auto py-4 pr-1">
             <DialogDescription>
                 Stai per emettere <strong>{{ selectedRateIds.length }} {{ selectedRateIds.length === 1 ? 'rata' : 'rate' }}</strong>.
             </DialogDescription>

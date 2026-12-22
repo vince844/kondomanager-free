@@ -75,8 +75,8 @@ it('Decisione 112.1 (il residuo sulla quota) — l\'erede vende ad Anna, che ha 
     expect($frase)->toBe('La vendita del 1 dicembre 2026 ha lasciato a carico di Bruno € 11,47 dei giorni dopo l\'uscita di Ines, da regolare a mano con Anna. '
         . 'Con questo inizio i giorni dal 15 dicembre 2026 li rimborsa Luca con il prospetto degli oneri accessori: resta da regolare € 5,18 con Anna. '
         . 'Se Bruno e Anna hanno già regolato € 11,47, € 6,29 vanno restituiti ad Anna. '
-        . 'I saldi del Wallet legati alla vendita del 1 dicembre 2026 sommano oggi € 11,47 a credito di Bruno e € 11,47 a debito di Anna; la parte che resta è € 5,18 a credito di Bruno e € 5,18 a debito di Anna. '
-        . 'Il programma non li cambia: correggi dal Wallet i saldi che si modificano.');
+        . 'I saldi legati alla vendita del 1 dicembre 2026 sommano oggi € 11,47 a credito di Bruno e € 11,47 a debito di Anna; la parte che resta è € 5,18 a credito di Bruno e € 5,18 a debito di Anna. '
+        . 'Il programma non li cambia: correggi in «Saldi iniziali» i saldi che si modificano.');
 
     // Seguita dalle rotte la strada che la frase dice, le righe legate sono la parte che resta.
     fer55Passo($this, $s, $dati);
@@ -105,8 +105,8 @@ it('Decisione 112.1 (il residuo sulla quota) — l\'erede che ricompra vende la 
     expect($frase)->toBe('La vendita del 1 dicembre 2026 ha lasciato a carico di Bruno € 15,29 dei giorni dopo l\'uscita di Ines, da regolare a mano con Zeno. '
         . 'Con questo inizio i giorni dal 15 dicembre 2026 li rimborsa Luca con il prospetto degli oneri accessori: resta da regolare € 6,90 con Zeno. '
         . 'Se Bruno e Zeno hanno già regolato € 15,29, € 8,39 vanno restituiti a Zeno. '
-        . 'I saldi del Wallet legati alla vendita del 1 dicembre 2026 sommano oggi € 15,29 a credito di Bruno e € 15,29 a debito di Zeno; la parte che resta è € 6,90 a credito di Bruno e € 6,90 a debito di Zeno. '
-        . 'Il programma non li cambia: correggi dal Wallet i saldi che si modificano.');
+        . 'I saldi legati alla vendita del 1 dicembre 2026 sommano oggi € 15,29 a credito di Bruno e € 15,29 a debito di Zeno; la parte che resta è € 6,90 a credito di Bruno e € 6,90 a debito di Zeno. '
+        . 'Il programma non li cambia: correggi in «Saldi iniziali» i saldi che si modificano.');
     fer55Passo($this, $s, $dati);
     expect(sl53SeguiIFatti($this, $s, $p4, ['Bruno' => -690, 'Zeno' => 690], $frase))->toBe([])
         ->and(sl53Legate($s, $p4))->toBe(['Bruno' => -690, 'Zeno' => 690]);
@@ -193,8 +193,8 @@ it('Decisione 112.1 (il residuo sulla quota) — la fine di Luca il 20/12 dopo l
     $frase = fer55Frase($pannello, 'Con la fine della locazione di Luca');
     expect($frase)->toBe('Con la fine della locazione di Luca i giorni dal 20 dicembre 2026 tornano a chi paga al posto dell\'inquilino: la parte verso Anna della fermata della vendita del 1 dicembre 2026 '
         . 'sale da € 5,18 a € 9,62 sulla gestione Ordinaria 2026 (Interno 1). La parte da regolare a mano fra Bruno e Anna è questa, e il programma non la sposta. '
-        . 'I saldi del Wallet legati alla vendita del 1 dicembre 2026 sommano oggi € 11,47 a credito di Bruno e € 11,47 a debito di Anna; la parte nuova è € 9,62 a credito di Bruno e € 9,62 a debito di Anna. '
-        . 'Il programma non li cambia: correggi dal Wallet i saldi che si modificano.');
+        . 'I saldi legati alla vendita del 1 dicembre 2026 sommano oggi € 11,47 a credito di Bruno e € 11,47 a debito di Anna; la parte nuova è € 9,62 a credito di Bruno e € 9,62 a debito di Anna. '
+        . 'Il programma non li cambia: correggi in «Saldi iniziali» i saldi che si modificano.');
     expect(sl53SeguiIFatti($this, $s, $p2, ['Bruno' => -962, 'Anna' => 962], $frase))->toBe([])
         ->and(sl53Legate($s, $p2))->toBe(['Anna' => 962, 'Bruno' => -962]);
 });

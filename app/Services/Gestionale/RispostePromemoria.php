@@ -166,8 +166,8 @@ final class RispostePromemoria
 
     /**
      * «Non serve» su un compito dell'agenda, con il motivo: chiude l'evento come «Fatto». Sul bonifico segnalato dal portale è il rifiuto della segnalazione,
-     * come faceva «Rifiuta»: sull'evento del condòmino collegato (`related_event_id`, e nessun altro) lo stato `rejected`, il motivo e il giorno, che il
-     * portale mostra.
+     * come faceva «Rifiuta»: sull'evento del condòmino collegato (`related_event_id`, e nessun altro; con più rate tutte quelle di `related_event_ids`)
+     * lo stato `rejected`, il motivo e il giorno, che il portale mostra.
      */
     public function nonServeDelCompito(Evento $compito, string $motivo, ?User $utente): RispostaPromemoria
     {
@@ -176,8 +176,9 @@ final class RispostePromemoria
                 RegistroModifiche::gesto(GestiDelRegistro::agenda($compito, self::eUnBonificoSegnalato($compito) ? 'Segnalazione del bonifico rifiutata'
                     : 'Compito chiuso: non serve', self::notaPulita($motivo)));
             }
-            $rifiutata = $this->rifiutaLaSegnalazione($compito, $motivo);
-            $r = $this->chiudiIlCompito($compito, self::NON_SERVE, self::notaPulita($motivo), $utente, $rifiutata === null ? [] : ['segnalazione_rifiutata' => $rifiutata]);
+            $rifiutate = $this->rifiutaLaSegnalazione($compito, $motivo);
+            $r = $this->chiudiIlCompito($compito, self::NON_SERVE, self::notaPulita($motivo), $utente, $rifiutate === [] ? []
+                : ['segnalazione_rifiutata' => $rifiutate[0]] + (count($rifiutate) > 1 ? ['segnalazioni_rifiutate' => $rifiutate] : []));
             // R10: «Non serve più» dal menu del compito chiude anche il memo, con il motivo.
             \App\Services\Assemblee\MemoriaDelCondominio::dopoLaRispostaDelCompito($compito, self::NON_SERVE, ['motivo' => self::notaPulita($motivo)], $utente);
             \App\Services\Assemblee\Seguito\CoseDaFare::dopoLaRispostaDelCompito($compito, self::NON_SERVE, ['motivo' => self::notaPulita($motivo)], $utente);
@@ -391,13 +392,17 @@ final class RispostePromemoria
             ->whereIn('evento_id', $compiti->pluck('id')->all())->get()->keyBy('evento_id');
         $promemoria = $risposte->pluck('promemoria_evento_id')->filter()->values();
         $ci = $promemoria->isEmpty() ? [] : array_flip(Evento::whereIn('id', $promemoria->all())->pluck('id')->all());
-        // Le segnalazioni dei bonifici: finché sono in verifica, «Fatto» è spento.
-        $segnalazioni = $compiti->filter(fn ($c) => self::eUnBonificoSegnalato($c))->map(fn ($c) => $c->meta['context']['related_event_id'] ?? null)->filter()->values();
-        $stati = $segnalazioni->isEmpty() ? collect() : Evento::whereIn('id', $segnalazioni->all())->get(['id', 'meta'])->mapWithKeys(fn ($e) => [$e->id => $e->meta['status'] ?? null]);
+        // Le segnalazioni dei bonifici: finché sono in verifica, «Fatto» è spento. Con più rate (la cifra unica) basta una ancora in verifica, fra
+        // quelle che sono ancora della segnalazione ({@see SegnalazioneDelBonifico::dellaSegnalazione()}): una rata passata a un'altra segnalazione non
+        // tiene spento «Fatto» di questa.
+        $segnalazioni = $compiti->filter(fn ($c) => self::eUnBonificoSegnalato($c))->flatMap(fn ($c) => SegnalazioneDelBonifico::idDelleRate($c))->unique()->values();
+        $rateDelleSegnalazioni = $segnalazioni->isEmpty() ? collect() : Evento::whereIn('id', $segnalazioni->all())->get(['id', 'meta'])->keyBy('id');
         $righe = [];
         foreach ($compiti as $compito) {
             $r = $risposte->get($compito->id);
-            $segnalazione = $compito->meta['context']['related_event_id'] ?? null;
+            $inVerifica = collect(self::eUnBonificoSegnalato($compito) ? SegnalazioneDelBonifico::idDelleRate($compito) : [])
+                ->map(fn (int $id) => $rateDelleSegnalazioni->get($id))->filter()
+                ->contains(fn (Evento $rata) => SegnalazioneDelBonifico::dellaSegnalazione($rata, (int) $compito->id) && ($rata->meta['status'] ?? null) === 'reported');
             $righe[$compito->id] = [
                 'risposta' => $r === null ? null : [
                     'tornato' => self::perCheETornato($r, $compito, $r->promemoria_evento_id !== null && isset($ci[$r->promemoria_evento_id])),
@@ -407,7 +412,7 @@ final class RispostePromemoria
                 // La scadenza, nel giorno dell'amministratore, per la riga della finestra di «Ricordamelo» quando il giorno scelto viene dopo.
                 'scadenza' => in_array(self::tipoDelCompito($compito), self::COMPITI_CON_LA_SCADENZA, true)
                     ? $compito->start_time?->format('Y-m-d') : null,
-                'fatto_spento' => self::eUnBonificoSegnalato($compito) && $segnalazione !== null && ($stati[$segnalazione] ?? null) === 'reported'
+                'fatto_spento' => self::eUnBonificoSegnalato($compito) && $inVerifica
                     && app(SegnalazioneDelBonifico::class)->fattoSpento($compito) ? self::FRASE_PRIMA_L_INCASSO
                     // La richiesta di eliminare un account dal portale (1.13.0-beta.5): niente «Fatto», il controller lo rifiuta.
                     : (self::tipoDelCompito($compito) === \App\Services\Gestionale\Inbox\CompitoDellaRichiestaDelPortale::TIPO_ELIMINAZIONE
@@ -705,27 +710,37 @@ final class RispostePromemoria
     }
 
     /**
-     * Il rifiuto del bonifico segnalato, come lo scriveva «Rifiuta»: sull'evento del condòmino collegato al compito. Rende il suo id, o null se il compito
-     * non ne ha uno.
+     * Il rifiuto del bonifico segnalato, come lo scriveva «Rifiuta»: sugli eventi del condòmino collegati al compito. Con più rate (la cifra unica,
+     * 1.13.0-beta.6) il rifiuto vale per tutte le rate della segnalazione (`related_event_ids`), con lo stesso motivo, e l'avviso parte una volta: Mario
+     * Rossi ha segnalato la rata 1 e la R3, lo studio risponde «Non serve: il bonifico non c'è sull'estratto conto», e tutte e due tornano «Da rivedere».
+     * Una rata che nel frattempo è stata pagata non si tocca, e nemmeno una che è passata a un'altra segnalazione ({@see SegnalazioneDelBonifico::rateSegnalate()}):
+     * il suo bonifico nuovo nessuno l'ha ancora guardato. Rende gli id delle rate rifiutate, vuoto se il compito non ne ha.
+     *
+     * @return list<int>
      */
-    private function rifiutaLaSegnalazione(Evento $compito, string $motivo): ?int
+    private function rifiutaLaSegnalazione(Evento $compito, string $motivo): array
     {
-        $id = $compito->meta['context']['related_event_id'] ?? null;
-        $evento = $id ? Evento::find($id) : null;
-        if ($evento === null) {
-            return null;
+        $rate = SegnalazioneDelBonifico::rateSegnalate($compito);
+        // Più rate le ha la segnalazione, anche se una è passata a un'altra: la rata che resta, se è pagata, non si tocca.
+        $piu = count(SegnalazioneDelBonifico::idDelleRate($compito)) > 1;
+        $rifiutate = collect();
+        foreach ($rate as $evento) {
+            $meta = $evento->meta ?? [];
+            if ($piu && ($meta['status'] ?? null) === 'paid') {
+                continue;
+            }
+            $meta['status'] = 'rejected';
+            $meta['rejection_reason'] = $motivo;
+            $meta['rejected_at'] = now()->toIso8601String();
+            $evento->update(['meta' => $meta]);
+            $rifiutate->push($evento);
         }
-        $meta = $evento->meta ?? [];
-        $meta['status'] = 'rejected';
-        $meta['rejection_reason'] = $motivo;
-        $meta['rejected_at'] = now()->toIso8601String();
-        $evento->update(['meta' => $meta]);
-        // «Bonifico rivisto» (1.13.0-beta.5): il rifiuto, con il motivo, alle persone della rata.
-        if (self::eUnBonificoSegnalato($compito)) {
-            \App\Support\Portale\AvvisoDelBonifico::manda($evento, \App\Notifications\Portale\BonificoRivistoNotification::RIFIUTATO, $motivo);
+        // «Bonifico rivisto» (1.13.0-beta.5): il rifiuto, con il motivo, alle persone della rata; una volta per la segnalazione.
+        if ($rifiutate->isNotEmpty() && self::eUnBonificoSegnalato($compito)) {
+            \App\Support\Portale\AvvisoDelBonifico::mandaPerLeRate($rifiutate, \App\Notifications\Portale\BonificoRivistoNotification::RIFIUTATO, $motivo);
         }
 
-        return (int) $evento->id;
+        return $rifiutate->map(fn (Evento $e) => (int) $e->id)->values()->all();
     }
 
     /** La riga della risposta di un compito: il condominio, il titolo e il tipo copiati al primo gesto. */

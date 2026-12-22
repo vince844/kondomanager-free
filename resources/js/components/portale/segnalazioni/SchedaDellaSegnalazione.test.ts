@@ -51,4 +51,14 @@ describe('SchedaDellaSegnalazione', () => {
         expect(w.findAll('[data-linea]').map((l) => l.classes().includes('bg-emerald-500'))).toEqual([false, false]);
         expect(w.find('[data-campo="numeri"]').text()).toBe('portale.elenco.nessun_commento');
     });
+
+    test('il badge del luogo con il testo di «Altro» è troncato con i puntini, e il testo intero sta nel title', () => {
+        const lungo = 'locale tecnico del riscaldamento centralizzato, piano interr';
+        const w = monta({ ...segnalazioneNellElenco(990937), dove: 'altro', dove_altro: lungo } as SegnalazioneNellElenco);
+        const luogo = w.find('[data-badge="dove"]');
+        expect(luogo.attributes('title')).toBe(lungo);
+        expect(luogo.classes().some((c) => c.startsWith('max-w-'))).toBe(true);
+        expect(luogo.find('span.truncate').text()).toBe(lungo);
+        expect(w.find('[data-badge="stato"]').attributes('title')).toBeUndefined();
+    });
 });

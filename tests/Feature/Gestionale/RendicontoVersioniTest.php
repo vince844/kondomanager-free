@@ -535,6 +535,35 @@ it('le differenze fra le cifre fermate e quelle di oggi: nessuna senza cambiamen
         ->and(VersioniDelRendiconto::differenze($cifre, ['situazione' => ['liquidita' => 100]] + $oggi))->toBe([]);
 });
 
+it('le stesse voci in un altro ordine non sono un cambiamento, un importo diverso sì (Coda 1201)', function () {
+    $cifre = fn (array $uscite, array $personali, array $anno) => ['forma' => 4, 'conguaglio' => [
+        'gestioni' => [['gestione_id' => 7, 'nome' => 'Ordinaria', 'uscite' => $uscite, 'non_attribuite' => [], 'conduttori_senza_rate' => [],
+            'anni' => [['esercizio_id' => 3, 'nome' => '2026', 'uscite' => $anno, 'righe' => []]]]],
+        'righe' => [],
+        'da_altre_gestioni' => [['anagrafica_id' => 1, 'immobile_id' => 2, 'nome' => 'Neri', 'unita' => 'U1', 'personali_righe' => $personali, 'personali_chieste' => []]],
+        'condominio' => ['a' => 5000],
+    ]];
+    $pulizie = ['id' => 11, 'importo' => 3000];
+    $luce = ['id' => 12, 'importo' => 2000];
+    $citofono = ['riga_fattura_id' => 1, 'gestione_id' => 7, 'importo' => 8000];
+    $serratura = ['riga_fattura_id' => 2, 'gestione_id' => 7, 'importo' => 500];
+    $fermate = $cifre([$pulizie, $luce], [$citofono, $serratura], [$pulizie, $luce]);
+
+    // Fermata il 14/01, riletta il 28/01: il database restituisce le voci in un altro ordine, e nessun importo è cambiato.
+    expect(VersioniDelRendiconto::differenze($fermate, $cifre([$luce, $pulizie], [$serratura, $citofono], [$luce, $pulizie])))->toBe([])
+        // Anche con le chiavi della riga in un altro ordine, come tornano da un JSON scritto da un'altra parte.
+        ->and(VersioniDelRendiconto::differenze($fermate, $cifre([['importo' => 2000, 'id' => 12], $pulizie], [$citofono, $serratura], [$pulizie, $luce])))->toBe([])
+        // E con le mappe per persona dentro la riga («a chi») in un altro ordine: due inquilini senza rate, le stesse cifre.
+        ->and(VersioniDelRendiconto::differenze(
+            $cifre([['id' => 11, 'importo' => 3000, 'a_chi' => ['20' => 1000, '40' => 2000]], ['id' => 11, 'importo' => 3000, 'a_chi' => ['30' => 3000]]], [], []),
+            $cifre([['id' => 11, 'importo' => 3000, 'a_chi' => ['40' => 2000, '20' => 1000]], ['id' => 11, 'importo' => 3000, 'a_chi' => ['30' => 3000]]], [], []),
+        ))->toBe([])
+        // Un importo diverso, o lo stesso totale passato da una voce all'altra, si dice ancora.
+        ->and(VersioniDelRendiconto::differenze($fermate, $cifre([$luce, ['id' => 11, 'importo' => 3001]], [$citofono, $serratura], [$pulizie, $luce])))->toBe(['altre cifre del rendiconto'])
+        ->and(VersioniDelRendiconto::differenze($fermate, $cifre([['id' => 11, 'importo' => 2000], ['id' => 12, 'importo' => 3000]], [$citofono, $serratura], [$pulizie, $luce])))->toBe(['altre cifre del rendiconto'])
+        ->and(VersioniDelRendiconto::differenze($fermate, $cifre([$pulizie, $luce], [$citofono], [$pulizie, $luce])))->toBe(['altre cifre del rendiconto']);
+});
+
 it('ogni parte conservata un altro giorno dice nel suo PDF la data della versione, e il calcolo del conguaglio della versione', function (bool $studio) {
     if (trim((string) shell_exec('command -v pdftotext')) === '') {
         $this->markTestSkipped('pdftotext non c\'è su questa macchina.');

@@ -391,11 +391,11 @@ class GestioneController extends Controller
                 $dove = [];
                 if ($saldiCondomini > 0) {
                     $dove[] = ($saldiCondomini === 1 ? '1 saldo di un condòmino' : "{$saldiCondomini} saldi dei condòmini")
-                        . ' (la sezione «Saldi Iniziali» mostra quelli dell\'esercizio in corso e, a scelta, di un terminato)';
+                        . ' (la sezione «Saldi iniziali» mostra quelli dell\'esercizio in corso e, a scelta, di un terminato)';
                 }
                 if ($saldiFornitori > 0) {
                     $dove[] = ($saldiFornitori === 1 ? '1 debito verso un fornitore' : "{$saldiFornitori} debiti verso fornitori")
-                        . ' (nella situazione debitoria del fornitore, non nella sezione «Saldi Iniziali»)';
+                        . ' (nella situazione debitoria del fornitore, non nella sezione «Saldi iniziali»)';
                 }
 
                 return back()->with($this->flashError(

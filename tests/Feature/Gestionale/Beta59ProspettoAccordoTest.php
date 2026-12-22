@@ -939,13 +939,13 @@ it('Coda 413 — la storia della Coda 380 con € 120,00 di già versato e la ri
             ['Spese generali', 1332, 'proprietario', 'Sara', $nota],
             ['Spese generali', 1420, 'proprietario', 'Sara', 'giorni dopo la sua uscita del 01/12/2026 in cui nessuno stava al posto dell\'inquilino, rimasti fuori dalla coppia di quella uscita'],
             ['Spese generali', 8077, 'proprietario', 'Sara', null],
-            ['Spese generali', -1332, 'rate', null, 'il conguaglio della sua uscita del 01/12/2026, a suo credito nel Wallet'],
+            ['Spese generali', -1332, 'rate', null, 'il conguaglio della sua uscita del 01/12/2026, a suo credito'],
             ['Spese generali', 17852, 'rate', null, null],
             ['Spese generali', -1420, 'restituzione', null, 'giorni dopo l\'uscita, dal 01/12/2026'],
         ])
         ->and(p59PagateDa($p, 'Teo'))->toBe(['Ines' => 1420, 'Ugo' => 1332]);
     $stampa = p59Stampa($this, $s);
-    expect($stampa)->toContain('il conguaglio della sua uscita del 01/12/2026, a suo credito nel Wallet Proprietà1.000 su 1.000 millesimi 30 % 01/01/2026–31/12/2026 — € -13,32 nelle sue rate')
+    expect($stampa)->toContain('il conguaglio della sua uscita del 01/12/2026, a suo credito Proprietà1.000 su 1.000 millesimi 30 % 01/01/2026–31/12/2026 — € -13,32 nelle sue rate')
         ->and($stampa)->not->toContain('€ -27,52 nelle sue rate')
         ->and($stampa)->toContain('Totale a carico di Ines € 241,44');
 });
@@ -968,7 +968,7 @@ it('Coda 413 — la guardia del credito: senza giorni scoperti (la riga di Ugo a
             ['Spese generali — già versato', -1785, 'rate', null, null],
             ['Spese generali', 2752, 'proprietario', 'Sara', 'giorni dopo la sua uscita del 01/12/2026, passati ad altri con il conguaglio di quella uscita'],
             ['Spese generali', 8077, 'proprietario', 'Sara', null],
-            ['Spese generali', -2752, 'rate', null, 'il conguaglio della sua uscita del 01/12/2026, a suo credito nel Wallet'],
+            ['Spese generali', -2752, 'rate', null, 'il conguaglio della sua uscita del 01/12/2026, a suo credito'],
             ['Spese generali', 17852, 'rate', null, null],
         ])
         ->and(p59PagateDa($p, 'Teo'))->toBe(['Ugo' => 2752]);
@@ -999,7 +999,7 @@ function p59Antenna($test, array $s): void
 
 // --- P-2: il credito di chi riprende i giorni con il pezzo regolato fra le parti (Coda 380 e decisione 83.3) -------------------------------------------------------------------------
 
-it('Coda 413 — chi riprende i giorni ha il pezzo regolato fra le parti (Ines → Sara annullato, Sara → Pia «Scrivi» il 1/8, Pia → Sara «Non scriverlo» il 1/9, la fine di Sara il 1/12): la riga del credito di Sara dice «a suo credito nel Wallet», e la parte regolata fra le parti resta € 27,52', function () {
+it('Coda 413 — chi riprende i giorni ha il pezzo regolato fra le parti (Ines → Sara annullato, Sara → Pia «Scrivi» il 1/8, Pia → Sara «Non scriverlo» il 1/9, la fine di Sara il 1/12): la riga del credito di Sara dice nella nota «il conguaglio della sua uscita del 01/12/2026, a suo credito» e nella colonna solo «a suo credito» (Coda 1192), e la parte regolata fra le parti resta € 27,52', function () {
     // Il già versato «dell'unità» € 120,00 (decisione 17, D8): la riga di Ines al netto 32400. Il cambio Ines → Sara del 1/7, annullato, lascia a Sara i suoi giorni regolati fra le parti
     // (decisione 83.3, con la fine «Scrivi» di Sara dopo): 32400 × 184/365 = 16333,15 → 16333 al netto. Sara → Pia «Scrivi» il 1/8: luglio 16333 × 31/184 = 2751,79 → 2752 resta a Sara,
     // regolato fra le parti (3058 al lordo e 306 di già versato), e Pia prende 13581 con il conguaglio (Sara − 13581, Pia + 13581). Pia → Sara «Non scriverlo» il 1/9: agosto
@@ -1020,7 +1020,7 @@ it('Coda 413 — chi riprende i giorni ha il pezzo regolato fra le parti (Ines �
     p59Passaggio($this, $s, 'Sara', null, '2026-12-01', 'scrivi');
     p59Inizio($this, $s, 'Teo', '2026-12-01', 80);
     $p = p59DallaRotta($this, $s);
-    $credito = ['Spese generali', -2752, 'credito', null, 'il conguaglio della sua uscita del 01/12/2026, a suo credito nel Wallet'];
+    $credito = ['Spese generali', -2752, 'credito', null, 'il conguaglio della sua uscita del 01/12/2026, a suo credito'];
     $sara = collect($p['conduttori'])->firstWhere('nome', 'Sara');
     expect(fclSaldi($s))->toBe(['Pia' => 13581, 'Sara' => -16333, 'Ugo' => 2752])
         ->and(p59Breve($p)['conduttori'])->toBe([
@@ -1033,10 +1033,13 @@ it('Coda 413 — chi riprende i giorni ha il pezzo regolato fra le parti (Ines �
         ->and([$sara['regolato_fra_le_parti'], $sara['a_suo_credito_nel_wallet'], $sara['da_rimborsare']])->toBe([2752, -2752, 10829])
         ->and(p59PagateDa($p, 'Teo'))->toBe(['Ugo' => 2752]);
     $stampa = p59Stampa($this, $s);
-    expect($stampa)->toContain('il conguaglio della sua uscita del 01/12/2026, a suo credito nel Wallet Proprietà1.000 su 1.000 millesimi 30 % 01/01/2026–31/12/2026 — € 27,52 a suo credito nel Wallet')
+    // Coda 1192 (decisione 1603 (1)): la nota dice da dove viene il credito, la colonna «Come» solo il verso (prima: «a suo credito, con il conguaglio della sua
+    // uscita», la stessa cosa due volte). Dopo la riga viene la voce seguente, «Spese generali»; il piede, senza la nota, tiene la frase intera.
+    expect($stampa)->toContain('il conguaglio della sua uscita del 01/12/2026, a suo credito Proprietà1.000 su 1.000 millesimi 30 % 01/01/2026–31/12/2026 — € 27,52 a suo credito Spese generali')
+        ->and($stampa)->not->toContain('— € 27,52 a suo credito, con il conguaglio della sua uscita')
         ->and($stampa)->not->toContain('€ -27,52 regolata fra le parti')
         // Con la riga del credito le altre non sono più «di cui» (sommano al totale insieme a lei), e neanche l'ultima: la parte da rimborsare.
-        ->and($stampa)->toContain('Totale a carico di Sara € 108,29 regolata fra le parti al cambio d\'inquilino € 27,52 a suo credito nel Wallet, con il conguaglio della sua uscita € 27,52 da rimborsare a chi le ha pagate € 108,29')
+        ->and($stampa)->toContain('Totale a carico di Sara € 108,29 regolata fra le parti al cambio d\'inquilino € 27,52 a suo credito, con il conguaglio della sua uscita € 27,52 da rimborsare a chi le ha pagate € 108,29')
         ->and($stampa)->not->toContain('di cui da rimborsare a chi le ha pagate € 108,29');
 });
 
@@ -1061,14 +1064,17 @@ it('Coda 413 — la stessa storia con un\'entrata, l\'«Antenna» del secondo pi
     $sara = collect($p['conduttori'])->firstWhere('nome', 'Sara');
     // La nota della riga dice come sta nel Wallet quanto la stampa dice nella colonna «Come»: l'«Antenna» è una riga a debito (+ 9300), le «Spese generali» a credito (− 2752).
     expect(collect(p59Righe($p, 'Sara'))->where(2, 'credito')->map(fn ($r) => [$r[0], $r[1], $r[4]])->values()->all())->toBe([
-        ['Antenna', 9300, 'il conguaglio della sua uscita del 01/12/2026, a suo debito nel Wallet'],
-        ['Spese generali', -2752, 'il conguaglio della sua uscita del 01/12/2026, a suo credito nel Wallet'],
+        ['Antenna', 9300, 'il conguaglio della sua uscita del 01/12/2026, a suo debito'],
+        ['Spese generali', -2752, 'il conguaglio della sua uscita del 01/12/2026, a suo credito'],
     ])
         ->and([(int) $sara['totale'], $sara['a_suo_credito_nel_wallet'], $sara['da_rimborsare']])->toBe([-25771, 6548, -25771]);
     $stampa = p59Stampa($this, $s);
-    expect($stampa)->toContain('— € 93,00 a suo debito nel Wallet')
-        ->and($stampa)->toContain('— € 27,52 a suo credito nel Wallet')
-        ->and($stampa)->toContain('a suo debito nel Wallet, con il conguaglio della sua uscita € 65,48');
+    // Coda 1192: la colonna dice solo «a suo debito» e «a suo credito», la nota della riga resta intera; il piede tiene la frase intera.
+    expect($stampa)->toContain('il conguaglio della sua uscita del 01/12/2026, a suo debito Proprietà1.000 su 1.000 millesimi 30 % 01/01/2026–31/12/2026 — € 93,00 a suo debito AntennaAntenna 2026')
+        ->and($stampa)->toContain('il conguaglio della sua uscita del 01/12/2026, a suo credito Proprietà1.000 su 1.000 millesimi 30 % 01/01/2026–31/12/2026 — € 27,52 a suo credito Spese generali')
+        ->and($stampa)->not->toContain('— € 93,00 a suo debito, con il conguaglio della sua uscita')
+        ->and($stampa)->not->toContain('— € 27,52 a suo credito, con il conguaglio della sua uscita')
+        ->and($stampa)->toContain('a suo debito, con il conguaglio della sua uscita € 65,48');
     // Nel piede nessuna cifra con «€ -» (Coda 252.2): il verso è nelle parole. A mano, per luglio Sara ha le «Spese generali» regolate fra le parti, 3058 al lordo e 306 di già versato = 2752,
     // e l'«Antenna» − 9300: − 6548, a suo credito; Pia ha con il conguaglio le «Spese generali» da agosto, 13581, e l'«Antenna» − 45900 (300 al giorno per i 153 giorni dal 1/8): − 32319, a suo
     // credito, e da rimborsare a chi le ha pagate 25771 (il pari di quello che Sara riceve). Le righe che sommano a un totale con una parte a credito non sono «di cui».

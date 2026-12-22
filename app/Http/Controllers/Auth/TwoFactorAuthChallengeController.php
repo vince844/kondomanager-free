@@ -92,7 +92,7 @@ class TwoFactorAuthChallengeController extends Controller
         if ($valid) {
             app(CompleteTwoFactorAuthentication::class)($user);
             $this->azzeraLimiti($user);
-            return redirect()->intended(RedirectHelper::userHomeRoute());
+            return RedirectHelper::versoLaPaginaChiesta(RedirectHelper::userHomeRoute());
         }
         
         return $this->tentativoFallito($request, $user, ['code' => __('auth.invalid_2fa_code')]);
@@ -137,7 +137,7 @@ class TwoFactorAuthChallengeController extends Controller
         $this->azzeraLimiti($user);
         
         // Redirect to the intended page
-        return redirect()->intended(RedirectHelper::userHomeRoute());
+        return RedirectHelper::versoLaPaginaChiesta(RedirectHelper::userHomeRoute());
     }
     
     /**

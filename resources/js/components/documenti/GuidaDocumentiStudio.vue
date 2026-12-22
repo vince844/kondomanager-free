@@ -89,7 +89,7 @@ const blocchi = computed<Blocco[]>(() => {
                     { titolo: 'Categorie:', testo: 'una si legge per nome; con due o più c’è il loro numero, che apre l’elenco.' },
                     { titolo: 'Menu «…»:', testo: 'scarica, modifica, sposta in, approva o togli l’approvazione, elimina.' },
                     { titolo: 'Sposta in:', testo: 'la spunta è dove sta ora; un clic e resta solo nella categoria scelta.' },
-                    { titolo: 'Approva:', testo: 'lo pubblica e avvisa chi l’ha caricato. Con il portale dei condòmini spento resta approvato ma non pubblicato, e non parte nessuna email.' },
+                    { titolo: 'Approva:', testo: 'lo pubblica e avvisa chi l’ha caricato, se ha acceso l’avviso. Con il portale dei condòmini spento resta approvato ma non pubblicato, e non parte nessuna email.' },
                     { titolo: 'In fondo:', testo: 'quando e da chi è stato caricato, quanto pesa, per quali condomini e persone.' },
                 ],
             },
@@ -100,7 +100,7 @@ const blocchi = computed<Blocco[]>(() => {
                 titolo: 'Più documenti insieme',
                 voci: [
                     { titolo: 'Seleziona:', testo: 'dalla casella di ogni card, o tutti quelli della pagina con la casella accanto alla ricerca. Al posto dei filtri compaiono le azioni.' },
-                    { titolo: 'Approva:', testo: 'c’è se almeno uno è da approvare; li pubblica e avvisa chi li ha caricati, come dalla card. Con il portale dei condòmini spento restano approvati ma non pubblicati, e non parte nessuna email.' },
+                    { titolo: 'Approva:', testo: 'c’è se almeno uno è da approvare; li pubblica e avvisa chi li ha caricati, se ha acceso l’avviso, come dalla card. Con il portale dei condòmini spento restano approvati ma non pubblicati, e non parte nessuna email.' },
                     { titolo: 'Aggiungi una categoria:', testo: 'si aggiunge a quelle che hanno già; nessuna si toglie.' },
                     { titolo: 'Sposta in:', testo: 'restano solo nella categoria scelta; le altre si tolgono.' },
                     { titolo: 'Scarica ZIP:', testo: 'un file solo con i documenti scelti.' },
@@ -170,7 +170,7 @@ const blocchi = computed<Blocco[]>(() => {
             voci: [
                 { titolo: 'Sostituisci il file:', testo: 'quello di prima resta fra le «Versioni di prima».' },
                 { titolo: 'Versioni di prima:', testo: 'si scaricano; l’amministratore le elimina una per una o tutte insieme, e non si torna indietro.' },
-                { titolo: 'Avvisa via mail:', testo: 'manda una mail a chi era già destinatario. Finché è una bozza, aspetta l’approvazione o il portale dei condòmini è spento, non parte niente.' },
+                { titolo: 'Avvisa via mail:', testo: 'manda una mail a chi era già destinatario e ha acceso l’avviso. Finché è una bozza, aspetta l’approvazione o il portale dei condòmini è spento, non parte niente.' },
                 { titolo: 'Storia:', testo: 'chi ha cambiato che cosa, e quando.' },
             ],
         });

@@ -49,6 +49,48 @@ final class RigeneraRateTenendoILegami
         return RegistroModifiche::durante(GestiDelRegistro::pianoGenerato($piano, 'rigenerato'), fn () => $this->rigenera($piano, $genera));
     }
 
+    /**
+     * Coda 1228: chi rifà le rate controlla «niente di emesso, niente di incassato» prima di aprire la transazione, e in quel momento un altro collaboratore
+     * può emettere. La cancellazione aspettava la sua emissione e poi toglieva le rate appena emesse: i crediti restavano a giornale, la rata tornava in
+     * bozza e, emessa di nuovo, il debito era doppio. Qui le quote si bloccano e si rileggono con lo stesso blocco: la lettura con il blocco vede ciò che
+     * l'altro ha appena scritto, e dopo il blocco nessuno emette e nessuno incassa finché il ricalcolo non ha finito.
+     *
+     * La chiama ogni gesto che rifà le rate, subito dopo `Immobile::bloccaDelCondominio()` e prima di toccare le voci o i promemoria: gli id delle rate si leggono senza
+     * blocco perché chi le rifà tiene già bloccate le unità, e bloccare la riga della rata prima delle quote incrocerebbe l'emissione, che fa il contrario.
+     *
+     * @throws \DomainException con la frase per la pagina
+     */
+    public static function fermaSeIntantoSonoCambiate(PianoRate $piano): void
+    {
+        $rate = DB::table('rate')->where('piano_rate_id', $piano->id)->orderBy('id')->pluck('numero_rata', 'id');
+        if ($rate->isEmpty()) {
+            return;
+        }
+        $quote = DB::table('rate_quote')->whereIn('rata_id', $rate->keys())->orderBy('id')->lockForUpdate()->get(['rata_id', 'importo_pagato', 'scrittura_contabile_id']);
+
+        $emesse = $quote->whereNotNull('scrittura_contabile_id')->pluck('rata_id')->unique()->map(fn ($id) => (int) $rate[$id])->sort()->values();
+        if ($emesse->isNotEmpty()) {
+            throw new \DomainException(($emesse->count() === 1 ? "Il piano non è stato ricalcolato: la rata {$emesse[0]} è appena stata emessa"
+                : 'Il piano non è stato ricalcolato: le rate ' . $emesse->join(', ', ' e ') . ' sono appena state emesse')
+                . ' da un\'altra parte. Ricarica la pagina; per ricalcolare, annulla prima ' . ($emesse->count() === 1 ? 'l\'emissione.' : 'le emissioni.'));
+        }
+        if ($quote->contains(fn ($q) => (int) $q->importo_pagato !== 0)) {
+            throw new \DomainException('Il piano non è stato ricalcolato: su una sua rata è appena stato registrato un incasso, o usato un credito, da un\'altra parte. '
+                . 'Ricarica la pagina; per ricalcolare, annulla prima quel movimento.');
+        }
+    }
+
+    /**
+     * Le due richieste possono anche incrociarsi: il ricalcolo tiene le unità e aspetta le quote, l'emissione tiene le quote e aspetta le unità. MySQL ne ferma
+     * una, di solito il ricalcolo, e la sua transazione torna indietro per intero: è la stessa situazione di {@see fermaSeIntantoSonoCambiate()}, non un guasto.
+     */
+    public static function fraseDellIncrocio(\Throwable $e): ?string
+    {
+        return app(\Illuminate\Contracts\Database\ConcurrencyErrorDetector::class)->causedByConcurrencyError($e)
+            ? 'Il piano non è stato ricalcolato: in quel momento qualcun altro stava emettendo una rata o scrivendo sulle stesse unità. Non è cambiato niente: ricarica la pagina e riprova.'
+            : null;
+    }
+
     /** @template T @param callable(): T $genera @return T */
     private function rigenera(PianoRate $piano, callable $genera): mixed
     {

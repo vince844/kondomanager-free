@@ -852,7 +852,7 @@ it('con un piano che si ricalcola ancora e l\'arretrato agli eredi, il pannello 
 
     // Dalla 1.11.0-beta.53 le righe legate alla successione non occupano il posto del Wallet, come quelle dell'arretrato: la strada c'è sempre, e il
     // cancello (`DefuntoNelPiano`) dice che i saldi ci sono già se il piano li applica e i saldi, legati o di prima, sono la parte di ognuno.
-    expect($avvisi)->toContain('i saldi dal Wallet legati a questa successione, sulla stessa gestione (una riga a credito di Venditore Ugo e una a debito di ogni erede, per la sua quota); se il piano applica i saldi del Wallet e i saldi, legati o di prima, sono già la parte di ognuno, dice che ci sono già e che non serve registrare altro; se non li applica, lo dice, e la strada passa da un piano creato di nuovo')
+    expect($avvisi)->toContain('i saldi legati a questa successione, in «Saldi iniziali», sulla stessa gestione (una riga a credito di Venditore Ugo e una a debito di ogni erede, per la sua quota); se il piano applica i saldi, e quelli legati o di prima sono già la parte di ognuno, dice che ci sono già e che non serve registrare altro; se non li applica, lo dice, e la strada passa da un piano creato di nuovo')
         ->not->toContain('altrimenti la parte si regola fra le parti')
         ->not->toContain('se nessuno ha già un saldo lì')
         ->not->toContain('se nessuno ha già lì un saldo');

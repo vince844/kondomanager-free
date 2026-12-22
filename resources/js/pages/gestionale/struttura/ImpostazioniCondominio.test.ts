@@ -51,7 +51,7 @@ describe('la scheda «Impostazioni» del condominio', () => {
     test('il titolo con la descrizione, le tre card, «Guida» che apre il cassetto', async () => {
         const p = monta();
         expect(pulito(p.find('h1').text())).toBe('Impostazioni del condominio');
-        expect(pulito(p.get('[data-testid="sottotitolo"]').text())).toBe('Le scelte che valgono solo per questo condominio. Decidono che cosa il programma ti suggerisce: da solo non manda niente.');
+        expect(pulito(p.get('[data-testid="sottotitolo"]').text())).toBe('Le scelte che valgono solo per questo condominio: che cosa il programma ti suggerisce, e che cosa i condòmini vedono nel portale. Da solo non manda niente.');
         expect(p.findAll('[data-testid="card"]').map((c) => pulito(c.find('b').text()))).toEqual(['Valgono solo qui', 'Suggerimenti, non azioni', 'Di serie']);
         expect(p.find('[data-testid="guida-aperta"]').exists()).toBe(false);
         await p.get('[data-testid="apri-guida"]').trigger('click');

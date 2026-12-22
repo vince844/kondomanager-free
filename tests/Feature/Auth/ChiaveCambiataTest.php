@@ -220,7 +220,7 @@ it('Coda 760 (1) — la pagina della verifica in due passaggi del profilo si apr
 
     $this->actingAs($utente)->withSession(['auth.password_confirmed_at' => time()])->get(route('two-factor.show'))
         ->assertOk()
-        ->assertInertia(fn (Assert $pagina) => $pagina->component('settings/TwoFactor')->where('recoveryCodes', []));
+        ->assertInertia(fn (Assert $pagina) => $pagina->component('settings/TwoFactor')->where('codiciRimasti', 0)->missing('recoveryCodes'));
 });
 
 it('Coda 760 (1) — la conferma della verifica nel profilo, con un segreto illeggibile, dice la frase della chiave', function () {

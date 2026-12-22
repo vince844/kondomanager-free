@@ -5,6 +5,7 @@
 
 namespace App\Support\Portale;
 
+use App\Enums\VisibilityStatus;
 use App\Models\Evento;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -60,13 +61,56 @@ final class BonificoSegnalabile
     }
 
     /**
+     * Quanto della rata è già in un bonifico segnalato che lo studio non ha ancora registrato né rifiutato, anche se il promemoria della rata non lo dice
+     * (Coda 1219, {@see BonificiInViaggio}); `null` se la copre tutta, e allora non c'è niente da segnalare. Il caso: dopo «Rimetti in ordine» i € 427,25
+     * segnalati da Sala per la rata 3 pagano la rata 4, e dalla rata 4 non si segnala un altro bonifico.
+     */
+    public static function giaSegnalato(Request $request, Evento $evento): ?int
+    {
+        $meta = is_array($evento->meta) ? $evento->meta : [];
+        $rata = (int) ($meta['context']['rata_id'] ?? 0);
+        $parte = 0;
+        foreach ($evento->condomini as $c) {
+            foreach (PosizioneDelPortale::lettura($request, (int) $c->id)['insieme'] ?? [] as $r) {
+                if ((int) $r['rata_id'] !== $rata) {
+                    continue;
+                }
+                if ($r['in_viaggio'] ?? false) {
+                    return null;
+                }
+                $parte = max($parte, (int) ($r['gia_segnalato'] ?? 0));
+            }
+        }
+
+        return $parte;
+    }
+
+    /**
+     * La rata è già segnalata, ma il suo bonifico non la paga più, tutta o in parte (Coda 1244, {@see BonificiInViaggio::liberate()}): si segnala di nuovo.
+     */
+    public static function daSegnalareDiNuovo(Request $request, Evento $evento): bool
+    {
+        return $evento->condomini->contains(fn ($c) => collect(PosizioneDelPortale::lettura($request, (int) $c->id)['insieme'] ?? [])
+            ->contains(fn (array $r) => ($r['e_liberata'] ?? false) && (int) $r['evento_id'] === (int) $evento->id));
+    }
+
+    /**
      * Il palazzo della rata ha «I condòmini vedono la loro posizione» spento (1505): la rata resta una data, senza cifre, e il bonifico non si segnala
      * (né dal pulsante né con una richiesta scritta a mano). Una rata di più palazzi si segnala se uno è acceso,
-     * come l'agenda mostra le cifre.
+     * come l'agenda mostra le cifre. Lo stesso per la rata emessa «senza avvisi» e non ancora pubblicata, che nel portale non c'è (Coda 1218).
      */
     public static function spento(Evento $evento): bool
     {
-        return ! $evento->condomini->contains(fn ($c) => PosizioneDelPortale::accesa((int) $c->id));
+        return $evento->visibility === VisibilityStatus::HIDDEN->value || ! $evento->condomini->contains(fn ($c) => PosizioneDelPortale::accesa((int) $c->id));
+    }
+
+    /**
+     * Nessun palazzo della rata con «I condòmini vedono la loro posizione» acceso lascia segnalare i bonifici dal portale (decisione 1615): la rata resta
+     * con la sua cifra, ma la richiesta non parte, né da «La mia posizione» né dalla rotta di prima.
+     */
+    public static function segnalazioniSpente(Evento $evento): bool
+    {
+        return ! $evento->condomini->contains(fn ($c) => PosizioneDelPortale::accesa((int) $c->id) && PosizioneDelPortale::segnalazioniAccese((int) $c->id));
     }
 
     /**
@@ -88,5 +132,48 @@ final class BonificoSegnalabile
     public static function nonEmessa(array $meta): bool
     {
         return array_key_exists('is_emitted', $meta) && in_array($meta['is_emitted'], [false, 0, '0', 'false'], true) && ($meta['status'] ?? null) !== 'rejected';
+    }
+
+    /** La chiave del segno nel `meta` della rata segnalata ({@see self::conLaRichiesta()}). */
+    public const RICHIESTA = 'richiesta';
+
+    /** Il valore del segno per la richiesta «Usa il credito». */
+    public const RICHIESTA_DEL_CREDITO = 'credito';
+
+    /**
+     * Il segno della richiesta «Usa il credito» (decisione 1614, rilievo V1 della tappa 5): una segnalazione senza bonifico, in cui il credito paga ogni
+     * rata scelta. Lo scrive {@see \App\Http\Controllers\Portale\BonificoDelPortaleController} sulle rate della richiesta, e lo toglie ogni segnalazione
+     * con un bonifico, da lì o dalla rotta di prima. Resta sulla rata dopo la risposta dello studio: la rata rifiutata e l'avviso per email lo leggono
+     * ancora. Il caso: Anna Rossi chiede di usare il credito per la rata 1; la pagina dice «Hai chiesto allo studio di usare il credito per la rata 1»,
+     * non «Il bonifico di € 0,00 è in verifica», e l'email dice «Lo studio ha usato il tuo credito», non «Il tuo bonifico è stato registrato».
+     *
+     * @param  array<string, mixed>  $meta
+     * @return array<string, mixed>
+     */
+    public static function conLaRichiesta(array $meta, bool $delCredito): array
+    {
+        if ($delCredito) {
+            $meta[self::RICHIESTA] = self::RICHIESTA_DEL_CREDITO;
+        } else {
+            unset($meta[self::RICHIESTA]);
+        }
+
+        return $meta;
+    }
+
+    /**
+     * La rata porta il segno della richiesta «Usa il credito» ({@see self::conLaRichiesta()}), in qualunque stato: chi legge guarda anche lo stato.
+     *
+     * @param  array<string, mixed>|null  $meta
+     */
+    public static function richiestaDelCredito(?array $meta): bool
+    {
+        return ($meta[self::RICHIESTA] ?? null) === self::RICHIESTA_DEL_CREDITO;
+    }
+
+    /** La rata è in verifica o rifiutata, e la segnalazione era la richiesta «Usa il credito». @param array<string, mixed>|null $meta */
+    public static function richiestaDelCreditoAperta(?array $meta): bool
+    {
+        return in_array($meta['status'] ?? null, ['reported', 'rejected'], true) && self::richiestaDelCredito($meta);
     }
 }

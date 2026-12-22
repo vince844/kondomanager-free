@@ -295,7 +295,9 @@ final class VersioniDelPreventivo
         $stampe = [];
         foreach (['scadenziario' => 'scadenziario', 'riparto_tabelle' => 'ripartoTabelle', 'riparto_capitoli' => 'ripartoCapitoli'] as $parte => $metodo) {
             try {
-                $r = app()->call([app(PianoRatePrintController::class), $metodo], ['request' => new Request(['modalita' => 'anagrafica']),
+                // La convocazione allega le rate intere, come il piano che l'assemblea approva: «Tutto il piano», detto qui anche se è già la stampa di
+                // serie, perché l'allegato non cambi se un giorno «Solo quanto resta» diventasse la scelta di serie (Coda 1126, decisione 1598).
+                $r = app()->call([app(PianoRatePrintController::class), $metodo], ['request' => new Request(['modalita' => 'anagrafica', 'importi' => 'tutto']),
                     'condominio' => $assemblea->condominio, 'esercizio' => $esercizio, 'pianoRate' => $piano]);
                 $contenuto = method_exists($r, 'getContent') ? (string) $r->getContent() : '';
                 if (str_starts_with($contenuto, '%PDF')) {

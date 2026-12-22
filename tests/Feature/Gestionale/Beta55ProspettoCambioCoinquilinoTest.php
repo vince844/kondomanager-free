@@ -3078,7 +3078,7 @@ it('Coda 380 — la stessa storia con € 120,00 di già versato «dell\'unità�
     $stampa = fclStampa($s);
     expect($stampa)->toContain('Totale a carico di Sara € 55,04 con il conguaglio del cambio d\'inquilino € 163,33')
         ->and($stampa)->toContain('Totale a carico di Ines € 241,44 di cui già nelle sue rate € 133,15 di cui da rimborsare a chi le ha pagate € 108,29')
-        ->and($stampa)->toContain('a suo credito nel Wallet Proprietà1.000 su 1.000 millesimi 30 % 01/01/2026–31/12/2026 — € -27,52 nelle sue rate')
+        ->and($stampa)->toContain('a suo credito Proprietà1.000 su 1.000 millesimi 30 % 01/01/2026–31/12/2026 — € -27,52 nelle sue rate')
         ->and($stampa)->toContain('Spese generali — già versato — — — — € -18,15 con il conguaglio del cambio d\'inquilino del 01/07/2026')
         ->and($stampa)->not->toContain('€ 166,39');
 

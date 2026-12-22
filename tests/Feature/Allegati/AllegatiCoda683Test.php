@@ -131,7 +131,10 @@ test('4. la scheda dice quanti file ha l\'elemento in tutto: «N / massimo» e i
     expect($delCondomino['segnalazione']['foto'])->toHaveCount(1)
         ->and(RegoleAllegati::massimoPerElemento() - $delCondomino['segnalazione']['aggiungi_foto']['rimaste'])->toBe(3)
         ->and($delCondomino['segnalazione']['aggiungi_foto']['rimaste'])->toBe(RegoleAllegati::massimoPerElemento() - 3)
-        ->and($delCondomino['segnalazione']['aggiungi_foto']['limite'])->toBe(LimiteCaricamento::etichetta());
+        ->and($delCondomino['segnalazione']['aggiungi_foto']['limite'])->toBe(LimiteCaricamento::etichetta())
+        // Coda 1238: per dire subito che un file non va, senza mandarlo.
+        ->and($delCondomino['segnalazione']['aggiungi_foto']['limite_byte'])->toBe(LimiteCaricamento::regolaMax() * 1024)
+        ->and($delCondomino['segnalazione']['aggiungi_foto']['formati'])->toBe(RegoleAllegati::FORMATI);
     // Nessun nome né id dei file che non vede.
     expect(json_encode($delCondomino))->not->toContain('riservato-1')->not->toContain('riservato-2');
 

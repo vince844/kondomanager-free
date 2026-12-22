@@ -64,6 +64,20 @@ const anagraficheOptions = ref<Anagrafica[]>(props.anagrafiche);
 const portaleSpento = computed(() => props.portale?.acceso === false);
 const bozzaColPortaleSpento = computed(() => portaleSpento.value && !props.comunicazione?.is_published);
 
+/**
+ * Coda 1251 (decisione 1719): chiesta adesso la conferma di lettura di una comunicazione già in bacheca, al salvataggio parte l'email «Comunicazione da
+ * confermare» a chi la vede già. Si dice qui, prima di «Salva». Rimessa in bozza nella stessa modifica, o col portale spento, non parte niente.
+ */
+const parteLaConferma = computed(
+    () =>
+        Boolean((form as any).chiedi_presa_visione) &&
+        !props.comunicazione?.chiedi_presa_visione &&
+        Boolean(props.comunicazione?.is_published) &&
+        Boolean(props.comunicazione?.is_approved) &&
+        statoSelezionato.value === 'published' &&
+        !portaleSpento.value,
+);
+
 const puoPubblicare = computed(() => props.pubblicazione?.puo_pubblicare !== false);
 const puoProgrammare = computed(() => Boolean(props.programmazione?.puo_programmare) && !portaleSpento.value);
 
@@ -670,6 +684,13 @@ const submit = () => {
                                         </span>
                                         <span class="mt-0.5 block text-xs leading-snug text-muted-foreground">
                                             Aggiunge il tasto «{{ trans('comunicazioni.readings.confirm_button') }}» nel portale. Non ha valore legale.
+                                        </span>
+                                        <span
+                                            v-if="parteLaConferma"
+                                            data-avviso="parte-la-conferma"
+                                            class="mt-1.5 block text-xs leading-snug text-amber-800 dark:text-amber-300"
+                                        >
+                                            {{ trans('comunicazioni.tooltip.ask_acknowledgement_email') }}
                                         </span>
                                     </label>
                                     <Switch

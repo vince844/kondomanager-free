@@ -216,9 +216,9 @@ return [
      | Tooltips
      | ------------------------------------------------------------------ */
     'tooltip' => [
-        'assigned_to' => 'Quem no escritório acompanha o chamado. Recebe um e-mail quando você o atribui.',
-        'approval'    => 'Um chamado fica visível no portal quando está publicado e aprovado. Ao aprovar, quem o abriu recebe um aviso.',
-        'notify_update' => "Envia um email a quem já era destinatário, a dizer que a ocorrência mudou. Deixe-a desligada se estiver a corrigir uma gralha: quem for adicionado agora recebe-a de qualquer forma, porque para ele é nova. Enquanto for um rascunho ou estiver a aguardar aprovação não é enviado nada; quando estiver publicada e aprovada, recebem-na todos os destinatários.",
+        'assigned_to' => 'Quem no escritório acompanha o chamado. Recebe um e-mail quando você o atribui, se tiver ligado o aviso «Ticket de avaria atribuído».',
+        'approval'    => 'Um chamado fica visível no portal quando está publicado e aprovado. Ao aprovar, quem o abriu recebe um e-mail, se o tiver ligado entre os seus avisos.',
+        'notify_update' => "Envia um email a quem já era destinatário, a dizer que a ocorrência mudou. Deixe-a desligada se estiver a corrigir uma gralha: quem for adicionado agora recebe-a de qualquer forma, porque para ele é nova. Enquanto for um rascunho ou estiver a aguardar aprovação não é enviado nada; quando estiver publicada e aprovada, recebem-na todos os destinatários. Cada email só chega a quem ligou esse aviso.",
         'visibility' => 'Um rascunho, ou uma sinalização a aguardar aprovação, não aparece aos condóminos; depois de publicada e aprovada, veem-na os condóminos a quem se dirige.',
         'priority'   => 'Defina o nível de prioridade desta sinalização para ajudar os administradores a gerirem-na adequadamente.',
         'status'     => 'Defina o estado atual da sinalização para acompanhar o progresso.',

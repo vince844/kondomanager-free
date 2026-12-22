@@ -51,7 +51,7 @@ const topbarNavItems: (LinkItem & { breve?: string })[] = [
   {
     type: 'link',
     icon: Coins,
-    title: 'Saldi Iniziali',
+    title: 'Saldi iniziali',
     href: generatePath('gestionale/:condominio/saldi', { condominio: condominio.value.id }),
   },
   {

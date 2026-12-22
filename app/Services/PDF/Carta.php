@@ -70,6 +70,21 @@ final class Carta
     }
 
     /**
+     * Il nome del condominio va sotto «Amministratore del» (decisione 1627)? Solo quando non ci sta sulla stessa riga e ci sta da solo: la riga
+     * «Amministratore del » a 9 punti più il nome in grassetto è più larga della colonna di sinistra (senza lo spazio prima del destinatario), e
+     * il nome da solo no. «Condominio Le Rose» (68 mm su 92) resta sulla riga; «Condominio Via degli Incassi 1 — prova 3» (105 mm) va sotto, intero,
+     * invece di spezzarsi dopo «1 —»; un nome più largo della colonna anche da solo (60 caratteri, 109 mm) resta dopo «del» e va a capo dove la
+     * colonna finisce, come prima: sotto prenderebbe una riga in più (decisione 248 D1, al più 28 mm).
+     */
+    public static function nomeACapo(?self $carta, string $nome): bool
+    {
+        $colonna = self::DESTINATARIO - ($carta?->margineSinistro() ?? self::MARGINE_SINISTRO) - self::SPAZIO_PRIMA_DEL_DESTINATARIO;
+        $larghezzaNome = MisuraDelTesto::larghezza($nome, 9.0, true);
+
+        return $larghezzaNome <= $colonna && MisuraDelTesto::larghezza('Amministratore del ', 9.0) + $larghezzaNome > $colonna;
+    }
+
+    /**
      * Il colore dei titoli e delle righe per una vista: quello della carta, o `$oggi`, il colore che la vista scrive da sempre (senza una carta,
      * come quando la vista si stampa da sola).
      */

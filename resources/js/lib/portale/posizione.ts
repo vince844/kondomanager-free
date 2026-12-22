@@ -74,6 +74,25 @@ export function classiDellaStella(): string {
 }
 
 /**
+ * I colori degli stati nel bollettino del bonifico («Da pagare adesso»), che le parole di `classiDelTono` non coprono: il rosso sulla matrice scura, il
+ * pulsante della copia appena riuscita, il messaggio verde e il suo cerchio (lo stesso di «Non hai niente da pagare»).
+ */
+export type ParteDelBollettino = 'scadute' | 'copiato' | 'messaggio' | 'cerchio' | 'vuoto';
+
+const COLORI_DEL_BOLLETTINO: Record<ParteDelBollettino, string> = {
+    scadute: 'text-rose-400 dark:text-rose-600',
+    copiato: 'border-emerald-300 text-emerald-700 dark:border-emerald-700 dark:text-emerald-400',
+    messaggio:
+        'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-800/60 dark:bg-emerald-950/30 dark:text-emerald-200',
+    cerchio: 'border-emerald-200 text-emerald-700 dark:border-emerald-800/60 dark:text-emerald-400',
+    vuoto: 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/60 dark:bg-emerald-950/30 dark:text-emerald-400',
+};
+
+export function coloriDelBollettino(parte: ParteDelBollettino): string {
+    return COLORI_DEL_BOLLETTINO[parte];
+}
+
+/**
  * Restituisce la chiave di traduzione per lo stato di una rata.
  */
 export function chiaveDelloStato(stato: StatoRata): string {
@@ -83,8 +102,9 @@ export function chiaveDelloStato(stato: StatoRata): string {
 /**
  * Restituisce la chiave di traduzione per lo stato di una segnalazione bonifico.
  */
-export function chiaveDellaSegnalazione(segnalazione: StatoSegnalazione): string {
-    return `portale.segnalazione.${segnalazione}`;
+export function chiaveDellaSegnalazione(segnalazione: StatoSegnalazione, delCredito = false): string {
+    // La richiesta «Usa il credito» in verifica (rilievo V1 della tappa 5) non è un bonifico: il server lo dice con `richiesta_del_credito`.
+    return delCredito && segnalazione === 'in_verifica' ? 'portale.segnalazione.credito_in_verifica' : `portale.segnalazione.${segnalazione}`;
 }
 
 /**
@@ -108,6 +128,22 @@ export function giornoInItaliano(data: string | null | undefined): string {
         return `${giorno}/${mese}/${anno}`;
     }
     return data;
+}
+
+/**
+ * La riga del credito degli anni prima già messo nella rata (decisione 1537 (2)): `coperta` quando il credito l'ha pagata tutta (non resta niente da
+ * dovere), `parte` con la cifra quando ne ha pagato una parte, `null` senza. Rossi, € 100,00 di credito e rate da € 83,00: la rata 1 «Coperta dal tuo
+ * credito», la rata 2 da € 66,00 «€ 17,00 già scalati dal tuo credito». Il dovuto è già al netto: qui non si sottrae niente.
+ */
+export type CreditoDiPrima = { tipo: 'coperta' } | { tipo: 'parte'; importo: number } | null;
+
+export function creditoDiPrima(dovuto: number, dalCredito: number | undefined): CreditoDiPrima {
+    const parte = dalCredito ?? 0;
+    if (parte <= 0) {
+        return null;
+    }
+
+    return dovuto === 0 ? { tipo: 'coperta' } : { tipo: 'parte', importo: parte };
 }
 
 /**
@@ -178,6 +214,9 @@ export function rateAccorpate(unita: UnitaDellaPersona[]): (UnitaDellaPersona & 
             comune.versato += rata.versato;
             comune.residuo += rata.residuo;
             comune.credito += rata.credito;
+            if (rata.dal_credito !== undefined || comune.dal_credito !== undefined) {
+                comune.dal_credito = (comune.dal_credito ?? 0) + (rata.dal_credito ?? 0);
+            }
             comune.segnalabile ||= rata.segnalabile;
 
             if (rata.stato === 'scaduta' || (comune.stato !== 'scaduta' && rata.residuo > 0)) {
@@ -186,7 +225,9 @@ export function rateAccorpate(unita: UnitaDellaPersona[]): (UnitaDellaPersona & 
             }
             if (rata.segnalazione === 'in_verifica' || comune.segnalazione === null) {
                 comune.segnalazione = rata.segnalazione;
+                comune.richiesta_del_credito = rata.richiesta_del_credito;
             }
+            comune.paga_il_credito = comune.paga_il_credito || rata.paga_il_credito;
         }
     }
 

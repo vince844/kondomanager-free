@@ -176,7 +176,7 @@ it('la porta rifiuta un anno prima di un esercizio che c\'è già, per chi non �
             $this->fail('Doveva rifiutare.');
         } catch (\App\Exceptions\Gestionale\AnnoPassatoNonSiCreaException $e) {
             expect($e->getMessage())->toBe('Il 2025 viene prima dell\'«Esercizio 2026»: un anno passato non si crea a mano. Le fatture rimaste del 2025 si registrano come pregresse nel 2026, '
-                .'i debiti dell\'anno prima si scrivono nella pagina dei saldi, e la storia degli anni passati entra con l\'importazione.');
+                .'i debiti dell\'anno prima si scrivono in «Saldi iniziali», e la storia degli anni passati entra con l\'importazione.');
         }
         expect(Esercizio::where('condominio_id', $condominio->id)->count())->toBe(1);
     }

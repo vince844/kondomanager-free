@@ -4,8 +4,9 @@
 
 /**
  * I conti della finestra «Aggiungi a un condominio» / «Togli da un condominio» dell'elenco delle anagrafiche
- * (decisione 943): chi entra, chi c'è già, chi esce, chi resta perché lì ha unità, chi non c'entra. Sono gli stessi conti
- * del server (`AnagraficheInBlocco`), fatti prima, per l'anteprima; l'ultima parola resta al server.
+ * (decisione 943): chi entra, chi c'è già, chi esce, chi resta perché lì ha unità, chi resta perché lì ha ancora quote o
+ * saldi (Coda 1125), chi non c'entra. Sono gli stessi conti del server (`AnagraficheInBlocco::togli`), fatti prima, per
+ * l'anteprima, sui dati che il server manda già calcolati; l'ultima parola resta al server.
  */
 import type { OpzioneFiltroSelect } from '@/components/MenuFiltroSelect.vue';
 
@@ -45,16 +46,26 @@ export function anteprimaAggiungi(persone: PersonaScelta[], condominioId: number
     };
 }
 
+/**
+ * «Togli»: nell'ordine del server, prima chi lì ha un'unità in corso (`restano`), poi chi lì ha ancora quote o saldi
+ * (`conDati`, la prop `quote_o_saldi`: `DatiDellaPersonaNeiCondomini::condominiConDati`); esce solo chi non è in nessuno dei due.
+ * Esempio: Anna ha venduto l'Interno 4 e deve ancora € 120,00; non ha unità in corso, ma è in `conDati`, quindi resta.
+ */
 export function anteprimaTogli(
     persone: PersonaScelta[],
     condominioId: number,
     unita: UnitaInCorso[],
-): { escono: PersonaScelta[]; restano: PersonaScelta[]; fuori: PersonaScelta[] } {
-    const conUnita = new Set(unita.filter((u) => Number(u.condominio_id) === condominioId).map((u) => Number(u.anagrafica_id)));
+    quoteOSaldi: UnitaInCorso[] = [],
+): { escono: PersonaScelta[]; restano: PersonaScelta[]; conDati: PersonaScelta[]; fuori: PersonaScelta[] } {
+    const nelCondominio = (coppie: UnitaInCorso[]) =>
+        new Set(coppie.filter((u) => Number(u.condominio_id) === condominioId).map((u) => Number(u.anagrafica_id)));
+    const conUnita = nelCondominio(unita);
+    const conQuote = nelCondominio(quoteOSaldi);
     const dentro = persone.filter((p) => ha(p, condominioId));
     return {
-        escono: dentro.filter((p) => !conUnita.has(p.id)),
+        escono: dentro.filter((p) => !conUnita.has(p.id) && !conQuote.has(p.id)),
         restano: dentro.filter((p) => conUnita.has(p.id)),
+        conDati: dentro.filter((p) => !conUnita.has(p.id) && conQuote.has(p.id)),
         fuori: persone.filter((p) => !ha(p, condominioId)),
     };
 }

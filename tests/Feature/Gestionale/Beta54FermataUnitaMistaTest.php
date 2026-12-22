@@ -94,10 +94,10 @@ it('Coda 340 — Ugo e Anna al 50 %, Ugo costituisce a Elsa l\'usufrutto della s
     // Conto a mano: Elsa +4537, nessuna parte ad Anna (il suo peso resta 92 su 184).
     expect(fum54Registro($r['subentro']))->toBe([['Ugo', 4537, ['Elsa' => 4537]]]);
 
-    $frase = (string) collect(fds50Testi($r['anteprima']))->first(fn (string $t) => str_contains($t, 'Wallet') && str_contains($t, 'Ines'));
+    $frase = (string) collect(fds50Testi($r['anteprima']))->first(fn (string $t) => str_contains($t, 'Saldi iniziali') && str_contains($t, 'Ines'));
     expect($frase)->toBe('La fine locazione di Ines del 1 luglio 2026 ha scritto il conguaglio: dei giorni dopo la sua uscita Ugo ha preso € 90,74 sulla gestione Ordinaria 2026 (Interno 1). '
         . 'Con questo passaggio la parte di quei giorni dal 1 ottobre 2026 tocca a Elsa, ma il programma non la sposta: € 45,37 restano a carico di Ugo. '
-        . 'Se vanno a Elsa, registra dal Wallet i saldi legati a questo passaggio, sulla stessa gestione: € 45,37 a credito di Ugo e € 45,37 a debito di Elsa. '
+        . 'Se vanno a Elsa, registra in «Saldi iniziali» i saldi legati a questo passaggio, sulla stessa gestione: € 45,37 a credito di Ugo e € 45,37 a debito di Elsa. '
         . 'Un saldo legato non occupa il posto di un riporto, e si toglie se annulli il passaggio.');
     expect(fds50Con(fds50Storico($s, $r['subentro']), '45,37'))->toContain('Il conguaglio scritto alla fine locazione di Ines del 1 luglio 2026 non è passato con questo passaggio: '
         . '€ 45,37 dei giorni dal 1 ottobre 2026 sono rimasti a carico di Ugo sulla gestione Ordinaria 2026 (Interno 1), da regolare a mano con Elsa.');

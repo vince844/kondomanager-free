@@ -210,7 +210,7 @@ it('il saldo saltato con una cifra diversa si dice, con le due cifre, e quello i
         ->and($avviso->messaggio)->toContain(' già in archivio, ')
         ->and($avviso->messaggio)->toContain(' nel file')
         ->and($avviso->messaggio)->not->toContain('esercizio in corso')
-        ->and($avviso->rimedio)->toContain('correggila dalla pagina dei saldi');
+        ->and($avviso->rimedio)->toContain('correggila in «Saldi iniziali»');
 
     // Le due cifre di una persona, una accanto all'altra: la prima riga del file.
     $prima = Saldo::query()->whereHas('gestione', fn ($q) => $q->where('nome', 'FACCIATA 2026'))->orderBy('id')->firstOrFail();

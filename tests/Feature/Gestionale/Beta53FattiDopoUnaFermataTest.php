@@ -41,7 +41,7 @@ beforeEach(function () {
 /** L'alternativa della fermata: la parte a carico è di Ugo, o di Elsa se la fermata della prima vendita è già stata regolata. */
 const SL53P_ALTERNATIVA = 'o di Elsa se la fermata della vendita del 1 novembre 2026 è già stata regolata';
 /** La strada, per chi ha una riga che si modifica e per chi non ne ha una. */
-const SL53P_STRADA = 'correggi dal Wallet i saldi che si modificano, e per chi non ne ha uno registra la differenza con un saldo legato alla vendita del 1 dicembre 2026.';
+const SL53P_STRADA = 'correggi in «Saldi iniziali» i saldi che si modificano, e per chi non ne ha uno registra la differenza con un saldo legato alla vendita del 1 dicembre 2026.';
 
 /**
  * La vendita di Ugo a Elsa il 1/11 e di Elsa a Carlo il 1/12 (fermata € 30,57, decisione 81.2), con le righe legate alla seconda: Elsa a credito
@@ -66,7 +66,7 @@ function sl53pSecondaVendita($test): array
 /** La frase di una voce del pannello che nomina il Wallet, con le parole date. */
 function sl53pFrase(array $anteprima, string $con): string
 {
-    return (string) collect(fds50Testi($anteprima))->first(fn (string $t) => str_contains($t, $con) && str_contains($t, 'Wallet'));
+    return (string) collect(fds50Testi($anteprima))->first(fn (string $t) => str_contains($t, $con) && (str_contains($t, 'Saldi iniziali') || str_contains($t, 'I saldi legati') || str_contains($t, 'Il saldo legato')));
 }
 
 /** L'avviso dell'annullamento del passaggio che contiene le parole date, dallo storico. */
@@ -92,7 +92,7 @@ it('l\'inizio di Luca che riduce la fermata 81.2: la frase dice la parte a caric
     expect($frase)->toBe('La vendita del 1 dicembre 2026 ha lasciato a carico di Ugo, ' . SL53P_ALTERNATIVA . ', € 30,57 dei giorni dopo l\'uscita di Ines, da regolare a mano con Carlo. '
         . 'Con questo inizio i giorni dal 15 dicembre 2026 li rimborsa Luca con il prospetto degli oneri accessori: resta da regolare € 13,81 con Carlo. '
         . 'Se chi ne risponde e Carlo hanno già regolato € 30,57, € 16,76 vanno restituiti a Carlo. '
-        . 'I saldi del Wallet legati alla vendita del 1 dicembre 2026 sommano oggi € 30,57 a credito di Elsa e € 30,57 a debito di Carlo, e Ugo non ne ha; '
+        . 'I saldi legati alla vendita del 1 dicembre 2026 sommano oggi € 30,57 a credito di Elsa e € 30,57 a debito di Carlo, e Ugo non ne ha; '
         . 'la parte che resta è € 13,81 a debito di Carlo e € 13,81 a credito di Ugo, ' . SL53P_ALTERNATIVA . '. Il programma non li cambia: ' . SL53P_STRADA);
 
     fds50Registra($this, $s, fds50ModuloInizio($s, 'Luca', '2026-12-15'));
@@ -113,7 +113,7 @@ it('la fine di Luca che fa risalire la parte 81.2: la frase dice la parte nuova 
 
     $anteprima = fds50Anteprima($this, $s, b51aIntFine($s, '2026-12-20'));
     $frase = sl53pFrase($anteprima, 'sale da');
-    expect($frase)->toEndWith(' I saldi del Wallet legati alla vendita del 1 dicembre 2026 sommano oggi € 13,81 a credito di Elsa e € 13,81 a debito di Carlo, e Ugo non ne ha; '
+    expect($frase)->toEndWith(' I saldi legati alla vendita del 1 dicembre 2026 sommano oggi € 13,81 a credito di Elsa e € 13,81 a debito di Carlo, e Ugo non ne ha; '
         . 'la parte nuova è € 25,64 a debito di Carlo e € 25,64 a credito di Ugo, ' . SL53P_ALTERNATIVA . '. Il programma non li cambia: ' . SL53P_STRADA);
 
     $fine = fds50Registra($this, $s, b51aIntFine($s, '2026-12-20'))['subentro'];
@@ -124,7 +124,7 @@ it('la fine di Luca che fa risalire la parte 81.2: la frase dice la parte nuova 
     $this->travel(1)->minutes();
 
     $avviso = sl53pAvviso($s, $fine, 'è risalita');
-    expect($avviso)->toEndWith(' I saldi del Wallet legati alla vendita del 1 dicembre 2026 sommano oggi € 25,64 a credito di Elsa e € 25,64 a debito di Carlo, e Ugo non ne ha; '
+    expect($avviso)->toEndWith(' I saldi legati alla vendita del 1 dicembre 2026 sommano oggi € 25,64 a credito di Elsa e € 25,64 a debito di Carlo, e Ugo non ne ha; '
         . 'la parte che torna è € 13,81 a debito di Carlo e € 13,81 a credito di Ugo, ' . SL53P_ALTERNATIVA . '. Annullare il passaggio non li cambia: ' . SL53P_STRADA);
     expect(sl53Errori(sl53Annulla($this, $s, $fine, 'Registrata per sbaglio, la locazione continua')))->toBe([]);
     expect(sl53SeguiIFatti($this, $s, $s['v2'], ['Elsa' => -1381, 'Carlo' => 1381], $avviso))->toBe([]);
@@ -140,7 +140,7 @@ it('l\'annullamento dell\'inizio di Luca sulla fermata 81.2: la parte che torna 
 
     $avviso = sl53pAvviso($s, $inizio, 'è scesa');
     expect($avviso)->toStartWith('Con questo inizio la parte verso Carlo della fermata della vendita del 1 dicembre 2026 è scesa da € 30,57 a € 13,81: annullandolo torna da € 13,81 a € 30,57. Se le parti hanno già regolato la differenza fra loro, quell\'accordo va rivisto. ')
-        ->and($avviso)->toEndWith(' I saldi del Wallet legati alla vendita del 1 dicembre 2026 sommano oggi € 13,81 a credito di Elsa e € 13,81 a debito di Carlo, e Ugo non ne ha; '
+        ->and($avviso)->toEndWith(' I saldi legati alla vendita del 1 dicembre 2026 sommano oggi € 13,81 a credito di Elsa e € 13,81 a debito di Carlo, e Ugo non ne ha; '
             . 'la parte che torna è € 30,57 a debito di Carlo e € 30,57 a credito di Ugo, ' . SL53P_ALTERNATIVA . '. Annullare il passaggio non li cambia: ' . SL53P_STRADA);
     expect(sl53Errori(sl53Annulla($this, $s, $inizio, 'Registrato per sbaglio, lo rifaccio dopo')))->toBe([]);
     expect(sl53SeguiIFatti($this, $s, $s['v2'], ['Elsa' => -3057, 'Carlo' => 3057], $avviso))->toBe([]);
@@ -150,8 +150,8 @@ it('l\'annullamento dell\'inizio di Luca sulla fermata 81.2: la parte che torna 
 it('«Annulla il conguaglio» della seconda vendita 81.2: la parte della fermata non si legge da sola, la frase la tace e il passo è al condizionale; seguito, le righe si correggono senza rifiuti', function () {
     $s = sl53pSecondaVendita($this);
 
-    $atteso = 'Annullato il conguaglio, un saldo del Wallet legato a questo passaggio che lo correggeva conta da solo. I saldi del Wallet legati a questo passaggio sulla gestione Ordinaria 2026 sommano oggi € 30,57 a credito di Elsa e € 30,57 a debito di Carlo. '
-        . 'L\'annullamento del conguaglio non li cambia: se non sono la parte della fermata di questo passaggio, correggi dal Wallet i saldi che si modificano.';
+    $atteso = 'Annullato il conguaglio, un saldo legato a questo passaggio che lo correggeva conta da solo. I saldi legati a questo passaggio sulla gestione Ordinaria 2026 sommano oggi € 30,57 a credito di Elsa e € 30,57 a debito di Carlo. '
+        . 'L\'annullamento del conguaglio non li cambia: se non sono la parte della fermata di questo passaggio, correggi in «Saldi iniziali» i saldi che si modificano.';
     expect(fds50Storico($s, $s['v2']->fresh())['conguaglio']['avvisi'] ?? null)->toBe([$atteso]);
 
     $r = sl53AnnullaConguaglio($this, $s, $s['v2']);
@@ -234,8 +234,8 @@ it('un gruppo di fermate sulla stessa persona, una normale (Ugo a Carlo) e una 8
         . 'Con questo inizio i giorni dal 15 dicembre 2026 li rimborsa Luca con il prospetto degli oneri accessori: resta da regolare € 28,60 con Carlo. '
         . 'Se Ugo, Anna e Carlo hanno già regolato € 45,37, € 16,77 vanno restituiti a Carlo. '
         . 'Il residuo è uno solo per Ugo e Anna insieme: la parte di ognuno la decidi tu, partendo da quella della sua fermata (€ 30,08 per Ugo e € 15,29 per Anna). '
-        . "I saldi del Wallet legati alla vendita del 1 novembre 2026 e alla vendita del 1 dicembre 2026 sommano oggi € 15,29 a credito di {$credito}, € 45,37 a debito di Carlo e € 30,08 a credito di Ugo. "
-        . 'Il programma non li cambia: se non sono la parte che resta, correggi dal Wallet i saldi che si modificano.');
+        . "I saldi legati alla vendita del 1 novembre 2026 e alla vendita del 1 dicembre 2026 sommano oggi € 15,29 a credito di {$credito}, € 45,37 a debito di Carlo e € 30,08 a credito di Ugo. "
+        . 'Il programma non li cambia: se non sono la parte che resta, correggi in «Saldi iniziali» i saldi che si modificano.');
     expect($frase)->not->toContain('già stata regolata');
 
     fds50Registra($this, $s, fds50ModuloInizio($s, 'Luca', '2026-12-15'));
@@ -259,10 +259,10 @@ it('il gruppo misto, nell\'uno e nell\'altro ordine di registrazione: la fine di
     $avvisoInizio = sl53pAvviso($s, $inizio, 'è scesa');
     $fine = fds50Anteprima($this, $s, b51aIntFine($s, '2026-12-20'));
     $sale = sl53pFrase($fine, 'sale da');
-    expect($sale)->toContain('I saldi del Wallet legati alla vendita del')
+    expect($sale)->toContain('I saldi legati alla vendita del')
         ->and($sale)->not->toContain('già stata regolata')
         ->and($sale)->not->toContain('la parte nuova è')
-        ->and($sale)->toEndWith('. Il programma non li cambia: se non sono la parte nuova, correggi dal Wallet i saldi che si modificano.');
+        ->and($sale)->toEndWith('. Il programma non li cambia: se non sono la parte nuova, correggi in «Saldi iniziali» i saldi che si modificano.');
 
     $fineRegistrata = fds50Registra($this, $s, b51aIntFine($s, '2026-12-20'))['subentro'];
     $this->travel(1)->minutes();
@@ -271,7 +271,7 @@ it('il gruppo misto, nell\'uno e nell\'altro ordine di registrazione: la fine di
         expect($avviso)->toContain($verbo)
             ->and($avviso)->not->toContain('già stata regolata')
             ->and($avviso)->not->toContain($quale . ' è')
-            ->and($avviso)->toEndWith('. Annullare il passaggio non li cambia: se non sono la parte che torna, correggi dal Wallet i saldi che si modificano.');
+            ->and($avviso)->toEndWith('. Annullare il passaggio non li cambia: se non sono la parte che torna, correggi in «Saldi iniziali» i saldi che si modificano.');
     }
     // La stessa frase dalle voci del registro, lette dal passaggio come le leggono le voci scritte prima.
     expect(FermataDopoScrivi::avvisoRisaleAnnullando($fineRegistrata->fresh()->registro['fermata_risale'][0]))->toBe($avvisoFine)
@@ -307,10 +307,10 @@ it('due fermate 81.2 della stessa persona uscita con la fermata di prima diversa
     expect($frase)->toBe('La vendita del 1 novembre 2026 e la vendita del 1 dicembre 2026 hanno lasciato a carico di Anna e Ugo, o di Elsa se la parte di Elsa è già stata regolata, '
         . '€ 45,37 dei giorni dopo l\'uscita di Ines, da regolare a mano con Carlo. Con questo inizio i giorni dal 15 dicembre 2026 li rimborsa Luca con il prospetto degli oneri '
         . 'accessori: resta da regolare € 28,60 con Carlo. Se chi ne risponde e Carlo hanno già regolato € 45,37, € 16,77 vanno restituiti a Carlo. Il residuo è uno solo per '
-        . 'Anna e Ugo insieme: la parte di ognuno la decidi tu, partendo da quella della sua fermata (€ 30,08 per Anna e € 15,29 per Ugo). I saldi del Wallet legati alla '
+        . 'Anna e Ugo insieme: la parte di ognuno la decidi tu, partendo da quella della sua fermata (€ 30,08 per Anna e € 15,29 per Ugo). I saldi legati alla '
         . 'vendita del 1 novembre 2026 e alla vendita del 1 dicembre 2026 sommano oggi € 45,37 a credito di Elsa e € 45,37 a debito di Carlo, e Anna e Ugo non ne hanno; '
         . 'la parte che resta è € 28,60 a debito di Carlo e € 28,60 a credito di Anna e Ugo insieme, o di Elsa se la parte di Elsa è già stata regolata. Il programma non '
-        . 'li cambia: correggi dal Wallet i saldi che si modificano, e per chi non ne ha uno registra la differenza con un saldo legato a uno di quei passaggi.');
+        . 'li cambia: correggi in «Saldi iniziali» i saldi che si modificano, e per chi non ne ha uno registra la differenza con un saldo legato a uno di quei passaggi.');
 
     $inizio = fds50Registra($this, $s, fds50ModuloInizio($s, 'Luca', '2026-12-15'))['subentro'];
     $this->travel(1)->minutes();
@@ -365,9 +365,9 @@ it('Elsa compra la parte di Anna e quella di Ugo e rivende tutto a Carlo: la fer
     // Conto a mano: dei € 30,58 Luca ne rimborsa € 16,77 (i giorni dal 15/12), ne restano € 13,81.
     expect($frase)->toBe('La vendita del 1 dicembre 2026 ha lasciato a carico di Ugo e Anna, o di Elsa se la parte di Elsa è già stata regolata, € 30,58 dei giorni dopo '
         . 'l\'uscita di Ines, da regolare a mano con Carlo. Con questo inizio i giorni dal 15 dicembre 2026 li rimborsa Luca con il prospetto degli oneri accessori: resta da '
-        . 'regolare € 13,81 con Carlo. Se chi ne risponde e Carlo hanno già regolato € 30,58, € 16,77 vanno restituiti a Carlo. I saldi del Wallet legati alla vendita del 1 '
+        . 'regolare € 13,81 con Carlo. Se chi ne risponde e Carlo hanno già regolato € 30,58, € 16,77 vanno restituiti a Carlo. I saldi legati alla vendita del 1 '
         . 'dicembre 2026 sommano oggi € 30,58 a credito di Elsa e € 30,58 a debito di Carlo, e Ugo e Anna non ne hanno; la parte che resta è € 13,81 a debito di Carlo e '
-        . '€ 13,81 a credito di Ugo e Anna insieme, o di Elsa se la parte di Elsa è già stata regolata. Il programma non li cambia: correggi dal Wallet i saldi che si '
+        . '€ 13,81 a credito di Ugo e Anna insieme, o di Elsa se la parte di Elsa è già stata regolata. Il programma non li cambia: correggi in «Saldi iniziali» i saldi che si '
         . 'modificano, e per chi non ne ha uno registra la differenza con un saldo legato alla vendita del 1 dicembre 2026.');
 });
 

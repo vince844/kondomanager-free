@@ -13,11 +13,10 @@
  *    dello studio: un h1 nascosto a video; senza titolo a video (1534): `[data-testa-da-fare]` è `sr-only`, con
  *    `portale.casa.da_fare.titolo` e, se ci sono cose, `[data-campo="quante"]`; a destra, con più palazzi `MenuDelPalazzo`
  *    (il nome del palazzo scelto nel pulsante; scegliere è `router.get(route('user.dashboard'), { condominio: id },
- *    { preserveScroll: true })`, la prova è `resources/js/components/portale/casa/MenuDelPalazzo.test.ts`) e «Guida». Sotto
- *    una griglia `grid gap-4 md:grid-cols-2 lg:grid-cols-3` con le card di `primeTre`; sotto, con più di tre, «Mostra le altre N»
- *    (`[data-azione="mostra-tutte"]`, 1534, variante A) mostra le altre nella
- *    stessa griglia senza ricaricare; senza niente, `[data-campo="niente-da-fare"]` con `VuotoNellaScheda`: l'icona,
- *    `portale.casa.da_fare.niente_adesso` e `niente_testo`, come i vuoti delle schede dello studio.
+ *    { preserveScroll: true })`, la prova è `resources/js/components/portale/casa/MenuDelPalazzo.test.ts`) e «Guida». Sotto,
+ *    il biglietto (`CoseDaFare`, decisione 1658, la prova è `CoseDaFare.test.ts`): il primo bonifico nella parte scura, le altre cose in righe; con
+ *    più di tre, «Mostra le altre N» (`[data-azione="mostra-tutte"]`, 1534) le apre lì senza ricaricare; senza niente,
+ *    `[data-campo="niente-da-fare"]` (`NienteDaFare`): la spunta verde, `portale.casa.da_fare.niente_adesso` e la frase.
  * 3. `[data-riga="situazione"]` (`grid gap-4 md:grid-cols-5`): `[data-riquadro="situazione"]` (`md:col-span-3`, o
  *    `md:col-span-5` senza assemblea) e `[data-riquadro="prossima-assemblea"]` (`md:col-span-2`), solo se l'assemblea c'è.
  *    In «La tua situazione», come nella bozza (decisione del 22/11/2026): la descrizione con il nome del palazzo, «Resta da
@@ -46,7 +45,7 @@
  * - «Da fare per te»: il titolo e il conteggio sono nella riga in alto (sopra, punto 1); «Mostra tutte», poi «Mostra meno»,
  *   è a destra nella stessa riga. Sotto la griglia non c'è più niente.
  * - «La tua situazione»: al posto del grafico e della legenda, `LineaDelleRate` con `rate_grafico` e `oggi`; i tre dati in
- *   `[data-fatti]` (`grid grid-cols-2 sm:grid-cols-3`), ognuno un blocco `[data-campo]` con l'etichetta sopra e il valore
+ *   `[data-fatti]` (a capo quando non ci stanno, tre colonne sul computer; Coda 1212), ognuno un blocco `[data-campo]` con l'etichetta sopra e il valore
  *   sotto; nessun valore spinto a destra nella card.
  * - «La prossima assemblea»: l'ordine del giorno e la delega in `[data-fatti]` (`grid grid-cols-2`), `[data-fatto="punti"]` e
  *   `[data-fatto="delega"]`, il secondo con `sm:border-l`; nessun valore spinto a destra.
@@ -299,7 +298,7 @@ describe('Casa — l\'intestazione', () => {
 
     test('i collegamenti della Casa alle pagine del portale precaricano al passaggio del mouse; quelli dell\'assemblea no (tappa 15)', async () => {
         const w = monta(casaDelCaso('con_assemblea'));
-        // Solo i collegamenti della pagina: quelli delle card di «Da fare per te» sono di `CardDaFare`.
+        // Solo i collegamenti della pagina: quelli di «Da fare per te» sono di `AzioniDaFare`.
         const collegamenti = w.findAllComponents({ name: 'Link' }).filter((l) => !l.element.closest('[data-da-fare]'));
         const dellAssemblea = collegamenti.filter((l) => l.element.closest('[data-riquadro="prossima-assemblea"]'));
 
@@ -340,19 +339,19 @@ describe('Casa — l\'intestazione', () => {
 });
 
 describe('Casa — «Da fare per te»', () => {
-    test('quante sono, e le tre card in una griglia da tre', () => {
+    test('quante sono; il bonifico nella parte scura e le altre due in righe, nell\'ordine del server (1658)', () => {
         const w = monta(casaDelCaso('con_assemblea'));
         const card = riga(w, 'da-fare').findAll('[data-da-fare]');
 
         expect(riga(w, 'da-fare').text()).toContain('portale.casa.da_fare.quante#3');
         expect(card.map((c) => c.attributes('data-da-fare'))).toEqual(['rata-990604', 'delega-990801', 'conferma-991001']);
-        expect(card[0].element.parentElement!.classList.contains('grid')).toBe(true);
-        expect([...card[0].element.parentElement!.classList]).toEqual(expect.arrayContaining(['grid', 'gap-4', 'md:grid-cols-2', 'lg:grid-cols-3']));
+        expect(card.map((c) => c.attributes('data-parte') === 'bonifico')).toEqual([true, false, false]);
+        expect(riga(w, 'da-fare').findAll('[data-biglietto]')).toHaveLength(1);
         expect(w.find('[data-azione="mostra-tutte"]').exists()).toBe(false);
         expect(w.find('[data-campo="niente-da-fare"]').exists()).toBe(false);
     });
 
-    test('con più di tre: le prime tre, e sotto la griglia «Mostra le altre 2», che le apre nella stessa griglia senza ricaricare (1534, A)', async () => {
+    test('con più di tre: le prime tre, e in fondo al biglietto «Mostra le altre 2», che le apre lì senza ricaricare (1534)', async () => {
         const w = monta(casaDelCaso('scaduto'));
         const card = () => riga(w, 'da-fare').findAll('[data-da-fare]');
         const testa = riga(w, 'da-fare').find('[data-testa-da-fare]');
@@ -366,13 +365,13 @@ describe('Casa — «Da fare per te»', () => {
         expect(mostra().text()).toBe('portale.casa.da_fare.altre#2');
         expect(mostra().attributes('aria-expanded')).toBe('false');
         expect(riga(w, 'intestazione').find('[data-azione="mostra-tutte"]').exists()).toBe(false);
-        expect(mostra().element.previousElementSibling!.classList.contains('grid')).toBe(true);
+        expect(mostra().element.closest('[data-biglietto]')!.contains(card()[0].element)).toBe(true);
         expect(riga(w, 'da-fare').findAll('[data-azione="mostra-tutte"]')).toHaveLength(1);
 
         await mostra().trigger('click');
 
         expect(card().map((c) => c.attributes('data-da-fare'))).toEqual(['rata-990200', 'rata-990203', 'rata-990204', 'conferma-991012', 'verbale-990803']);
-        expect(new Set(card().map((c) => c.element.parentElement)).size).toBe(1);
+        expect(mostra().element.previousElementSibling!.getAttribute('data-parte')).toBe('altre');
         expect(mostra().text()).toBe('portale.casa.da_fare.mostra_meno');
         expect(mostra().attributes('aria-expanded')).toBe('true');
         await mostra().trigger('click');
@@ -391,21 +390,21 @@ describe('Casa — «Da fare per te»', () => {
         expect(testa.find('[data-campo="nei-palazzi"]').exists()).toBe(false);
     });
 
-    test('niente da fare: il vuoto come nelle schede dello studio, con l\'icona, il titolo e la frase; il titolo nascosto resta (R1, 1534)', () => {
+    test('niente da fare: una riga bassa con la spunta verde, il titolo e la frase (1658); il titolo nascosto resta (R1, 1534)', () => {
         const w = monta(casaDelCaso('niente_da_fare'));
         const niente = w.find('[data-riga="da-fare"] [data-campo="niente-da-fare"]');
 
-        expect(niente.findComponent({ name: 'VuotoNellaScheda' }).exists()).toBe(true);
+        expect(niente.find('svg').element.parentElement!.className).toContain('emerald');
         expect(niente.find('[data-campo="titolo"]').text()).toBe('portale.casa.da_fare.niente_adesso');
         expect(niente.find('[data-campo="testo"]').text()).toBe('portale.casa.da_fare.niente_testo');
-        expect(niente.find('.border-dashed').exists()).toBe(true);
+        expect(niente.find('.border-dashed').exists()).toBe(false);
         expect(riga(w, 'intestazione').find('h2').text()).toBe('portale.casa.da_fare.titolo');
         expect(riga(w, 'intestazione').find('[data-campo="quante"]').exists()).toBe(false);
         expect(w.findAll('[data-da-fare]')).toHaveLength(0);
         expect(w.find('[data-azione="mostra-tutte"]').exists()).toBe(false);
     });
 
-    test('con più palazzi ogni card dice il suo palazzo', () => {
+    test('con più palazzi ogni cosa dice il suo palazzo', () => {
         const w = monta(casaDelCaso('due_palazzi'));
 
         expect(w.find('[data-da-fare="rata-990104"] [data-campo="palazzo"]').text()).toBe('Condominio dei Tigli');
@@ -550,7 +549,9 @@ describe('Casa — la tua situazione', () => {
         const fatti = r.find('[data-fatti]');
         const voci = fatti.findAll(':scope > [data-campo]');
 
-        expect(fatti.classes()).toEqual(expect.arrayContaining(['grid', 'grid-cols-2', 'sm:grid-cols-3']));
+        // Sotto il computer vanno a capo quando non ci stanno, e il filetto del primo di ogni riga resta fuori dal bordo (Coda 1212).
+        expect(fatti.classes()).toEqual(expect.arrayContaining(['flex', 'flex-wrap', '-ml-[17px]', 'lg:grid', 'lg:grid-cols-[auto_auto_auto]']));
+        expect(fatti.element.parentElement!.classList.contains('overflow-hidden')).toBe(true);
         expect(voci.map((v) => v.attributes('data-campo'))).toEqual(['prossima-rata', 'ultimo-versamento', 'credito']);
         for (const voce of voci) {
             expect(voce.element.children, voce.attributes('data-campo')).toHaveLength(2);
@@ -574,6 +575,9 @@ describe('Casa — la tua situazione', () => {
         const r = riquadro(monta(casaDelCaso('spenta')), 'situazione');
 
         expect(r.text()).toContain('portale.non_disponibile.spenta');
+        // Il vuoto delle altre schede, con il titolo e la frase (decisione 1673).
+        expect(r.findComponent({ name: 'VuotoNellaScheda' }).props('titolo')).toBe('portale.non_disponibile.titoli.spenta');
+        expect(r.html()).not.toContain('rounded-full border border-border bg-muted');
         expect(r.text()).not.toContain('€');
         expect(r.find('[data-campo="da-pagare"]').exists()).toBe(false);
     });
@@ -1061,23 +1065,27 @@ describe('Casa — giro di correzioni 1', () => {
         }
     });
 
-    test('nelle card di «Da fare per te» il pulsante nero è l\'ultimo (a destra al computer) e, al telefono, sta in cima: qualunque sia l\'ordine dei dati', () => {
-        const w = monta(casaDelCaso('due_palazzi'));
+    test('in «Da fare per te» il pulsante principale è l\'ultimo (a destra al computer) e, al telefono, nelle righe sta in cima: qualunque sia l\'ordine dei dati', () => {
+        const pagina = casaDelCaso('due_palazzi');
+        const w = monta(pagina);
         let conDue = 0;
-        for (const card of w.findAll('[data-da-fare]')) {
-            const azioni = card.findAll('[data-azione-da-fare]');
+        for (const cosa of w.findAll('[data-da-fare]')) {
+            const id = cosa.attributes('data-da-fare');
+            const azioni = cosa.findAll('[data-azione-da-fare]');
             if (azioni.length < 2) {
                 continue;
             }
             conDue++;
-            const nere = azioni.filter((a) => a.classes().includes('bg-primary'));
+            const principale = pagina.da_fare.find((c) => c.id === id)!.azioni.find((a) => a.principale)!;
 
-            expect(nere, card.attributes('data-da-fare')).toHaveLength(1);
-            expect(azioni.at(-1)!.classes(), card.attributes('data-da-fare')).toContain('bg-primary');
-            expect(azioni[0].element.parentElement!.classList.contains('flex-col-reverse'), card.attributes('data-da-fare')).toBe(true);
-            expect(azioni[0].element.parentElement!.classList.contains('sm:flex-row'), card.attributes('data-da-fare')).toBe(true);
+            expect(azioni.at(-1)!.text(), id).toBe(principale.etichetta);
+            if (cosa.attributes('data-parte') === 'bonifico') {
+                expect(azioni.map((a) => a.classes().includes('bg-white')), id).toEqual([false, true]);
+            } else {
+                expect(azioni[0].element.parentElement!.className, id).toContain('flex-col-reverse gap-2 sm:flex-row');
+            }
         }
-        // Nei dati la terza card ha il pulsante principale per primo: è la prova che conta.
+        // Nei dati la terza ha il pulsante principale per primo: è la prova che conta.
         expect(conDue).toBeGreaterThanOrEqual(3);
     });
 });

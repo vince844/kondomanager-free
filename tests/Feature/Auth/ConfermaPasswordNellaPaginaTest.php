@@ -228,7 +228,9 @@ function c404Azione(string $nome, $t): array
             'chi' => $t->conDueFattori, 'pagina' => 'inertia', 'prepara' => fn () => null,
             'invia' => fn () => c404Come($t, $t->conDueFattori, $inertia)->get(route('two-factor.show')),
             'intatto' => fn ($r) => $r->assertDontSee('recupero-uno-0001'),
-            'risposta' => fn ($r) => $r->assertOk()->assertJsonPath('component', 'settings/TwoFactor')->assertJsonPath('props.recoveryCodes', ['recupero-uno-0001']),
+            // Coda 1184: la pagina dice quanti codici di recupero restano, non quali.
+            'risposta' => fn ($r) => $r->assertOk()->assertJsonPath('component', 'settings/TwoFactor')->assertJsonPath('props.codiciRimasti', 1)
+                ->assertJsonMissingPath('props.recoveryCodes')->assertDontSee('recupero-uno-0001'),
             'fatto' => fn () => null,
         ],
         // 2 — attivare la 2FA: il segreto nasce qui.

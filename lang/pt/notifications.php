@@ -132,6 +132,8 @@ return [
         'subject'   => 'Comunicação por confirmar',
         'greeting'  => 'Olá :name',
         'line_1'    => 'O utilizador :user publicou uma comunicação no quadro de avisos do condomínio e pede para confirmar que a leu.',
+        // Chiesta dopo la pubblicazione (Coda 1251).
+        'line_1_gia_in_bacheca' => 'O utilizador :user pede para confirmar que leu uma comunicação que já está no quadro de avisos do condomínio.',
         'object'    => 'Assunto',
         'priority'  => 'Prioridade',
         'line_2'    => 'Abra a comunicação e carregue em «Confirmo que li».',
@@ -147,6 +149,12 @@ return [
         'line_rifiutato'     => 'A administração não encontrou a transferência que comunicou para «:rata».',
         'motivo'             => 'Motivo',
         'line_di_nuovo'      => 'Quando tiver feito a transferência, pode comunicá-la de novo a partir da agenda do portal.',
+        // O pedido «Usar o crédito»: não é uma transferência.
+        'subject_registrato_credito' => 'A administração usou o seu crédito',
+        'subject_rifiutato_credito'  => 'A administração não usou o seu crédito',
+        'line_registrato_credito'    => 'A administração usou o seu crédito para «:rata».',
+        'line_rifiutato_credito'     => 'A administração não usou o seu crédito para «:rata».',
+        'line_di_nuovo_credito'      => 'Pode pedi-lo de novo a partir de «A minha posição» do portal.',
         'action'             => 'Abrir a agenda',
     ],
 

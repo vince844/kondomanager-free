@@ -72,6 +72,14 @@ defineEmits<{
                                     <ChevronRight class="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                                     <span>Se scegli una o più persone specifiche, la segnalazione resta riservata allo studio e ai destinatari indicati.</span>
                                 </li>
+                                <li class="flex gap-2">
+                                    <ChevronRight class="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                                    <span><strong>Dove:</strong> la parte del palazzo, facoltativa. Nel portale la sceglie chi la manda: Lucia aveva scelto «Appartamento» (nel portale «Casa mia») per una macchia che viene dal tetto: scegli «Tetto e facciata», e il portale di Lucia lo dice sotto il titolo.</span>
+                                </li>
+                                <li class="flex gap-2">
+                                    <ChevronRight class="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                                    <span><strong>Altro:</strong> con «Altro» compare «Dove, a parole», facoltativo. Paolo segnala il tubo della caldaia, sceglie «Altro» e scrive «locale caldaia»: lo studio legge «Altro: locale caldaia».</span>
+                                </li>
                             </ul>
                         </div>
                     </section>
@@ -85,7 +93,7 @@ defineEmits<{
                             <ul class="space-y-2.5 text-[13px] leading-relaxed">
                                 <li class="flex gap-2">
                                     <ChevronRight class="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                                    <span><strong>Pubblicata o Bozza:</strong> in «Bozza» resta interna allo studio finché non decidi di pubblicarla; in «Pubblicata» compare subito nel portale e avvisa i destinatari.</span>
+                                    <span><strong>Pubblicata o Bozza:</strong> in «Bozza» resta interna allo studio finché non decidi di pubblicarla; in «Pubblicata» compare subito nel portale, e l'avviso parte per email ai destinatari che lo ricevono.</span>
                                 </li>
                                 <li class="flex gap-2">
                                     <ChevronRight class="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />

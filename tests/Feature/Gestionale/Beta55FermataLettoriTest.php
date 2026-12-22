@@ -47,7 +47,7 @@ it('Coda 356 (la successione agli eredi, dalla rotta) — Elsa muore il 15/10 e 
     $successione = fer55Passo($this, $s, fer55Successione($s, 'Elsa', 'proprietario', '2026-10-15', 100, ['Ugo' => 100]));
 
     expect(fds50Storico($s, $successione)['annullabile']['avvisi'])->toBe(['Con questo passaggio la parte verso Elsa della fermata della vendita del 1 ottobre 2026 è scesa da € 90,74 a € 0,00: '
-        . 'annullandolo torna da € 0,00 a € 90,74. Se le parti hanno già regolato la differenza, o per questo hai registrato un saldo manuale dal Wallet, rivedilo: annullare il passaggio non lo toglie.']);
+        . 'annullandolo torna da € 0,00 a € 90,74. Se le parti hanno già regolato la differenza, o per questo hai registrato un saldo manuale in «Saldi iniziali», rivedilo: annullare il passaggio non lo toglie.']);
 
     // I 170 giorni dopo la successione e prima della vendita sono di Ugo senza alternative; solo i 14 di Elsa dicono «o da Elsa».
     expect(fflRigheSenzaConduttore(fclStampa($s)))->toBe([
@@ -66,7 +66,7 @@ it('Coda 356 (la successione a nome della defunta, dalla rotta) — con «Scrivi
     $successione = fer55Passo($this, $s, fer55Successione($s, 'Elsa', 'proprietario', '2026-10-15', 100, ['Ugo' => 100], Subentro::ARRETRATO_AL_DEFUNTO, Subentro::SCRIVI_IL_CONGUAGLIO));
 
     expect(fds50Storico($s, $successione)['annullabile']['avvisi'])->toBe(['Con questo passaggio la parte verso Elsa della fermata della vendita del 1 ottobre 2026 è scesa da € 90,74 a € 13,81: '
-        . 'annullandolo torna da € 13,81 a € 90,74. Se le parti hanno già regolato la differenza, o per questo hai registrato un saldo manuale dal Wallet, rivedilo: annullare il passaggio non lo toglie.'])
+        . 'annullandolo torna da € 13,81 a € 90,74. Se le parti hanno già regolato la differenza, o per questo hai registrato un saldo manuale in «Saldi iniziali», rivedilo: annullare il passaggio non lo toglie.'])
         ->and(fflRigheSenzaConduttore(fclStampa($s)))->toBe([
             'Spese generali 170 giorni € 167,67 ' . FFL_PAGATA_DA_UGO,
             'Spese generali 14 giorni € 13,81 ' . FFL_PAGATA_DA_UGO . FFL_O_DA_ELSA,

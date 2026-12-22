@@ -31,7 +31,7 @@ import TitolaritaSheet from './TitolaritaSheet.vue';
 // `any`: il pannello riceve un `PassaggioRegistrato`, qui costruito per pezzi.
 function passaggio(extra: Record<string, unknown> = {}): any {
     return {
-        id: 7, tipo_passaggio: 'vendita', sottotipo: null, decorrenza: '2026-05-01', decorrenza_a_parole: '1 maggio 2026', registrato_il: '28 settembre 2026',
+        id: 7, tipo_passaggio: 'vendita', sottotipo: null, decorrenza: '2026-05-01', decorrenza_a_parole: 'dal 1 maggio 2026', registrato_il: '28 settembre 2026',
         uscente: 'Venditore Ugo', entrante: 'Acquirente Elsa', estremi_titolo: null, copia_autentica_il: null, copia_autentica_a_parole: null,
         copia_autentica_attesa: false, documento_url: null, pertinenze: [],
         conguaglio: { stato: 'proposto', importo: 548, importo_formattato: '€ 5,48', applicato: false, nota: null, nota_annullamento: null, annullato_il: null },

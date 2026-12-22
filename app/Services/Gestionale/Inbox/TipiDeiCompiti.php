@@ -294,7 +294,9 @@ final class TipiDeiCompiti
 
         $riga = match ($tipo) {
             'emissione_rata', 'controllo_incassi' => isset($m['numero_rata']) ? $insieme('Rata ' . $m['numero_rata'], $euro($m['totale_rata'] ?? null)) : '',
-            'verifica_pagamento' => $insieme($persona, $euro($m['importo_dichiarato'] ?? null)),
+            // Con più rate (la cifra unica, 1.13.0-beta.6): «Mario Rossi · € 200,00 · 2 rate». Un compito di una rata resta come prima.
+            'verifica_pagamento' => $insieme($persona, $euro($m['importo_dichiarato'] ?? null),
+                is_array($c['related_event_ids'] ?? null) && count($c['related_event_ids']) > 1 ? count($c['related_event_ids']) . ' rate' : null),
             'pagamento_fornitore' => $insieme(! empty($m['numero_documento']) ? 'Fattura n. ' . $m['numero_documento'] : 'Fattura in scadenza', $euro($m['importo'] ?? null)),
             // Il promemoria di una delega («Delega del 16/06/2026 · 2 ritenute · € 32,00») o delle ritenute senza delega («2 ritenute senza delega · € 32,00 ·
             // con il cumulo si versano entro il 16/06/2026», Coda 718); quello di un pagamento delle versioni di prima, e il condominio di prova, come prima.

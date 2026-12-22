@@ -123,7 +123,7 @@ defineEmits(['update:open']);
                 <ul class="mt-1 list-disc space-y-1 pl-5 text-[13px] text-slate-600 dark:text-slate-400">
                   <li><!-- prova: app/Services/Gestionale/MillesimiConIlTerminato.php:825 «Da quando vale la nuova divisione di» -->Se cambi le tabelle o le percentuali di una voce e un esercizio già fatto ha spese su quella voce, la finestra chiede da quando vale la nuova divisione: «Dal 2027» o «Anche per il 2026».</li>
                   <li><!-- prova: app/Http/Controllers/Gestionale/PianiConti/Conti/ContoController.php:215 «MillesimiConIlTerminato::apri» -->Vale per le quattro strade: aggiungere, cambiare e togliere una tabella dalla voce, e la scheda «Modifica».</li>
-                  <li><!-- prova: app/Services/Subentro/AnteprimaPassaggio.php:2918 «Gli anni già fatti non cambiano» -->Lo spostamento di una voce sull'usufruttuario vale per i piani che verranno: gli anni già fatti si dividono come prima.</li>
+                  <li><!-- prova: app/Services/Subentro/AnteprimaPassaggio.php:2959 «Gli anni già fatti non cambiano» -->Lo spostamento di una voce sull'usufruttuario vale per i piani che verranno: gli anni già fatti si dividono come prima.</li>
                   <li><!-- prova: resources/js/pages/gestionale/pianiDeiConti/conti/ContiNew.vue:793 «conti.usa-anche» -->Sopra la scheda della voce una frase dice la divisione di prima e quella di adesso, e «Usa questi anche per il 2026» la estende all'anno fatto.</li>
                 </ul>
                 <!-- Decisioni 1138 e 1140 (1.13.0-beta.2). -->

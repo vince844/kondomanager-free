@@ -26,12 +26,17 @@ final class GestioneNelRegistro extends SchedaNelRegistro
         'data_inizio' => 'Data inizio',
         'data_fine' => 'Data fine',
         'note' => 'Note',
+        // «Le gestioni che si pagano a parte» delle impostazioni del condominio (1.13.0-beta.6, Coda 1054): le parole della pagina.
+        'portale_a_parte' => 'Si paga a parte',
+        'portale_conto_corrente_id' => 'Il conto della gestione a parte',
     ];
 
     public const FORMATI = [
         'tipo' => ['scelta', ['ordinaria' => 'Ordinaria', 'straordinaria' => 'Straordinaria']],
         'data_inizio' => 'data',
         'data_fine' => 'data',
+        'portale_a_parte' => 'si_no',
+        'portale_conto_corrente_id' => ['chiave', \App\Models\ContoCorrente::class, 'iban'],
     ];
 
     /** Il condominio dall'indirizzo; «attiva» la forza il programma (nessuna pagina la scrive). */

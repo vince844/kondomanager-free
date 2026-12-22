@@ -247,13 +247,14 @@ test('«Approva» dalla card di un documento :dataset a portale spento: approvat
     Notification::assertNothingSent();
 })->with(['del fornitore' => ['fornitore'], "dell'unità" => ['unita']]);
 
-test('«Approva» dalla card di un documento :dataset a portale acceso, come prima: approvato, pubblicato, e chi l\'ha caricato è avvisato', function (string $di) {
+test('«Approva» dalla card di un documento :dataset a portale acceso: approvato, «pubblicato» resta com\'era (Coda 1204), e chi l\'ha caricato è avvisato', function (string $di) {
     dpsPortale(true);
     [$rotta, $parametri, $documento, $autore] = dpsDocumentoDi($this, $di);
+    $pubblicatoPrima = (bool) $documento->fresh()->is_published;
 
     $messaggio = $this->actingAs($this->admin)->from('/admin')->put(route($rotta, $parametri))->assertRedirect('/admin')->getSession()->get('message');
 
     expect($messaggio)->toBe(['type' => 'success', 'message' => __('documenti.success_approve_document')])
-        ->and([(bool) $documento->fresh()->is_approved, (bool) $documento->fresh()->is_published])->toBe([true, true])
+        ->and([(bool) $documento->fresh()->is_approved, (bool) $documento->fresh()->is_published])->toBe([true, $pubblicatoPrima])
         ->and(Notification::sent($autore, ApprovedDocumentoNotification::class)->count())->toBe(1);
 })->with(['del fornitore' => ['fornitore'], "dell'unità" => ['unita']]);

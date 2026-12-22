@@ -10,6 +10,12 @@ export function usePaymentDistribution() {
     const loadingRate = ref(false);
     const mode = ref<'auto' | 'manual'>('auto');
     const priorityRataId = ref<number | null>(null);
+    /**
+     * Le rate del collegamento, tutte (id di `rate`, le rate padre, nell'ordine del collegamento): la segnalazione di più rate dal portale
+     * (1.13.0-beta.6, Coda 1054) porta `prefill_rate_ids`. `priorityRataId` resta la prima, per chi legge solo quella. Con una rata sola la
+     * lista ha quella e basta, e la pagina fa come prima.
+     */
+    const priorityRataIds = ref<number[]>([]);
 
     const parseMoney = (val: any) => { 
         if (typeof val === 'number') return val;
@@ -22,7 +28,15 @@ export function usePaymentDistribution() {
         return parseFloat(str.replace(/[^\d.-]/g, '')) || 0; 
     };
     
-    const setPriorityRataId = (id: number | null) => { priorityRataId.value = id; };
+    /** Una rata sola (o nessuna): anche la lista torna a quella sola, così chi spegne il collegamento spegne tutte le rate. */
+    const setPriorityRataId = (id: number | null) => { priorityRataId.value = id; priorityRataIds.value = id === null ? [] : [id]; };
+
+    /** Le rate del collegamento: la prima diventa anche `priorityRataId`. Una lista vuota spegne il collegamento. */
+    const setPriorityRataIds = (ids: number[]) => {
+        const pulite = [...new Set(ids.filter(id => Number.isInteger(id) && id > 0))];
+        priorityRataIds.value = pulite;
+        priorityRataId.value = pulite[0] ?? null;
+    };
 
     /**
      * Le righe da mostrare e da riempire, copiate, nell'ordine in cui le manda il server: l'ordine che il programma propone (decisione 218,
@@ -176,6 +190,8 @@ export function usePaymentDistribution() {
         mode, 
         priorityRataId, // 🟢 FIX: Esportato correttamente
         setPriorityRataId, 
+        priorityRataIds,
+        setPriorityRataIds,
         getRateListByGestione, 
         getTotalAllocato, 
         getTotaleDebito, 

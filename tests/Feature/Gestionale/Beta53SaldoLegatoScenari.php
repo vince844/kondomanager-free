@@ -206,7 +206,7 @@ function sl53SeguiIFatti($test, array $s, Subentro|int $passaggio, array $parte,
         }
         $libera = $righe->first(fn (Saldo $x) => ! $x->eBloccato() && $aperto !== null && (int) $x->esercizio_id === (int) $aperto->id);
         if ($libera !== null) {
-            expect(preg_match('/[Cc]orreggi(lo)? dal Wallet/', $frase) === 1)->toBeTrue("La frase non dice di correggere dal Wallet la riga di {$chi}: {$frase}");
+            expect(preg_match('/[Cc]orreggi(lo)? in «Saldi iniziali»/u', $frase) === 1)->toBeTrue("La frase non dice di correggere dal Wallet la riga di {$chi}: {$frase}");
             $r = $test->actingAs($test->user)->from('/saldi')->put(route('admin.gestionale.saldi.update', [$s['c'], $libera]),
                 ['saldo_iniziale' => (int) $libera->saldo_iniziale + $differenza, 'gestione_id' => $s['g']->id]);
         } else {

@@ -85,6 +85,8 @@ const props = withDefaults(
         // Le azioni in blocco (decisione 943): prop `Inertia::optional`, chieste quando si apre la finestra del condominio.
         condomini_blocco?: Array<{ id: number; nome: string }> | null;
         unita_in_corso?: UnitaInCorso[] | null;
+        // Chi ha ancora quote o saldi in un condominio (Coda 1125): la finestra lo mette fra chi resta.
+        quote_o_saldi?: UnitaInCorso[] | null;
         // Le unità di ogni persona della pagina, per id (decisione 1544): «N unità» nel piede della card e il cassetto.
         unita_delle_persone?: Record<string, UnitaDellaPersona[]> | UnitaDellaPersona[] | null;
     }>(),
@@ -96,6 +98,7 @@ const props = withDefaults(
         conteggi_card: null,
         condomini_blocco: null,
         unita_in_corso: null,
+        quote_o_saldi: null,
         unita_delle_persone: null,
     },
 );
@@ -421,7 +424,7 @@ function apriFinestra(tipo: 'aggiungi' | 'togli'): void {
     finestraAperta.value = true;
     caricamentoFinestra.value = true;
     router.reload({
-        only: ['condomini_blocco', 'unita_in_corso'],
+        only: ['condomini_blocco', 'unita_in_corso', 'quote_o_saldi'],
         onFinish: () => {
             caricamentoFinestra.value = false;
         },
@@ -882,6 +885,7 @@ watch(flashMessage, (nuovo) => {
             :persone="personeScelte"
             :condomini="caricamentoFinestra ? null : condomini_blocco"
             :unita="caricamentoFinestra ? null : unita_in_corso"
+            :quote-o-saldi="caricamentoFinestra ? null : quote_o_saldi"
             :in-corso="azioneInCorso"
             @conferma="confermaFinestra"
         />

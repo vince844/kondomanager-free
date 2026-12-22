@@ -104,6 +104,8 @@ export interface PertinenzaCollegata {
 }
 
 export interface RataEmessa {
+  /** L'unità della quota, quando il passaggio ne tocca più d'una; `null` con una sola. */
+  unita?: string | null;
   rata: number;
   scadenza: string;
   importo: number;
@@ -494,6 +496,7 @@ export interface PassaggioRegistrato {
    */
   fermate?: string[];
   decorrenza: string | null;
+  /** «dal 1 maggio 2026», «dall'8 luglio 2026»: con la preposizione. */
   decorrenza_a_parole: string | null;
   /** Decisione 1113: la data dell'atto in un esercizio che non cambia più, e la frase che la dice con la decorrenza nei conti. */
   data_atto?: string | null;
@@ -503,6 +506,7 @@ export interface PassaggioRegistrato {
   entrante: string | null;
   estremi_titolo: string | null;
   copia_autentica_il: string | null;
+  /** Con l'articolo: «il 20 dicembre 2026», «l'8 luglio 2026». */
   copia_autentica_a_parole: string | null;
   /** Vendita senza copia autentica: la frase «finché non la ricevi» è accesa e si può registrare la data. */
   copia_autentica_attesa: boolean;
@@ -581,8 +585,12 @@ export interface PassaggioInsieme {
 export interface StoricoTitolaritaDati {
   /** I passaggi registrati (`subentri`); con ripiego alle righe chiuse solo per lo storico pre-beta.31. */
   passaggi: number;
+  /** I passaggi annullati, che restano nello storico (Coda 1247). */
+  annullati?: number;
   /** Le righe con una data di fine, qualunque ne sia l'origine. */
   periodi_chiusi?: number;
+  /** Coda 1247: i giorni fra un titolare e l'altro in cui l'unità non ha nessuno con un diritto reale, con la frase del server. */
+  giorni_senza_titolare?: { dal: string; al: string; giorni: number; frase: string }[];
   righe: RigaStorico[];
   gruppi: { diritto: string; righe: RigaStorico[] }[];
   /** I passaggi registrati sull'unità, uno per passaggio, dal più recente (S6). */

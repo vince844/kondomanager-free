@@ -14,8 +14,11 @@
  * La scheda si prova in un punto di ripristino del database (`DB::beginTransaction` e `rollBack`): quando la scheda dice sì, il blocco trova
  * la persona com'era prima.
  *
- * Che cosa non copre: la finestra della pagina (`FinestraCondominioInBlocco.vue`, di F), che fa i conti prima con le sole unità in corso;
- * per Anna dice «Esce 1», e la risposta del server dice com'è andata.
+ * La finestra della pagina (`FinestraCondominioInBlocco.vue`) faceva i conti prima con le sole unità in corso: per Anna diceva «Esce 1», e
+ * poi il server diceva «no». Dalla Coda 1125 riceve anche le coppie persona–condominio con quote o saldi (prop `quote_o_saldi`, calcolata
+ * da `DatiDellaPersonaNeiCondomini::condominiConDati`, la stessa condizione della frase che rifiuta) e per Anna dice «Resta 1: ha ancora
+ * quote o saldi in questo condominio». L'ultima prova chiede la prop come la chiede la finestra e poi toglie: i due dicono lo stesso.
+ * I conti della finestra su quella prop sono provati in `resources/js/lib/anagrafiche/azioniInBlocco.test.ts`.
  */
 
 use App\Enums\Role;
@@ -26,6 +29,7 @@ use App\Models\User;
 use App\Services\RegistroModifiche\ContestoDelRegistro;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Facades\DB;
+use Inertia\Testing\AssertableInertia;
 
 require_once __DIR__ . '/../Gestionale/LetturaDebitiProva.php';
 
@@ -85,6 +89,25 @@ function tbgBlocco($test, User $user, array $ids, int $condominioId): array
         ->assertRedirect('/admin/anagrafiche');
 
     return ['tipo' => session('message')['type'] ?? null, 'messaggio' => (string) (session('message')['message'] ?? '')];
+}
+
+/**
+ * La prop `quote_o_saldi` come la chiede la finestra quando si apre (ricarica parziale dell'elenco).
+ *
+ * @return list<array{anagrafica_id: int, condominio_id: int}>
+ */
+function tbgFinestra($test, User $user): array
+{
+    $coppie = null;
+    $test->actingAs($user)->get(route('admin.anagrafiche.index'))
+        // Una funzione con `use (&…)`, non una freccia: la freccia copierebbe `$coppie` e la prop non uscirebbe di qui.
+        ->assertInertia(function (AssertableInertia $p) use (&$coppie) {
+            $p->missing('quote_o_saldi')->reloadOnly(['unita_in_corso', 'quote_o_saldi'], function (AssertableInertia $r) use (&$coppie) {
+                $coppie = $r->toArray()['props']['quote_o_saldi'];
+            });
+        });
+
+    return $coppie;
 }
 
 const TBG_PER_ANNA_NO = 'Per Anna no: in questo condominio ha ancora quote da pagare, crediti da usare o saldi non ancora in un piano.';
@@ -150,3 +173,31 @@ test('con altre persone: chi ha dati resta e la sua frase lo dice, chi non ne ha
         ->and($anna->condomini()->count())->toBe(1)
         ->and($bice->condomini()->count())->toBe(0);
 });
+
+/*
+ * Coda 1125: la finestra e il server dicono lo stesso. Per ognuno dei tre casi di Anna (ha ancora una quota da pagare, ha un saldo non ancora
+ * in un piano, ha pagato tutto) la prop della finestra la nomina in «Condominio Aurora» se e solo se il server poi rifiuta di toglierla.
+ */
+test('la finestra mette Anna fra chi resta solo quando il server dirà «no»', function (string $caso, bool $resta) {
+    $s = tbgAnnaHaVenduto($this);
+    $anna = $s['persone']['anna'];
+    if ($caso === 'quota') {
+        DB::table('rate_quote')->where('id', lcdQuota($s, 'anna', 2))->update(['importo_pagato' => 0, 'stato' => 'da_pagare']);
+    }
+    if ($caso === 'saldo') {
+        Saldo::create(['esercizio_id' => $s['e']->id, 'condominio_id' => $s['c']->id, 'anagrafica_id' => $anna->id, 'immobile_id' => $s['immobili']['4']->id,
+            'gestione_id' => $s['g']->id, 'saldo_iniziale' => 7000, 'origine' => 'manuale', 'is_applicato' => false]);
+    }
+
+    $finestra = tbgFinestra($this, $this->user);
+    $blocco = tbgBlocco($this, $this->user, [$anna->id], $s['c']->id);
+
+    expect(in_array(['anagrafica_id' => $anna->id, 'condominio_id' => $s['c']->id], $finestra, true))->toBe($resta)
+        ->and($blocco['tipo'])->toBe($resta ? 'error' : 'success')
+        ->and(str_contains($blocco['messaggio'], TBG_PER_ANNA_NO))->toBe($resta)
+        ->and($anna->condomini()->count())->toBe($resta ? 1 : 0);
+})->with([
+    'ha ancora una quota da pagare' => ['quota', true],
+    'ha un saldo non ancora in un piano' => ['saldo', true],
+    'ha pagato tutto' => ['niente', false],
+]);

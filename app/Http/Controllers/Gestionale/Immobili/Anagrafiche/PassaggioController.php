@@ -499,26 +499,24 @@ class PassaggioController extends Controller
         if ($membri->count() > 1) {
             $nomi = $membri->map(fn (Subentro $m) => (string) ($m->uscente?->nome ?? 'chi ha venduto'))->values()->all();
             $elenco = count($nomi) === 1 ? $nomi[0] : implode(', ', array_slice($nomi, 0, -1)) . ' e ' . end($nomi);
-            $il = CarbonImmutable::parse($giorno)->locale('it')->translatedFormat('j F Y');
-
             return back()->with($this->flashSuccess($subentro->riservaUsufrutto()
-                ? sprintf('Copia autentica registrata per i %d passaggi registrati insieme, ricevuta il %s: per i contributi successivi la liberazione non vale per %s, perché conservano l\'usufrutto e rispondono in solido con il nudo proprietario (art. 67 ult. co. disp. att. c.c.).', $membri->count(), $il, $elenco)
-                : sprintf('Copia autentica registrata per i %d passaggi registrati insieme: dal %s la liberazione verso il condominio per i contributi successivi vale per %s (art. 63 co. 5 disp. att. c.c.).', $membri->count(), $il, $elenco)));
+                ? sprintf('Copia autentica registrata per i %d passaggi registrati insieme, ricevuta %s: per i contributi successivi la liberazione non vale per %s, perché conservano l\'usufrutto e rispondono in solido con il nudo proprietario (art. 67 ult. co. disp. att. c.c.).', $membri->count(), DateHelper::giornoDetto($giorno), $elenco)
+                : sprintf('Copia autentica registrata per i %d passaggi registrati insieme: %s la liberazione verso il condominio per i contributi successivi vale per %s (art. 63 co. 5 disp. att. c.c.).', $membri->count(), DateHelper::giornoDetto($giorno, 'dal'), $elenco)));
         }
 
         // Vendita con riserva d'usufrutto (decisione 28.3, testi T1 della Fase 1-bis della beta.38): la copia si registra
         // come per ogni vendita, ma non libera chi vende, che resta usufruttuario: lo dice come il vademecum (`FrasiObbligati`).
         if ($subentro->riservaUsufrutto()) {
             return back()->with($this->flashSuccess(sprintf(
-                'Copia autentica registrata, ricevuta il %s: per i contributi successivi %s non è liberato, perché resta usufruttuario e risponde in solido con il nudo proprietario (art. 67 ult. co. disp. att. c.c.).',
-                CarbonImmutable::parse($giorno)->locale('it')->translatedFormat('j F Y'),
+                'Copia autentica registrata, ricevuta %s: per i contributi successivi la liberazione non vale per %s, perché conserva l\'usufrutto e risponde in solido con il nudo proprietario (art. 67 ult. co. disp. att. c.c.).',
+                DateHelper::giornoDetto($giorno),
                 $subentro->uscente?->nome ?? 'chi ha venduto',
             )));
         }
 
         return back()->with($this->flashSuccess(sprintf(
-            'Copia autentica registrata: dal %s %s è liberato verso il condominio per i contributi successivi (art. 63 co. 5 disp. att. c.c.).',
-            CarbonImmutable::parse($dati['copia_autentica_il'])->locale('it')->translatedFormat('j F Y'),
+            'Copia autentica registrata: %s la liberazione verso il condominio per i contributi successivi vale per %s (art. 63 co. 5 disp. att. c.c.).',
+            DateHelper::giornoDetto($dati['copia_autentica_il'], 'dal'),
             $subentro->uscente?->nome ?? 'chi ha venduto',
         )));
     }

@@ -216,9 +216,9 @@ return [
      | Tooltips
      | ------------------------------------------------------------------ */
     'tooltip' => [
-        'assigned_to' => 'Quién en el despacho gestiona la incidencia. Recibe un correo electrónico cuando se la asignas.',
-        'approval'    => 'Una incidencia se ve en el portal cuando está publicada y aprobada. Cuando la apruebas, quien la escribió recibe un aviso.',
-        'notify_update' => "Envía un correo a quienes ya eran destinatarios para decirles que la incidencia ha cambiado. Déjala desactivada si estás corrigiendo una errata: quien se añada ahora la recibirá igualmente, porque para él es nueva. Mientras sea un borrador o esté pendiente de aprobación no se envía nada; cuando esté publicada y aprobada, la recibirán todos los destinatarios.",
+        'assigned_to' => 'Quién en el despacho gestiona la incidencia. Recibe un correo electrónico cuando se la asignas, si ha activado el aviso «Aviso de avería asignado».',
+        'approval'    => 'Una incidencia se ve en el portal cuando está publicada y aprobada. Cuando la apruebas, quien la escribió recibe un correo, si lo ha activado entre sus avisos.',
+        'notify_update' => "Envía un correo a quienes ya eran destinatarios para decirles que la incidencia ha cambiado. Déjala desactivada si estás corrigiendo una errata: quien se añada ahora la recibirá igualmente, porque para él es nueva. Mientras sea un borrador o esté pendiente de aprobación no se envía nada; cuando esté publicada y aprobada, la recibirán todos los destinatarios. Cada correo llega solo a quien ha activado ese aviso.",
         'visibility' => 'Un borrador, o una incidencia pendiente de aprobación, no se muestra a los vecinos; una vez publicada y aprobada, la ven los vecinos a los que va dirigida.',
         'priority'   => 'Set the priority level for this ticket to help administrators manage it accordingly.',
         'status'     => 'Set the current status of the ticket to track progress.',

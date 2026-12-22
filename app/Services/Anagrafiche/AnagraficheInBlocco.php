@@ -76,6 +76,41 @@ class AnagraficheInBlocco
     }
 
     /**
+     * Le coppie persona–condominio dove la persona ha ancora quote, saldi o una titolarità non chiusa: la regola della scheda
+     * (`DatiDellaPersonaNeiCondomini::condominiConDati`), la stessa che `togli` usa per dire «no». La finestra di «Togli da un
+     * condominio» la riceve con le unità in corso e mette queste persone fra chi resta, «ha ancora quote o saldi in questo
+     * condominio», prima che il server risponda (Coda 1125). Si leggono solo le persone che hanno almeno una riga nelle quote,
+     * nelle titolarità o nei saldi: le altre non hanno niente che le tenga.
+     *
+     * @param  list<int>  $anagraficaIds
+     * @return list<array{anagrafica_id: int, condominio_id: int}>
+     */
+    public function conDatiNeiCondomini(array $anagraficaIds): array
+    {
+        if ($anagraficaIds === []) {
+            return [];
+        }
+
+        $candidate = DB::table('rate_quote')->whereIn('anagrafica_id', $anagraficaIds)->distinct()->pluck('anagrafica_id')
+            ->merge(DB::table('anagrafica_immobile')->whereIn('anagrafica_id', $anagraficaIds)->distinct()->pluck('anagrafica_id'))
+            ->merge(DB::table('saldi')->whereIn('anagrafica_id', $anagraficaIds)->distinct()->pluck('anagrafica_id'))
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->sort()
+            ->values()
+            ->all();
+
+        $coppie = [];
+        foreach (Anagrafica::query()->whereIn('id', $candidate)->orderBy('id')->get() as $anagrafica) {
+            foreach (DatiDellaPersonaNeiCondomini::condominiConDati($anagrafica) as $condominioId) {
+                $coppie[] = ['anagrafica_id' => (int) $anagrafica->id, 'condominio_id' => $condominioId];
+            }
+        }
+
+        return $coppie;
+    }
+
+    /**
      * Il condominio alle persone scelte, senza togliere quelli che hanno: lo stesso `syncWithoutDetaching` del passaggio di
      * proprietà. Chi c'è già resta com'è.
      *

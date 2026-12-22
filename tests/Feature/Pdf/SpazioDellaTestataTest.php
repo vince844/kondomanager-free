@@ -15,6 +15,7 @@
  *   prima ne perde poche.
  */
 
+use App\Services\PDF\Carta;
 use App\Services\PDF\GruppoCarta;
 use App\Services\PDF\PdfService;
 use Database\Seeders\CondominioStampeSeeder;
@@ -117,6 +118,33 @@ it('TI e Tc: la prima pagina perde al massimo 5,5 mm nel registro e niente nella
     // Con lo studio: il blocco dello studio e i 6 px prima del condominio; al più 28 mm (decisione 248 D1: 25–28). Senza lo studio il nome del
     // condominio a 11 punti (decisione 260) fa cominciare la lettera 0,85 mm più in alto: la differenza è 27,4 mm, la lettera con lo studio non si muove.
     expect($yLettera[true] - $yLettera[false])->toBeLessThanOrEqual(28.0, json_encode($yLettera));
+});
+
+it('decisione 1627 (prova a video del 21/12): il nome del condominio va sotto «Amministratore del» solo quando non ci sta sulla stessa riga e ci sta da solo', function () {
+    // La misura, con la colonna di sinistra di 92 mm del margine di serie: 68 mm, 105 mm, e un nome di 109 mm già da solo.
+    expect(Carta::nomeACapo(null, 'Condominio Le Rose'))->toBeFalse()
+        ->and(Carta::nomeACapo(null, 'Condominio Via degli Incassi 1 — prova 3'))->toBeTrue()
+        ->and(Carta::nomeACapo(null, CDS_CONDOMINIO_LUNGO))->toBeFalse();
+
+    // Nella lettera con lo studio: dove comincia la riga di «Amministratore del» e dove comincia il nome.
+    $l = lttScenario($this);
+    cdsStudioPieno(true);
+    $dove = function (string $nome) use ($l): array {
+        $l['c']->update(['nome' => $nome]);
+        $pdf = (string) $this->actingAs($this->user)->post(lttRotta($l, 'pdf-anteprima'), lttScelte($l, ['persone' => [$l['persone']['ugo']->id]]))->assertOk()->getContent();
+
+        return [cdsDoveObbligatorio($pdf, 1, 'Amministratore del'), cdsDoveObbligatorio($pdf, 1, mb_substr($nome, 0, 24))];
+    };
+
+    // Corto: sulla stessa riga, dopo «del».
+    [$chi, $nome] = $dove('Condominio Le Rose');
+    expect($nome[1])->toEqualWithDelta($chi[1], 0.5)->and($nome[0])->toBeGreaterThan($chi[0] + 20);
+    // Medio: sotto, all'inizio della riga, intero (prima: «… 1 —» e sotto «prova 3»).
+    [$chi, $nome] = $dove('Condominio Via degli Incassi 1 — prova 3');
+    expect($nome[0])->toEqualWithDelta($chi[0], 0.5)->and($nome[1])->toBeGreaterThan($chi[1] + 2);
+    // Lungo: più largo della colonna anche da solo, resta dopo «del» e va a capo dove la colonna finisce, come prima.
+    [$chi, $nome] = $dove(CDS_CONDOMINIO_LUNGO);
+    expect($nome[1])->toEqualWithDelta($chi[1], 0.5)->and($nome[0])->toBeGreaterThan($chi[0] + 20);
 });
 
 it('il frontespizio del fascicolo, con lo studio e il nome di 60 caratteri, resta in una pagina', function () {

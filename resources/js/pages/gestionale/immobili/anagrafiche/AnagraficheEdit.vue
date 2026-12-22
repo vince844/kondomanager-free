@@ -216,8 +216,8 @@ const submit = () => {
                   <div>
                     <div class="flex items-center gap-1 mb-1.5">
                       <Label for="data_fine" class="font-bold text-xs uppercase tracking-widest text-slate-500">Data fine competenza</Label>
-                      <SuggerimentoDellaI testo="L'ultimo giorno in cui questa riga vale. Interrompe gli addebiti: dalla 1.11 il riparto ferma la quota a quel giorno e, se qualcuno cambia nel periodo, divide per giorni. Le rate già emesse non cambiano: se la data viene da un passaggio, le regola il suo conguaglio; se la scrivi qui, il conguaglio, se serve, si scrive con un saldo manuale dal Wallet.">
-                        <p>L'ultimo giorno in cui questa riga vale. <strong class="font-semibold">Interrompe gli addebiti:</strong> dalla 1.11 il riparto ferma la quota a quel giorno e, se qualcuno cambia nel periodo, divide per giorni. Le rate già emesse non cambiano: se la data viene da un passaggio, le regola il suo conguaglio; se la scrivi qui, il conguaglio, se serve, si scrive con un saldo manuale dal Wallet.</p>
+                      <SuggerimentoDellaI testo="L'ultimo giorno in cui questa riga vale. Interrompe gli addebiti: dalla 1.11 il riparto ferma la quota a quel giorno e, se qualcuno cambia nel periodo, divide per giorni. Le rate già emesse non cambiano: se la data viene da un passaggio, le regola il suo conguaglio; se la scrivi qui, il conguaglio, se serve, si scrive con un saldo manuale in «Saldi iniziali».">
+                        <p>L'ultimo giorno in cui questa riga vale. <strong class="font-semibold">Interrompe gli addebiti:</strong> dalla 1.11 il riparto ferma la quota a quel giorno e, se qualcuno cambia nel periodo, divide per giorni. Le rate già emesse non cambiano: se la data viene da un passaggio, le regola il suo conguaglio; se la scrivi qui, il conguaglio, se serve, si scrive con un saldo manuale in «Saldi iniziali».</p>
                       </SuggerimentoDellaI>
                     </div>
 

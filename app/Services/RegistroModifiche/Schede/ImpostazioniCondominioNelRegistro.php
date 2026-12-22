@@ -36,6 +36,8 @@ final class ImpostazioniCondominioNelRegistro extends SchedaNelRegistro
         'assemblee_teste' => 'Le teste nel caso misto',
         'portale_mostra_situazione' => 'I condòmini vedono la loro posizione',
         'portale_conto_corrente_id' => 'Il conto per i bonifici',
+        'portale_usa_credito' => 'I condòmini possono usare il loro credito',
+        'portale_segnalazioni' => 'I condòmini possono segnalare i bonifici',
     ];
 
     public const FORMATI = [
@@ -52,6 +54,8 @@ final class ImpostazioniCondominioNelRegistro extends SchedaNelRegistro
         'assemblee_teste' => ['scelta', ['una_testa' => 'Una testa per le persone legate da una comproprietà', 'due_teste' => 'La persona e l\'unità in comproprietà a parte']],
         'portale_mostra_situazione' => 'si_no',
         'portale_conto_corrente_id' => ['chiave', \App\Models\ContoCorrente::class, 'iban'],
+        'portale_usa_credito' => 'si_no',
+        'portale_segnalazioni' => 'si_no',
     ];
 
     public const ESCLUSI = ['condominio_id'];

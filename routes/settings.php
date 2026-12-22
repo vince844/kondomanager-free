@@ -257,10 +257,11 @@ Route::middleware('auth')->group(function () {
         ->middleware('throttle:password-attuale')
         ->name('password.update');
 
-    // La 2FA chiede la password ridigitata da poco, anche la pagina, che mostra i codici di recupero
-    // (Coda 261). Le quattro chiamate della pagina, scaduta la conferma, ricevono un 423: la pagina apre la
-    // finestra della conferma e rifà la stessa chiamata (Coda 404). La pagina aperta dal browser si rimanda
-    // alla conferma e poi torna a sé.
+    // La 2FA chiede la password ridigitata da poco, anche la pagina (Coda 261): la pagina avvia l'attivazione,
+    // e le sue chiamate fanno il segreto e i codici di recupero. I codici la pagina non li porta, solo quanti
+    // ne restano (Coda 1184). Le quattro chiamate della pagina, scaduta la conferma, ricevono un 423: la pagina
+    // apre la finestra della conferma e rifà la stessa chiamata (Coda 404). La pagina aperta dal browser si
+    // rimanda alla conferma e poi torna a sé.
     Route::get('settings/two-factor', [TwoFactorAuthController::class, 'show'])
         ->middleware(['portale.rimanda', 'password.recente'])
         ->name('two-factor.show');

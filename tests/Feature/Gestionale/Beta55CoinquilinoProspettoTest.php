@@ -841,7 +841,7 @@ it('Coda 245 (prospetto) — C4 con i saldi del Wallet legati alla fine di Dora 
 
     // Le righe legate non entrano nei conti del piano (decisione 100.2): la parte resta, e la frase dice i fatti.
     expect(cprRimborsi($p, 'Ines'))->toBe(['da Ugo' => 1199])
-        ->and(cprFrasi($p))->toContain('Ci sono saldi del Wallet legati alla fine della locazione di Dora del 1 ottobre 2026: € 11,99 a credito di Ines e € 11,99 a debito di Ugo; se sono la parte che qui è «da restituire» e «da rimborsare», quella parte è già regolata.');
+        ->and(cprFrasi($p))->toContain('Ci sono saldi legati alla fine della locazione di Dora del 1 ottobre 2026: € 11,99 a credito di Ines e € 11,99 a debito di Ugo; se sono la parte che qui è «da restituire» e «da rimborsare», quella parte è già regolata.');
 });
 
 it('Coda 245 (prospetto) — una voce che nessun passaggio cambia resta com\'è: le «Pulizie del primo semestre» € 10,03, che il piano ha dato con il centesimo a Ines, non si ridividono', function () {

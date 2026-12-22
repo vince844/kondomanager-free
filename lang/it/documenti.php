@@ -233,7 +233,7 @@ return [
      | Tooltips
      | ------------------------------------------------------------------ */
     'tooltip' => [
-        'notify_update' => "Manda una mail a chi era già destinatario, per dirgli che il documento è cambiato. Lasciala spenta se stai correggendo un refuso: chi viene aggiunto adesso lo riceve comunque, perché per lui è nuovo. Finché è una bozza o è in attesa di approvazione non parte niente; quando è pubblicato e approvato, lo ricevono tutti i destinatari.",
+        'notify_update' => "Manda una mail a chi era già destinatario, per dirgli che il documento è cambiato. Lasciala spenta se stai correggendo un refuso: chi viene aggiunto adesso lo riceve comunque, perché per lui è nuovo. Finché è una bozza o è in attesa di approvazione non parte niente; quando è pubblicato e approvato, lo ricevono tutti i destinatari. Ogni email arriva solo a chi ha acceso quell'avviso.",
         'visibility' => 'Un documento in bozza o in attesa di approvazione non compare ai condòmini; pubblicato e approvato, lo vedono i condòmini a cui è indirizzato.',
         'category'   => 'Un documento può stare in più categorie, e si trova dentro ognuna. Selezionane almeno una, oppure creane una nuova.',
     ],

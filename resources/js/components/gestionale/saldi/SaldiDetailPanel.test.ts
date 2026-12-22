@@ -224,3 +224,30 @@ describe('il saldo portato dall\'anno prima, al telefono', () => {
         expect(wrapper.text()).not.toContain('1 voci');
     });
 });
+
+describe('la scritta del saldo riportato porta al conguaglio dell\'anno prima (Coda 1115)', () => {
+    const SCRITTA = 'Dal 2025: conguaglio € 200,00, rate non pagate € 125,00';
+    const apri = async (extra: Record<string, unknown>) => {
+        const wrapper = montaPannello([saldo({ e_riporto: true, e_bloccato: true, riporto_anno: '2025', descrizione: SCRITTA, ...extra })]);
+        await wrapper.findAll('button').find((b) => b.text().includes('Ordinaria 2026'))!.trigger('click');
+        return wrapper;
+    };
+
+    test('con l\'indirizzo del server la scritta è il collegamento, sottolineato a puntini, con la freccia', async () => {
+        const wrapper = await apri({ riporto_href: '/admin/gestionale/3/esercizi/25/rendiconto/conguaglio?solo=p12' });
+        const link = wrapper.get('[data-testid="nota-del-saldo"] [data-testid="scritta-del-riporto"]');
+
+        expect(link.element.tagName).toBe('A');
+        expect(link.attributes('href')).toBe('/admin/gestionale/3/esercizi/25/rendiconto/conguaglio?solo=p12');
+        expect(link.text()).toBe(SCRITTA);
+        expect(link.classes()).toEqual(expect.arrayContaining(['underline', 'decoration-dotted', 'hover:decoration-solid']));
+        expect(link.find('svg').exists()).toBe(true);
+    });
+
+    test('senza indirizzo (un saldo senza persona) resta testo', async () => {
+        const wrapper = await apri({ riporto_href: null });
+
+        expect(wrapper.get('[data-testid="nota-del-saldo"]').text()).toBe(SCRITTA);
+        expect(wrapper.find('[data-testid="scritta-del-riporto"]').exists()).toBe(false);
+    });
+});

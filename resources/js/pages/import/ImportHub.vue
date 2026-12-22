@@ -39,6 +39,12 @@ const props = defineProps<{
     uuid: string;
     condominio: string | null;
     file_nomi: string[];
+    /** Il nome del file da cui vengono i saldi, se c'è: distingue due importazioni con gli stessi primi file (Coda 1203). */
+    file_dei_saldi: string | null;
+    /** Nella conferma si è già scelto qualcosa. */
+    con_scelte: boolean;
+    /** L'indirizzo di «Riprendi»: la conferma, se ci sono scelte già fatte; altrimenti il riconoscimento. */
+    riprendi: string;
     livello_corrente: string | null;
     iniziata_il: string | null;
     file: number;
@@ -219,7 +225,7 @@ const etichettaLivello = (chiave: string | null) => ({
           <div class="min-w-0 flex-1">
             <p class="text-[13px] font-semibold break-words text-foreground">{{ comeSiRiconosce(b) }}</p>
             <p class="text-xs leading-snug text-muted-foreground">
-              <template v-if="b.iniziata_il">Iniziata il {{ b.iniziata_il }} · </template>{{ b.file }} file<template v-if="b.livello_corrente"> · arrivata a «{{ etichettaLivello(b.livello_corrente) }}»<template v-if="b.posizione">, {{ b.posizione }} livelli su {{ b.livelli_totali }}</template></template>
+              <template v-if="b.iniziata_il">Iniziata il {{ b.iniziata_il }} · </template>{{ b.file }} file<template v-if="b.file_dei_saldi">, saldi da «{{ b.file_dei_saldi }}»</template><template v-if="b.con_scelte"> · con delle scelte già fatte</template><template v-if="b.livello_corrente"> · arrivata a «{{ etichettaLivello(b.livello_corrente) }}»<template v-if="b.posizione">, {{ b.posizione }} livelli su {{ b.livelli_totali }}</template></template>
             </p>
 
             <!--
@@ -249,7 +255,7 @@ const etichettaLivello = (chiave: string | null) => ({
             </template>
             <template v-else>
               <button type="button" :class="PULSANTE_CHIARO" @click="scartando = b.uuid">Scarta</button>
-              <Link :href="route('import.riconoscimento', b.uuid)" :class="PULSANTE_NERO">
+              <Link :href="b.riprendi" :class="PULSANTE_NERO">
                 Riprendi <ArrowRight class="size-3.5 shrink-0" aria-hidden="true" />
               </Link>
             </template>
@@ -353,7 +359,7 @@ const etichettaLivello = (chiave: string | null) => ({
             <span class="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-muted/40 text-foreground"><Building2 class="size-4" aria-hidden="true" /></span>
             <div class="min-w-0 flex-1">
               <h2 class="text-sm font-semibold text-foreground">Un condominio che hai già</h2>
-              <p class="mt-0.5 text-[13px] leading-snug text-muted-foreground">Con l'export «Import/Export tramite Excel» di Danea: il nome non c'è, quindi lo scegli tu nella verifica. Deve avere un esercizio aperto.</p>
+              <p class="mt-0.5 text-[13px] leading-snug text-muted-foreground">Con il modello compilato a mano: lo riconosco dal codice fiscale o dal nome. O con l'export «Import/Export tramite Excel» di Danea: lì il nome non c'è, quindi lo scegli tu nella verifica, e deve avere un esercizio aperto.</p>
             </div>
           </div>
         </div>

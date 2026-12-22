@@ -551,7 +551,7 @@ const pulsanteBlocco =
         <ConfirmDialog
             :model-value="occultamento.confermaAperta.value"
             title="Nascondere il commento?"
-            :description="`Il commento di ${occultamento.daEliminare.value?.autore ?? ''} non si vede più nel portale. Chi lo ha scritto riceve l’avviso previsto per i commenti nascosti. «Mostra di nuovo» lo rimette.`"
+            :description="`Il commento di ${occultamento.daEliminare.value?.autore ?? ''} non si vede più nel portale. Chi lo ha scritto riceve un’email, se ha acceso l’avviso «Commento nascosto». «Mostra di nuovo» lo rimette.`"
             confirm-text="Nascondi"
             cancel-text="Annulla"
             :loading="occultamento.inCorso.value"
@@ -562,7 +562,7 @@ const pulsanteBlocco =
         <ConfirmDialog
             :model-value="eliminazione.confermaAperta.value"
             title="Eliminare il commento?"
-            :description="`Chi lo ha scritto (${eliminazione.daEliminare.value?.autore ?? ''}) riceve un’email che il suo commento è stato eliminato, salvo che abbia spento l’avviso «Commento eliminato». Non si può annullare.`"
+            :description="`Chi lo ha scritto (${eliminazione.daEliminare.value?.autore ?? ''}) riceve un’email che il suo commento è stato eliminato, se ha acceso l’avviso «Commento eliminato». Non si può annullare.`"
             confirm-text="Elimina"
             cancel-text="Annulla"
             variant="destructive"
@@ -577,7 +577,7 @@ const pulsanteBlocco =
             :description="
                 confermaBlocco === 'nascondi'
                     ? 'Quelli che la scheda non ti consente di nascondere restano come sono.'
-                    : 'Quelli che la scheda non ti consente di eliminare restano dove sono. Chi li ha scritti riceve un’email per ogni commento eliminato, salvo chi ha spento l’avviso «Commento eliminato». Non si può annullare.'
+                    : 'Quelli che la scheda non ti consente di eliminare restano dove sono. Chi li ha scritti riceve un’email per ogni commento eliminato, se ha acceso l’avviso «Commento eliminato». Non si può annullare.'
             "
             :confirm-text="confermaBlocco === 'nascondi' ? 'Nascondi' : 'Elimina'"
             cancel-text="Annulla"

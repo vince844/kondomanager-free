@@ -111,7 +111,7 @@ const handleConfirm = () => {
                         <p class="text-xs text-indigo-700/70 mt-1 leading-relaxed">
                             Hai dichiarato <span class="font-black">{{ euro(totaleGiaVersato) }}</span> di già versato.
                             Il riparto ora ne tiene conto — ma questi soldi esistono anche fuori dal riparto? Rispondi una
-                            volta sola: non te lo richiederemo più per questa voce.
+                            volta sola per queste righe: se poi correggi gli importi, la cassa segue da sola.
                         </p>
                         <!-- ⚠️ Il pulsante «Guida» della pagina sta dietro questo overlay e non si può
                              premere: la decisione si prende qui, e qui l'aiuto deve essere raggiungibile. -->

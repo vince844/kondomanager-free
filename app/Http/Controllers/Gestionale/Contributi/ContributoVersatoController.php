@@ -24,6 +24,7 @@ use App\Services\Assemblee\DeliberaInParole;
 use App\Services\Gestionale\DeliberaDellOpera;
 use App\Services\Gestionale\InboxService;
 use App\Services\Gestionale\MillesimiDellEsercizio;
+use App\Services\Gestionale\GiaVersatoInCassa;
 use App\Services\Gestionale\SaldoCassaService;
 use App\Traits\HasEsercizio;
 use Illuminate\Http\Request;
@@ -84,6 +85,7 @@ class ContributoVersatoController extends Controller
             ->get()
             ->groupBy('target_id');
         $nomiEsercizi = \App\Models\Esercizio::where('condominio_id', $condominio->id)->pluck('nome', 'id');
+        $inCassa = GiaVersatoInCassa::delCondominio((int) $condominio->id);
 
         return Inertia::render('gestionale/contributi/ContributiList', [
             'condominio' => $condominio,
@@ -94,7 +96,7 @@ class ContributoVersatoController extends Controller
             // su questa pagina. Stesso pattern (HasEsercizio) già usato altrove
             // nel gestionale (es. FatturaPassivaController).
             'esercizio' => $this->getEsercizioCorrente($condominio),
-            'voci' => $voci->map(function (Conto $c) use ($coperture, $eserciziDelVersato, $nomiEsercizi) {
+            'voci' => $voci->map(function (Conto $c) use ($coperture, $eserciziDelVersato, $nomiEsercizi, $inCassa) {
                 $cop = $coperture->get($c->id);
                 $esercizi = collect($eserciziDelVersato->get($c->id, []))->pluck('esercizio_id')->unique()->values();
 
@@ -112,6 +114,8 @@ class ContributoVersatoController extends Controller
                         $esercizi->first() === null => self::TUTTI_GLI_ESERCIZI,
                         default => (string) ($nomiEsercizi[$esercizi->first()] ?? ''),
                     },
+                    // Coda 1234: una cassa con più o con meno del già versato della voce; la pagina della voce dice quale e di quanto.
+                    'cassa_diversa'   => collect($inCassa[$c->id] ?? [])->contains(fn (array $x) => $x['accreditato'] !== $x['dichiarato']),
                 ];
             })->values(),
         ]);
@@ -402,6 +406,19 @@ class ContributoVersatoController extends Controller
                 'is_utilizzabile_per_imprevisti' => $c['is_utilizzabile_per_imprevisti'],
             ])->values();
 
+        // Coda 1234: quanto della voce è entrato in ogni cassa, e quanto ne dichiarano le righe che un salvataggio di questa pagina non tocca (`altri`). La
+        // pagina dice prima di che cosa si muove la cassa, e avvisa di una cassa già sbagliata. Dove il programma non lo sa di sicuro la differenza è zero.
+        $dellePagina = $giaVersato->flatten()->where('liquidita_stato', ContributoVersato::LIQUIDITA_REGISTRATA_IN_CASSA)->groupBy('cassa_id')
+            ->map(fn ($r) => (int) $r->sum('importo_cents'));
+        $inCassa = [];
+        foreach (GiaVersatoInCassa::dellaVoce($conto) as $cassaId => $c) {
+            $cassa = $casse->firstWhere('id', $cassaId);
+            if ($cassa !== null) {
+                $inCassa[] = ['cassa_id' => $cassaId, 'nome' => $cassa['nome'], 'saldo_cents' => $cassa['saldo_cents'], 'accreditato' => $c['accreditato'],
+                    'dichiarato' => $c['dichiarato'], 'altri' => $c['dichiarato'] - (int) ($dellePagina[$cassaId] ?? 0)];
+            }
+        }
+
         return Inertia::render('gestionale/contributi/ContributiEdit', [
             'condominio' => $condominio,
             // Vedi commento identico in index(): senza questo, i link Gestioni/
@@ -431,6 +448,7 @@ class ContributoVersatoController extends Controller
             'liquidita_stato'    => $liquiditaStato,
             'cassa_id'           => $cassaIdCorrente,
             'casse'              => $casse,
+            'in_cassa'           => $inCassa,
             'esercizi'           => $esercizi->map(fn ($e) => ['id' => (int) $e->id, 'nome' => $e->nome, 'stato' => $e->stato])->values(),
             'vale_per'           => $valePer,
             'vale_per_diversi'   => $valePerDiversi,
@@ -722,16 +740,6 @@ class ContributoVersatoController extends Controller
         abort_unless($conto->pianoConto?->condominio_id === $condominio->id, 404);
         abort_if((bool) $conto->is_capitolo, 404);
 
-        // Letto PRIMA di qualunque modifica: dice se la domanda "dove sono
-        // questi soldi?" è già stata risposta in un salvataggio precedente. Un
-        // resave (es. correggere un importo) non deve MAI riaccreditare la
-        // cassa né riaprire un secondo task di audit — gli effetti collaterali
-        // sotto scattano solo alla PRIMA dichiarazione.
-        $liquiditaGiaDichiarata = ContributoVersato::where('target_type', Conto::class)
-            ->where('target_id', $conto->id)
-            ->whereNotNull('liquidita_stato')
-            ->exists();
-
         $eserciziDellaVoce = $this->eserciziDellaVoce($conto, $condominio)->pluck('id')->map(fn ($id) => (int) $id)->all();
 
         $dati = $request->validate([
@@ -764,11 +772,9 @@ class ContributoVersatoController extends Controller
             'righe.*.nota'           => ['nullable', 'string', 'max:255'],
             'descrizione'            => ['nullable', 'string', 'max:255'],
             // "Dove sono questi soldi?" (beta.27, D8-bis). Nessun required_if
-            // qui apposta: cassa_id/nota_acconto servono SOLO alla prima
-            // dichiarazione (vedi il blocco più sotto, gated da
-            // $liquiditaGiaDichiarata) — un required_if costringerebbe il
-            // frontend a rimandarli in eterno anche sui resave successivi, per
-            // un dato che dopo la prima volta non viene più letto.
+            // qui apposta: alla prima dichiarazione di queste righe servono la
+            // cassa o la nota (vedi il blocco più sotto, $liquiditaGiaDichiarata);
+            // dopo, chi non le rimanda tiene quelle che le righe hanno già.
             'liquidita_stato'        => ['nullable', Rule::in([
                 ContributoVersato::LIQUIDITA_REGISTRATA_IN_CASSA,
                 ContributoVersato::LIQUIDITA_GIA_SPESO_ACCONTO,
@@ -804,6 +810,18 @@ class ContributoVersatoController extends Controller
         $valoriDellaVoce = ContributoVersato::where('target_type', Conto::class)->where('target_id', $conto->id)->pluck('esercizio_id')
             ->map(fn ($v) => $v === null ? null : (int) $v)->unique()->values();
         $restringe = $esercizioId !== null && $valoriDellaVoce->count() === 1 && $valoriDellaVoce->first() === null;
+        // Le righe che questo salvataggio sostituisce: quelle dell'esercizio scelto; con «Tutti gli esercizi» tutte quelle della voce, come prima.
+        $righeDaSostituire = fn () => ContributoVersato::where('target_type', Conto::class)->where('target_id', $conto->id)
+            ->when($esercizioId !== null && ! $restringe, fn ($q) => $q->where('esercizio_id', $esercizioId));
+        // «Dove sono questi soldi?» ha già una risposta per queste righe? La domanda è per esercizio, come le righe (Coda 1234): guardare tutta la voce
+        // lasciava fuori dalla cassa i € 500,00 del 2027, perché il 2026 aveva già risposto. Chi non rimanda la risposta tiene quella che le righe hanno.
+        // Una risposta diversa da quella di prima è una risposta nuova, e vuole la sua cassa o la sua nota.
+        $diPrima = $righeDaSostituire()->whereNotNull('liquidita_stato')->orderBy('id')->first(['liquidita_stato', 'cassa_id']);
+        $liquiditaGiaDichiarata = $diPrima !== null && ($dati['liquidita_stato'] ?? $diPrima->liquidita_stato) === $diPrima->liquidita_stato;
+        if ($liquiditaGiaDichiarata) {
+            $dati['liquidita_stato'] = $diPrima->liquidita_stato;
+            $dati['cassa_id'] = ($dati['cassa_id'] ?? null) ?: $diPrima->cassa_id;
+        }
         if ($esercizioId !== null) {
             $scelto = \App\Models\Esercizio::find($esercizioId);
             if ($scelto !== null && ! $scelto->scrivibile()) {
@@ -927,21 +945,6 @@ class ContributoVersatoController extends Controller
                     'nota_acconto' => 'Descrivi brevemente quando e a chi è stato versato questo acconto.',
                 ]);
             }
-
-            // Coda 754 (9): l'accredito sulla cassa si deve poter scrivere, prima di salvare le righe. Senza il conto «Fondo Passate Gestioni» (o
-            // senza un esercizio) l'azione non scriveva niente, la risposta diceva «aggiornati» e le righe restavano «registrata in cassa»: la
-            // domanda non tornava più e la cassa restava a zero. Il conto non si ricrea da qui (regola 76.3).
-            // Con oggi oltre la fine dell'esercizio in corso il rifiuto «apri il 2027» torna con il suo codice e i dati del pulsante (tappa 3 della
-            // 1.13.0-beta.2), non come «crea l'esercizio» sotto la cassa; senza un esercizio in corso la frase resta quella.
-            try {
-                if (($dati['liquidita_stato'] ?? null) === ContributoVersato::LIQUIDITA_REGISTRATA_IN_CASSA
-                    && collect($dati['righe'])->sum(fn ($r) => max(0, (int) $r['gia_versato'])) > 0
-                    && ($motivo = RegistraContributoInCassaAction::motivoDelRifiuto(Cassa::findOrFail($dati['cassa_id']))) !== null) {
-                    throw \Illuminate\Validation\ValidationException::withMessages(['cassa_id' => $motivo]);
-                }
-            } catch (\App\Exceptions\Gestionale\EsercizioDaAprireException $e) {
-                throw $e->perLaPagina();
-            }
         }
 
         // La delibera, facoltativa (§1.4 del progetto della tappa 2, ruolo «nota»): la sua frase va nella nota, e ogni riga del già versato si lega a lei.
@@ -961,11 +964,11 @@ class ContributoVersatoController extends Controller
             ->campi(GestiDelRegistro::campiDelGiaVersato($giaVersatoPrima, $dopo = GestiDelRegistro::giaVersato($conto)))
             ->perche(GestiDelRegistro::percheDelGiaVersato($giaVersatoPrima, $dopo))
             ->riepilogo('Già versato della voce «' . $conto->nome . '» salvato'));
-        RegistroModifiche::durante($gesto, function () use ($dati, $condominio, $conto, $liquiditaGiaDichiarata, $esercizioId, $restringe, $delibera, $utente) {
+        $movimenti = RegistroModifiche::durante($gesto, function () use ($dati, $condominio, $conto, $liquiditaGiaDichiarata, $esercizioId, $righeDaSostituire, $delibera, $utente): array {
+            // La voce bloccata finché le righe e la cassa non sono scritte: due salvataggi insieme (un doppio clic) non accreditano due volte.
+            Conto::query()->whereKey($conto->id)->lockForUpdate()->first(['id']);
+            $inCassa = GiaVersatoInCassa::dellaVoce($conto);
             // I legami delle righe di prima con la delibera: si tolgono con le righe (dentro il gesto, nessuna riga in più).
-            // V01 (decisione 1115): solo le righe dell'esercizio scelto; con «Tutti gli esercizi» tutte quelle della voce, come prima.
-            $righeDaSostituire = fn () => ContributoVersato::where('target_type', Conto::class)->where('target_id', $conto->id)
-                ->when($esercizioId !== null && ! $restringe, fn ($q) => $q->where('esercizio_id', $esercizioId));
             if ($utente !== null) {
                 foreach ($righeDaSostituire()->get() as $vecchia) {
                     CollegamentiDelleDelibere::scollega($vecchia, 'nota', $utente);
@@ -1008,28 +1011,9 @@ class ContributoVersatoController extends Controller
                 DeliberaNelleSchede::collega($versato, 'nota', $delibera, $utente);
             }
 
-            if ($liquiditaGiaDichiarata || $totaleGiaVersato <= 0) {
-                return;
-            }
+            $movimenti = $this->portaInCassa($conto, $inCassa);
 
-            if ($liquiditaStato === ContributoVersato::LIQUIDITA_REGISTRATA_IN_CASSA && $cassaId) {
-                $cassa = Cassa::find($cassaId);
-                // Coda 754 (9): se l'accredito non si scrive, non si salva niente (la transazione del gesto torna indietro) e l'errore lo dice. Il
-                // rifiuto «apri il 2027» con il suo codice, come sopra.
-                try {
-                    if ($cassa && ! app(RegistraContributoInCassaAction::class)->execute(
-                        $cassa,
-                        $totaleGiaVersato,
-                        mb_substr('Già versato — '.$conto->nome, 0, 255)
-                    )) {
-                        throw \Illuminate\Validation\ValidationException::withMessages([
-                            'cassa_id' => RegistraContributoInCassaAction::motivoDelRifiuto($cassa) ?? RegistraContributoInCassaAction::SENZA_PASSATE_GESTIONI,
-                        ]);
-                    }
-                } catch (\App\Exceptions\Gestionale\EsercizioDaAprireException $e) {
-                    throw $e->perLaPagina();
-                }
-            } elseif ($liquiditaStato === ContributoVersato::LIQUIDITA_GIA_SPESO_ACCONTO) {
+            if (! $liquiditaGiaDichiarata && $totaleGiaVersato > 0 && $liquiditaStato === ContributoVersato::LIQUIDITA_GIA_SPESO_ACCONTO) {
                 try {
                     // Coda 754 (9): un'istruzione sola, la stessa della finestra «Dove sono questi soldi?» e della guida del già versato. Non più
                     // «registra come fattura pregressa»: una pregressa è un debito da pagare, e per un acconto già uscito ne creerebbe uno che non
@@ -1059,11 +1043,52 @@ class ContributoVersatoController extends Controller
                     report($e);
                 }
             }
+
+            return $movimenti;
         });
 
         return back()->with('message', [
             'type' => 'success',
-            'text' => 'Contributi già versati aggiornati: il riparto chiederà solo il residuo.',
+            'text' => implode(' ', ['Contributi già versati aggiornati: il riparto chiederà solo il residuo.', ...$movimenti]),
         ]);
+    }
+
+    /**
+     * La cassa segue il già versato (Coda 1234, decisione 1696): per ogni cassa della voce si scrive la differenza fra ciò che le righe dichiarano adesso e
+     * ciò che è già entrato, in più o in meno. Una cassa già sbagliata prima della beta.6 si rimette a posto qui, dopo l'avviso della pagina (1700).
+     *
+     * Se una scrittura non si può fare non si salva niente, e l'errore lo dice (Coda 754 (9)): il conto «Fondo Passate Gestioni» non si ricrea da qui
+     * (regola 76.3); con oggi oltre la fine dell'esercizio in corso il rifiuto «apri il 2027» torna con il suo codice e i dati del pulsante.
+     *
+     * @param  array<int, array{accreditato: int, dichiarato: int, certo: bool}>  $prima  per cassa, prima di toccare le righe
+     * @return list<string> una frase per cassa mossa
+     */
+    private function portaInCassa(Conto $conto, array $prima): array
+    {
+        $adesso = GiaVersatoInCassa::dichiarato($conto);
+        $frasi = [];
+        foreach (array_keys($adesso + $prima) as $cassaId) {
+            $entrato = $prima[$cassaId]['accreditato'] ?? 0;
+            $movimento = ($adesso[$cassaId] ?? 0) - $entrato;
+            $cassa = $movimento === 0 ? null : Cassa::find($cassaId);
+            if ($cassa === null) {
+                continue;
+            }
+            try {
+                $causale = ($entrato === 0 ? GiaVersatoInCassa::PRIMA_VOLTA : GiaVersatoInCassa::CORREZIONE) . $conto->nome;
+                $scritta = app(RegistraContributoInCassaAction::class)->execute($cassa, $movimento, mb_substr($causale, 0, 255), $conto);
+            } catch (\App\Exceptions\Gestionale\EsercizioDaAprireException $e) {
+                throw $e->perLaPagina();
+            }
+            if (! $scritta) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'cassa_id' => RegistraContributoInCassaAction::motivoDelRifiuto($cassa) ?? RegistraContributoInCassaAction::SENZA_PASSATE_GESTIONI,
+                ]);
+            }
+            $frasi[] = 'La cassa «' . $cassa->nome . '» ' . ($movimento > 0 ? 'sale' : 'scende') . ' di ' . \App\Helpers\MoneyHelper::format(abs($movimento)) . ', a '
+                . \App\Helpers\MoneyHelper::format(app(SaldoCassaService::class)->saldoDisponibile($cassa)) . '.';
+        }
+
+        return $frasi;
     }
 }

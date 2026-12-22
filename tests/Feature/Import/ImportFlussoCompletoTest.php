@@ -486,3 +486,23 @@ it('importa il riparto vero anche quando la titolarità è cambiata a metà anno
     expect(Saldo::whereNull('anagrafica_id')->where('descrizione', 'like', '%art. 63%')->count())
         ->toBeGreaterThan(0);
 });
+
+it('non dice che le persone non entrano quando le porta l\'Elenco unità, e lo dice con i soli millesimi (Coda 1209)', function () {
+    // I soli millesimi non dicono di quale condominio sono: la verifica offre la scelta, che chiede questo permesso.
+    Permission::firstOrCreate(['name' => 'Modifica condomini', 'guard_name' => 'web']);
+    $utente = utenteFlusso();
+    $codici = function (array $nomi) use ($utente): array {
+        $files = array_map(fn (string $n) => new UploadedFile(base_path('tests/Fixtures/import/danea/'.$n), $n, 'application/vnd.ms-excel', test: true), $nomi);
+        $this->actingAs($utente)->post(route('import.store'), ['file' => $files]);
+        $props = $this->get(route('import.verifica', ImportBatch::query()->latest('id')->first()->uuid))->assertOk()->viewData('page')['props'];
+
+        return collect($props['livelli'])->flatMap(fn (array $l) => array_column($l['avvisi'], 'codice'))->all();
+    };
+    $avviso = 'soggetti.non_ricavabili_da_questo_report';
+
+    $insieme = $codici(['elenco_unita.xls', 'millesimi_tabelle_miste.xls']);
+    // Gli altri avvisi dei millesimi restano: se ne va solo quello smentito dall'altro file.
+    expect($insieme)->not->toContain($avviso)
+        ->and($insieme)->toContain('tabella.parziale')
+        ->and($codici(['millesimi_tabelle_miste.xls']))->toContain($avviso);
+});

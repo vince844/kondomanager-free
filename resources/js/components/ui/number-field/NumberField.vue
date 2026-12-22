@@ -14,6 +14,9 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
  * - **Il campo vuoto vale `null`**, mai una stringa né `NaN`: il server riceve un valore nullo e dice lui se serve (reka-ui darebbe `undefined`, che nella
  *   richiesta sparisce). Un valore che arriva come stringa («30») si legge come numero.
  * - **Il valore scritto a mano resta quello scritto**, tenuto dentro `min` e `max`: «−» e «+» si muovono di `step` (con 0,5 per i margini).
+ * - **Con `interi`** il valore scritto si arrotonda al numero intero più vicino quando si esce dal campo (lo «step snapping» di reka-ui, con `step` 1):
+ *   «12.5» battuto nei giorni di scadenza del fornitore diventa 13, nel campo e nel riepilogo, invece di arrivare al server che lo rifiuta (Coda 1154).
+ *   Il separatore non si rifiuta mentre si batte: «30.5» darebbe 305.
  */
 import type { HTMLAttributes } from 'vue';
 import { computed } from 'vue';
@@ -26,6 +29,7 @@ const props = withDefaults(
         min?: number;
         max?: number;
         step?: number;
+        interi?: boolean;
         locale?: string;
         formatOptions?: Intl.NumberFormatOptions;
         disabled?: boolean;
@@ -39,6 +43,7 @@ const props = withDefaults(
         min: undefined,
         max: undefined,
         step: 1,
+        interi: false,
         locale: 'it-IT',
         formatOptions: () => ({ useGrouping: false }),
         disabled: false,
@@ -72,7 +77,7 @@ function aggiorna(valore: number | undefined): void {
         :min="min"
         :max="max"
         :step="step"
-        :step-snapping="false"
+        :step-snapping="interi"
         :locale="locale"
         :format-options="formatOptions"
         :disabled="disabled"

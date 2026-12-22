@@ -179,7 +179,9 @@ final class ApprovazioneDellEsercizio
             'modo' => $this->modo,
             'oggetto' => ['id' => (int) $this->esercizio->id, 'nome' => (string) $this->esercizio->nome, 'il' => AperturaDellEsercizio::detto($this->esercizio, 'il'),
                 'anno' => AperturaDellEsercizio::anno($this->esercizio)],
-            'nuovo' => ['id' => (int) $this->nuovo()->id, 'nome' => (string) $this->nuovo()->nome, 'anno' => AperturaDellEsercizio::anno($this->nuovo())],
+            // `anni` è l'anno dell'etichetta di una rata portata, «portata nel 2026/2027», senza il nome dell'esercizio.
+            'nuovo' => ['id' => (int) $this->nuovo()->id, 'nome' => (string) $this->nuovo()->nome, 'anno' => AperturaDellEsercizio::anno($this->nuovo()),
+                'anni' => AggancioDellaGestione::anni($this->nuovo())],
             'passi' => fn () => $this->passi(),
             'riparto' => fn () => ChiusuraDellEsercizio::ripartoDi($this->versione()),
             'scelte' => $this->scelte,
@@ -649,7 +651,7 @@ final class ApprovazioneDellEsercizio
                     : $i['nome'] . ' non ha rate a suo nome: scegli a chi si chiede la sua parte, ' . self::euro((int) $i['parte']) . '.',
                 'proprietari' => self::elencoDiNomi((array) $i['a_chi']),
                 'titolo' => $i['nome'] . ', inquilino ' . self::diUnita((string) $i['unita']) . ', non ha rate a suo nome',
-                'caso' => ((int) $i['parte'] < 0 ? 'La sua parte del consuntivo è un credito di ' . self::euro(-(int) $i['parte']) : 'La sua parte del consuntivo è ' . self::euro((int) $i['parte'])) . '. Nel ' . AperturaDellEsercizio::anno($this->esercizio) . ' le rate '
+                'caso' => ((int) $i['parte'] < 0 ? 'La sua parte del consuntivo è un credito di ' . self::euro(-(int) $i['parte']) : 'La sua parte del consuntivo è ' . self::euro((int) $i['parte'])) . '. ' . ucfirst(AperturaDellEsercizio::detto($this->esercizio, 'nel')) . ' le rate '
                     . ((string) $i['unita'] === '' ? 'della sua unità' : 'dell\'' . $i['unita']) . ' erano a nome di ' . self::elencoDiNomi((array) $i['a_chi'])
                     . ', ' . (count((array) $i['a_chi']) === 1 ? 'il proprietario' : 'i proprietari') . '. ' . ((int) $i['parte'] < 0 ? 'Dove va il credito?' : 'A chi le chiede il condominio?')];
         }
@@ -677,22 +679,35 @@ final class ApprovazioneDellEsercizio
         }
         foreach ($r->accordi as $a) {
             $carte[] = ['chiave' => 'accordo', 'da_scegliere' => $a['scelta'] === null, 'accordo_id' => $a['accordo_id'], 'nome' => $a['nome'], 'data_accordo' => $a['data_accordo'], 'fino_al' => $a['fino_al'],
-                'importo' => $a['in_accordo'], 'scelta' => $a['scelta'],
+                'importo' => $a['in_accordo'], 'scelta' => $a['scelta'], 'nota' => ChiusuraDellEsercizio::notaDellAccordo($this->nuovo(), $this->esercizio),
                 'frase' => $a['nome'] . ' ha un accordo di rientro del ' . self::giorno($a['data_accordo']) . ' su rate da portare: restano sull\'accordo, o vanno nel saldo e l\'accordo si chiude.',
                 'titolo' => $a['nome'] . ' ha un accordo di rientro',
                 'caso' => 'L\'accordo è del ' . self::giorno($a['data_accordo']) . ', fino al ' . self::giorno($a['fino_al']) . ', e ha ' . self::euro((int) $a['in_accordo'])
                     . ' su rate da portare: restano sull\'accordo, o vanno nel saldo e l\'accordo si chiude.'];
         }
         foreach ($r->aMano as $s) {
-            $carte[] = ['chiave' => 'saldo', 'da_scegliere' => $s['scelta'] === null, 'saldo_id' => $s['saldo_id'], 'nome' => $s['nome'], 'unita' => $s['unita'], 'importo' => $s['importo'],
-                'descrizione' => $s['descrizione'], 'scelta' => $s['scelta'],
-                'frase' => 'Sul nuovo esercizio c\'è già un saldo scritto a mano per ' . $s['nome'] . ', ' . self::euroConMeno((int) $s['importo']) . ': lo tieni, o lo sostituisci con il riporto.',
-                'titolo' => 'Un saldo scritto a mano per ' . $s['nome'],
-                'caso' => 'Sul ' . AperturaDellEsercizio::anno($this->nuovo()) . ' c\'è già un saldo scritto a mano' . ((string) $s['unita'] !== '' ? ' per ' . $s['unita'] : '') . ', '
-                    . self::euroConMeno((int) $s['importo']) . ($s['descrizione'] ? ' («' . $s['descrizione'] . '»)' : '') . ': lo tieni, o lo sostituisci con il riporto.'];
+            $carte[] = $this->cartaDelSaldoAMano($s);
         }
 
         return $carte;
+    }
+
+    /**
+     * La carta di un saldo scritto a mano nel nuovo esercizio (decisione 1262), con le tre scelte della Coda 1227: è già questo conguaglio, è un'altra cosa e si
+     * tiene, o si sostituisce. Le cifre sono quelle di quel posto: il saldo, il conguaglio e la differenza. `perche` dice perché non si sostituisce.
+     *
+     * @param  array<string,mixed>  $s  una riga di {@see RiportoDellaChiusura::$aMano}
+     */
+    private function cartaDelSaldoAMano(array $s): array
+    {
+        $caso = ucfirst(AperturaDellEsercizio::detto($this->nuovo(), 'sul')) . ' c\'è già un saldo scritto a mano' . ((string) $s['unita'] !== '' ? ' per ' . $s['unita'] : '') . ', '
+            . self::euroConMeno((int) $s['importo']) . ($s['descrizione'] ? ' («' . $s['descrizione'] . '»)' : '') . '. Il conguaglio ' . AperturaDellEsercizio::detto($this->esercizio, 'del') . ' è '
+            . self::euroConMeno((int) $s['conguaglio']) . ($s['agli_eredi'] ? ', passato agli eredi con la successione' : '') . ': è lo stesso, o un\'altra cosa?';
+
+        return ['chiave' => 'saldo', 'da_scegliere' => $s['scelta'] === null, 'saldo_id' => $s['saldo_id'], 'nome' => $s['nome'], 'unita' => $s['unita'], 'importo' => $s['importo'],
+            'descrizione' => $s['descrizione'], 'scelta' => $s['scelta'], 'conguaglio' => $s['conguaglio'], 'differenza' => $s['differenza'], 'si_sostituisce' => $s['si_sostituisce'], 'perche' => $s['perche'], 'agli_eredi' => $s['agli_eredi'],
+            'frase' => 'Sul nuovo esercizio c\'è già un saldo scritto a mano per ' . $s['nome'] . ', ' . self::euroConMeno((int) $s['importo']) . ': è già questo conguaglio, lo tieni insieme al riporto, o lo sostituisci.',
+            'titolo' => 'Un saldo scritto a mano per ' . $s['nome'], 'caso' => $caso];
     }
 
     /**
@@ -1022,7 +1037,7 @@ final class ApprovazioneDellEsercizio
             'mancano' => $mancano,
             'si_puo' => $mancano === [] && ($rinviato || $r->siPuoScrivere()),
             'riporto' => $rinviato ? null : ['totale' => (int) $r->totali['riporto'], 'conguaglio' => (int) $r->totali['conguaglio'], 'non_pagate' => (int) $r->totali['non_pagate'],
-                'mai_emesse' => (int) $r->totali['mai_emesse'], 'acconto' => (int) $r->totali['acconto'], 'persone' => count(array_unique(array_map(fn (array $x) => $x['anagrafica_id'], $r->righe))),
+                'mai_emesse' => (int) $r->totali['mai_emesse'], 'acconto' => (int) $r->totali['acconto'], 'persone' => RiportoDellaChiusura::quantePersone($r->righe),
                 'per_gestione' => $this->riportoPerGestione($r)] + $this->paroleDellaComposizione($r),
             'inquilini' => $rinviato ? [] : $this->inquiliniDellaConferma($r),
             // Gli accordi di rientro e i saldi scritti a mano, con la scelta fatta: che cosa ne fa il clic.
@@ -1042,6 +1057,11 @@ final class ApprovazioneDellEsercizio
             'in_corso' => $r->inCorso,
             'senza_piano' => array_map(fn (array $s) => $s + ['href' => route('admin.gestionale.esercizi.piani-rate.create', ['condominio' => $this->condominio->id,
                 'esercizio' => $this->nuovo()->id, 'origine' => 'saldi', 'gestione_id' => $s['gestione_id']], false)], $rinviato ? [] : $r->senzaPiano),
+            // I saldi scritti a mano sull'intera unità: il riporto non li conta e non chiede che cosa farne, e se sono già il conguaglio si chiede due volte.
+            'dell_unita' => array_map(fn (array $s) => ['saldo_id' => $s['saldo_id'], 'href' => route('admin.gestionale.saldi.index', ['condominio' => $this->condominio->id], false),
+                'frase' => ucfirst(AperturaDellEsercizio::detto($this->nuovo(), 'nel')) . ' c\'è già un saldo di ' . self::euroConMeno($s['importo']) . ' scritto a mano per tutta l\'unità ' . $s['unita']
+                    . ', come «Intero immobile (solidale)». Il riporto non ne tiene conto: se è già il conguaglio ' . AperturaDellEsercizio::detto($this->esercizio, 'del') . ', la stessa cifra si conta due volte.'],
+                $rinviato ? [] : $r->dellUnita),
             'blocco' => $blocco + ['frase' => self::fraseDelBlocco($blocco)],
             'pulsante' => $this->modo === self::MODO_RIPORTA ? 'Riporta il conguaglio' : 'Approva ' . AperturaDellEsercizio::detto($this->esercizio, 'il'),
             'rinviato_prima' => $chiusura?->stato === ChiusuraEsercizio::RIPORTO_RINVIATO,
@@ -1070,14 +1090,13 @@ final class ApprovazioneDellEsercizio
     }
 
     /**
-     * «E poi» della conferma: un accordo di rientro si chiude o resta, un saldo scritto a mano resta accanto al riporto o si toglie. Solo con la scelta fatta:
+     * «E poi» della conferma: un accordo di rientro si chiude o resta, un saldo scritto a mano è già il conguaglio, resta accanto al riporto o si toglie. Solo con la scelta fatta:
      * finché manca, la riga è fra quelle che mancano.
      *
      * @return list<array{chi:string, frase:string}>
      */
     private function accordiESaldiDellaConferma(RiportoDellaChiusura $r): array
     {
-        $nuovo = AperturaDellEsercizio::detto($this->nuovo(), 'nel');
         $righe = [];
         foreach ($r->accordi as $a) {
             if ($a['scelta'] === null) {
@@ -1085,8 +1104,8 @@ final class ApprovazioneDellEsercizio
             }
             $del = 'L\'accordo di rientro del ' . self::giorno($a['data_accordo']);
             $righe[] = ['chi' => (string) $a['nome'], 'frase' => $a['scelta'] === ChiusuraEsercizio::NEL_SALDO
-                ? $del . ' si chiude: i suoi ' . self::euro((int) $a['in_accordo']) . ' vanno nel saldo ' . AperturaDellEsercizio::detto($this->nuovo(), 'del') . ', e l\'accordo porta la nota «Rate portate ' . $nuovo
-                    . ' con la chiusura ' . AperturaDellEsercizio::detto($this->esercizio, 'del') . '».'
+                ? $del . ' si chiude: i suoi ' . self::euro((int) $a['in_accordo']) . ' vanno nel saldo ' . AperturaDellEsercizio::detto($this->nuovo(), 'del') . ', e l\'accordo porta la nota «'
+                    . ChiusuraDellEsercizio::notaDellAccordo($this->nuovo(), $this->esercizio) . '».'
                 : $del . ' resta: i suoi ' . self::euro((int) $a['in_accordo']) . ' restano sulle rate, con le date concordate.'];
         }
         foreach ($r->aMano as $m) {
@@ -1094,8 +1113,12 @@ final class ApprovazioneDellEsercizio
                 continue;
             }
             $saldo = 'Il saldo scritto a mano, ' . self::euroConMeno((int) $m['importo']) . (trim((string) $m['descrizione']) === '' ? '' : ' («' . trim((string) $m['descrizione']) . '»)');
-            $righe[] = ['chi' => $m['nome'] . ((string) $m['unita'] !== '' ? ', ' . $m['unita'] : ''), 'frase' => $m['scelta'] === RiportoDellaChiusura::SOSTITUISCI
-                ? $saldo . ', si toglie: resta il riporto.' : $saldo . ', resta accanto al riporto.'];
+            $righe[] = ['chi' => $m['nome'] . ((string) $m['unita'] !== '' ? ', ' . $m['unita'] : ''), 'frase' => match ($m['scelta']) {
+                RiportoDellaChiusura::SOSTITUISCI => $saldo . ', si toglie: resta il riporto.',
+                RiportoDellaChiusura::GIA_QUESTO => $saldo . ', è già questo conguaglio: resta, e del conguaglio ' . ((int) $m['differenza'] === 0 ? 'non si aggiunge niente.'
+                    : 'si aggiunge solo la differenza, ' . self::euroConMeno((int) $m['differenza']) . '.'),
+                default => $saldo . ', resta accanto al riporto.',
+            }];
         }
 
         return $righe;
@@ -1106,7 +1129,7 @@ final class ApprovazioneDellEsercizio
      * un'altra chiusura, così le colonne si sommano al totale), le rate non pagate e le rate mai emesse che entrano nel saldo, e il totale. `null` in una cifra:
      * la scelta che la decide manca («da scegliere»). `dove`: dove va il conguaglio di una gestione che il nuovo esercizio non ha, `null` quando resta sulla sua.
      *
-     * @return list<array{gestione_id:int, nome:string, dove:?string, conguaglio:int, non_pagate:?int, mai_emesse:?int, acconto:int, totale:int}>
+     * @return list<array{gestione_id:int, nome:string, dove:?string, conguaglio:int, non_pagate:?int, mai_emesse:?int, acconto:int, gia_scritto:int, totale:int}>
      */
     private function riportoPerGestione(RiportoDellaChiusura $r): array
     {
@@ -1117,7 +1140,9 @@ final class ApprovazioneDellEsercizio
         $per = [];
         foreach ($r->righe as $x) {
             $g = (int) $x['gestione_id'];
-            $per[$g] ??= ['gestione_id' => $g, 'nome' => (string) $x['gestione'], 'conguaglio' => 0, 'non_pagate' => 0, 'mai_emesse' => 0, 'acconto' => 0, 'compensato' => 0];
+            $per[$g] ??= ['gestione_id' => $g, 'nome' => (string) $x['gestione'], 'conguaglio' => 0, 'non_pagate' => 0, 'mai_emesse' => 0, 'acconto' => 0, 'compensato' => 0, 'gia_scritto' => 0];
+            // Ciò che il nuovo esercizio ha già in un saldo scritto a mano (Coda 1227): si toglie, quindi la cifra ha il segno opposto.
+            $per[$g]['gia_scritto'] -= (int) ($x['gia_scritto'] ?? 0);
             $per[$g]['acconto'] += (int) $x['acconto'];
             $per[$g]['compensato'] += (int) ($x['compensato'] ?? 0);
             $per[$g]['conguaglio'] += (int) $x['conguaglio'] - (int) $x['chiesto_dopo'] - (int) $x['gia_portate'];
@@ -1137,7 +1162,8 @@ final class ApprovazioneDellEsercizio
             return ['gestione_id' => $g['gestione_id'], 'nome' => $g['nome'], 'dove' => $dove, 'conguaglio' => $g['conguaglio'], 'non_pagate' => $nonPagateDaScegliere ? null : $g['non_pagate'],
                 'mai_emesse' => $maiEmesseDaScegliere ? null : $g['mai_emesse']] + ($g['acconto'] !== 0 ? ['acconto' => $g['acconto']] : [])
                 + ($conCompensato ? ['compensato' => $g['compensato']] : [])
-                + ['totale' => $g['conguaglio'] + ($nonPagateDaScegliere ? 0 : $g['non_pagate']) + ($maiEmesseDaScegliere ? 0 : $g['mai_emesse']) + $g['acconto'] + $g['compensato']];
+                + ($g['gia_scritto'] !== 0 ? ['gia_scritto' => $g['gia_scritto']] : [])
+                + ['totale' => $g['conguaglio'] + ($nonPagateDaScegliere ? 0 : $g['non_pagate']) + ($maiEmesseDaScegliere ? 0 : $g['mai_emesse']) + $g['acconto'] + $g['compensato'] + $g['gia_scritto']];
         }, $per));
     }
 
@@ -1235,7 +1261,7 @@ final class ApprovazioneDellEsercizio
                 case 'saldi':
                     foreach ($m['quali'] as $s) {
                         $nome = collect($r->aMano)->firstWhere('saldo_id', (int) $s)['nome'] ?? 'una persona';
-                        $aggiungi($m, [$s], 'decidere', 'Il saldo scritto a mano per ' . $nome . ': tenerlo o sostituirlo');
+                        $aggiungi($m, [$s], 'decidere', 'Il saldo scritto a mano per ' . $nome . ': è già questo conguaglio, si tiene o si sostituisce');
                     }
                     break;
                 case 'acconti':

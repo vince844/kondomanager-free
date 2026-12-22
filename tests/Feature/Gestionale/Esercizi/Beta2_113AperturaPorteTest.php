@@ -63,7 +63,7 @@ it('l\'elenco: «Apri il 2027 dal 01/01/2027» spento prima del giorno, acceso d
     $elenco = fn () => $this->actingAs($s->admin)->get(route('admin.gestionale.esercizi.index', [$s->c]))->assertOk()->viewData('page')['props']['apertura'];
 
     expect($elenco())->toBe(['etichetta' => '2027', 'si_apre_dal' => '2027-01-01', 'attiva' => false,
-        'href' => '/admin/gestionale/' . $s->c->id . '/esercizi/apertura']);
+        'href' => '/admin/gestionale/' . $s->c->id . '/esercizi/apertura', 'finisce' => 'il 2026']);
 
     $this->travelTo('2027-01-01 10:00:00');
     expect($elenco()['attiva'])->toBeTrue();
@@ -71,7 +71,15 @@ it('l\'elenco: «Apri il 2027 dal 01/01/2027» spento prima del giorno, acceso d
     // Decisione 1219: senza un esercizio in corso il pulsante c'è, dal giorno dopo la fine dell'ultimo.
     DB::table('esercizi')->where('id', $s->e->id)->update(['stato' => Esercizio::TERMINATO]);
     expect($elenco())->toBe(['etichetta' => '2027', 'si_apre_dal' => '2027-01-01', 'attiva' => true,
-        'href' => '/admin/gestionale/' . $s->c->id . '/esercizi/apertura']);
+        'href' => '/admin/gestionale/' . $s->c->id . '/esercizi/apertura', 'finisce' => 'il 2026']);
+});
+
+it('un esercizio che sta in due anni: `finisce` è il nome del pulsante «Approva l\'«Esercizio 2025/2026»», non un anno contato all\'indietro', function () {
+    $s = ap3pScenario($this, '2026-12-10 10:00:00');
+    DB::table('esercizi')->where('id', $s->e->id)->update(['nome' => 'Esercizio 2025/2026', 'data_inizio' => '2025-11-01', 'data_fine' => '2026-10-31']);
+
+    expect($this->actingAs($s->admin)->get(route('admin.gestionale.esercizi.index', [$s->c]))->viewData('page')['props']['apertura']['finisce'])
+        ->toBe('l\'«Esercizio 2025/2026»');
 });
 
 it('l\'elenco con l\'«Esercizio 2027» bloccato già creato: l\'etichetta è la sua', function () {
@@ -80,7 +88,7 @@ it('l\'elenco con l\'«Esercizio 2027» bloccato già creato: l\'etichetta è la
         'stato' => Esercizio::BLOCCATO]);
 
     expect($this->actingAs($s->admin)->get(route('admin.gestionale.esercizi.index', [$s->c]))->viewData('page')['props']['apertura'])
-        ->toBe(['etichetta' => '2027', 'si_apre_dal' => '2027-01-01', 'attiva' => true, 'href' => '/admin/gestionale/' . $s->c->id . '/esercizi/apertura']);
+        ->toBe(['etichetta' => '2027', 'si_apre_dal' => '2027-01-01', 'attiva' => true, 'href' => '/admin/gestionale/' . $s->c->id . '/esercizi/apertura', 'finisce' => 'il 2026']);
 });
 
 it('l\'indirizzo di «Nuovo esercizio» il 04/01/2027 apre «Apri il 2027» del condominio, e non scrive niente (decisione 1216)', function () {

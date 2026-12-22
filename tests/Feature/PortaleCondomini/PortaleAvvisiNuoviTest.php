@@ -237,7 +237,7 @@ test('D7 della tappa 12: «Bonifico rivisto, registrato» parte una volta sola, 
     $s = lcdScenario(['A' => ['ugo', 1000]], 12, 'prima_rata');
     \App\Events\Gestionale\PianoRateStatusUpdated::dispatch($s['c'], $s['e'], $s['piano'], $this->admin, \App\Enums\StatoPianoRate::BOZZA,
         \App\Enums\StatoPianoRate::APPROVATO);
-    lcdEmetti($this, $s, [1, 2, 3], '2026-01-02');
+    lcdEmetti($this, $s, [1, 2, 3], '2026-01-02', visibili: true);
     $this->travelTo('2026-03-10 10:00:00');
     $ugo = User::factory()->create(['name' => 'Ugo Bassi', 'email' => 'ugo@example.com', 'email_verified_at' => now()]);
     $ugo->assignRole(Role::UTENTE->value);

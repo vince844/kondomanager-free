@@ -348,7 +348,7 @@ final class LivelloSaldi implements LivelloImport
                     count($occupati), count($occupati) === 1 ? 'posizione ha' : 'posizioni hanno', $gestione?->nome ?? 'senza nome', $esercizio->nome,
                     implode('; ', array_slice($occupati, 0, 5)).(count($occupati) > 5 ? '; …' : '')).($uguali > 0 ? sprintf(' Le altre %d hanno la stessa cifra.', $uguali) : ''),
                 'Un saldo in archivio non si sovrascrive da un file: se il file è lo stesso caricato di nuovo dopo una correzione, confronta le due cifre '
-                .'e, se quella del file è la giusta, correggila dalla pagina dei saldi.',
+                .'e, se quella del file è la giusta, correggila in «Saldi iniziali».',
             );
         }
 
@@ -358,7 +358,7 @@ final class LivelloSaldi implements LivelloImport
                 sprintf('%d %s con una cifra diversa già nell\'esercizio in corso, e il saldo del file non è entrato: %s.', count($occupati), count($occupati) === 1 ? 'posizione' : 'posizioni',
                     implode('; ', array_slice($occupati, 0, 5)).(count($occupati) > 5 ? '; …' : '')).($uguali > 0 ? sprintf(' Le altre %d hanno la stessa cifra.', $uguali) : ''),
                 'Il saldo finale di un anno passato è già dentro il saldo d\'apertura dell\'esercizio in corso: confronta le due cifre, e se quella del file è la giusta '
-                .'correggila dalla pagina dei saldi.',
+                .'correggila in «Saldi iniziali».',
             );
         }
 
@@ -373,7 +373,7 @@ final class LivelloSaldi implements LivelloImport
                 ),
                 'Quei saldi sono entrati con l\'origine non dichiarata: nell\'elenco delle rate scadute contano oltre 90 giorni. Se l\'esercizio è '
                 .'più vecchio del primo che hai in Kondomanager, dichiara «prima del primo esercizio»; altrimenti crealo e dichiara l\'origine '
-                .'dalla pagina dei saldi.',
+                .'in «Saldi iniziali».',
             );
         }
 

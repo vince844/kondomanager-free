@@ -58,6 +58,19 @@ describe('partenzaCalendario', () => {
         expect(partenzaCalendario('domani', '2026-01-01')).toBe('2026-01-01');
         expect(partenzaCalendario('30/09/2026', '2026-01-01')).toBe('2026-01-01');
     });
+
+    // Coda 1235: gli stessi casi di `CalendarioPartenzaTest` e `Beta6_113DateDelPianoNuovoAnnoTest`, dal lato del server.
+    it('il piano del 2027 di una gestione cominciata nel 2026 parte dal 01/01/2027', () => {
+        expect(partenzaCalendario(null, '2026-01-01', '2027-01-01')).toBe('2027-01-01');
+        expect(partenzaCalendario('', '2026-01-01T00:00:00.000000Z', '2027-01-01T00:00:00.000000Z')).toBe('2027-01-01');
+    });
+
+    it('una gestione che comincia dopo l\'esercizio comanda lei, e una data scelta vince su tutti e due', () => {
+        expect(partenzaCalendario(null, '2027-10-01', '2027-01-01')).toBe('2027-10-01');
+        expect(partenzaCalendario('2026-11-20', '2026-01-01', '2027-01-01')).toBe('2026-11-20');
+        expect(partenzaCalendario(null, '2026-01-01', null)).toBe('2026-01-01');
+        expect(partenzaCalendario(null, null, '2027-01-01')).toBeNull();
+    });
 });
 
 describe('partenzaEreditata', () => {

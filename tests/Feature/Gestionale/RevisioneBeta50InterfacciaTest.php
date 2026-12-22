@@ -189,7 +189,7 @@ it('R16, il controllo — il pannello del server sa che il 1/7 resta inquilina D
 
     // Fra il numero e «%» il pannello mette uno spazio che non va a capo.
     expect($a['riferimento']['frase'])->toBe('Ines risulterà inquilino fino al 30 giugno 2026 compreso. Dal 1 luglio 2026 resta inquilino Dora.')
-        ->and($a['anagrafica']['frasi'])->toBe(['Ines risulterà inquilino fino al 30 giugno 2026.', "Dal 1 luglio 2026 resta inquilino Dora, al 50\u{00A0}%."]);
+        ->and($a['anagrafica']['frasi'])->toBe(['Ines risulterà inquilino fino al 30 giugno 2026 compreso.', "Dal 1 luglio 2026 resta inquilino Dora, al 50\u{00A0}%."]);
 });
 
 it('R16 — la pagina della fine di Ines riceve anche la riga di Dora chiusa il 31/8 (`righeDellaLocazione`), per guardarla il giorno della fine come il pannello', function () {

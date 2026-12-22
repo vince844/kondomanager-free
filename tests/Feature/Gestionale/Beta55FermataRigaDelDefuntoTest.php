@@ -61,7 +61,7 @@ it('Coda 346 (estinzione dell\'usufrutto) — Ugo vende la metà piena a Bruno, 
     $frase = fer55Frase($pannello, 'Con questo passaggio');
     expect($frase)->toContain('€ 30,58 restano a carico di Zeno e Bruno, o di Bruno se ')
         ->and($frase)->toContain('si regola fra le parti')
-        ->and($frase)->not->toContain('registra dal Wallet')
+        ->and($frase)->not->toContain('registra in «Saldi iniziali»')
         ->and($frase)->toContain('L\'estinzione dell\'usufrutto del 5 ottobre 2026 non ha spostato la parte di Ugo, € 43,40, passata con la successione del 15 ottobre 2026 a Bruno, '
             . 'rimasta a carico di Zeno da regolare a mano.');
     expect(fds50Con($pannello, '30,58'))->not->toBeEmpty();
@@ -110,7 +110,7 @@ it('Coda 346 (guardia) — Ugo vende una riga a Elsa e muore: la rivendita di Br
     // Conto a mano: la riga di Ugo (18148) passa a Bruno con la successione. Dopo la rivendita i pesi sono Ugo 60 × 106 + 40 × 76, Elsa 40 × 108, Bruno 60 × 47, Carlo 60 × 31:
     // 18148 × 1860/18400 = 1834,53 → 1835, tutto dalla riga che è di Bruno. La vendita di Ugo a Elsa (il 40 %) riguarda un'altra riga, e Ugo in quella non ha ricevuto niente.
     expect(fer55Registro($p3))->toBe([['persone' => ['Bruno'], 'cifra' => 1835, 'riceve' => ['Carlo' => 1835], 'uscente' => null, 'dopo_la_fermata' => null, 'wallet' => true, 'strada' => 'legata']]);
-    expect(fer55Frase($pannello, 'Con questo passaggio'))->toContain('€ 18,35 restano a carico di Bruno. Se vanno a Carlo, registra dal Wallet i saldi legati a questo passaggio');
+    expect(fer55Frase($pannello, 'Con questo passaggio'))->toContain('€ 18,35 restano a carico di Bruno. Se vanno a Carlo, registra in «Saldi iniziali» i saldi legati a questo passaggio');
 });
 
 it('Coda 346 (arretrato a nome del defunto) — Anna vende a Ugo, Ugo muore con «Non scriverlo» (Bruno unico erede) e Bruno rivende tutto: € 22,93 restano a carico di Ugo e Anna, non di Carlo, perché la quota che Ugo aveva comprato sta nella riga di Anna', function () {

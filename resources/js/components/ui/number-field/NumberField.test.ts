@@ -11,6 +11,8 @@
  * «30.5» non diventa mai 305. Un numero incollato con il punto delle migliaia («1.250», «1.250,5») non cambia il valore. I tasti e l'incolla si fanno
  * come il browser: prima l'evento che si può rifiutare (`paste`, poi `beforeinput`), e il testo entra solo se nessuno l'ha rifiutato.
  */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 import { mount, type VueWrapper } from '@vue/test-utils';
 import { defineComponent, h, nextTick, ref } from 'vue';
@@ -38,11 +40,11 @@ afterEach(() => {
     document.body.innerHTML = '';
 });
 
-function monta(iniziale: number | string | null, opzioni: { min?: number; max?: number; step?: number; unita?: string } = {}) {
+function monta(iniziale: number | string | null, opzioni: { min?: number; max?: number; step?: number; unita?: string; interi?: boolean } = {}) {
     const valore = ref<number | string | null>(iniziale);
     const Prova = defineComponent({
         setup: () => () =>
-            h(NumberField, { id: 'giorni', modelValue: valore.value, 'onUpdate:modelValue': (v: number | null) => (valore.value = v), min: opzioni.min, max: opzioni.max, step: opzioni.step }, () =>
+            h(NumberField, { id: 'giorni', modelValue: valore.value, 'onUpdate:modelValue': (v: number | null) => (valore.value = v), min: opzioni.min, max: opzioni.max, step: opzioni.step, interi: opzioni.interi }, () =>
                 h(NumberFieldContent, null, () => [h(NumberFieldDecrement), h(NumberFieldInput, { unita: opzioni.unita, 'data-testid': 'numero' }), h(NumberFieldIncrement)]),
             ),
     });
@@ -213,5 +215,59 @@ describe('il punto decimale', () => {
             await esci(campo().element);
             expect(valore.value, testo).toBe(numero);
         }
+    });
+});
+
+describe('i campi interi (Coda 1154)', () => {
+    test('«12.5» battuto nei giorni diventa 13 quando si esce dal campo, nel campo e nel valore', async () => {
+        const { valore, campo } = monta(null, { min: 0, step: 1, unita: 'giorni', interi: true });
+        await batti(campo().element, '12.5');
+        expect(campo().element.value).toBe('12,5');
+        await esci(campo().element);
+        expect(valore.value).toBe(13);
+        expect(campo().element.value).toBe('13');
+    });
+
+    test('incollati, «7,4» dà 7 e «30» resta 30', async () => {
+        const { valore, campo } = monta(null, { min: 0, step: 1, interi: true });
+        await incolla(campo().element, '7,4');
+        await esci(campo().element);
+        expect(valore.value).toBe(7);
+
+        await incolla(campo().element, '30');
+        await esci(campo().element);
+        expect(valore.value).toBe(30);
+    });
+
+    test('«−» e «+» restano di uno in uno, e il campo vuoto vale ancora null', async () => {
+        const { valore, campo } = monta(30, { min: 0, step: 1, interi: true });
+        await premi(w!.get('button[aria-label="Uno in più"]').element);
+        expect(valore.value).toBe(31);
+
+        await incolla(campo().element, '');
+        await esci(campo().element);
+        expect(valore.value).toBeNull();
+    });
+});
+
+/*
+ * Coda 1154, poi tutti i campi interi (20/12/2026): i sei campi che accettano solo numeri interi arrotondano quando si esce dal campo. Si legge il file:
+ * il `<NumberField>` con quel `v-model` deve avere `interi`. Un campo intero nuovo va aggiunto qui.
+ */
+describe('i campi interi delle pagine hanno «interi»', () => {
+    const CAMPI_INTERI: Array<[string, string]> = [
+        ['resources/js/pages/fornitori/FornitoriNew.vue', 'giorni_scadenza'],
+        ['resources/js/pages/fornitori/FornitoriEdit.vue', 'giorni_scadenza'],
+        ['resources/js/components/eventi/ModuloEventoStudio.vue', 'recurrence_interval'],
+        ['resources/js/components/portale/moduli/ModuloEventoDelCondomino.vue', 'recurrence_interval'],
+        ['resources/js/pages/impostazioni/impostazioniBackups.vue', 'retention_keep_last'],
+        ['resources/js/pages/impostazioni/impostazioniGenerali.vue', 'allegati_massimo_per_elemento'],
+    ];
+
+    test.each(CAMPI_INTERI)('%s, «%s»', (file, campo) => {
+        const testo = readFileSync(resolve(process.cwd(), file), 'utf8');
+        const apertura = [...testo.matchAll(/<NumberField\b[^>]*>/g)].map((m) => m[0]).find((t) => t.includes(`.${campo}"`));
+        expect(apertura, `nessun <NumberField> con v-model su ${campo}`).toBeDefined();
+        expect(apertura).toMatch(/\sinteri[\s>]/);
     });
 });

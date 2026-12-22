@@ -25,10 +25,8 @@ class GenerateDateRateAction
 
         $timezone = $ric->timezone ?: config('app.timezone');
 
-        // La partenza non è più l'inizio della gestione, ma quella che il piano dichiara:
-        // `data_prima_scadenza` se scelta, altrimenti la gestione — vedi
-        // `PianoRate::dataPartenzaCalendario()`. Nessun piano esistente cambia comportamento,
-        // perché senza data propria la risposta è la stessa di prima.
+        // La partenza è quella che il piano dichiara: `data_prima_scadenza` se scelta, altrimenti l'inizio della gestione o quello dell'esercizio del
+        // piano, il più tardi dei due (Coda 1235): vedi `PianoRate::dataPartenzaCalendario()`.
         $partenza = $pianoRate->dataPartenzaCalendario() ?? Carbon::parse($gestione->data_inizio);
 
         $rule = new Rule(
@@ -56,7 +54,7 @@ class GenerateDateRateAction
         // Con una prima scadenza scelta (Coda 419, decisione 153) la prima rata è quella data, come nel ramo mensile, e le successive sono
         // le date della regola dopo di lei: la libreria non emette quelle che precedono la partenza, quindi se la data scelta non è una
         // data della regola la regola non la dà, e va messa in testa; se lo è, la libreria la dà già e non si raddoppia. Senza una data
-        // scelta la partenza è l'inizio della gestione e le date sono quelle della regola, come sempre.
+        // scelta la partenza è l'inizio della gestione (o dell'esercizio, se viene dopo) e le date sono quelle della regola, come sempre.
         //
         // Con la mensile nel giorno del mese (`BYMONTHDAY`, nessun giorno della settimana) la data scelta prende il posto della rata del suo
         // mese, come nel ramo mensile, che dà una rata per mese (decisione 159, scelta 3): scelta 03/01 con il giorno 5 → 03/01, 05/02, 05/03, non

@@ -50,7 +50,7 @@ const PassaggioNew = (await import('@/pages/gestionale/immobili/anagrafiche/Pass
 /** La voce dello storico come la dà il server (`StoricoTitolarita`): la coppia € 181,48 (36000 × 184/365 = 18147,95 → 18148). */
 function fine(extra: Record<string, unknown> = {}): any {
     return {
-        id: 9, tipo_passaggio: 'fine_locazione', sottotipo: null, decorrenza: '2026-07-01', decorrenza_a_parole: '1 luglio 2026', registrato_il: '12 ottobre 2026',
+        id: 9, tipo_passaggio: 'fine_locazione', sottotipo: null, decorrenza: '2026-07-01', decorrenza_a_parole: 'dal 1 luglio 2026', registrato_il: '12 ottobre 2026',
         uscente: 'Ines', entrante: null, estremi_titolo: null, copia_autentica_il: null, copia_autentica_a_parole: null,
         copia_autentica_attesa: false, documento_url: null, pertinenze: [],
         conguaglio: { stato: 'proposto', importo: 18148, importo_formattato: '€ 181,48', per_entrante: [], applicato: false, nota: null, nota_annullamento: null, annullato_il: null, annullabile: true },

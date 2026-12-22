@@ -40,6 +40,13 @@ class EventoResource extends JsonResource
             return $meta;
         }
 
+        // Il portale non lo offre più (`EventoPortaleResource`, 1.13.0-beta.6): fuori dal meta, senza calcoli.
+        if (! $this->conIlSalvadanaio()) {
+            unset($meta['credito_rata_zero']);
+
+            return $meta;
+        }
+
         $pianoRateId = $meta['context']['piano_rate_id'] ?? null;
         $anagraficaId = $this->anagrafiche->first()?->id;
 
@@ -72,6 +79,12 @@ class EventoResource extends JsonResource
         $meta['credito_rata_zero'] = $offerto;
 
         return $meta;
+    }
+
+    /** Se il `meta` porta l'offerta del «Salvadanaio» (`credito_rata_zero`): sì qui, no nel portale. */
+    protected function conIlSalvadanaio(): bool
+    {
+        return true;
     }
 
     /**

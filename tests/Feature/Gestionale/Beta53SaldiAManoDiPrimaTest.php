@@ -37,7 +37,7 @@ beforeEach(function () {
     sl53Amministratore($this);
 });
 
-const SL53M_VENDITA = 'Dalla registrazione di questo passaggio sono stati scritti a mano dal Wallet, su Interno 1, saldi non legati a nessun passaggio: € 60,16 a credito di Ugo e € 60,16 a debito di Elsa (gestione Ordinaria 2026). Se erano per questo passaggio, annullarlo non li toglie: rivedili dal Wallet, prima o dopo.';
+const SL53M_VENDITA = 'Dalla registrazione di questo passaggio sono stati scritti a mano in «Saldi iniziali», su Interno 1, saldi non legati a nessun passaggio: € 60,16 a credito di Ugo e € 60,16 a debito di Elsa (gestione Ordinaria 2026). Se erano per questo passaggio, annullarlo non li toglie: rivedili lì, prima o dopo.';
 
 /** Le due righe della strada a mano scritte come prima del legame, dopo la vendita: senza passare dalla porta. */
 function sl53mDueRigheDiPrima(array $s): array
@@ -116,7 +116,7 @@ it('cancello del defunto: annullando la successione si nominano le tre righe scr
     $m = sl53Messaggio($r);
 
     expect($m['type'])->toBe('warning')
-        ->and(str_contains($m['message'], 'Dalla registrazione di questo passaggio sono stati scritti a mano dal Wallet, su Interno A'))->toBeTrue($m['message'])
+        ->and(str_contains($m['message'], 'Dalla registrazione di questo passaggio sono stati scritti a mano in «Saldi iniziali», su Interno A'))->toBeTrue($m['message'])
         ->and(str_contains($m['message'], '€ 394,52 a credito di Ugo'))->toBeTrue($m['message'])
         ->and(str_contains($m['message'], '€ 236,71 a debito di Anna'))->toBeTrue($m['message'])
         ->and(str_contains($m['message'], '€ 157,81 a debito di Bruno'))->toBeTrue($m['message'])
@@ -131,7 +131,7 @@ it('niente da dire, niente avviso: senza righe a mano dopo la vendita il messagg
 
     expect($avvisi)->toBe([])
         ->and($m['type'])->toBe('success')
-        ->and(str_contains($m['message'], 'Wallet'))->toBeFalse($m['message']);
+        ->and(str_contains($m['message'], 'Saldi iniziali'))->toBeFalse($m['message']);
 });
 
 it('una riga a mano già assorbita da un piano si nomina con il suo piano', function () {

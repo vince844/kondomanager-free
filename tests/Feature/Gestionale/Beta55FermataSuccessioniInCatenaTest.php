@@ -54,7 +54,7 @@ it('Coda 350 (la seconda successione agli eredi) — Mario muore (Ugo erede), po
         ->and(fer55Registro($p2))->toBe([])
         ->and(fds50Con($pannello, 'restano a carico'))->toBe([])
         ->and(fds50Con($pannello, '38,47'))->toBe([])
-        ->and(fds50Con($pannello, 'registra dal Wallet i saldi legati a questo passaggio'))->toBe([]);
+        ->and(fds50Con($pannello, 'registra in «Saldi iniziali» i saldi legati a questo passaggio'))->toBe([]);
     expect(fer55Storico($s, $p2))->toBe('');
 });
 
@@ -72,7 +72,7 @@ it('Coda 350 (la rivendita dopo due successioni agli eredi) — Bruno, erede di 
     expect(fer55Frase($pannello, 'Con questo passaggio'))->toBe('La fine locazione di Ines del 1 luglio 2026 ha scritto il conguaglio: dei giorni dopo la sua uscita Mario ha preso € 90,74 sulla gestione Ordinaria 2026 (Interno 1). '
         . 'Con la successione del 15 ottobre 2026 una parte, € 90,74, è passata a Bruno. '
         . 'Con questo passaggio la parte di quei giorni dal 1 dicembre 2026 tocca a Carlo, ma il programma non la sposta: € 15,29 restano a carico di Bruno. '
-        . 'Se vanno a Carlo, registra dal Wallet i saldi legati a questo passaggio, sulla stessa gestione: € 15,29 a credito di Bruno e € 15,29 a debito di Carlo. '
+        . 'Se vanno a Carlo, registra in «Saldi iniziali» i saldi legati a questo passaggio, sulla stessa gestione: € 15,29 a credito di Bruno e € 15,29 a debito di Carlo. '
         . 'Un saldo legato non occupa il posto di un riporto, e si toglie se annulli il passaggio.');
     foreach (fds50Con($pannello, '15,29') as $testo) {
         expect($testo)->not->toContain('Ugo');
@@ -93,7 +93,7 @@ it('Coda 350 (la rivendita a chi ha la coppia) — Bruno vende il suo 50 % ad An
     $fermata = [['persone' => ['Bruno'], 'cifra' => 1529, 'riceve' => ['Anna' => 1529], 'uscente' => null, 'dopo_la_fermata' => null, 'wallet' => true, 'strada' => 'legata']];
     expect(fer55Proposte($pannello))->toBe($fermata)
         ->and(fer55Registro($p3))->toBe($fermata);
-    expect(fer55Frase($pannello, 'Con questo passaggio'))->toContain('€ 15,29 restano a carico di Bruno. Se vanno ad Anna, registra dal Wallet i saldi legati a questo passaggio, sulla stessa gestione: '
+    expect(fer55Frase($pannello, 'Con questo passaggio'))->toContain('€ 15,29 restano a carico di Bruno. Se vanno ad Anna, registra in «Saldi iniziali» i saldi legati a questo passaggio, sulla stessa gestione: '
         . '€ 15,29 a credito di Bruno e € 15,29 a debito di Anna.');
     foreach (fds50Con($pannello, '15,29') as $testo) {
         expect($testo)->not->toContain('Ugo');
@@ -129,7 +129,7 @@ it('Coda 350 (guardia: la seconda successione con l\'arretrato a nome del defunt
     $fermata = [['persone' => ['Ugo'], 'cifra' => 3847, 'riceve' => ['Bruno' => 3847], 'uscente' => null, 'dopo_la_fermata' => null, 'wallet' => true, 'strada' => 'legata']];
     expect(fer55Proposte($pannello))->toBe($fermata)
         ->and(fer55Registro($p2))->toBe($fermata)
-        ->and(fer55Frase($pannello, 'Con questo passaggio'))->toContain('€ 38,47 restano a carico di Ugo. Se vanno a Bruno, registra dal Wallet i saldi legati a questo passaggio');
+        ->and(fer55Frase($pannello, 'Con questo passaggio'))->toContain('€ 38,47 restano a carico di Ugo. Se vanno a Bruno, registra in «Saldi iniziali» i saldi legati a questo passaggio');
 });
 
 it('Coda 350 — la successione agli eredi di chi aveva comprato con una fermata, senza la coppia, ha la sua fermata: € 19,23 a carico di Anna, o di Elsa', function () {

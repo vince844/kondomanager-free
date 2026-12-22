@@ -44,6 +44,19 @@ trait TestoScrittoDaAltri
     }
 
     /**
+     * Un testo libero di una riga scritto da altri (il «Dove, a parole» di una segnalazione), che deve arrivare com'è: le parentesi tonde, il trattino basso e
+     * la lunghezza restano, e nessun carattere si perde. Quello che il Markdown interpreta (barra rovesciata, asterisco, trattino basso, apice inverso,
+     * parentesi quadre) si scrive con la barra davanti, così nella mail si legge il carattere e non fa enfasi, codice o collegamenti; le angolari le rende
+     * innocue il modello delle mail, come per {@see testoComeTesto()}. Su una riga.
+     */
+    public static function testoLiberoComeTesto(?string $testo): string
+    {
+        $suUnaRiga = trim(preg_replace('/\s+/u', ' ', (string) $testo) ?? '');
+
+        return preg_replace('/([\\\\*_`\\[\\]])/u', '\\\\$1', $suUnaRiga) ?? '';
+    }
+
+    /**
      * Un testo scritto da altri, senza le parentesi quadre che formano collegamenti e immagini, su una
      * riga (come la mail lo mette comunque). Le angolari restano: le neutralizza il modello delle mail.
      * La lunghezza resta quella che il chiamante sceglie.

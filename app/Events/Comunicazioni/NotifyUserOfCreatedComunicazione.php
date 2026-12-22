@@ -9,6 +9,7 @@ use App\Models\Comunicazione;
 use App\Services\Notifiche\DestinatariNotifica;
 use Illuminate\Foundation\Events\Dispatchable;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Arr;
 
 class NotifyUserOfCreatedComunicazione
 {
@@ -27,7 +28,8 @@ class NotifyUserOfCreatedComunicazione
 
     public function __construct(array $validated, Comunicazione $comunicazione)
     {
-        $this->validated = $validated;
+        // I file caricati restano fuori: l'ascoltatore gira in coda, e un file non ci si può mettere (Coda 1252).
+        $this->validated = Arr::except($validated, ['allegati']);
         $this->comunicazione = $comunicazione;
         $this->platea = app(DestinatariNotifica::class)->perModello($comunicazione)->map(fn ($id) => (int) $id)->all();
     }

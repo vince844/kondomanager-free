@@ -28,7 +28,7 @@ export interface RiquadroDelleGestioni {
     titolo: string;
     /** La parte in grassetto: i debiti da incassare, o i soli crediti. Null senza saldi fuori da un piano. */
     principale: string | null;
-    /** I crediti accanto ai debiti, o il «li scala la prima rata» dei soli crediti. */
+    /** I crediti accanto ai debiti, o, con i soli crediti, chi li scala: il piano di ogni gestione che applica i saldi, quando lo crei o al prossimo «Ricalcola» (Coda 1177). */
     crediti: string | null;
     /** La riga dei saldi col lucchetto. */
     lucchetto: string | null;
@@ -61,7 +61,11 @@ export function riquadroDelleGestioni(
         crediti = nc > 0 ? `${nc === 1 ? 'Un altro è a credito' : `Altri ${nc} sono a credito`}, ${euro(tc)}.` : null;
     } else if (nc > 0) {
         principale = `${gestioniIn(conCrediti.length)} ${ciSono(nc, ' a credito')} non ancora in un piano rate: ${euro(tc)}.`;
-        crediti = `${nc === 1 ? 'Lo scala' : 'Li scala'} la prima rata.`;
+        // Coda 1177: non la prima rata, ma le rate che il piano che li prende sceglie per i crediti («Crediti pregressi» o «Metodo di distribuzione»), quando lo
+        // crei o al prossimo «Ricalcola», come in `fraseDeiSaldiLiberi`. Con più gestioni ognuna ha il suo piano.
+        crediti = conCrediti.length === 1
+            ? `${nc === 1 ? 'Lo scala' : 'Li scala'} il piano della gestione che applica i saldi, quando lo crei o al prossimo «Ricalcola», nelle rate che sceglie per i crediti.`
+            : 'In ogni gestione li scala il piano che applica i saldi, quando lo crei o al prossimo «Ricalcola», nelle rate che sceglie per i crediti.';
     }
 
     const nl = lucchetti.reduce((s, l) => s + l.numero, 0);

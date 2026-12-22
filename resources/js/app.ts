@@ -6,6 +6,7 @@ import '../css/app.css';
 import '../css/custom.css';
 
 import { createInertiaApp, http, usePage } from '@inertiajs/vue3';
+import { getInitialPageFromDOM } from '@inertiajs/core';
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import type { DefineComponent } from 'vue';
 import { createApp, h, watch } from 'vue'; 
@@ -16,11 +17,16 @@ import money from 'v-money3';
 import { i18nVue, loadLanguageAsync } from 'laravel-vue-i18n';
 import FinestraConfermaPassword from './components/FinestraConfermaPassword.vue';
 import { conConferma } from './lib/clientHttpConConferma';
+import { buttaLaVoceDiUnAltro, chiHaApertoLaPagina, sorvegliaLaCronologia } from './lib/cronologiaDopoLUscita';
 import { montaDopoLaLingua } from './lib/montaDopoLaLingua';
 // Beta.12: i menu `v-select` si chiudono dopo la scelta, anche dentro una finestra (prima di ogni pagina).
 import './lib/vSelectChiusoDopoLaScelta';
 // Con un menu aperto Esc chiude il menu e non la finestra; una ricerca senza risultati lo dice nella lingua della pagina.
 import './lib/vSelectDelProgramma';
+
+// Prima di Inertia, che ascolta la stessa cronologia: dopo «Esci», «indietro» non ridisegna la pagina di chi è uscito (Coda 1206).
+buttaLaVoceDiUnAltro(() => chiHaApertoLaPagina(getInitialPageFromDOM('app')));
+sorvegliaLaCronologia(() => chiHaApertoLaPagina(usePage()));
 
 createInertiaApp({
     // Una richiesta che riceve 423 «serve la password» apre la finestra della conferma e si rifà da sola, con gli stessi

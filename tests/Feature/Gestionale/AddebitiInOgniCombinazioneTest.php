@@ -540,21 +540,22 @@ it('la successione di Bice con l\'arretrato agli eredi: il contributo di € 50,
         ->and($v['controlli'])->toBe(aocLeggi($this, $senza)['controlli']);
 });
 
-it('la successione con l\'arretrato agli eredi: il contributo che passa con l\'arretrato non entra in B; il conguaglio di ognuno resta quello senza l\'addebito, e il saldo degli eredi lo comprende', function () {
+it('la successione con l\'arretrato agli eredi: nessuna riga dell\'arretrato entra in B e il conguaglio di Bice passa agli eredi; con il contributo il conguaglio di ognuno è lo stesso, e il saldo degli eredi lo comprende', function () {
     $senza = aocSuccessione($this, false, 'eredi');
     $vSenza = aocLeggi($this, $senza);
     $con = aocSuccessione($this, true, 'eredi');
     $vCon = aocLeggi($this, $con);
     $riga = fn (array $v, string $chi) => array_values($v['conguaglio'][$chi])[0];
-    // Senza l'addebito: Bice A 1.820,30, B 2.055,00 − 410,00 passati agli eredi = 1.645,00, conguaglio 175,30, saldo 410 − 410 + 175,30; gli eredi A 84,48 e
-    // 84,47, B 205,00 (le quote passate), conguaglio −120,52 e −120,53, saldo 205,00 − 120,52 = 84,48.
-    expect($riga($vSenza, 'bice'))->toBe([182030, 0, 164500, 17530, 41000, 17530])
-        ->and($riga($vSenza, 'elena'))->toBe([8448, 0, 20500, -12052, 0, 8448])
+    // Senza l'addebito: Bice A 1.820,30, rate 2.055,00: il suo conguaglio, 234,70 a credito, passa agli eredi (decisione 1664) e la riga si chiude: B 1.820,30,
+    // conguaglio 0, saldo 410 − 410. Gli eredi A 84,48 e 84,47, B la metà del credito, 117,35, conguaglio −32,87 e −32,88, saldo 205,00 − 32,87 = 172,13.
+    // In tutto 172,13 + 172,12 = 344,25: i 410,00 da versare meno i 65,75 che le rate dell'anno hanno chiesto in più della spesa.
+    expect($riga($vSenza, 'bice'))->toBe([182030, 0, 182030, 0, 41000, 0])
+        ->and($riga($vSenza, 'elena'))->toBe([8448, 0, 11735, -3287, 0, 17213])
         // Con l'addebito: B è delle quote, e l'addebito non è una quota; il conguaglio di nessuno cambia. Il contributo passa agli eredi con l'arretrato, come
-        // dicono l'estratto conto e i saldi del passaggio: la posizione di Bice 410 + 50, e il saldo degli eredi 25,00 in più ciascuno (84,48 + 25,00).
-        ->and($riga($vCon, 'bice'))->toBe([182030, 0, 164500, 17530, 46000, 17530])
-        ->and($riga($vCon, 'elena'))->toBe([8448, 0, 20500, -12052, 0, 10948])
-        ->and($riga($vCon, 'fabio'))->toBe([8447, 0, 20500, -12053, 0, 10947]);
+        // dicono l'estratto conto e i saldi del passaggio: la posizione di Bice 410 + 50, e il saldo degli eredi 25,00 in più ciascuno (172,13 + 25,00).
+        ->and($riga($vCon, 'bice'))->toBe([182030, 0, 182030, 0, 46000, 0])
+        ->and($riga($vCon, 'elena'))->toBe([8448, 0, 11735, -3287, 0, 19713])
+        ->and($riga($vCon, 'fabio'))->toBe([8447, 0, 11735, -3288, 0, 19712]);
 });
 
 /** La successione di C, l'ultima registrata. */

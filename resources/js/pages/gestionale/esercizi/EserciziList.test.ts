@@ -79,10 +79,10 @@ describe('l\'elenco degli esercizi: le frasi', () => {
     test('la scheda «Fine anno» è breve e dice l\'anno del pulsante (in un anno a cavallo «2026/2027»), senza «Chiuso» né «tieni aperto» (1194)', () => {
         const scheda = (apertura: unknown) => (monta(apertura).findComponent({ name: 'PageHeaderGuide' }).props('guides') as Array<{ title: string; description: string }>)
             .find((g) => g.title === 'Fine anno')!.description;
-        expect(scheda({ etichetta: '2026/2027', si_apre_dal: '2026-11-01', attiva: true, href: '/x' }))
-            .toBe('Finito l\'anno, «Apri il 2026/2027» apre il nuovo in cinque passi. Il vecchio resta terminato finché l\'assemblea non approva il rendiconto: poi «Approva il 2025/2026».');
+        expect(scheda({ etichetta: '2026/2027', si_apre_dal: '2026-11-01', attiva: true, href: '/x', finisce: 'l\'«Esercizio 2025/2026»' }))
+            .toBe('Finito l\'anno, «Apri il 2026/2027» apre il nuovo in cinque passi. Il vecchio resta terminato finché l\'assemblea non approva il rendiconto: poi «Approva l\'«Esercizio 2025/2026»».');
         w?.unmount();
-        expect(scheda({ etichetta: '2027', si_apre_dal: '2027-01-01', attiva: true, href: '/x' }))
+        expect(scheda({ etichetta: '2027', si_apre_dal: '2027-01-01', attiva: true, href: '/x', finisce: 'il 2026' }))
             .toBe('Finito l\'anno, «Apri il 2027» apre il nuovo in cinque passi. Il vecchio resta terminato finché l\'assemblea non approva il rendiconto: poi «Approva il 2026».');
         w?.unmount();
         // Senza un esercizio in corso il pulsante non c'è, e la frase non dice un anno.

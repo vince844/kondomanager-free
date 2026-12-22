@@ -128,7 +128,7 @@ watch(() => [props.open, props.scheda] as const, ([aperta, scheda]) => {
                                 <li>Con il piano la cifra diventa una spesa dell'esercizio sulla voce del ripianamento, a carico dei proprietari.</li>
                                 <li>Si prepara nell'esercizio della pregressa: nel suo rendiconto è «da pagare» finché non paghi il fornitore. In un altro esercizio la pagina si ferma e dice dove.</li>
                                 <li>Si scrive solo quando salvi il piano. Il compito del deficit si chiude quando non resta niente; con una parte, resta aperto con il resto.</li>
-                                <li>Un pregresso scritto dopo il piano può renderlo più grande dello scoperto: il Wallet lo dice con i numeri, e il compito torna aperto. Il piano non cambia da solo: decidi tu.</li>
+                                <li>Un pregresso scritto dopo il piano può renderlo più grande dello scoperto: la pagina «Saldi iniziali» lo dice con i numeri, e il compito torna aperto. Il piano non cambia da solo: decidi tu.</li>
                                 <li>Con più debiti, se lo scoperto che resta lo ricorda il compito di un altro debito, il programma dice quale: prepara il piano da lì.</li>
                                 <li>Se elimini il piano, si toglie con uno storno, e il compito torna da fare (se l'hai chiuso tu, resta chiuso).</li>
                             </ul>
@@ -175,35 +175,44 @@ watch(() => [props.open, props.scheda] as const, ([aperta, scheda]) => {
                         <section data-testid="guida-includili">
                             <h3 class="mb-2 font-bold text-slate-900 dark:text-slate-100">I saldi di un altro esercizio</h3>
                             <ul class="list-disc space-y-1 pl-5">
-                                <li><!-- prova: resources/js/pages/gestionale/pianiRate/PianiRateNew.vue:1518 «altro.frase» -->Scelta la gestione, i saldi liberi di un altro esercizio compaiono a parte, già spuntati: «€ 100,00 a debito e € 100,00 a credito di saldi dell'«Esercizio 2026», terminato: includili nel piano».</li>
+                                <li><!-- prova: resources/js/pages/gestionale/pianiRate/PianiRateNew.vue:1577 «altro.frase» -->Scelta la gestione, i saldi liberi di un altro esercizio compaiono a parte, già spuntati: «€ 100,00 a debito e € 100,00 a credito di saldi dell'«Esercizio 2026», terminato: includili nel piano».</li>
                                 <li>Spuntati, entrano nel piano con il loro esercizio: la quota dice da quale esercizio vengono.</li>
                                 <li>Senza spunta restano liberi per un altro piano, e la card dei saldi non li conta.</li>
                             </ul>
                         </section>
 
+                        <!-- PR 86 (Coda 782): due menu, uno per i debiti e uno per i crediti degli anni prima (PianiRateNew.vue, `sceltePregresso`). -->
                         <section>
                             <h3 class="mb-3 flex items-center gap-2 font-bold text-slate-900 dark:text-slate-100">
-                                <Wallet class="h-4 w-4 text-emerald-600" /> I tre modi di distribuirli
+                                <Wallet class="h-4 w-4 text-emerald-600" /> Debiti pregressi e crediti pregressi
                             </h3>
                             <div class="space-y-3" data-testid="guida-tre-modi">
+                                <p>Due menu: «Debiti pregressi» e «Crediti pregressi». Le scelte sono le stesse; i crediti hanno in più «A esaurimento».</p>
                                 <p>
-                                    <strong class="text-emerald-700 dark:text-emerald-400">Crea rata separata (Rata 0)</strong> —
-                                    consigliata. I pregressi restano una riga a sé, distinta dalle rate dell'anno,
-                                    e si vede a colpo d'occhio cosa viene da prima.
+                                    <strong class="text-emerald-700 dark:text-emerald-400">Rata 0 separata (consigliata)</strong> —
+                                    il saldo resta una rata a sé, distinta dalle rate dell'anno, e si vede a colpo d'occhio cosa viene da prima.
                                 </p>
                                 <ul class="list-disc space-y-1 pl-5">
                                     <li>È la scelta migliore quando c'è stato un <strong>subentro</strong>.</li>
                                     <li>Le quote già emesse a chi è uscito si regolano con il conguaglio del passaggio (una coppia di saldi a somma zero, che
-                                    la Rata 0 assorbe).</li>
+                                    la rata 0 assorbe).</li>
                                     <li>Le rate nuove il riparto le divide per giorni da sé.</li>
                                 </ul>
-                                <p><strong>Somma alla prima rata</strong> e <strong>Spalma su tutte le rate</strong>: il pregresso entra nelle rate dell'anno.</p>
+                                <p>Le altre scelte mettono il saldo nelle rate dell'anno:</p>
                                 <ul class="list-disc space-y-1 pl-5">
-                                    <li>Con «Somma alla prima rata» il pregresso di ognuno si aggiunge alla rata 1; con «Spalma su tutte le rate» si divide fra le rate.</li>
+                                    <li><strong>Prima rata</strong>: il debito si aggiunge alla rata 1; il credito la riduce, anche sotto zero.</li>
+                                    <li><strong>Una rata a scelta</strong>: come «Prima rata», nella rata che indichi; il menu dice ogni rata con la sua data, «Rata 3 · 15/04/2027».</li>
+                                    <li><strong>Tutte le rate in parti uguali</strong>: il saldo si divide fra le rate.</li>
+                                    <li><strong>A esaurimento</strong>, solo per i crediti: il credito scala le rate della stessa unità dalla prima, finché basta; quello che avanza resta sull'ultima rata, in negativo.</li>
+                                </ul>
+                                <p data-testid="guida-due-regole-esempio">Il caso, con tre rate da €&nbsp;300,00: €&nbsp;150,00 di debito in «Prima rata» danno €&nbsp;450,00 · €&nbsp;300,00 · €&nbsp;300,00. Un credito di €&nbsp;400,00 «A esaurimento» dà €&nbsp;0,00 · €&nbsp;200,00 · €&nbsp;300,00; in «Prima rata» −€&nbsp;100,00 · €&nbsp;300,00 · €&nbsp;300,00.</p>
+                                <ul class="list-disc space-y-1 pl-5">
                                     <li>Un debito di prima resta riconoscibile: un versamento parziale lo paga per primo, e gli elenchi gli danno l'età della sua origine.</li>
                                     <li>Un credito di prima riduce la rata e non si vede più a parte.</li>
-                                    <li>Per tenere il pregresso in una rata sua: «Crea rata separata (Rata 0)». Il riquadro sotto il menu lo dice, con le cifre della gestione e il pulsante «Usa la rata separata».</li>
+                                    <li>Per tenere il saldo in una rata sua: «Rata 0 separata». Il riquadro sotto il menu lo dice, con le cifre della gestione e il pulsante «Usa la rata separata».</li>
+                                    <li>Dopo la creazione la scheda del piano dice le due scelte sotto il titolo, in «Distribuzione dei saldi pregressi», e così il registro delle modifiche.</li>
                                 </ul>
+                                <p>Il piano dei soli saldi, da «Rendi incassabili questi saldi», ha un menu solo, «Metodo di distribuzione», con i nomi di prima: «Crea rata separata (Rata 0)», «Somma alla prima rata» e «Spalma su tutte le rate».</p>
                             </div>
                         </section>
 
@@ -282,8 +291,9 @@ watch(() => [props.open, props.scheda] as const, ([aperta, scheda]) => {
                             <h3 class="mb-2 font-bold text-slate-900 dark:text-slate-100">Da dove parte il calendario</h3>
                             <p>
                                 Lasciando vuota <strong>Prima scadenza</strong>, il piano parte dall'inizio della
-                                gestione — ed è una scelta, non un ripiego: quel piano <strong>continua a seguire la
-                                gestione</strong> anche se un domani la sua data cambia.
+                                gestione, o dell'esercizio se viene dopo: il piano del 2027 di una gestione cominciata
+                                nel 2026 parte dal 01/01/2027. Un piano senza data propria <strong>continua a seguire
+                                la gestione e l'esercizio</strong> anche se un domani la loro data cambia.
                             </p>
                             <p class="mt-2">
                                 Indicando una data, la prima rata cade <strong>esattamente lì, con il suo giorno</strong>:
@@ -310,7 +320,7 @@ watch(() => [props.open, props.scheda] as const, ([aperta, scheda]) => {
                                 <li><strong>Percentuali</strong>: una percentuale per rata, con al massimo due decimali. Il totale fa 100,00 %.</li>
                                 <li><strong>Importi in euro</strong>: un importo per rata. La somma fa il preventivo da distribuire.</li>
                             </ul>
-                            <p class="mt-2">Ogni rata ha un valore sopra zero. I saldi pregressi non seguono questa scelta: seguono «Metodo di distribuzione».</p>
+                            <p class="mt-2">Ogni rata ha un valore sopra zero. I saldi pregressi non seguono questa scelta: seguono «Debiti pregressi» e «Crediti pregressi». Con «A esaurimento» il credito scala ogni rata fino al suo importo.</p>
                             <p class="mt-2">Al ricalcolo il piano tiene le percentuali, o le proporzioni degli importi se il preventivo cambia. Se le scadenze non sono più quante le rate, il ricalcolo si ferma e lo dice. Con «Percentuali» o «Importi in euro» la pagina del piano mostra i valori scelti.</p>
                         </section>
 
@@ -349,11 +359,11 @@ watch(() => [props.open, props.scheda] as const, ([aperta, scheda]) => {
                             <p>
                                 Lo stesso cancello nomina il <strong>defunto</strong>: se dopo una successione con l'arretrato
                                 agli eredi il piano calcola ancora le quote del defunto per i giorni fino al decesso, dice la
-                                cifra, la parte di ogni erede per quota e la strada — i saldi dal Wallet legati alla successione.
+                                cifra, la parte di ogni erede per quota e la strada — i saldi legati alla successione, in «Saldi iniziali».
                             </p>
                             <p class="mt-2">Lo ripete a ogni ricalcolo:</p>
                             <ul class="mt-1 list-disc space-y-1 pl-5">
-                                <li>Se il piano applica i saldi del Wallet e i saldi, legati alla successione o di prima, sono la parte di ognuno, dice che
+                                <li>Se il piano applica i saldi, e quelli legati alla successione o di prima sono la parte di ognuno, dice che
                                 ci sono già; con saldi non legati di altra cifra dice che il programma non sa se la comprendono.</li>
                                 <li>Se il piano non applica i saldi non legge quelli non legati, e la strada passa da un piano creato di nuovo, che li
                                 assorbe; quelli legati alla successione li legge anche lì, e non li chiede di nuovo a chi li ha.</li>
@@ -379,9 +389,9 @@ watch(() => [props.open, props.scheda] as const, ([aperta, scheda]) => {
                                             Se un defunto è anche erede di un altro defunto e tutte e due le successioni passano l'arretrato agli eredi, con la sua successione registrata sulla stessa unità la sua parte da erede
                                             passa ai suoi eredi per le loro quote.
                                         </p>
-                                        <p>La voce dell'altro defunto li nomina al posto suo, con le cifre e la strada del Wallet, e chiede di togliere un saldo legato rimasto a suo nome.</p>
+                                        <p>La voce dell'altro defunto li nomina al posto suo, con le cifre e la strada di «Saldi iniziali», e chiede di togliere un saldo legato rimasto a suo nome.</p>
                                         <p>
-                                            Con la sua successione su un'altra unità, o con più successioni sull'unità e quote diverse, il cancello lo dice: la divisione la decide l'amministratore e le righe del Wallet non chiudono la voce.
+                                            Con la sua successione su un'altra unità, o con più successioni sull'unità e quote diverse, il cancello lo dice: la divisione la decide l'amministratore e i saldi scritti in «Saldi iniziali» non chiudono la voce.
                                         </p>
                                     </AccordionContent>
                                 </AccordionItem>

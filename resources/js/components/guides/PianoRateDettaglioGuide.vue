@@ -142,7 +142,7 @@ defineEmits(['update:open']);
                             </h3>
                             <p>
                                 Rigenera le quote di ogni condòmino in base ai millesimi e ai preventivi
-                                <strong>attuali</strong>. Il pulsante cambia nome in <strong>Sincronizza</strong>
+                                <strong>attuali</strong>. Il pulsante cambia nome in <strong>Sincronizza e ricalcola</strong>
                                 quando esistono voci di spesa "orfane" (scoperte da un'altra pagina) che questo
                                 piano può includere: in quel caso ti viene chiesto quali aggiungere.
                             </p>
@@ -446,6 +446,8 @@ defineEmits(['update:open']);
                             <ul class="ml-5 list-disc space-y-1.5">
                                 <li><strong>Che cosa mostra:</strong> se fra le persone delle rate scelte qualcuno ha un acconto, la finestra «Emetti» lo dice: «2 persone hanno un acconto, € 270,00 in tutto: lo scalo dalle loro rate?», con una riga per persona.</li>
                                 <li><strong>Di serie è spuntato:</strong> chi ha versato in anticipo si aspetta di trovarlo scalato. Togli la casella di chi non deve.</li>
+                                <li><strong>Se togli la spunta:</strong> la rata resta intera, e la finestra lo dice nella riga della persona. Rossi ha € 100,00 di acconto e la 3ª chiede € 250,00: tolta la spunta, la 3ª resta € 250,00. Se lo scadenziario «Solo quanto resta» che hai dato toglieva l'acconto da quella rata, quella cifra non vale più.</li>
+                                <li><strong>L'acconto che resta:</strong> va alla prossima rata che chiede qualcosa alla persona, anche di un altro piano della gestione. Se non ce n'è, resta a suo credito: la finestra lo dice nella riga.</li>
                                 <li><strong>Che cosa scrive:</strong> una compensazione con la data dell'emissione. Rossi ha € 120,00 di acconto e la rata chiede € 400,00: restano € 280,00 da pagare.</li>
                                 <li><strong>Come si annulla:</strong> annullando l'emissione; lo scalo non la blocca, e l'acconto torna alla persona.</li>
                             </ul>
@@ -482,7 +484,9 @@ defineEmits(['update:open']);
                                     <li>Disattiva «Rendi visibili ai condòmini» se prima devi caricare a mano dei pagamenti pregressi (es. un
                                     allineamento da un vecchio Excel).</li>
                                     <li>Le rate vengono generate in contabilità ma restano nascoste ai condòmini finché non premi
-                                    <strong>«Pubblica nascoste»</strong>.</li>
+                                    <strong>«Pubblica nascoste»</strong>: non sono in nessuna pagina del portale, e nemmeno nell'estratto conto che
+                                    si scarica da lì. Un pagamento che carichi intanto il condòmino lo vede, come versato su una rata non ancora
+                                    emessa.</li>
                                     <li><strong>«Pubblica nascoste»</strong> compare in toolbar quando ce n'è almeno una in questo stato e le rende visibili a
                                     quel punto.</li>
                                 </ul>
@@ -660,6 +664,20 @@ defineEmits(['update:open']);
                             </p>
                         </section>
 
+                        <!-- Le due scelte dello scadenziario (`PianoRatePrintController::scadenziario`, `importi=resta`); il calcolo è di `QuantoRestaDaPagare`. -->
+                        <section data-testid="guida-solo-quanto-resta">
+                            <h3 class="mb-2 font-bold text-slate-900 dark:text-slate-100">«Tutto il piano» o «Solo quanto resta»</h3>
+                            <ul class="list-disc space-y-1 pl-5">
+                                <li>In testa allo scadenziario, nel menu «Stampe PDF», scegli prima che cosa stampare, poi la forma. «Tutto il piano», di serie, stampa le rate come sono nel piano.</li>
+                                <li>«Solo quanto resta» stampa ogni rata al netto di quanto è già pagato e degli acconti non ancora scalati, al giorno della stampa.</li>
+                                <li>L'acconto è della gestione e si toglie una volta sola, dalla rata da cui lo scalerà l'emissione: la prossima da emettere, anche di un altro piano della gestione. Una rata emessa e non pagata resta intera, come nell'estratto conto.</li>
+                                <li>Sotto il nome la stampa dice l'acconto e la rata da cui è tolto, sotto la cifra cambiata «di € 300,00». L'ultima colonna dice quanto resta, con il piano, i pagati e l'acconto.</li>
+                                <li>Una rata pagata tutta dice «pagata» e conta zero. Un credito resta col segno meno e si toglie dal totale della riga.</li>
+                                <li>Un caso: Bianchi ha versato un acconto di € 150,00 e la 1ª rata è di € 300,00. Con «Solo quanto resta» la stampa dice € 150,00 «di € 300,00»; il piano resta di € 300,00: l'emissione della 1ª, con la casella spuntata, scalerà l'acconto e la rata sarà pagata per € 150,00.</li>
+                                <li>La stampa non cambia niente nel piano né nei conti. La convocazione dell'assemblea allega sempre «Tutto il piano», le rate intere che l'assemblea approva.</li>
+                            </ul>
+                        </section>
+
                         <section>
                             <h3 class="mb-2 font-bold text-slate-900 dark:text-slate-100">«Per anagrafica» e «Per immobile»</h3>
                             <p>
@@ -700,7 +718,7 @@ defineEmits(['update:open']);
                                 <li>Solo senza rate emesse, incassi o il conguaglio di un passaggio: gli altri si rifanno, e il riquadro lo dice.</li>
                                 <li>Non si sposta in un esercizio dove un altro piano chiede già le stesse voci per intero: il menu lo dice accanto all'esercizio, con la voce e quanto resta.</li>
                                 <li>Dopo lo spostamento ricalcola il piano: il ricalcolo toglie il già versato dell'esercizio nuovo.</li>
-                                <li>Le scadenze delle rate restano quelle del piano: se servono altre date, rifallo.</li>
+                                <li>Con una «Prima scadenza» scelta le scadenze restano quelle del piano: se servono altre date, rifallo. Senza, il ricalcolo le fa ripartire dall'inizio dell'esercizio nuovo.</li>
                             </ul>
                         </section>
 

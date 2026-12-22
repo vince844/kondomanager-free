@@ -37,7 +37,7 @@ beforeEach(function () {
     // Come l'approvazione del piano dalla pagina: i promemoria delle rate per il portale.
     \App\Events\Gestionale\PianoRateStatusUpdated::dispatch($this->s['c'], $this->s['e'], $this->s['piano'], $this->user, \App\Enums\StatoPianoRate::BOZZA,
         \App\Enums\StatoPianoRate::APPROVATO);
-    lcdEmetti($this, $this->s, [1, 2, 3], '2026-01-02');
+    lcdEmetti($this, $this->s, [1, 2, 3], '2026-01-02', visibili: true);
     $this->travelTo('2026-03-10 10:00:00');
     $this->condomino = User::factory()->create(['email_verified_at' => now()]);
     $this->condomino->assignRole(Role::UTENTE->value);

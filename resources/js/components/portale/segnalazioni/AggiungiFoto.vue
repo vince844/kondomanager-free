@@ -7,7 +7,8 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 import { ref } from 'vue';
 import { Camera, Upload } from 'lucide-vue-next';
 import { trans } from 'laravel-vue-i18n';
-import { aggiungiLeFoto } from '@/lib/portale/segnalazioni';
+import { pesoDelFile } from '@/lib/portale/bacheca';
+import { aggiungiLeFoto, divideIFile } from '@/lib/portale/segnalazioni';
 import type { AggiungiFoto } from '@/types/portale';
 
 defineOptions({
@@ -16,6 +17,11 @@ defineOptions({
 
 const props = defineProps<{
     aggiungiFoto: AggiungiFoto;
+}>();
+
+const emit = defineEmits<{
+    /** Le frasi sui file che non sono stati aggiunti, una per file (Coda 1238); vuoto quando si sceglie di nuovo. */
+    (e: 'rifiutati', frasi: string[]): void;
 }>();
 
 const inCorso = ref(false);
@@ -31,10 +37,26 @@ function onSceglieFile(evento: Event): void {
         return;
     }
 
-    const file = selezionati.slice(0, props.aggiungiFoto.rimaste);
+    const { buoni, rifiutati } = divideIFile(selezionati, props.aggiungiFoto);
+    const frasi = rifiutati.map((voce) =>
+        voce.motivo === 'peso'
+            ? trans('portale.segnalazioni.scheda.file_troppo_grande', { nome: voce.nome, peso: pesoDelFile(voce.peso, true), limite: props.aggiungiFoto.limite })
+            : trans('portale.segnalazioni.scheda.file_di_un_altro_tipo', { nome: voce.nome }),
+    );
+    if (buoni.length > props.aggiungiFoto.rimaste) {
+        frasi.push(trans('portale.segnalazioni.finestra.troppe', { massimo: props.aggiungiFoto.rimaste }));
+    }
+    emit('rifiutati', frasi);
+    if (buoni.length === 0) {
+        return;
+    }
+
+    const file = buoni.slice(0, props.aggiungiFoto.rimaste);
     inCorso.value = true;
 
     aggiungiLeFoto(props.aggiungiFoto.carica_url, file, {
+        // Ciò che decide solo il server: un file che non è quello che dice il suo nome, lo spazio dello studio finito.
+        onError: (errori) => emit('rifiutati', [...frasi, ...new Set(Object.values(errori) as string[])]),
         onFinish: () => {
             inCorso.value = false;
         },

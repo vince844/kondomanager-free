@@ -76,7 +76,7 @@ describe('la guida dell\'importazione', () => {
         const dopo = [...cassetto.querySelectorAll<HTMLElement>('[role="tab"]')][2];
         dopo.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
         await flushPromises();
-        expect(parte('guida-cifre-diverse')).toBe('Cifre diverse, da controllare: un saldo del file non è entrato, perché in archivio quella posizione ha già un\'altra cifra. Mario Rossi, interno 3, ha € 120,00 in archivio e € 150,00 nel file: quale sia giusta non lo scelgo io. Confronta le due cifre e, se serve, correggi dalla pagina dei saldi.');
+        expect(parte('guida-cifre-diverse')).toBe('Cifre diverse, da controllare: un saldo del file non è entrato, perché in archivio quella posizione ha già un\'altra cifra. Mario Rossi, interno 3, ha € 120,00 in archivio e € 150,00 nel file: quale sia giusta non lo scelgo io. Confronta le due cifre e, se serve, correggi in «Saldi iniziali».');
     });
 
     test('«Unisci i N» decide le persone, e l\'annullamento dice anche le importazioni fatte dopo (decisione 1445)', () => {

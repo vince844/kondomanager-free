@@ -206,8 +206,9 @@ return [
         'comments'    => 'When this option is selected, comments will be enabled for this communication.',
         'commenti_moderati' => 'Los comentarios escritos por los destinatarios esperan la aprobación del despacho antes de ser visibles.',
         'ask_acknowledgement' => 'Debajo del comunicado el residente encontrará el botón «Confirmo que he leído», y en la ficha verás quién ha confirmado y quién no. No tiene valor legal.',
+        'ask_acknowledgement_email' => 'Al guardar se envía el correo «Comunicación por confirmar» a quienes ya la ven y aún no han confirmado. No lo recibe quien ha desactivado ese aviso.',
         'featured'    => 'Featured communications are highlighted on the bulletin board to draw more attention.',
-        'notify_update' => "Envía un correo a quienes ya eran destinatarios para decirles que la comunicación ha cambiado. Déjala desactivada si estás corrigiendo una errata: quien se añada ahora la recibirá igualmente, porque para él es nueva. Mientras sea un borrador o esté pendiente de aprobación no se envía nada; cuando esté publicada y aprobada, la recibirán todos los destinatarios.",
+        'notify_update' => "Envía un correo a quienes ya eran destinatarios para decirles que la comunicación ha cambiado. Déjala desactivada si estás corrigiendo una errata: quien se añada ahora la recibirá igualmente, porque para él es nueva. Mientras sea un borrador o esté pendiente de aprobación no se envía nada; cuando esté publicada y aprobada, la recibirán todos los destinatarios. Cada correo llega solo a quien ha activado ese aviso.",
         'private'     => 'Private communications can only be viewed by administrators and you.',
     ],
 

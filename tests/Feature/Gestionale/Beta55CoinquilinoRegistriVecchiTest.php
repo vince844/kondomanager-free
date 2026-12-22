@@ -107,7 +107,7 @@ it('Coda 245 (registri vecchi) — il prospetto di una fine con la fermata del c
         ->and(collect($ines['voci'])->firstWhere('strada', 'C')['nota'] ?? null)->toBe('giorni dopo l\'uscita, dal 01/07/2026: resta un coinquilino, e chi li paga lo decidono le parti')
         ->and($ines['regola_del_piano'] ?? null)->toBeNull()
         ->and(implode(' | ', $p['intestazione']))->toContain('Alla fine della locazione del 01/07/2026 resta un coinquilino: il conguaglio dei giorni dopo l\'uscita non c\'è, quei giorni restano nelle rate di chi è uscito, e chi li paga lo decidono le parti.')
-        ->and(implode(' | ', $p['intestazione']))->not->toContain('saldi del Wallet');
+        ->and(implode(' | ', $p['intestazione']))->not->toContain('saldi legati a quella fine');
 });
 
 it('Coda 245 (registri vecchi) — con i saldi del Wallet legati a quella fine il prospetto dice i loro fatti, con la persona e la cifra, nella nota della voce e nella frase della fine', function () {
@@ -123,7 +123,7 @@ it('Coda 245 (registri vecchi) — con i saldi del Wallet legati a quella fine i
 
     // Le voci non cambiano: sono quelle del piano (decisione 100.2, le righe legate non entrano nei conti del piano).
     expect([(int) $ines['totale'], (int) $ines['nelle_sue_rate'], (int) $ines['da_rimborsare']])->toBe([18000, 18000, 0])
-        ->and(collect($ines['voci'])->firstWhere('strada', 'C')['nota'] ?? null)->toBe('giorni dopo l\'uscita, dal 01/07/2026: resta un coinquilino, e chi li paga lo decidono le parti; saldi del Wallet legati a quella fine: € 90,74 a credito di Ines e € 90,74 a debito di Dora')
-        ->and(implode(' | ', $p['intestazione']))->toContain('Alla fine della locazione del 01/07/2026 resta un coinquilino: il conguaglio dei giorni dopo l\'uscita non c\'è, quei giorni restano nelle rate di chi è uscito, e chi li paga lo decidono le parti. Ci sono saldi del Wallet legati a quella fine: € 90,74 a credito di Ines e € 90,74 a debito di Dora.');
-    expect(fclStampa($s))->toContain('saldi del Wallet legati a quella fine: € 90,74 a credito di Ines e € 90,74 a debito di Dora');
+        ->and(collect($ines['voci'])->firstWhere('strada', 'C')['nota'] ?? null)->toBe('giorni dopo l\'uscita, dal 01/07/2026: resta un coinquilino, e chi li paga lo decidono le parti; saldi legati a quella fine: € 90,74 a credito di Ines e € 90,74 a debito di Dora')
+        ->and(implode(' | ', $p['intestazione']))->toContain('Alla fine della locazione del 01/07/2026 resta un coinquilino: il conguaglio dei giorni dopo l\'uscita non c\'è, quei giorni restano nelle rate di chi è uscito, e chi li paga lo decidono le parti. Ci sono saldi legati a quella fine: € 90,74 a credito di Ines e € 90,74 a debito di Dora.');
+    expect(fclStampa($s))->toContain('saldi legati a quella fine: € 90,74 a credito di Ines e € 90,74 a debito di Dora');
 });

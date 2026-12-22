@@ -37,6 +37,8 @@ export interface BadgeDellaScheda {
     classi: string;
     /** Il pallino dello stato, come nella card dello studio. */
     pallino?: string | null;
+    /** Il testo intero, per il `title`, quando il badge lo tronca con i puntini (il testo libero di «Altro»). */
+    titolo?: string;
 }
 
 /** I colori dei badge delle schede: quelli della card dello studio, scritti una volta. */

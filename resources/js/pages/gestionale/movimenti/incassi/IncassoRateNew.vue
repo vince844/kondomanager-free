@@ -43,6 +43,8 @@ import { fraseSenzaQuote, gestioneDellAcconto, senzaQuote as senzaQuoteDi, type 
 import InterruttoreInAnticipo from '@/components/gestionale/incassi/InterruttoreInAnticipo.vue';
 import DoveVaLAccontoInAnticipo from '@/components/gestionale/incassi/DoveVaLAccontoInAnticipo.vue';
 import { anniDelleFrasi, anticipoPossibile, datiDellaData, ordinarieDellAnticipo as ordinarieDellAnticipoLib, rateDaPagare, type DatiDellAnticipo } from '@/lib/gestionale/incassi/accontoAnnoDopo';
+import BonificoSegnalatoDomanda from '@/components/gestionale/incassi/BonificoSegnalatoDomanda.vue';
+import { bonificoProposto, rispostaDaMandare, type BonificoSegnalato, type RispostaBonifico } from '@/lib/gestionale/incassi/bonificiSegnalati';
 import type { Breadcrumb } from '@/components/PageHeaderGuide.vue';
 
 const props = defineProps<{
@@ -68,6 +70,10 @@ const props = defineProps<{
     };
     /** Tappa 7, decisione 1352 (2): «In anticipo, per le rate dell'anno dopo»: dove la persona ha un'ordinaria e le rate dell'esercizio in corso ancora da pagare. */
     anticipo?: DatiDellAnticipo;
+    /** Coda 1244, decisione 1719: i bonifici segnalati dal portale e non ancora registrati, per persona. */
+    bonifici_segnalati?: Record<number, BonificoSegnalato[]>;
+    /** Le gestioni che si pagano a parte: un bonifico del palazzo non è un versamento per loro. */
+    gestioni_a_parte?: number[];
 }>();
 
 const { euro } = useCurrencyFormatter({ fromCents: false });
@@ -135,6 +141,8 @@ const {
     mode,
     priorityRataId,
     setPriorityRataId,
+    priorityRataIds,
+    setPriorityRataIds,
     getRateListByGestione,
     getTotaleDebito,
     getBilancioFinale,
@@ -227,6 +235,39 @@ const debitiEreditatiDelPagante = computed<DebitoEreditatoDellIncasso[]>(() =>
 const centesimiEreditato = computed(() => centesimiAlDebitoEreditato(debitiEreditatiDelPagante.value, ereditatoScritto.value));
 /** L'importo versato, in centesimi, come lo scrive l'amministratore. */
 const versatoInCentesimi = computed(() => Math.round(parseResiduoQuota(form.importo_totale) * 100));
+
+/** La persona del pagamento segnalato dal portale (il collegamento porta `related_task_id`): per lei l'imputazione è già indicata. */
+const paganteDelPortale = ref<number | null>(null);
+/**
+ * Il compito da cui si è aperta la pagina, se il versamento è ancora di chi ha segnalato: a suo nome, o «Versato da» lui per un altro (gli eredi che hanno la
+ * spesa che Neri aveva pagato). Con un'altra persona decide il server ({@link mandaBonifico}), e «è questo?» guarda i bonifici di quella.
+ */
+const compitoDelVersamento = computed<number | null>(() =>
+    paganteDelPortale.value === null || form.pagante_id === paganteDelPortale.value || form.versato_da_id === paganteDelPortale.value ? form.related_task_id : null);
+
+/**
+ * Coda 1244 (decisione 1719): «è questo?» sui bonifici segnalati dalla persona. Non compare se la pagina arriva già dal compito della segnalazione. La risposta
+ * già scelta segue la cifra, la risorsa, la data e le gestioni pagate finché non la cambia chi registra.
+ */
+const bonificiDelPagante = computed<BonificoSegnalato[]>(() => form.pagante_id === null || compitoDelVersamento.value !== null ? [] : props.bonifici_segnalati?.[form.pagante_id] ?? []);
+const rispostaScelta = ref<RispostaBonifico>(null);
+watch(() => form.pagante_id, () => { rispostaScelta.value = null; });
+const rispostaBonifico = computed<RispostaBonifico>(() => rispostaScelta.value ?? bonificoProposto(bonificiDelPagante.value, {
+    centesimi: versatoInCentesimi.value,
+    risorsa: props.risorse.find((r: any) => r.id === form.cassa_id)?.tipo ?? null,
+    giorno: form.data_pagamento,
+    gestioni: accontoDellaPersona.value ? [accontoDellaPersona.value.gestione.id] : gestioniPagate.value.map(g => g.id),
+    versatoDaAltri: form.versato_da_id !== null,
+}, props.gestioni_a_parte ?? []));
+/**
+ * Con un'altra persona parte anche il compito da cui si è aperta la pagina (`dal_compito_id`): il server guarda se il versamento ha pagato una rata di chi ha
+ * segnalato (l'erede che paga il debito ereditato) e lo chiude, o dice allo studio che resta in «Da fare».
+ */
+const mandaBonifico = (data: any) => ({
+    ...(bonificiDelPagante.value.length === 0 ? { related_task_id: compitoDelVersamento.value } : rispostaDaMandare(bonificiDelPagante.value, rispostaBonifico.value)),
+    dal_compito_id: compitoDelVersamento.value === null ? form.related_task_id : null,
+});
+
 const erroreEreditato = computed(() => debitiEreditatiDelPagante.value.length === 0 ? null
     : perchéNonVaIlDebitoEreditato(debitiEreditatiDelPagante.value, ereditatoScritto.value, versatoInCentesimi.value));
 const riempiEreditato = (d: DebitoEreditatoDellIncasso) => {
@@ -318,7 +359,7 @@ watch(() => form.pagante_id, (v) => {
     creditiCliccati.clear();
     // La dichiarazione dell'imputazione è un fatto di quel versamento: non passa a un'altra persona. Per chi ha segnalato il pagamento dal
     // portale è già «indicata da chi ha versato».
-    sceltaDalPortale = v !== null && v === paganteDelPortale;
+    sceltaDalPortale = v !== null && v === paganteDelPortale.value;
     form.imputazione_scelta = sceltaDalPortale ? 'indicata_dal_versante' : null;
     form.imputazione_nota = '';
     form.versamento_accordo = false;
@@ -344,7 +385,10 @@ let sceltaDalPortale = false;
 watch(() => form.dettaglio_pagamenti, (righe) => {
     if (!sceltaDalPortale || priorityRataId.value === null) return;
     const padri = new Map(rateList.value.map((r) => [r.id, r.rata_padre_id]));
-    const riceve = righe.some((p) => Number(p.importo) > 0 && padri.get(p.rata_id) === priorityRataId.value);
+    // Con più rate segnalate insieme (Coda 1054) basta che ne riceva una: Rossi ha indicato la rata 1 e la R3, e se lo studio sposta tutto sulla R3 la
+    // segnalazione dice ancora a che cosa va il versamento.
+    const delLink = priorityRataIds.value.length > 0 ? priorityRataIds.value : [priorityRataId.value];
+    const riceve = righe.some((p) => Number(p.importo) > 0 && delLink.includes(padri.get(p.rata_id) as number));
     form.imputazione_scelta = riceve ? 'indicata_dal_versante' : null;
 }, { deep: true });
 
@@ -355,8 +399,6 @@ const cambiaSceltaImputazione = () => {
     form.imputazione_nota = '';
 };
 
-/** La persona del pagamento segnalato dal portale (il collegamento porta `related_task_id`): per lei l'imputazione è già indicata. */
-let paganteDelPortale: number | null = null;
 
 const parseResiduoQuota = (value: string | number) => {
     if (typeof value === 'number') return value;
@@ -1177,9 +1219,19 @@ const runDistribution = async () => {
         parseResiduoQuota(r.residuo) > 0
     );
 
+    // La segnalazione di più rate dal portale (1.13.0-beta.6, Coda 1054): il collegamento porta tutte le rate che il condòmino ha segnato
+    // (`prefill_rate_ids`), e il modulo copre **esattamente** quelle, nell'ordine della lista (per scadenza, come la manda il server), anche se ce n'è
+    // una più vecchia che il condòmino ha tolto (art. 1193 c.c.: per esempio i lavori che contesta). Il resto dell'importo è parte in più, come con
+    // una rata sola. Il caso: Mario Rossi segnala € 200,00 per la rata 1 dell'ordinaria (€ 120,00) e la R3 del riscaldamento (€ 80,00); la rata 2
+    // dei lavori (€ 250,00) e una rata 0 scaduta restano a € 0,00. Con una rata sola nel collegamento la pagina fa come prima.
+    const rateDelLink = priorityRataIds.value.length > 1
+        ? rateList.value.filter(r => priorityRataIds.value.includes(r.rata_padre_id ?? 0) && parseResiduoQuota(r.residuo) > 0)
+        : [];
+    const conPiuRate = rateDelLink.length > 0;
+
     // 2. Individuiamo le righe di credito attive: qualsiasi riga con residuo
     //    negativo (saldo iniziale a credito, anticipo o strapagamento emerso).
-    const isInboxMode = priorityRataId.value !== null && rataTarget !== undefined;
+    const isInboxMode = conPiuRate || (priorityRataId.value !== null && rataTarget !== undefined);
 
     // Coda 167, decisione 30.7: con «Versato da» il credito della posizione non entra da solo — né dal link, né in
     // automatico — finché l'amministratore non ha scelto. Con «si usa adesso» entra da sé il credito di ogni gestione che
@@ -1187,6 +1239,11 @@ const runDistribution = async () => {
     // Con «Versato da» non vale nemmeno il ramo del link: si paga dalla rata più vecchia, come chiede la 30.7 b (S4).
     const gestioniConDebiti = new Set(rateList.value.filter(r => parseResiduoQuota(r.residuo) > 0).map(r => r.gestione_id));
     const ramoDelLink = isInboxMode && !conVersatoDa.value;
+    // Le gestioni delle rate del collegamento: con più rate, quelle di tutte (il credito dell'ordinaria entra per la rata 1, quello del riscaldamento
+    // per la R3; un credito sui lavori no, 30.11); con una sola, quella della rata bersaglio, come prima.
+    const gestioniDelLink = new Set(conPiuRate ? rateDelLink.map(r => r.gestione_id) : (rataTarget !== undefined ? [rataTarget.gestione_id] : []));
+    // Con più rate e senza «Versato da» si coprono solo quelle: anche senza credito, e non dalla rata più vecchia.
+    const esatteDelLink = ramoDelLink && conPiuRate;
     // L'auto-inclusione della modalità «arrivo da un link» si ferma alla gestione della rata
     // bersaglio. Il credito di un'altra gestione lo decide l'amministratore (30.11).
     // Una riga scelta a mano resta sempre inclusa: lì la decisione l'ha presa una persona.
@@ -1201,7 +1258,7 @@ const runDistribution = async () => {
         if (creditiRifiutati.value.has(r.id)) return false;
         if (conVersatoDa.value) return form.credito_prima === true && gestioniConDebiti.has(r.gestione_id);
         if (r.selezionata) return true;
-        return ramoDelLink && r.gestione_id === rataTarget!.gestione_id;
+        return ramoDelLink && gestioniDelLink.has(r.gestione_id);
     });
 
     if (mode.value === 'auto') {
@@ -1209,7 +1266,9 @@ const runDistribution = async () => {
         // rate dalla più vecchia, il credito di una gestione solo sulla sua salvo scelta, centesimi interi. Dal link,
         // senza «Versato da», si copre la sola rata della segnalazione e il resto è parte in più, come sempre.
         const centesimi = (euro: number) => Math.round(euro * 100);
-        const soloRataDelLink = ramoDelLink && righeCredito.length > 0;
+        const soloRataDelLink = ramoDelLink && !conPiuRate && righeCredito.length > 0;
+        // Le chiavi delle righe delle rate del collegamento: con «Versamento dell'accordo» la parte dentro l'accordo ha la chiave col segno meno.
+        const chiaviDelLink = new Set(rateDelLink.map(r => r.id));
         // L'ordine con un accordo di rientro in corso, come il server (`OrdineImputazione::esito`): senza la scelta la parte di ogni rata fuori
         // dall'accordo; con «Versamento dell'accordo» prima la parte dentro, nell'ordine dell'accordo (prima gli interessi e le spese), poi la parte
         // fuori nell'ordine di sempre. Una rata coperta in parte ha due posti: la seconda chiave è il suo id con il segno meno.
@@ -1228,10 +1287,13 @@ const runDistribution = async () => {
                 .map(r => ({ chiave: form.versamento_accordo ? -r.id : r.id, residuo: parti(r).fuori, gestione: r.gestione_id ?? null })),
         ];
         const esito = pianificaCoperture(
-            soloRataDelLink ? [{ chiave: rataTarget!.id, residuo: centesimi(parseResiduoQuota(rataTarget!.residuo)), gestione: rataTarget!.gestione_id ?? null }] : fila,
+            soloRataDelLink ? [{ chiave: rataTarget!.id, residuo: centesimi(parseResiduoQuota(rataTarget!.residuo)), gestione: rataTarget!.gestione_id ?? null }]
+                : esatteDelLink ? fila.filter(f => chiaviDelLink.has(Math.abs(f.chiave))) : fila,
             righeCredito.map(r => ({ chiave: r.id, disponibile: centesimi(creditoRiga(r)), gestione: r.gestione_id ?? null })),
             centesimi(importoNumerico.value),
-            soloRataDelLink ? true : creditoPrimaScelto.value,
+            // Dal collegamento il credito delle gestioni delle rate segnalate va prima dei soldi, con una rata o con più: Rossi versa € 150,00 e chiede
+            // € 50,00 del credito dell'ordinaria, e la rata 1 e la R3 sono coperte tutte e due.
+            soloRataDelLink || esatteDelLink ? true : creditoPrimaScelto.value,
             form.credito_fra_gestioni,
         );
 
@@ -1252,7 +1314,7 @@ const runDistribution = async () => {
         // «Dividi in proporzione»: sulla proposta di serie, solo se non entra credito e i soldi finiscono ancora dentro un gruppo di rate alla pari; altrimenti
         // si resta alla proposta di serie e il pulsante sparisce. La scelta non cade: riscrivendo l'importo si passa da cifre in cui non serve, e tornando a
         // una che divide vale ancora (la togliono la persona, il filtro, il manuale e «Torna alla proposta»).
-        const senzaCredito = !soloRataDelLink && Object.values(esito.creditoUsato).every(v => !v);
+        const senzaCredito = !soloRataDelLink && !esatteDelLink && Object.values(esito.creditoUsato).every(v => !v);
         const divisione = proporzioneScelta.value && senzaCredito && !conUnAccordo()
             ? dividiInProporzione(righeDaDividere(), centesimi(importoNumerico.value))
             : null;
@@ -1454,7 +1516,7 @@ const submitAcconto = () => {
         data_pagamento: data.data_pagamento,
         importo_totale: cleanTotal,
         descrizione: data.descrizione,
-        related_task_id: data.related_task_id,
+        ...mandaBonifico(data),
         dettaglio_pagamenti: [],
     })).post(route(generateRoute('gestionale.movimenti-rate.store'), props.condominio.id), {
         preserveScroll: true,
@@ -1526,6 +1588,7 @@ const corpoDellIncasso = (data: any, dichiarare: boolean) => {
 
     return {
         ...data,
+        ...mandaBonifico(data),
         // Decisione 529: l'importo versato è intero; il debito ereditato ne è una parte, e parte a parte.
         importo_totale: parseFloat((cleanTotal + centesimiEreditato.value / 100).toFixed(2)),
         debito_ereditato: debitoEreditatoDaMandare(debitiEreditatiDelPagante.value, ereditatoScritto.value),
@@ -1680,7 +1743,11 @@ watch([rawRateList, () => form.gestione_id, showOnlyOverdue], async () => {
     }
 
     if (intentUsaCredito.value && !creditoAutoApplicato.value) {
-        const rataCredito = list.find(r => creditoRiga(r) > 0);
+        // Con più rate dal collegamento (Coda 1054) il credito chiesto è quello delle gestioni di quelle rate (decisione 30.11): Rossi chiede € 50,00
+        // del credito dell'ordinaria, e un credito sui lavori, che non ha segnalato, non si seleziona da sé. Con una rata sola resta la regola di prima.
+        const gestioniDelLink = new Set(priorityRataIds.value.length > 1
+            ? list.filter(r => priorityRataIds.value.includes(r.rata_padre_id ?? 0)).map(r => r.gestione_id) : []);
+        const rataCredito = list.find(r => creditoRiga(r) > 0 && (gestioniDelLink.size === 0 || gestioniDelLink.has(r.gestione_id)));
         if (rataCredito) {
             rataCredito.selezionata = true;
             creditoAutoApplicato.value = true;
@@ -1711,6 +1778,8 @@ onMounted(async () => {
     const prefillImporto = params.get('prefill_importo');
     const prefillDesc = params.get('prefill_descrizione');
     const prefillRataId = params.get('prefill_rata_id');
+    // La segnalazione di più rate (Coda 1054): `prefill_rate_ids=12,15`, le rate padre nell'ordine della scadenza; `prefill_rata_id` è la prima.
+    const prefillRateIds = (params.get('prefill_rate_ids') ?? '').split(',').map(v => parseInt(v.trim())).filter(id => Number.isInteger(id) && id > 0);
 
     if (params.get('intent_usa_credito') === 'true') {
         intentUsaCredito.value = true;
@@ -1718,9 +1787,10 @@ onMounted(async () => {
 
     if (taskId) form.related_task_id = parseInt(taskId);
     // Il pagamento segnalato dal portale: chi ha versato ha detto a che cosa va (decisione 218). Prima di `pagante_id`, che lo legge.
-    if (taskId && prefillAnagrafica) paganteDelPortale = parseInt(prefillAnagrafica);
+    if (taskId && prefillAnagrafica) paganteDelPortale.value = parseInt(prefillAnagrafica);
     if (prefillDesc) form.descrizione = prefillDesc;
-    if (prefillRataId) setPriorityRataId(parseInt(prefillRataId)); else setPriorityRataId(null);
+    if (prefillRateIds.length > 0) setPriorityRataIds(prefillRateIds);
+    else if (prefillRataId) setPriorityRataId(parseInt(prefillRataId)); else setPriorityRataId(null);
     if (prefillImporto) form.importo_totale = parseFloat(prefillImporto);
     if (prefillAnagrafica) form.pagante_id = parseInt(prefillAnagrafica);
 });
@@ -2005,6 +2075,9 @@ onMounted(async () => {
                                 placeholder="0,00"
                             />
                         </div>
+
+                        <!-- Coda 1244: il bonifico che la persona ha segnalato dal portale. -->
+                        <BonificoSegnalatoDomanda v-if="bonificiDelPagante.length > 0" :bonifici="bonificiDelPagante" :nome="nomePosizione" :risposta="rispostaBonifico" @scegli="rispostaScelta = $event" />
 
                         <!-- La parte in più senza «Versato da», con rate di più gestioni: su quale gestione resta a credito. L'ordinaria è già scelta. -->
                         <div v-if="mostraSceltaGestioneParteInPiu" data-testid="gestione-parte-in-piu" class="rounded-md border border-slate-200 bg-slate-50 p-2.5 dark:border-slate-700 dark:bg-slate-900">

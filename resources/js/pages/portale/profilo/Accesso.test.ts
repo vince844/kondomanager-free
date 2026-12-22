@@ -20,7 +20,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { accessoDelCaso } from '@/lib/portale/casiDiProva';
 import type { PaginaAccesso } from '@/types/portale';
 
-const richieste = vi.hoisted(() => ({ cambia: vi.fn() }));
+const richieste = vi.hoisted(() => ({ cambia: vi.fn(), sostituisci: vi.fn() }));
 vi.mock('laravel-vue-i18n', () => ({
     trans: (chiave: string, valori?: Record<string, unknown>) => (valori ? `${chiave} ${JSON.stringify(valori)}` : chiave),
     transChoice: (chiave: string, numero: number) => `${chiave}#${numero}`,
@@ -29,6 +29,7 @@ vi.mock('laravel-vue-i18n', () => ({
 }));
 vi.mock('@inertiajs/vue3', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@inertiajs/vue3')>()),
+    router: { replace: richieste.sostituisci },
     Head: { name: 'Head', props: ['title'], template: '<div data-head :data-titolo="title" />' },
     Link: { name: 'Link', props: ['href', 'prefetch'], template: '<a data-link :href="href"><slot /></a>' },
 }));
@@ -62,6 +63,7 @@ const nero = (e: { classes: () => string[] }) => e.classes().some((c) => /^bg-(p
 
 beforeEach(() => {
     richieste.cambia.mockReset();
+    richieste.sostituisci.mockReset();
 });
 
 describe('la pagina', () => {
@@ -181,6 +183,22 @@ describe('la verifica in due passaggi', () => {
 
         expect(w.find('[data-finestra-due-finta]').attributes('data-aperta')).toBe('true');
         expect(w.find('[data-finestra-due-finta]').attributes('data-modo')).toBe('attiva');
+    });
+
+    test("aperta da sola, l'indirizzo perde `attiva`: «indietro» o una ricarica non la riaprono sul QR (Coda 1196)", async () => {
+        window.history.replaceState({}, '', '/user/profilo/accesso?attiva=1&da=casa');
+        const w = monta({ ...accessoDelCaso('con_assemblea'), apri_attivazione: true });
+        expect(richieste.sostituisci).toHaveBeenCalledTimes(1);
+        const chiesto = richieste.sostituisci.mock.calls[0][0];
+        expect(chiesto).toMatchObject({ url: '/user/profilo/accesso?da=casa', preserveState: true, preserveScroll: true });
+        expect(chiesto.props({ apri_attivazione: true, minimo: 10 })).toEqual({ apri_attivazione: false, minimo: 10 });
+        // Le props nuove non chiudono la finestra che Tobia sta usando.
+        await w.setProps({ apri_attivazione: false } as never);
+        expect(w.find('[data-finestra-due-finta]').attributes('data-aperta')).toBe('true');
+
+        richieste.sostituisci.mockReset();
+        monta(accessoDelCaso('con_assemblea'));
+        expect(richieste.sostituisci).not.toHaveBeenCalled();
     });
 
     test('attiva: il badge verde, da quando, che cosa succede, i codici; «Nuovi codici di recupero» e «Disattiva» aprono le loro finestre', async () => {

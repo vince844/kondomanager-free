@@ -7,6 +7,9 @@
  * La guida dei saldi spiega «Dichiara l'origine del pregresso»: a che cosa serve (di quando è il debito, per la fascia e le date dei sei mesi; l'importo
  * non cambia), quando si usa («origine non dichiarata»), le voci del menu, «Solo quelli senza origine» e «Scegli tutti», la strada da «Rate scadute»
  * («dichiarala dai saldi»). Ogni nome fra «» della parte c'è nei sorgenti della pagina, della finestra, del pannello del saldo e dell'elenco.
+ *
+ * In fondo la riga della scritta del saldo riportato (Coda 1115): porta al conguaglio da cui viene, e non parla di una riga di un'unità senza persona, che
+ * il clic della chiusura non scrive (scettico della tappa 3).
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -70,5 +73,23 @@ describe('la guida dei saldi: «Dichiara l\'origine del pregresso»', () => {
         const nellaPagina = (nome: string) => new RegExp(nome.split(/\bN\b/).map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
             .join('(?:\\{\\{[^}]+\\}\\}|\\$\\{[^}]+\\})')).test(sorgenti);
         expect(citati.filter((nome) => !nellaPagina(nome))).toEqual([]);
+    });
+});
+
+describe('la guida dei saldi: la scritta del saldo riportato', () => {
+    test('porta al conguaglio da cui viene, con il caso di Rossi, e non promette niente per un saldo senza persona', () => {
+        const w = mount(SaldiGuide, {
+            props: { open: true },
+            global: {
+                stubs: {
+                    Sheet: { template: '<div><slot /></div>' }, SheetContent: { template: '<div><slot /></div>' }, SheetHeader: { template: '<div><slot /></div>' },
+                    SheetTitle: { template: '<div><slot /></div>' }, SheetDescription: { template: '<div><slot /></div>' },
+                },
+            },
+        });
+        const testo = (w.get('[data-testid="guida-da-dove-viene-il-riporto"]').text() ?? '').replace(/\s+/g, ' ');
+        expect(testo).toContain('La scritta sotto la riga porta al conguaglio da cui viene.');
+        expect(testo).toContain('un clic apre la scheda «Conguaglio» del 2026 con le sole righe di Rossi, e sopra la cifra riportata.');
+        expect(testo).not.toContain('senza persona');
     });
 });

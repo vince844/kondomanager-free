@@ -168,7 +168,9 @@ test('un saldo aggiunto dopo l\'emissione resta assorbibile da un piano integrat
     // era più chiedibile da nessun piano.
     expect($info['applicabile'])->toBeTrue()
         ->and($info['has_movimenti'])->toBeTrue()
-        ->and($info['saldo'])->toBe(45000);
+        ->and($info['saldo'])->toBe(45000)
+        // Il motivo che la creazione del piano mostra accanto al saldo: la riga è libera, non «pregressa».
+        ->and($info['motivo'])->toBe('In questa gestione ci sono saldi liberi.');
 });
 
 test('il saldo proposto conta solo le righe libere, non quelle gia assorbite', function () {

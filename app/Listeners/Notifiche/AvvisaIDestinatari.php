@@ -6,6 +6,7 @@
 namespace App\Listeners\Notifiche;
 
 use App\Support\Comunicazioni\AvvisoDellaComunicazioneNuova;
+use App\Support\Comunicazioni\ConfermaChiestaDopo;
 use App\Support\Notifiche\DestinatariDelPortale;
 use App\Enums\NotificationType;
 use App\Events\Notifiche\DestinatariDaAvvisare;
@@ -89,6 +90,12 @@ class AvvisaIDestinatari implements ShouldQueue
             [$prefNuovo, $classeNuovo, $prefAggiornato, $classeAggiornato] = $this->mappaturaPer($event->oggetto);
 
             $aggiornamento = $event->motivo === 'aggiornato';
+            // Coda 1251: la conferma chiesta su una comunicazione già in bacheca. Se prima dell'invio lo studio l'ha tolta, o la comunicazione non è più in
+            // bacheca, non parte niente.
+            $confermaChiestaDopo = $event->motivo === 'da_confermare';
+            if ($confermaChiestaDopo && ! AvvisoDellaComunicazioneNuova::laConfermaSiChiede($event->oggetto)) {
+                return;
+            }
 
             // La comunicazione nuova che chiede la conferma di lettura: «Comunicazione da confermare» al posto di «Nuova comunicazione», uno dei due.
             if (! $aggiornamento && $event->oggetto instanceof Comunicazione) {
@@ -97,7 +104,7 @@ class AvvisaIDestinatari implements ShouldQueue
             }
 
             $anagrafiche = $this->filterByNotificationPreference(
-                Anagrafica::whereIn('id', $event->anagraficaIds),
+                Anagrafica::whereIn('id', $confermaChiestaDopo ? ConfermaChiestaDopo::chiLaRiceveAdesso($event->oggetto, $event->anagraficaIds) : $event->anagraficaIds),
                 $aggiornamento ? $prefAggiornato : $prefNuovo
             )->get()->values();
 
@@ -108,12 +115,15 @@ class AvvisaIDestinatari implements ShouldQueue
             $classe = $aggiornamento ? $classeAggiornato : $classeNuovo;
 
             // All'email dell'account di chi ce l'ha, non a quella dell'anagrafica (decisione 1477, `DestinatariDelPortale`).
-            Notification::send(DestinatariDelPortale::degliAccount($anagrafiche), new $classe($event->oggetto));
+            Notification::send(
+                DestinatariDelPortale::degliAccount($anagrafiche),
+                $confermaChiestaDopo ? AvvisoDellaComunicazioneNuova::giaInBacheca($event->oggetto) : new $classe($event->oggetto)
+            );
 
         } catch (\Exception $e) {
             // Stesso trattamento dei listener di creazione: l'avviso non deve far fallire la
             // richiesta che l'ha originato. La differenza è che qui il log dice anche il motivo,
-            // perché «nuovo» e «aggiornato» hanno cause di guasto diverse.
+            // perché i motivi hanno cause di guasto diverse.
             Log::error(sprintf(
                 'AvvisaIDestinatari (%s, motivo %s) id %s: %s',
                 $event->oggetto::class,

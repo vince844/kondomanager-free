@@ -84,7 +84,7 @@ function ppcEmetti($test, array $s, array $numeri, string $il): void
 {
     $test->actingAs($test->user)->post(route('admin.gestionale.piani-rate.emetti', [$s['c'], $s['piano']]), [
         'rate_ids' => array_map(fn ($n) => (int) DB::table('rate')->where('piano_rate_id', $s['piano']->id)->where('numero_rata', $n)->value('id'), $numeri),
-        'data_emissione' => $il, 'invia_notifiche' => false,
+        'data_emissione' => $il, 'invia_notifiche' => true,
     ])->assertSessionHasNoErrors();
 }
 
@@ -160,7 +160,9 @@ test('D2: la rata da € 100,00 pagata e poi stornata è «scaduta», dovuto €
 
     expect([$rata1['dovuto'], $rata1['versato'], $rata1['residuo'], $rata1['credito'], $rata1['stato']])->toBe([10000, 0, 10000, 0, 'scaduta'])
         ->and(\Illuminate\Support\Arr::except(collect($casa['rate_grafico'])->firstWhere('etichetta', '05/01'), ['parti']))
-        ->toBe(['etichetta' => '05/01', 'importo' => 10000, 'stato' => 'scaduta', 'versato' => 0, 'pagata_il' => null, 'passata' => true, 'giorno' => '2026-01-05'])
+        // `pagata_col_credito` (Coda 1147) e `a_parte` (decisione 1611 (3)) dalla 1.13.0-beta.6.
+        ->toBe(['etichetta' => '05/01', 'importo' => 10000, 'stato' => 'scaduta', 'versato' => 0, 'pagata_il' => null, 'pagata_col_credito' => false, 'passata' => true,
+            'giorno' => '2026-01-05', 'a_parte' => false])
         // L'incasso stornato non è un versamento.
         ->and($p['posizione']['versamenti'])->toBe([])
         ->and($p['palazzi'][0]['riepilogo']['da_pagare'])->toBe(20000);
@@ -232,7 +234,8 @@ test('D3: con due rate emesse e scadute e nessuna dopo oggi la prossima rata è 
     $casa = ppcCasa($this, $s['condomino']);
 
     expect($prossima)->toBe(['numero' => 2, 'titolo' => 'Rata 2', 'scadenza' => '2026-02-05', 'importo' => 6000, 'emessa' => true, 'scaduta' => true])
-        ->and($p['posizione']['come_pagare']['causale'])->toBe('Venditore Ugo, int. 1, rata 2')
+        // Dalla 1.13.0-beta.6 (cifra unica, decisione 1611) la causale è quella della cifra di serie: tutte le rate scadute, non la prossima sola.
+        ->and($p['posizione']['come_pagare']['causale'])->toBe('Venditore Ugo, int. 1, rate 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 e 12')
         ->and($casa['situazione']['riepilogo']['prossima_rata'])->toBe($prossima)
         // Niente «fra N giorni» sotto una rata scaduta: ha già i giorni di ritardo.
         ->and(ppcRighe($p)->first(fn ($r) => $r['numero'] === 2)['nota'])->toBeNull();
@@ -266,7 +269,8 @@ test('D3: la prossima rata di un piano che non è il principale ha il nome della
     $p = ppcPosizione($this, $s['condomino'], ['condominio' => $s['c']->id]);
 
     expect($p['palazzi'][0]['riepilogo']['prossima_rata'])->toMatchArray(['numero' => 2, 'titolo' => 'Rata A2', 'scaduta' => true])
-        ->and($p['posizione']['come_pagare']['causale'])->toEndWith(', rata A2');
+        // Dalla 1.13.0-beta.6 (cifra unica) la causale ha tutte le rate scadute, con le sigle della causale: «rate A2, A3, … e A12».
+        ->and($p['posizione']['come_pagare']['causale'])->toEndWith(', rate A2, A3, A4, A5, A6, A7, A8, A9, A10, A11 e A12');
 });
 
 // --- D4: l'interruttore spento e «Niente da fare per te» --------------------------------------------------------------------

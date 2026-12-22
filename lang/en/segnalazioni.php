@@ -216,9 +216,9 @@ return [
      | Tooltips
      | ------------------------------------------------------------------ */
     'tooltip' => [
-        'assigned_to' => 'Who in the office follows the ticket. They receive an email when you assign it to them.',
-        'approval'    => 'A ticket is visible on the portal when it is published and approved. When you approve it, who submitted it receives a notification.',
-        'notify_update' => "Sends an email to those who were already recipients, telling them the ticket has changed. Leave it off if you are fixing a typo: anyone added now receives it anyway, because for them it is new. While it is a draft or awaiting approval nothing is sent; once it is published and approved, all recipients receive it.",
+        'assigned_to' => 'Who in the office follows the ticket. They receive an email when you assign it to them, if they turned on the «Ticket assigned» notice.',
+        'approval'    => 'A ticket is visible on the portal when it is published and approved. When you approve it, who submitted it receives an email, if they turned it on among their notices.',
+        'notify_update' => "Sends an email to those who were already recipients, telling them the ticket has changed. Leave it off if you are fixing a typo: anyone added now receives it anyway, because for them it is new. While it is a draft or awaiting approval nothing is sent; once it is published and approved, all recipients receive it. Each email only reaches those who turned that notice on.",
         'visibility' => 'A draft, or a ticket awaiting approval, is not shown to residents; once published and approved, the residents it is addressed to can see it.',
         'priority'   => 'Set the priority level for this ticket to help administrators manage it accordingly.',
         'status'     => 'Set the current status of the ticket to track progress.',

@@ -114,7 +114,7 @@ it('Coda 481 — la parte due volte di Anna nella voce di Ugo (le righe legate d
 
     $voci = g3fdsVoci(g3fdsGenera($this, $s));
 
-    expect($voci['Ugo']['frase'])->toEndWith(' La parte di Anna entra due volte. Togline una dal Wallet: il piano assorbe quella che resta alla prossima generazione. Le parti di Ugo e Bruno entrano una volta sola.')
+    expect($voci['Ugo']['frase'])->toEndWith(' La parte di Anna entra due volte. Togline una in «Saldi iniziali»: il piano assorbe quella che resta alla prossima generazione. Le parti di Ugo e Bruno entrano una volta sola.')
         ->not->toContain('Non serve registrare altro')
         ->and($voci['Ugo']['parti_da_decidere'])->toBeFalse()
         ->and(array_column($voci['Ugo']['eredi'], 'cifra', 'nome'))->toBe(['Anna' => 23600, 'Bruno' => 5900])
@@ -143,7 +143,7 @@ it('Coda 481 — la parte due volte del defunto stesso (Ugo, la riga legata e un
 
     $voci = g3fdsVoci(g3fdsGenera($this, $s));
 
-    expect($voci['Ugo']['frase'])->toEndWith(' La parte di Ugo entra due volte. Togline una dal Wallet: il piano assorbe quella che resta alla prossima generazione. Le parti di Anna e Bruno entrano una volta sola.')
+    expect($voci['Ugo']['frase'])->toEndWith(' La parte di Ugo entra due volte. Togline una in «Saldi iniziali»: il piano assorbe quella che resta alla prossima generazione. Le parti di Anna e Bruno entrano una volta sola.')
         ->and(array_column($voci['Ugo']['due_serie'], 'nome'))->toBe(['Ugo']);
     g3fdsGenera($this, $s, true)->assertSessionHasNoErrors();
     // Ugo 29500 − 29500 − 29500 = −29500 (un credito a nome di un defunto); Ada 75250; Anna 186750 + 23600 = 210350; Bruno 73500 + 5900 = 79400.

@@ -45,7 +45,7 @@ const chiEQuando = computed(() => {
         : trans('portale.com_e_andata.segnalata_il', { giorno });
 });
 
-const luogo = computed(() => doveBreve(props.segnalazione.dove));
+const luogo = computed(() => doveBreve(props.segnalazione.dove, props.segnalazione.dove_altro));
 
 const chiLaVede = computed(() => trans(`portale.segnalazioni.scheda.chi_la_vede.${props.segnalazione.chi_la_vede}`));
 

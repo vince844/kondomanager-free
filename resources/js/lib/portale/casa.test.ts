@@ -6,7 +6,7 @@
  * Le regole della Casa (compito 1, fase 1): `resources/js/lib/portale/casa.ts` esporta
  * - `tonoDelDaFare(tipo)`: `rata` → `attenzione`, `delega` → `assemblea`, `conferma` → `informazione`, `verbale` → `positivo`;
  * - `classiDelTonoDelDaFare(tono)`: le classi dell'icona quadrata di una cosa da fare (sfondo, bordo, testo, con `dark:`);
- * - `primeTre(daFare)` e `altre(daFare)`: le prime tre cose, e le altre;
+ * - `disposizioneDelDaFare(daFare)`: il bonifico della parte scura, le righe in vista e le altre (decisione 1658);
  * - `tonoDellaComunicazione(stato)`: `da_confermare` → `attenzione` (l'ambra di «da confermare», dalla tappa 14), `da_leggere` → `informazione`,
  *   `letta` → `neutro`;
  * - `tonoDellaSegnalazione(stato)`: `aperta` → `informazione` (l'azzurro della bozza delle segnalazioni, dal compito 5),
@@ -29,20 +29,22 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { casaDelCaso } from './casiDiProva';
+import type { CosaDaFare } from '@/types/portale';
 import {
     allegatiDellaComunicazione,
-    altre,
     classiDelBadge,
     classiDelMeseDelCalendario,
     classiDelNumero,
     classiDelNumeroPieno,
     classiDelTesto,
+    classiDelloStatoSulNero,
     classiDelTonoDelDaFare,
+    disposizioneDelDaFare,
     LINGUETTE_DELLA_CASA,
     linguettaIniziale,
     linguetteVisibili,
     numeroInEvidenza,
-    primeTre,
+    statoDelBonifico,
     tonoDelDaFare,
     tonoDellaComunicazione,
     tonoDellaSegnalazione,
@@ -80,34 +82,53 @@ describe('il tono di una cosa da fare', () => {
     });
 });
 
-describe('le prime tre e le altre', () => {
-    test('con cinque cose: tre e due, nell\'ordine ricevuto', () => {
-        const daFare = casaDelCaso('scaduto').da_fare;
+describe('il biglietto: il bonifico, le righe in vista e le altre (decisione 1658)', () => {
+    const cosa = (dati: Partial<CosaDaFare> & { id: string }): CosaDaFare => ({
+        tipo: 'conferma', palazzo: null, titolo: dati.id, testo: '', importo: null, stato: null, giorno: null, azioni: [], ...dati,
+    });
+    const id = (cose: CosaDaFare[]) => cose.map((c) => c.id);
 
-        expect(daFare).toHaveLength(5);
-        expect(primeTre(daFare)).toEqual(daFare.slice(0, 3));
-        expect(altre(daFare)).toEqual(daFare.slice(3));
+    test('con cinque cose: il primo bonifico nella parte scura, due righe, e due che si aprono dopo', () => {
+        const d = disposizioneDelDaFare(casaDelCaso('scaduto').da_fare);
+
+        expect(d.bonifico!.id).toBe('rata-990200');
+        expect(id(d.righe)).toEqual(['rata-990203', 'rata-990204']);
+        expect(id(d.altre)).toEqual(['conferma-991012', 'verbale-990803']);
     });
 
-    test('con tre cose o meno non ce ne sono altre', () => {
-        const tre = casaDelCaso('con_assemblea').da_fare;
-        const una = casaDelCaso('in_regola').da_fare;
-
-        expect(primeTre(tre)).toEqual(tre);
-        expect(altre(tre)).toEqual([]);
-        expect(primeTre(una)).toEqual(una);
-        expect(altre(una)).toEqual([]);
-        expect(primeTre([])).toEqual([]);
-        expect(altre([])).toEqual([]);
+    test('solo un bonifico: nessuna riga; niente da fare: niente', () => {
+        const solo = disposizioneDelDaFare([cosa({ id: 'b', tipo: 'rata', importo: 9625 })]);
+        expect([solo.bonifico!.id, solo.righe, solo.altre]).toEqual(['b', [], []]);
+        expect(disposizioneDelDaFare([])).toEqual({ bonifico: null, righe: [], altre: [] });
     });
 
-    test('non cambiano l\'elenco che ricevono', () => {
+    test('senza un bonifico le righe in vista sono tre', () => {
+        const d = disposizioneDelDaFare(['a', 'b', 'c', 'd'].map((x) => cosa({ id: x })));
+        expect(d.bonifico).toBeNull();
+        expect(id(d.righe)).toEqual(['a', 'b', 'c']);
+        expect(id(d.altre)).toEqual(['d']);
+    });
+
+    test('«Il tuo credito paga la rata» non ha una cifra: è una riga, e nella parte scura va il bonifico che viene dopo', () => {
+        const d = disposizioneDelDaFare([cosa({ id: 'credito', tipo: 'rata' }), cosa({ id: 'zero', tipo: 'rata', importo: 0 }), cosa({ id: 'bonifico', tipo: 'rata', importo: 20000 })]);
+        expect(d.bonifico!.id).toBe('bonifico');
+        expect(id(d.righe)).toEqual(['credito', 'zero']);
+    });
+
+    test('non cambia l\'elenco che riceve', () => {
         const daFare = casaDelCaso('tutti').da_fare;
         const prima = JSON.parse(JSON.stringify(daFare));
-        primeTre(daFare);
-        altre(daFare);
-
+        disposizioneDelDaFare(daFare);
         expect(daFare).toEqual(prima);
+    });
+
+    test('nella parte scura lo stato si scrive se è scaduta o da rivedere; «Da pagare» lo dice già il titolo', () => {
+        expect(statoDelBonifico(cosa({ id: 'a', stato: 'scaduta', giorno: '2026-01-05' }))?.tono).toBe('critico');
+        expect(statoDelBonifico(cosa({ id: 'a', stato: 'da_rivedere' }))?.tono).toBe('avviso');
+        expect(statoDelBonifico(cosa({ id: 'a', stato: 'da_pagare', giorno: '2026-01-31' }))).toBeNull();
+        for (const tono of ['critico', 'avviso', 'attenzione', 'neutro'] as const) {
+            expect(classiDelloStatoSulNero(tono), tono).toMatch(/^text-\w+-300 dark:text-\w+-(600|700)$/);
+        }
     });
 });
 

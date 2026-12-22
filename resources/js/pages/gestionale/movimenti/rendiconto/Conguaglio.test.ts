@@ -462,3 +462,44 @@ describe('i filtri', () => {
         expect([1, 2, 8, 11, 18, 80, 110].map(iFogli)).toEqual(['il foglio', 'i 2 fogli', 'gli 8 fogli', 'gli 11 fogli', 'i 18 fogli', 'gli 80 fogli', 'i 110 fogli']);
     });
 });
+
+describe('la testa della scheda su una persona, con il conguaglio riportato (Coda 1115)', () => {
+    const suRossi = { attivi: true, per_righe: true, query: { solo: 'p3' }, solo: ['p3'], nomi: ['Rossi'] };
+
+    test('il conto di oggi diverso: la frase del server, in giallo, sopra le righe', () => {
+        const p = monta({ filtri: filtri(suRossi), testa_del_riporto: { frase: 'Riportato nel 2027: € 100,00, l\'approvato. Il conto di oggi dà € 112,40, € 12,40 in più.', torna: false } });
+        const testa = p.get('[data-test="testa-del-riporto"]');
+
+        expect(testa.text()).toBe('Riportato nel 2027: € 100,00, l\'approvato. Il conto di oggi dà € 112,40, € 12,40 in più.');
+        expect(testa.classes()).toEqual(expect.arrayContaining(['bg-amber-50', 'text-amber-900']));
+        // Sta prima delle righe della scheda.
+        expect(testa.element.compareDocumentPosition(p.get('[data-test="righe"]').element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    test('uguali: la sola cifra riportata, in grigio', () => {
+        const testa = monta({ filtri: filtri(suRossi), testa_del_riporto: { frase: 'Riportato nel 2027: € 100,00, l\'approvato.', torna: true } }).get('[data-test="testa-del-riporto"]');
+
+        expect(testa.text()).toBe('Riportato nel 2027: € 100,00, l\'approvato.');
+        expect(testa.classes()).toEqual(expect.arrayContaining(['bg-slate-50', 'text-slate-700']));
+        expect(testa.classes()).not.toContain('bg-amber-50');
+    });
+
+    test('senza la testa del server (altri filtri, nessun riporto) non c\'è niente', () => {
+        expect(monta({ testa_del_riporto: null }).find('[data-test="testa-del-riporto"]').exists()).toBe(false);
+        expect(monta().find('[data-test="testa-del-riporto"]').exists()).toBe(false);
+    });
+
+    test('dopo un addebito la pagina ricarica la scheda e la testa, che sul server si calcola solo quando la si chiede', async () => {
+        const { router } = await import('@inertiajs/vue3');
+        w?.unmount();
+        const slot = { template: '<div><slot /></div>' };
+        w = mount(Pagina, {
+            props: props({ filtri: filtri(suRossi), testa_del_riporto: { frase: 'Riportato nel 2027: € 100,00, l\'approvato.', torna: true } }) as any,
+            global: { stubs: { GestionaleLayout: slot, MovimentiLayout: slot, PageHeaderGuide: slot, Alert: slot,
+                NuovoAddebitoDialog: { emits: ['fatto'], template: '<button type="button" data-testid="addebito-fatto" @click="$emit(\'fatto\')" />' } } },
+        });
+        await w.get('[data-testid="addebito-fatto"]').trigger('click');
+
+        expect(router.reload).toHaveBeenLastCalledWith({ only: ['conguaglio', 'testa_del_riporto'] });
+    });
+});

@@ -228,6 +228,7 @@ final class SegnalazioniDelPortale
                 'giorno' => self::giornoDi($s),
                 'aggiornata' => $strada['aggiornata'],
                 'dove' => isset(self::DOVE[(string) $s->dove]) ? (string) $s->dove : null,
+                'dove_altro' => \App\Support\Segnalazioni\DoveDellaSegnalazione::testoAltro($s->dove, $s->dove_altro),
                 'foto' => (int) ($contatori[$s->id]['allegati'] ?? 0),
                 'commenti' => (int) ($contatori[$s->id]['commenti'] ?? 0),
                 'autore' => $tua ? null : self::autore($s),
@@ -266,6 +267,7 @@ final class SegnalazioniDelPortale
                 'tua' => $tua,
                 'autore' => $tua ? null : self::autore($s),
                 'dove' => isset(self::DOVE[(string) $s->dove]) ? (string) $s->dove : null,
+                'dove_altro' => \App\Support\Segnalazioni\DoveDellaSegnalazione::testoAltro($s->dove, $s->dove_altro),
                 'chi_la_vede' => self::chiLaVede($s),
                 'descrizione' => TestoDelPortale::inParagrafi($s->description),
                 'foto' => self::foto($user, $s),
@@ -513,6 +515,9 @@ final class SegnalazioniDelPortale
             'carica_url' => route('user.segnalazioni.allegati.store', $s->id),
             'rimaste' => $rimaste,
             'limite' => LimiteCaricamento::etichetta(),
+            // Per dire subito, senza mandarlo, che un file non va (Coda 1238): il peso in byte e le estensioni della regola di chi lo riceve.
+            'limite_byte' => LimiteCaricamento::regolaMax() * 1024,
+            'formati' => RegoleAllegati::FORMATI,
         ];
     }
 

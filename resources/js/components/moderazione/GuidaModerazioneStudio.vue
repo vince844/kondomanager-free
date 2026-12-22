@@ -82,7 +82,7 @@ const blocchi = computed<Blocco[]>(() => {
                 voci: [
                     { titolo: 'Nome:', testo: 'apre il file in una scheda nuova.' },
                     { titolo: '«In …»:', testo: 'apre la segnalazione o la comunicazione.' },
-                    { titolo: 'Approva:', testo: 'lo pubblica e avvisa chi l’ha caricato.' },
+                    { titolo: 'Approva:', testo: 'lo pubblica e avvisa chi l’ha caricato, se ha acceso l’avviso.' },
                     { titolo: 'In fondo:', testo: 'quando e da chi è stato caricato, quanto pesa, per quali condomini.' },
                 ],
             },
@@ -131,7 +131,7 @@ const blocchi = computed<Blocco[]>(() => {
                 { titolo: 'Chi e dove:', testo: 'chi l’ha scritto e sotto quale elemento; il nome dell’elemento apre la scheda.' },
                 { titolo: 'Approva:', testo: 'un commento in attesa diventa visibile.' },
                 { titolo: 'Rispondi:', testo: 'scrivi sotto il commento, nella stessa discussione: in una discussione con una persona la leggono solo quella persona e lo studio.' },
-                { titolo: 'Nascondi:', testo: 'lo toglie dalla vista e chi l’ha scritto riceve l’avviso; «Mostra di nuovo» lo rimette.' },
+                { titolo: 'Nascondi:', testo: 'lo toglie dalla vista e avvisa chi l’ha scritto, se ha acceso l’avviso; «Mostra di nuovo» lo rimette.' },
             ],
         },
         {

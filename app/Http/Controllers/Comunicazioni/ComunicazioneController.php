@@ -27,6 +27,7 @@ use App\Services\Allegati\AllegatoService;
 use App\Services\ComunicazioneService;
 use App\Support\Allegati\RegoleAllegati;
 use App\Support\Commenti\RegoleCommenti;
+use App\Support\Comunicazioni\ConfermaChiestaDopo;
 use App\Support\Comunicazioni\ContatoriElenco;
 use App\Support\Comunicazioni\LettureComunicazione;
 use App\Support\Comunicazioni\PubblicazioneProgrammata;
@@ -533,6 +534,8 @@ class ComunicazioneController extends Controller
          */
         $risolutore = app(DestinatariNotifica::class);
         $destinatariPrima = $risolutore->perModello($comunicazione);
+        // Coda 1251: per sapere se questa modifica accende «Chiedi la presa visione».
+        $confermaChiestaPrima = (bool) $comunicazione->chiedi_presa_visione;
 
         try {
 
@@ -597,7 +600,7 @@ class ComunicazioneController extends Controller
         try {
 
             if (! $portaleSpento) {
-                $this->avvisaDopoLaModifica($comunicazione, $destinatariPrima, $validated);
+                $this->avvisaDopoLaModifica($comunicazione, $destinatariPrima, $validated, $confermaChiestaPrima);
             }
 
         } catch (\Exception $emailException) {
@@ -644,11 +647,14 @@ class ComunicazioneController extends Controller
      *   quando la modifica la sposta nel suo palazzo o pubblica una bozza già approvata, e lì non
      *   riceve l'annuncio della propria; come all'approvazione, dove riceve «approvata» e non «nuova»
      *   (`SendApprovedComunicazioneNotificationToUser`).
+     * - **«Chiedi la presa visione» accesa adesso** (Coda 1251, decisione 1719): chi c'era già, tolti l'autore, chi salva e chi ha già confermato, riceve
+     *   «Comunicazione da confermare» senza che l'amministratore spunti altro. Lunedì lo studio pubblica «Lavori in cortile», martedì accende la presa
+     *   visione: Lucia deve confermare, e lo sa dall'email. Una sola email a testa: chi riceve questa non riceve anche «aggiornata».
      *
      * @param  \Illuminate\Support\Collection<int, int>  $destinatariPrima
      * @param  array<string, mixed>  $validated
      */
-    private function avvisaDopoLaModifica(Comunicazione $comunicazione, $destinatariPrima, array $validated): void
+    private function avvisaDopoLaModifica(Comunicazione $comunicazione, $destinatariPrima, array $validated, bool $confermaChiestaPrima): void
     {
         $destinatariDopo = app(DestinatariNotifica::class)->perModello($comunicazione->fresh());
 
@@ -662,11 +668,18 @@ class ComunicazioneController extends Controller
             DestinatariDaAvvisare::dispatch($comunicazione, $nuovi, 'nuovo');
         }
 
+        $giaDestinatari = $destinatariDopo->intersect($destinatariPrima)->values()->all();
+
+        if (! $confermaChiestaPrima && $comunicazione->chiedi_presa_visione && $giaDestinatari !== []) {
+            ['da_confermare' => $daConfermare, 'aggiornabili' => $giaDestinatari] = app(ConfermaChiestaDopo::class)->dividi($comunicazione, $giaDestinatari, $nuovi, Auth::id());
+            if ($daConfermare !== []) {
+                DestinatariDaAvvisare::dispatch($comunicazione, $daConfermare, 'da_confermare');
+            }
+        }
+
         if (! ($validated['avvisa_destinatari'] ?? false)) {
             return;
         }
-
-        $giaDestinatari = $destinatariDopo->intersect($destinatariPrima)->values()->all();
 
         if ($giaDestinatari !== []) {
             DestinatariDaAvvisare::dispatch($comunicazione, $giaDestinatari, 'aggiornato');

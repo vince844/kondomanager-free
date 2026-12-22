@@ -321,3 +321,19 @@ test('la mail allo studio di un documento tornato da approvare dice che il file 
         ->and($cambiato->subject)->toBe('Documento archivio da approvare di nuovo: il file è cambiato')
         ->and($cambiato->introLines[0])->toBe("L'utente Marta Acciaioli ha cambiato il file di un documento in archivio che era già approvato: è tornato da approvare.");
 });
+
+test('Coda 1156 (b) — il documento caricato dal portale è, nell\'elenco dello studio, di chi l\'ha caricato e non dello studio', function () {
+    $this->actingAs($this->marta)->post(route('user.documenti.store'), [
+        'name' => 'Ricevuta pulizia grondaie', 'description' => 'La ricevuta della ditta.', 'categorie' => [$this->ricevute->id],
+        'condomini_ids' => [$this->roma->id], 'is_private' => false,
+        'file' => UploadedFile::fake()->create('ricevuta.pdf', 12, 'application/pdf'),
+    ])->assertSessionHasNoErrors();
+    $d = Documento::query()->latest('id')->firstOrFail();
+    expect($d->created_by)->toBe($this->marta->id);
+
+    // La card dello studio legge `created_by.user.name` (`CardDocumentoStudio.vue`, «Caricato il … da …»).
+    $this->actingAs($this->laura)->get(route('admin.documenti.index'))
+        ->assertOk()
+        ->assertInertia(fn ($pagina) => $pagina->where('documenti', fn ($documenti) => collect($documenti)
+            ->firstWhere('id', $d->id)['created_by']['user']['name'] === 'Marta Acciaioli'));
+});

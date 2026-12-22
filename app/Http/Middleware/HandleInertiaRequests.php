@@ -9,9 +9,13 @@ use App\Http\Resources\User\UserResource;
 use App\Services\Commenti\CommentiPaginaService;
 use App\Support\Allegati\RegoleAllegati;
 use App\Support\FunzioniInstallazione;
+use Closure;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Inertia\Inertia;
 use Inertia\Middleware;
+use Symfony\Component\HttpFoundation\Response;
 use App\Services\Gestionale\InboxService;
 use App\Settings\PrintSettings;
 use Illuminate\Support\Facades\Cache;
@@ -21,6 +25,30 @@ use App\Services\UpdateService;
 class HandleInertiaRequests extends Middleware
 {
     protected $rootView = 'app';
+
+    /**
+     * La cronologia del browser dopo «Esci» (1.13.0-beta.6, Coda 1206). Inertia scrive i dati di ogni pagina nella cronologia: chi usava il computer dopo
+     * Anna Verdi premeva «indietro» e rileggeva la sua Casa.
+     *
+     * - Le pagine di chi ha fatto l'accesso ci vanno **cifrate**, con una chiave che sta solo nella scheda del browser.
+     * - Ogni pagina per ospiti **butta la chiave**: ci si arriva con «Esci», con una sessione scaduta, con un account sospeso o eliminato, e da lì le pagine
+     *   di prima non si leggono più. «Indietro» le chiede al server, che manda all'accesso.
+     *
+     * **La cifratura si chiede solo dove il browser la sa fare.** Senza https, e non su localhost, il browser non ha gli strumenti per cifrare, e Inertia non
+     * ripiega: la scrittura della cronologia resta appesa e nessun collegamento apre più niente (un'installazione nella rete dell'ufficio, Coda 601). Il
+     * segno sicuro è `Sec-Fetch-Site`, che il browser manda solo agli indirizzi di cui si fida, gli stessi dove sa cifrare: non dipende da come è
+     * configurato il proxy, come invece `isSecure()`. Dove non c'è, «indietro» lo ferma la guardia di `resources/js/lib/cronologiaDopoLUscita.ts`.
+     */
+    public function handle(Request $request, Closure $next): Response
+    {
+        $dentro = Auth::hasUser();
+        Inertia::encryptHistory($dentro && $request->headers->has('Sec-Fetch-Site'));
+        if (! $dentro && $request->isMethod('GET')) {
+            Inertia::clearHistory();
+        }
+
+        return parent::handle($request, $next);
+    }
 
     public function version(Request $request): ?string
     {

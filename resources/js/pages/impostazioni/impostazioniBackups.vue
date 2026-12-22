@@ -1073,7 +1073,7 @@ const impostazioniCambiate = computed(() => Number(settingsForm.retention_keep_l
                 <p :class="TITOLO_RIGA">{{ trans('impostazioni.label.backup_retention') }}</p>
                 <p :class="[SPIEGAZIONE_RIGA, 'mt-0.5']">{{ trans('impostazioni.label.backup_retention_help') }}</p>
               </div>
-              <NumberField v-model="settingsForm.retention_keep_last" :min="1" :max="50" :step="1" class="w-[128px] shrink-0">
+              <NumberField v-model="settingsForm.retention_keep_last" :min="1" :max="50" :step="1" interi class="w-[128px] shrink-0">
                 <NumberFieldContent :class="settingsForm.errors.retention_keep_last ? 'border-red-500 dark:border-red-400' : ''">
                   <NumberFieldDecrement :etichetta="TESTI.impostazioni.unoInMeno" />
                   <NumberFieldInput :aria-label="trans('impostazioni.label.backup_retention')" class="font-semibold" />

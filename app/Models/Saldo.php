@@ -109,6 +109,14 @@ class Saldo extends Model
     }
 
     /**
+     * Dove va il saldo scritto a mano che corregge una riga del riporto (Coda 1112, decisione 1577). Il caso: dopo «Blocca», Bianchi ha la rata 1 del
+     * «Preventivo 2027» emessa; il saldo di − € 50,00 non cambia le rate e quel piano non si ricalcola. Lo prende il prossimo piano della gestione che
+     * applica i saldi, con le parole che il programma usa già per un saldo scritto dopo la generazione (`AvvisoSpeseNegative`): un ordinario li applica,
+     * uno straordinario solo se generato subito (`GeneratePianoRateAction::saldiSiApplicano`).
+     */
+    public const FRASE_DOVE_VA_IL_SALDO = 'Il saldo scritto a mano non cambia le rate già emesse, e un piano che ne ha non lo prende: lo prende il prossimo piano della gestione che applica i saldi.';
+
+    /**
      * Perché una riga del riporto non si modifica, non si sblocca e non si cancella da qui; null se la riga non è del riporto. La frase sta in
      * un posto solo, con l'anno dell'esercizio d'origine («2026», o «2025/2026» per un esercizio a cavallo).
      *
@@ -126,7 +134,8 @@ class Saldo extends Model
         $di = $anni !== null ? ' del ' . $anni : ' dell\'esercizio';
         // Lo stato si legge anche quando l'esercizio è stato caricato con alcune colonne soltanto.
         $stato = $origine === null ? null : ($origine->getAttributes()['stato'] ?? Esercizio::whereKey($origine->getKey())->value('stato'));
-        $correzione = ': non si toglie più, e una correzione si fa con un saldo scritto a mano nell\'esercizio in corso.';
+        // Coda 1112 (decisione 1577): la frase dice anche dove va quel saldo, perché le rate già emesse non cambiano.
+        $correzione = ': non si toglie più, e una correzione si fa con un saldo scritto a mano nell\'esercizio in corso. ' . self::FRASE_DOVE_VA_IL_SALDO;
         if ($stato === Esercizio::BLOCCATO) {
             return 'Questa riga viene dalla chiusura' . $di . ', che è bloccato' . $correzione;
         }
@@ -166,7 +175,30 @@ class Saldo extends Model
     }
 
     /** Perché una riga dell'arretrato non si modifica né si cancella da sola: il Wallet lo dice con queste parole. */
-    public const FRASE_ARRETRATO = 'Questa riga fa parte dell\'arretrato di una successione (la posizione del defunto passata agli eredi: per ogni erede due righe di segno opposto, una al defunto e una all\'erede, che sommano zero): non si modifica e non si cancella da sola. Si toglie annullando il passaggio dallo storico dell\'unità («Passaggi registrati»); se un piano l\'ha già assorbita, resta un saldo manuale di segno opposto, legato a quel passaggio dal Wallet.';
+    public const FRASE_ARRETRATO = 'Questa riga fa parte dell\'arretrato di una successione (la posizione del defunto passata agli eredi: per ogni erede due righe di segno opposto, una al defunto e una all\'erede, che sommano zero): non si modifica e non si cancella da sola. Si toglie annullando il passaggio dallo storico dell\'unità («Passaggi registrati»); se un piano l\'ha già assorbita, resta un saldo manuale di segno opposto in «Saldi iniziali», legato a quel passaggio.';
+
+    /**
+     * Perché un saldo scritto a mano non si modifica né si cancella quando una chiusura lo ha già contato (Coda 1227): con «È già questo conguaglio» la
+     * chiusura ha portato la differenza fra il conguaglio e questa cifra. Null se nessuna chiusura valida lo ha contato.
+     */
+    public function fraseContatoNelRiporto(): ?string
+    {
+        if ($this->delRiporto() || $this->esercizio_id === null || $this->anagrafica_id === null) {
+            return null;
+        }
+        foreach (\App\Models\Gestionale\ChiusuraEsercizio::valide()->where('condominio_id', $this->condominio_id)->with('esercizio:id,nome,data_inizio,data_fine')->orderBy('id')->get() as $chiusura) {
+            foreach ((array) ($chiusura->righe['persone'] ?? []) as $r) {
+                if (in_array((int) $this->id, array_map('intval', array_column((array) ($r['gia_scritti'] ?? []), 'saldo_id')), true)) {
+                    $del = \App\Services\Gestionale\Esercizi\AperturaDellEsercizio::detto($chiusura->esercizio, 'del');
+
+                    return 'Questo saldo è già contato nel conguaglio ' . $del . ': cambiarlo qui lascerebbe sbagliata la differenza che la chiusura ha portato. Si cambia dopo «Annulla l\'approvazione» o «Rifai le scelte» '
+                        . $del . '.';
+                }
+            }
+        }
+
+        return null;
+    }
 
     /**
      * Decisione 67 (3): perché un saldo da cui una successione ha calcolato l'arretrato agli eredi non si modifica né si cancella;
@@ -191,7 +223,7 @@ class Saldo extends Model
      * Rilievo L1 della Fase 1-bis: una gamba del conguaglio di una successione con l'arretrato agli eredi. Conguaglio e arretrato fanno un
      * conto solo, e l'annullamento del solo conguaglio si rifiuta: la strada è annullare il passaggio.
      */
-    public const FRASE_CONGUAGLIO_CON_ARRETRATO = 'Questa riga fa parte del conguaglio di una successione con l\'arretrato agli eredi: conguaglio e arretrato fanno un conto solo, e la riga non si modifica né si cancella da sola. Si toglie annullando la successione dallo storico dell\'unità («Passaggi registrati»); se un piano l\'ha già assorbita, resta un saldo manuale di segno opposto, legato a quel passaggio dal Wallet.';
+    public const FRASE_CONGUAGLIO_CON_ARRETRATO = 'Questa riga fa parte del conguaglio di una successione con l\'arretrato agli eredi: conguaglio e arretrato fanno un conto solo, e la riga non si modifica né si cancella da sola. Si toglie annullando la successione dallo storico dell\'unità («Passaggi registrati»); se un piano l\'ha già assorbita, resta un saldo manuale di segno opposto in «Saldi iniziali», legato a quel passaggio.';
 
     /** Una delle righe dell'arretrato di una successione (1.11.0-beta.44, decisione 65), non del conguaglio. */
     public function dellArretrato(): bool
@@ -280,7 +312,7 @@ class Saldo extends Model
             return null;
         }
         if ($esercizio->chiusoAllaScrittura()) {
-            return sprintf('Il saldo è nell\'esercizio %s, che non cambia più: non si %s. Una differenza si registra dal Wallet dell\'esercizio in corso.',
+            return sprintf('Il saldo è nell\'esercizio %s, che non cambia più: non si %s. Una differenza si registra in «Saldi iniziali», nell\'esercizio in corso.',
                 $esercizio->nomeEStato(), $verbo);
         }
         if ($esercizio->terminato() && $this->fornitore_id === null && ($this->piano_rate_id !== null || $this->is_applicato) && ! $this->eBloccato()) {

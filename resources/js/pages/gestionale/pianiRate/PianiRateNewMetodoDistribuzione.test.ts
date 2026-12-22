@@ -10,10 +10,15 @@
  * Coda 900: si confrontano i nomi dei menu, le rispettive schede di aiuto
  * e il menu del piano dei soli saldi.
  *
+ * Le due guide che le elencano (`PianoRateGuide.vue`, `SaldiGuide.vue`) le chiamano allo stesso modo, lette nei sorgenti: la parte della Coda 900
+ * che la PR 86 aveva tolto, rimessa con i nomi nuovi. Il piano dei soli saldi ha la sua «i» (U1 della revisione della PR 86).
+ *
  * Cosa resta scoperto: coordinate, sovrapposizioni e apertura al passaggio
- * del mouse in un browser reale; i testi della guida.
+ * del mouse in un browser reale.
  */
 
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import '@/lib/vSelectChiusoDopoLaScelta';
@@ -179,9 +184,24 @@ describe("i nomi delle voci corrispondono nei menu e nell'aiuto (Coda 900)", () 
         });
     });
 
-    test('il piano dei soli saldi conserva le tre voci esistenti', async () => {
+    test('il piano dei soli saldi conserva le tre voci esistenti, e la sua «i» le chiama allo stesso modo', async () => {
         await monta({ origine: 'saldi', gestione_id: 35, nome: 'Saldi 2025', numero_rate: 1, metodo_distribuzione: 'prima_rata', totale: 5000 });
         const el = pagina!.get('#metodo-distribuzione-saldi').element.closest('.v-select')!;
         expect(await apriMenu(el)).toEqual(['Crea rata separata (Rata 0 - Consigliata)', 'Somma alla prima rata', 'Spalma su tutte le rate']);
+        await pagina!.get('[data-testid="aiuto-metodo-distribuzione"]').trigger('click');
+        await vi.waitFor(() => {
+            expect(testi(document.body.querySelectorAll('[data-testid="suggerimento"] strong'))).toEqual(['Crea rata separata (Rata 0)', 'Somma alla prima rata', 'Spalma su tutte le rate']);
+        });
+    });
+
+    const sorgente = (file: string) => readFileSync(resolve(process.cwd(), file), 'utf8');
+    test.each(['resources/js/components/guides/PianoRateGuide.vue', 'resources/js/components/guides/SaldiGuide.vue'])('la guida %s usa i nomi dei menu', (file) => {
+        const guida = sorgente(file);
+
+        for (const nome of ['Debiti pregressi', 'Crediti pregressi', 'Rata 0 separata (consigliata)', 'Prima rata', 'Una rata a scelta', 'Tutte le rate in parti uguali',
+            'A esaurimento']) expect(guida).toContain(nome);
+        // Il piano dei soli saldi, con i nomi del suo menu.
+        expect(guida).toContain('«Metodo di distribuzione», con i nomi di prima: «Crea rata separata (Rata 0)», «Somma alla prima rata» e «Spalma su tutte le rate».');
+        expect(guida).not.toMatch(/Sommato alla prima rata|Spalmato su tutte le rate|Aggiungi alla prima rata|Spalma su tutte le rate<\/strong>|Somma alla prima rata<\/strong>/);
     });
 });

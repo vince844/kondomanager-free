@@ -54,7 +54,7 @@ test('di serie l\'interruttore è spento e nessun conto è scelto; il menu ha so
         ->and($portale['conto_corrente_id'])->toBeNull()
         ->and($portale['conti'])->toBe([['value' => (string) $mio->id, 'label' => 'Banca di prova · IT60 X054 2811 1010 0000 0123 456 (predefinito)']])
         ->and($portale['adesso']['spento'])->toBe('Adesso: nessun condòmino di ' . $s['c']->nome . ' vede cifre nel portale.')
-        ->and(ImpostazioniCondominio::delCondominio($s['c']->id)->perIlPortale())->toBe(['mostra_situazione' => false, 'conto_corrente_id' => null]);
+        ->and(ImpostazioniCondominio::delCondominio($s['c']->id)->perIlPortale())->toBe(['mostra_situazione' => false, 'conto_corrente_id' => null, 'usa_credito' => true, 'segnalazioni' => true]);
 });
 
 test('«Salva» accende l\'interruttore e sceglie il conto del condominio, e il cambio resta nel registro delle modifiche', function () {
@@ -65,7 +65,7 @@ test('«Salva» accende l\'interruttore e sceglie il conto del condominio, e il 
         'portale_mostra_situazione' => true, 'portale_conto_corrente_id' => $mio->id,
     ])->assertSessionHasNoErrors();
 
-    expect(ImpostazioniCondominio::delCondominio($s['c']->id)->perIlPortale())->toBe(['mostra_situazione' => true, 'conto_corrente_id' => $mio->id])
+    expect(ImpostazioniCondominio::delCondominio($s['c']->id)->perIlPortale())->toBe(['mostra_situazione' => true, 'conto_corrente_id' => $mio->id, 'usa_credito' => true, 'segnalazioni' => true])
         ->and(collect(DB::table('registro_modifiche')->get())->contains(fn ($r) => str_contains((string) json_encode($r), 'portale_conto_corrente_id')))->toBeTrue();
 });
 

@@ -37,8 +37,7 @@ final class ConguaglioPortatoNelNuovo
             if ($dove === null) {
                 continue;
             }
-            $anno = AperturaDellEsercizio::anno($dove);
-            $frase = 'Conguaglio portato ' . (preg_match('/^\d{4}$/', $anno) === 1 ? 'nel ' . $anno : 'in ' . $anno) . ' il ' . $c->riportata_il->format('d/m/Y');
+            $frase = 'Conguaglio portato ' . AperturaDellEsercizio::detto($dove, 'nel') . ' il ' . $c->riportata_il->format('d/m/Y');
             if ($c->nuovoEsercizio !== null && (int) $dove->id !== (int) $c->nuovoEsercizio->id && $protocollo) {
                 $frase .= ', scrittura ' . $protocollo;
             }

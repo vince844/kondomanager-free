@@ -20,7 +20,8 @@ use Throwable;
  * `testo_formattato` (l'HTML dell'editor detto come testo, con `TestoFormattato::inTesto`: «L'acqua torna domani», non «<p>L&#039;acqua…»),
  * `ora_letta` (un'ora scritta come l'agenda la scrive, «come si legge» a Roma: «15/12/2026 alle 18:30», senza conversione del fuso),
  * `['scelta', [valore => parola]]`, `['chiave', Modello::class, colonna del nome]`; con `@nome` al posto della colonna il nome lo dà il metodo `nome()` del
- * modello (l'assemblea, che non ha una colonna del nome).
+ * modello (l'assemblea, che non ha una colonna del nome); `['parole', Classe::class, 'metodo']`, un valore che solo la sua classe sa dire, dal metodo
+ * statico che riceve il valore grezzo (le regole dei saldi degli anni prima di un piano rate, in JSON: `PianoRate::regolePregressoInParole`).
  */
 final class FormatoDelValore
 {
@@ -43,6 +44,7 @@ final class FormatoDelValore
             return match ($formato[0]) {
                 'scelta' => self::scelta($grezzo, $formato[1]),
                 'chiave' => self::chiave($grezzo, $formato[1], $formato[2] ?? 'nome'),
+                'parole' => self::parole($grezzo, $formato[1], $formato[2]),
                 default => (string) $grezzo,
             };
         }
@@ -96,6 +98,12 @@ final class FormatoDelValore
         }
 
         return (string) $grezzo;
+    }
+
+    /** Il valore detto dal metodo statico della sua classe; senza parole, il testo grezzo. */
+    private static function parole(mixed $grezzo, string $classe, string $metodo): string
+    {
+        return (string) ($classe::$metodo($grezzo) ?? (is_scalar($grezzo) ? $grezzo : json_encode($grezzo, JSON_UNESCAPED_UNICODE)));
     }
 
     /** @param class-string<\Illuminate\Database\Eloquent\Model> $modello */

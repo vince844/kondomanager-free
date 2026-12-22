@@ -37,7 +37,7 @@ beforeEach(function () {
     sl53Amministratore($this);
 });
 
-const SL53F_STRADA = 'Se vanno a Elsa, registra dal Wallet i saldi legati a questo passaggio, sulla stessa gestione: € 60,16 a credito di Ugo e € 60,16 a debito di Elsa. Un saldo legato non occupa il posto di un riporto, e si toglie se annulli il passaggio.';
+const SL53F_STRADA = 'Se vanno a Elsa, registra in «Saldi iniziali» i saldi legati a questo passaggio, sulla stessa gestione: € 60,16 a credito di Ugo e € 60,16 a debito di Elsa. Un saldo legato non occupa il posto di un riporto, e si toglie se annulli il passaggio.';
 
 it('con il riporto di Ugo il pannello della vendita indica il Wallet con i saldi legati, e il registro dice la strada legata', function () {
     $s = sl53Scenario($this, ['Ugo' => 12345]);
@@ -69,7 +69,7 @@ it('la fine di un conduttore: anche con il riporto di Ugo la fermata indica il W
     $fine = b51aRegistraFine($this, $s, 'Luca', '2026-04-18');
     $frasi = b51aFrasiConCifra($a, '€ 268,20');
 
-    expect(collect($frasi)->contains(fn (string $t) => str_contains($t, 'registra dal Wallet i saldi legati a questo passaggio, sulla stessa gestione: € 268,20 a credito di Ugo e € 268,20 a debito di Elsa')))->toBeTrue(implode(' | ', $frasi))
+    expect(collect($frasi)->contains(fn (string $t) => str_contains($t, 'registra in «Saldi iniziali» i saldi legati a questo passaggio, sulla stessa gestione: € 268,20 a credito di Ugo e € 268,20 a debito di Elsa')))->toBeTrue(implode(' | ', $frasi))
         ->and(collect($frasi)->contains(fn (string $t) => str_contains($t, 'fra le parti')))->toBeFalse(implode(' | ', $frasi))
         ->and(b51aRegistro($fine)['fermata_dopo_scrivi'][0]['strada'] ?? null)->toBe('legata');
 });
@@ -110,7 +110,7 @@ it('coinquilino che resta, con il saldo di Ines: il resto della regola del piano
     $frasi = fclFrasi($a);
     $r = $a['rate']['resto_del_piano'][0] ?? [];
 
-    expect(str_contains($frasi, 'registra dal Wallet i saldi legati a questo passaggio, sulla gestione Ordinaria 2026: € 11,99 a credito di Ines e € 11,99 a debito di Ugo'))->toBeTrue($frasi)
+    expect(str_contains($frasi, 'registra in «Saldi iniziali» i saldi legati a questo passaggio, sulla gestione Ordinaria 2026: € 11,99 a credito di Ines e € 11,99 a debito di Ugo'))->toBeTrue($frasi)
         ->and(str_contains($frasi, 'fra le parti: Ines ha già un saldo'))->toBeFalse($frasi)
         ->and(str_contains($frasi, 'il programma non ne registra un secondo'))->toBeFalse($frasi)
         ->and($r['wallet'] ?? null)->toBeTrue()
@@ -121,8 +121,8 @@ it('lo storico del coinquilino: un registro nuovo dice la strada dei saldi legat
     $nuovo = ['persona' => 'Ines', 'cifra' => 9074, 'gestione' => 'Ordinaria 2026', 'unita' => 'Interno 1', 'restano' => ['Dora'], 'al_posto' => ['Ugo'], 'wallet' => true, 'strada' => 'legata'];
     $diPrima = ['persona' => 'Ines', 'cifra' => 9074, 'gestione' => 'Ordinaria 2026', 'unita' => 'Interno 1', 'restano' => ['Dora'], 'al_posto' => ['Ugo'], 'wallet' => true, 'con_un_saldo' => []];
 
-    expect(FermataDopoScrivi::fraseStoricoCoinquilino($nuovo))->toContain('la strada indicata erano i saldi dal Wallet legati a questo passaggio, sulla stessa gestione: una riga a credito di Ines e una a debito di chi li pagava')
-        ->and(FermataDopoScrivi::fraseStoricoCoinquilino($diPrima))->toContain('la strada indicata era il saldo manuale dal Wallet sulla stessa gestione: una riga a credito di Ines e una a debito di chi li pagava');
+    expect(FermataDopoScrivi::fraseStoricoCoinquilino($nuovo))->toContain('la strada indicata erano i saldi legati a questo passaggio, in «Saldi iniziali», sulla stessa gestione: una riga a credito di Ines e una a debito di chi li pagava')
+        ->and(FermataDopoScrivi::fraseStoricoCoinquilino($diPrima))->toContain('la strada indicata era il saldo manuale in «Saldi iniziali», sulla stessa gestione: una riga a credito di Ines e una a debito di chi li pagava');
 });
 
 /** Il caso INT fino alla vendita del 1/10 (fermata € 90,74 verso Elsa a carico di Ugo), senza l'inizio di Luca. */
@@ -148,7 +148,7 @@ it('l\'inizio di Luca che riduce la fermata dice quanto sommano i saldi legati a
     $a = fds50Anteprima($this, $s, fds50ModuloInizio($s, 'Luca', '2026-11-01'));
     $testo = implode(' | ', fds50Testi($a));
 
-    expect(str_contains($testo, 'I saldi del Wallet legati alla vendita del 1 ottobre 2026 sommano oggi € 90,74 a credito di Ugo e € 90,74 a debito di Elsa; la parte che resta è € 30,58 a credito di Ugo e € 30,58 a debito di Elsa. Il programma non li cambia: correggi dal Wallet i saldi che si modificano.'))->toBeTrue($testo)
+    expect(str_contains($testo, 'I saldi legati alla vendita del 1 ottobre 2026 sommano oggi € 90,74 a credito di Ugo e € 90,74 a debito di Elsa; la parte che resta è € 30,58 a credito di Ugo e € 30,58 a debito di Elsa. Il programma non li cambia: correggi in «Saldi iniziali» i saldi che si modificano.'))->toBeTrue($testo)
         ->and(str_contains($testo, 'correggilo: il programma non lo toglie'))->toBeFalse($testo);
 });
 
@@ -159,7 +159,7 @@ it('senza righe legate e con il registro nuovo la frase della fermata ridotta no
     $testi = fds50Testi($a);
 
     expect($a['rate']['fermate_ridotte'] ?? [])->not->toBe([])
-        ->and(collect($testi)->contains(fn (string $t) => str_contains($t, 'hai registrato il saldo dal Wallet')))->toBeFalse(implode(' | ', fds50Con($a, '90,74')));
+        ->and(collect($testi)->contains(fn (string $t) => str_contains($t, 'hai registrato il saldo in «Saldi iniziali»')))->toBeFalse(implode(' | ', fds50Con($a, '90,74')));
 });
 
 it('le frasi della 31.11 (quote senza composizione con un saldo assorbito) indicano i saldi legati a questo passaggio', function () {
@@ -171,12 +171,12 @@ it('le frasi della 31.11 (quote senza composizione con un saldo assorbito) indic
         'tipologia' => 'proprietario', 'copia_autentica' => true, 'copia_autentica_il' => '2026-05-06', 'estremi_titolo' => 'rep. 9', 'pertinenze' => []]);
     $testo = implode(' | ', fds50Testi($a));
 
-    expect(str_contains($testo, 'se serve un conguaglio, si scrive dal Wallet con saldi legati a questo passaggio, sulla stessa gestione'))->toBeTrue($testo)
-        ->and(str_contains($testo, 'si scrive con un saldo manuale dal Wallet sulla stessa gestione'))->toBeFalse($testo);
+    expect(str_contains($testo, 'se serve un conguaglio, si scrive in «Saldi iniziali» con saldi legati a questo passaggio, sulla stessa gestione'))->toBeTrue($testo)
+        ->and(str_contains($testo, 'si scrive con un saldo manuale in «Saldi iniziali» sulla stessa gestione'))->toBeFalse($testo);
 });
 
 it('la strada del saldo dell\'avviso delle spese negative dice la regola con i saldi legati', function () {
-    expect(AvvisoSpeseNegative::STRADA_DEL_SALDO)->toContain('Il Wallet tiene un saldo per persona, gestione, unità ed esercizio, senza contare quelli scritti da un passaggio né quelli legati a un passaggio: dove la persona ne ha già uno');
+    expect(AvvisoSpeseNegative::STRADA_DEL_SALDO)->toContain('In «Saldi iniziali» c\'è un solo saldo per persona, gestione, unità ed esercizio, senza contare quelli scritti da un passaggio né quelli legati a un passaggio: dove la persona ne ha già uno');
 });
 
 /**
@@ -186,13 +186,13 @@ it('la strada del saldo dell\'avviso delle spese negative dice la regola con i s
  * questo hai registrato un saldo manuale dal Wallet…»), che questa lista non nomina.
  */
 const SL53F_VECCHIE = [
-    'registra un saldo manuale dal Wallet',
+    'registra un saldo manuale in «Saldi iniziali»',
     'il programma non ne registra un secondo',
     'Toglilo dal Wallet',
-    'si scrive con un saldo manuale dal Wallet',
-    'si regola con un saldo manuale dal Wallet',
-    'se serve, con un saldo manuale dal Wallet',
-    'la strada: un saldo manuale dal Wallet',
+    'si scrive con un saldo manuale in «Saldi iniziali»',
+    'si regola con un saldo manuale in «Saldi iniziali»',
+    'se serve, con un saldo manuale in «Saldi iniziali»',
+    'la strada: un saldo manuale in «Saldi iniziali»',
 ];
 
 it('nessuna frase dei servizi e delle azioni dei passaggi indica più la strada a mano senza il legame', function () {
@@ -217,7 +217,7 @@ it('nessuna frase dei servizi e delle azioni dei passaggi indica più la strada 
 it('controprova — la lettura delle stringhe trova la frase vecchia in un file costruito apposta, e non quella al condizionale dei registri di prima', function () {
     $base = tempnam(sys_get_temp_dir(), 'sl53f');
     $file = $base . '.php';
-    file_put_contents($file, "<?php\n\$a = 'Se vanno a Elsa, registra un saldo manuale dal Wallet sulla stessa gestione';\n\$b = 'se per questo hai registrato un saldo manuale dal Wallet (€ 1,00), rivedilo';\n");
+    file_put_contents($file, "<?php\n\$a = 'Se vanno a Elsa, registra un saldo manuale in «Saldi iniziali» sulla stessa gestione';\n\$b = 'se per questo hai registrato un saldo manuale in «Saldi iniziali» (€ 1,00), rivedilo';\n");
     $stringhe = [];
     foreach (token_get_all(file_get_contents($file)) as $token) {
         if (is_array($token) && $token[0] === T_CONSTANT_ENCAPSED_STRING) {

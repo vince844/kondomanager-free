@@ -32,6 +32,9 @@ const props = defineProps<{
     oggi: string;
 }>();
 
+/** Le frasi sui file che non sono stati aggiunti (Coda 1238): qui, perché restano anche quando con gli altri i posti sono finiti. */
+const rifiutati = ref<string[]>([]);
+
 const fileDaEliminare = ref<FotoDellaSegnalazione | null>(null);
 const eliminazioneInCorso = ref(false);
 
@@ -208,8 +211,11 @@ function confermaEliminaFile(): void {
         <p v-if="foto.length === 0" data-campo="nessun-file" class="px-[18px] pt-3.5 text-[13px] text-muted-foreground">
             {{ trans('portale.segnalazioni.scheda.nessun_file') }}
         </p>
-        <div v-if="aggiungiFoto" :class="['px-[18px] py-3', foto.length > 0 ? 'border-t border-border/60' : '']">
-            <AggiungiFoto :aggiungi-foto="aggiungiFoto" />
+        <div v-if="aggiungiFoto || rifiutati.length > 0" :class="['px-[18px] py-3', foto.length > 0 ? 'border-t border-border/60' : '']">
+            <AggiungiFoto v-if="aggiungiFoto" :aggiungi-foto="aggiungiFoto" @rifiutati="rifiutati = $event" />
+            <div role="alert" :class="aggiungiFoto && rifiutati.length > 0 ? 'mt-2' : ''">
+                <p v-for="(frase, i) in rifiutati" :key="i" data-errore="file" class="text-xs wrap-anywhere text-destructive tabular-nums not-first:mt-1">{{ frase }}</p>
+            </div>
         </div>
 
         <VisoreDelleFoto v-model:indice="fotoAperta" :foto="immagini" />

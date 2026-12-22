@@ -83,6 +83,7 @@ const GDR_ECCEZIONI = [
     'app/Services/Gestionale/Inbox/CompitoDellaSegnalazione.php::sincronizza' => [1, 'il programma tiene il compito della segnalazione (decisione 547 (2))'],
     'app/Services/Gestionale/Inbox/CompitoDellErrore.php::avvisato' => [1, 'il programma aggiunge il condominio di chi avvisa di nuovo al compito dell\'errore avvisato (decisione 547 (2))'],
     'app/Http/Controllers/Eventi/Utenti/PaymentReportingController.php::__invoke' => [1, 'il compito nasce dal programma alla segnalazione del condòmino (decisione 547 (2))'],
+    'app/Http/Controllers/Portale/BonificoDelPortaleController.php::compito' => [1, 'il compito nasce dal programma alla segnalazione del condòmino (decisione 547 (2))'],
     'app/Http/Controllers/Eventi/Utenti/EventoController.php::store' => [1, 'decisione di Vincenzo del 19/11: l\'agenda personale del condòmino non entra nel registro (decisione 555)'],
     'app/Http/Controllers/Eventi/Utenti/EventoController.php::destroy' => [1, 'decisione di Vincenzo del 19/11: l\'agenda personale del condòmino non entra nel registro (decisione 555)'],
     'app/Services/Allegati/AllegatoService.php::completaPuliziaPerCondominio' => [1, 'gli allegati tolti con l\'elemento (decisione 547 (2), rischio 12)'],

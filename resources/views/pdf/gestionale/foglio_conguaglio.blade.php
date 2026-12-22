@@ -166,6 +166,9 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
         @if((int) ($u['b']['coppie'] ?? 0) + (int) ($u['b']['regolato'] ?? 0) !== 0)
             <tr class="di"><td class="ri" colspan="3">di cui la parte del passaggio dell'unità</td><td class="n">{{ $euro((int) $u['b']['coppie'] + (int) $u['b']['regolato']) }}</td></tr>
         @endif
+        @if((int) ($u['b']['agli_eredi'] ?? 0) !== 0)
+            <tr class="di"><td class="ri" colspan="3">di cui il conguaglio del defunto, passato agli eredi</td><td class="n">{{ $euro((int) $u['b']['agli_eredi']) }}</td></tr>
+        @endif
         @if((int) ($u['b']['gia_versato_persona'] ?? 0) !== 0)
             <tr class="di"><td class="ri" colspan="3">di cui già versato prima delle rate</td><td class="n">{{ $euro((int) $u['b']['gia_versato_persona']) }}</td></tr>
         @endif

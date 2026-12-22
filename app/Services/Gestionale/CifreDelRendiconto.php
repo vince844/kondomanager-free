@@ -221,7 +221,9 @@ final class CifreDelRendiconto
                         // versione approvata, mai dalla lettura di oggi. Le versioni di prima non le hanno, e il confronto non le guarda.
                         'personali_righe' => self::vociPersonali($x['personali']['righe'] ?? []), 'personali_chieste' => self::vociPersonali($x['personali']['chieste'] ?? []),
                         'b' => ['quote' => (int) ($b['quote'] ?? 0), 'di_cui_non_emesse' => (int) ($b['di_cui_non_emesse'] ?? 0), 'coppie' => (int) ($b['coppie'] ?? 0),
-                            'regolato' => (int) ($b['regolato'] ?? 0), 'gia_versato_persona' => (int) ($b['gia_versato_persona'] ?? 0), 'totale' => $b['totale'] ?? null],
+                            'regolato' => (int) ($b['regolato'] ?? 0), 'gia_versato_persona' => (int) ($b['gia_versato_persona'] ?? 0), 'totale' => $b['totale'] ?? null]
+                            // Il conguaglio del defunto passato agli eredi: solo dove c'è, perché le versioni di prima restino uguali.
+                            + (($b['agli_eredi'] ?? 0) !== 0 ? ['agli_eredi' => (int) $b['agli_eredi']] : []),
                         'conguaglio' => $x['conguaglio'], 'posizione' => (int) $x['posizione'], 'fuori_dalle_rate' => (int) $x['fuori_dalle_rate'], 'saldo' => $x['saldo'],
                         'non_disponibile' => $x['non_disponibile'],
                         'gia_versato_non_usato' => ['questo_esercizio' => (int) $x['gia_versato_non_usato']['questo_esercizio'],

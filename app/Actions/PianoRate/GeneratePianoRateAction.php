@@ -824,7 +824,7 @@ class GeneratePianoRateAction
 
         if ($pianoRate->tipo !== 'straordinario' && ! $this->haVociDaRipartire($pianoRate, $gestione)) {
             throw new \RuntimeException('Impossibile generare il piano rate: la gestione «' . $gestione->nome . '» non ha voci da ripartire né saldi da incassare. '
-                . 'Scrivi le voci nel piano dei conti della gestione, o i saldi iniziali nella pagina dei saldi.');
+                . 'Scrivi le voci nel piano dei conti della gestione, o i saldi in «Saldi iniziali».');
         }
 
         // Le quote non assegnate dicono già quale voce, tabella o unità manca: il rifiuto le nomina, con la pagina dove si corregge, invece delle tre cause.

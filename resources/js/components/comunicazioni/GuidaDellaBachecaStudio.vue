@@ -47,7 +47,7 @@ defineEmits<{
                             <ul class="space-y-2.5">
                                 <li class="flex gap-2">
                                     <ChevronRight class="mt-0.5 h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400" aria-hidden="true" />
-                                    <span><strong>Pubblicata:</strong> visibile in bacheca ai destinatari; le notifiche email sono già state inviate.</span>
+                                    <span><strong>Pubblicata:</strong> visibile in bacheca ai destinatari; le email dell'avviso sono partite a chi lo riceve.</span>
                                 </li>
                                 <li class="flex gap-2">
                                     <ChevronRight class="mt-0.5 h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400" aria-hidden="true" />

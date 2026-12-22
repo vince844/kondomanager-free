@@ -7,24 +7,24 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 import { computed, reactive, ref, toRef, watch } from 'vue';
 import { Head, Link, useRemember } from '@inertiajs/vue3';
 import { trans, transChoice } from 'laravel-vue-i18n';
-import { ArrowRight, BookOpen, CalendarClock, CheckCircle2, ChevronDown, ChevronRight, ChevronUp, Clock, EyeOff, Folders, Mail, MapPin, Megaphone, Plus, Tags, Wallet } from 'lucide-vue-next';
+import { ArrowRight, BookOpen, CalendarClock, ChevronRight, Clock, EyeOff, Folders, Mail, MapPin, Megaphone, Plus, Tags, Wallet } from 'lucide-vue-next';
 import EventDetailsDialog from '@/components/eventi/EventDetailsDialog.vue';
 import ImportoEuro from '@/components/portale/ImportoEuro.vue';
-import CardDaFare from '@/components/portale/casa/CardDaFare.vue';
 import CassettoDellOrdineDelGiorno from '@/components/portale/casa/CassettoDellOrdineDelGiorno.vue';
+import CoseDaFare from '@/components/portale/casa/CoseDaFare.vue';
 import GuidaDellaCasa from '@/components/portale/casa/GuidaDellaCasa.vue';
 import LinguetteDellaCasa from '@/components/portale/casa/LinguetteDellaCasa.vue';
 import LegendaDelleRate from '@/components/portale/casa/LegendaDelleRate.vue';
 import LineaDelleRate from '@/components/portale/casa/LineaDelleRate.vue';
 import RigaDellaScheda from '@/components/portale/casa/RigaDellaScheda.vue';
 import MenuDelPalazzo from '@/components/portale/casa/MenuDelPalazzo.vue';
+import NienteDaFare from '@/components/portale/casa/NienteDaFare.vue';
 import VuotoNellaScheda from '@/components/portale/VuotoNellaScheda.vue';
 import { Badge } from '@/components/ui/badge';
 import AvvisoDelPortale from '@/components/portale/telaio/AvvisoDelPortale.vue';
 import PortaleLayout from '@/layouts/PortaleLayout.vue';
 import {
     allegatiDellaComunicazione,
-    altre,
     anteprimaPuntiAssemblea,
     classiDelBadge,
     dettaglioSenzaDataIniziale,
@@ -32,7 +32,6 @@ import {
     type LinguettaDellaCasa,
     linguettaIniziale,
     linguetteVisibili,
-    primeTre,
     promemoriaDaFare,
     tonoDellaComunicazione,
     tonoDellaSegnalazione,
@@ -49,7 +48,6 @@ const props = defineProps<PaginaCasa>();
 const guidaAperta = ref(false);
 /** Il cassetto con tutto l'ordine del giorno, da «+ altri N punti» (decisione 1543). */
 const ordineDelGiornoAperto = ref(false);
-const mostraTutte = ref(false);
 const promemoriaIdAperto = ref<number | null>(null);
 const finestraRataAperta = ref(false);
 
@@ -75,12 +73,6 @@ function primaMaiuscola(testo: string | null): string | null {
 
     return testo.charAt(0).toUpperCase() + testo.slice(1);
 }
-
-const primeTreDaFare = computed(() => primeTre(props.da_fare));
-const altreDaFare = computed(() => altre(props.da_fare));
-const daFareVisibili = computed(() =>
-    mostraTutte.value ? [...primeTreDaFare.value, ...altreDaFare.value] : primeTreDaFare.value,
-);
 
 // La scheda in basso (tappa 14, Casa G): si apre sulla prima linguetta che ha un numero, con tutti a zero sulla «Bacheca» (scelta D2).
 // La linguetta aperta sta nella cronologia del browser (`useRemember` di Inertia, decisione 1531): tornando indietro da una comunicazione
@@ -217,34 +209,9 @@ function giornoCorto(data: string | null | undefined): string {
                     </div>
                 </div>
 
-                <div v-if="da_fare.length > 0" class="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-                    <CardDaFare
-                        v-for="cosa in daFareVisibili"
-                        :key="cosa.id"
-                        :cosa="cosa"
-                        @promemoria="apriPromemoria"
-                    />
-                </div>
-
-                <div v-else data-campo="niente-da-fare" class="flex rounded-xl border border-border bg-card">
-                    <VuotoNellaScheda
-                        :icona="CheckCircle2"
-                        :titolo="trans('portale.casa.da_fare.niente_adesso')"
-                        :testo="trans(testoNienteDaFare)"
-                    />
-                </div>
-                <!-- Con più di tre cose, le altre si aprono qui sotto, come le rate di «Da pagare adesso» (decisione 1534, variante A). -->
-                <button
-                    v-if="altreDaFare.length > 0"
-                    type="button"
-                    data-azione="mostra-tutte"
-                    :aria-expanded="mostraTutte ? 'true' : 'false'"
-                    class="mt-3 flex h-9 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-neutral-300 bg-card text-[13px] font-medium text-muted-foreground shadow-2xs transition-colors hover:bg-muted/40 hover:text-foreground dark:border-neutral-700 dark:bg-neutral-800 dark:hover:bg-neutral-700"
-                    @click="mostraTutte = !mostraTutte"
-                >
-                    {{ mostraTutte ? trans('portale.casa.da_fare.mostra_meno') : transChoice('portale.casa.da_fare.altre', altreDaFare.length) }}
-                    <component :is="mostraTutte ? ChevronUp : ChevronDown" class="size-3.5" aria-hidden="true" />
-                </button>
+                <!-- Il biglietto (decisione 1658): il bonifico nella parte scura, le altre cose in righe accanto; con più di tre, «Mostra le altre». -->
+                <CoseDaFare v-if="da_fare.length > 0" :cose="da_fare" @promemoria="apriPromemoria" />
+                <NienteDaFare v-else :testo="testoNienteDaFare" />
             </section>
 
 
@@ -300,7 +267,8 @@ function giornoCorto(data: string | null | undefined): string {
                         </Badge>
                     </div>
 
-                    <div class="flex-1 px-[18px] py-3.5">
+                    <!-- Il vuoto ha già il suo margine: qui niente, come nelle altre schede. -->
+                    <div :class="['flex-1', situazione.disponibile && situazione.riepilogo ? 'px-[18px] py-3.5' : 'flex']">
                         <div v-if="situazione.disponibile && situazione.riepilogo">
                             <div
                                 :class="[
@@ -330,89 +298,81 @@ function giornoCorto(data: string | null | undefined): string {
                                     </div>
                                 </div>
 
-                                <div
-                                    data-fatti
-                                    :class="[
-                                        'grid gap-y-2.5 lg:w-fit lg:shrink-0',
-                                        quantiFattiSituazione === 3
-                                            ? 'grid-cols-2 sm:grid-cols-3'
-                                            : quantiFattiSituazione === 2
-                                              ? 'grid-cols-2'
-                                              : 'grid-cols-1',
-                                    ]"
-                                >
+                                <!-- Sotto il computer i fatti vanno a capo quando non ci stanno (Coda 1212: «Scaduta dal 05/01 · € 50,00» toccava il credito).
+                                     Ognuno ha il suo filetto a sinistra; quello del primo di ogni riga sta fuori dal bordo e non si vede. -->
+                                <div class="overflow-hidden lg:w-fit lg:shrink-0">
                                     <div
-                                        data-campo="prossima-rata"
+                                        data-fatti
                                         :class="[
-                                            'min-w-0 py-0.5',
-                                            quantiFattiSituazione > 1 ? 'pr-4 sm:pr-5' : '',
+                                            '-ml-[17px] flex flex-wrap gap-y-2.5 lg:grid',
+                                            quantiFattiSituazione === 3 ? 'lg:grid-cols-[auto_auto_auto]' : 'lg:grid-cols-2',
                                         ]"
                                     >
-                                        <div class="text-xs whitespace-nowrap text-muted-foreground">
-                                            {{ trans('portale.casa.situazione.prossima_rata') }}
-                                        </div>
                                         <div
-                                            v-if="!situazione.riepilogo.prossima_rata"
-                                            class="mt-0.5 text-sm font-medium whitespace-nowrap text-muted-foreground"
+                                            data-campo="prossima-rata"
+                                            class="grow border-l border-border/60 py-0.5 pr-5 pl-4"
                                         >
-                                            {{ trans('portale.riepilogo.nessuna_rata') }}
+                                            <div class="text-xs whitespace-nowrap text-muted-foreground">
+                                                {{ trans('portale.casa.situazione.prossima_rata') }}
+                                            </div>
+                                            <div
+                                                v-if="!situazione.riepilogo.prossima_rata"
+                                                class="mt-0.5 text-sm font-medium whitespace-nowrap text-muted-foreground"
+                                            >
+                                                {{ trans('portale.riepilogo.nessuna_rata') }}
+                                            </div>
+                                            <div
+                                                v-else-if="!situazione.riepilogo.prossima_rata.emessa"
+                                                class="mt-0.5 text-sm font-medium whitespace-nowrap text-muted-foreground"
+                                            >
+                                                {{ trans('portale.riepilogo.non_ancora_richiesta') }}
+                                            </div>
+                                            <div v-else class="mt-0.5 text-sm font-semibold whitespace-nowrap text-foreground tabular-nums">
+                                                <template v-if="situazione.riepilogo.prossima_rata.scadenza">
+                                                    {{
+                                                        situazione.riepilogo.prossima_rata.scaduta
+                                                            ? trans('portale.riepilogo.scaduta_dal', {
+                                                                  giorno: giornoCorto(situazione.riepilogo.prossima_rata.scadenza),
+                                                              })
+                                                            : giornoCorto(situazione.riepilogo.prossima_rata.scadenza)
+                                                    }}
+                                                    ·
+                                                </template>
+                                                <ImportoEuro :centesimi="situazione.riepilogo.prossima_rata.importo" />
+                                            </div>
                                         </div>
-                                        <div
-                                            v-else-if="!situazione.riepilogo.prossima_rata.emessa"
-                                            class="mt-0.5 text-sm font-medium whitespace-nowrap text-muted-foreground"
-                                        >
-                                            {{ trans('portale.riepilogo.non_ancora_richiesta') }}
-                                        </div>
-                                        <div v-else class="mt-0.5 text-sm font-semibold whitespace-nowrap text-foreground tabular-nums">
-                                            <template v-if="situazione.riepilogo.prossima_rata.scadenza">
-                                                {{
-                                                    situazione.riepilogo.prossima_rata.scaduta
-                                                        ? trans('portale.riepilogo.scaduta_dal', {
-                                                              giorno: giornoCorto(situazione.riepilogo.prossima_rata.scadenza),
-                                                          })
-                                                        : giornoCorto(situazione.riepilogo.prossima_rata.scadenza)
-                                                }}
-                                                ·
-                                            </template>
-                                            <ImportoEuro :centesimi="situazione.riepilogo.prossima_rata.importo" />
-                                        </div>
-                                    </div>
 
-                                    <div
-                                        v-if="ultimo_versamento"
-                                        data-campo="ultimo-versamento"
-                                        class="min-w-0 border-l border-border/60 py-0.5 pl-4 sm:pr-5 sm:pl-5"
-                                    >
-                                        <div class="text-xs whitespace-nowrap text-muted-foreground">
-                                            {{ trans('portale.casa.situazione.ultimo_versamento') }}
-                                        </div>
-                                        <div class="mt-0.5 text-sm font-semibold whitespace-nowrap text-foreground tabular-nums">
-                                            {{ giornoCorto(ultimo_versamento.giorno) }} ·
-                                            <ImportoEuro :centesimi="ultimo_versamento.importo" />
-                                        </div>
-                                    </div>
-
-                                    <div
-                                        data-campo="credito"
-                                        :class="[
-                                            'min-w-0 py-0.5',
-                                            ultimo_versamento
-                                                ? 'sm:border-l sm:border-border/60 sm:pl-5'
-                                                : 'border-l border-border/60 pl-4 sm:pl-5',
-                                        ]"
-                                    >
-                                        <div class="text-xs whitespace-nowrap text-muted-foreground">
-                                            {{ trans('portale.casa.situazione.credito') }}
-                                        </div>
                                         <div
-                                            :class="[
-                                                'mt-0.5 text-sm font-semibold whitespace-nowrap tabular-nums',
-                                                situazione.riepilogo.credito === 0
-                                                    ? 'text-muted-foreground'
-                                                    : 'text-foreground',
-                                            ]"
+                                            v-if="ultimo_versamento"
+                                            data-campo="ultimo-versamento"
+                                            class="grow border-l border-border/60 py-0.5 pr-5 pl-4 lg:pl-5"
                                         >
-                                            <ImportoEuro :centesimi="situazione.riepilogo.credito" />
+                                            <div class="text-xs whitespace-nowrap text-muted-foreground">
+                                                {{ trans('portale.casa.situazione.ultimo_versamento') }}
+                                            </div>
+                                            <div class="mt-0.5 text-sm font-semibold whitespace-nowrap text-foreground tabular-nums">
+                                                {{ giornoCorto(ultimo_versamento.giorno) }} ·
+                                                <ImportoEuro :centesimi="ultimo_versamento.importo" />
+                                            </div>
+                                        </div>
+
+                                        <div
+                                            data-campo="credito"
+                                            class="grow border-l border-border/60 py-0.5 pl-4 lg:pl-5"
+                                        >
+                                            <div class="text-xs whitespace-nowrap text-muted-foreground">
+                                                {{ trans('portale.casa.situazione.credito') }}
+                                            </div>
+                                            <div
+                                                :class="[
+                                                    'mt-0.5 text-sm font-semibold whitespace-nowrap tabular-nums',
+                                                    situazione.riepilogo.credito === 0
+                                                        ? 'text-muted-foreground'
+                                                        : 'text-foreground',
+                                                ]"
+                                            >
+                                                <ImportoEuro :centesimi="situazione.riepilogo.credito" />
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
@@ -428,20 +388,13 @@ function giornoCorto(data: string | null | undefined): string {
                             />
                         </div>
 
-                        <div
+                        <!-- Lo stesso vuoto delle altre schede e della pagina della posizione (decisioni 1532 e 1673). -->
+                        <VuotoNellaScheda
                             v-else-if="situazione.motivo"
-                            class="flex h-full min-h-[132px] flex-col items-center justify-center px-4 py-6 text-center"
-                        >
-                            <div
-                                class="mb-2.5 flex size-10 items-center justify-center rounded-full border border-border bg-muted text-muted-foreground"
-                            >
-                                <EyeOff v-if="situazione.motivo === 'spenta'" class="size-4" />
-                                <Wallet v-else class="size-4" />
-                            </div>
-                            <p class="max-w-md text-sm font-medium text-foreground">
-                                {{ trans(chiaveDelMotivo(situazione.motivo)) }}
-                            </p>
-                        </div>
+                            :icona="situazione.motivo === 'spenta' ? EyeOff : Wallet"
+                            :titolo="trans(`portale.non_disponibile.titoli.${situazione.motivo}`)"
+                            :testo="trans(chiaveDelMotivo(situazione.motivo))"
+                        />
                     </div>
 
                     <div

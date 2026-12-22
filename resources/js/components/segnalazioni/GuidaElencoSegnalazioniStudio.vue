@@ -55,6 +55,10 @@ defineEmits<{
                                 </li>
                                 <li class="flex gap-2">
                                     <ChevronRight class="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                                    <span><strong>Dove:</strong> nel piede di ogni riga, dopo il condominio, c’è la parte del palazzo scelta da chi l’ha mandata: «Il portone non chiude» di Lucia Bianchi dice «Ingresso». Con «Altro» c’è anche il posto scritto a parole, come «Altro: locale caldaia». Senza «Dove» non compare niente.</span>
+                                </li>
+                                <li class="flex gap-2">
+                                    <ChevronRight class="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                                     <span><strong>Seguita da e Solo private:</strong> la tendina «Seguita da» filtra le pratiche assegnate a te, quelle senza referente o quelle di un collaboratore; «Solo private» si combina con gli altri filtri.</span>
                                 </li>
                             </ul>
@@ -102,7 +106,7 @@ defineEmits<{
                                 </li>
                                 <li class="flex gap-2">
                                     <ChevronRight class="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                                    <span><strong>Approva:</strong> c'è se almeno una è da approvare; chi l'ha mandata riceve l'avviso, come dalla scheda.</span>
+                                    <span><strong>Approva:</strong> c'è se almeno una è da approvare; chi l'ha mandata riceve l'email, se ha acceso l'avviso, come dalla scheda.</span>
                                 </li>
                                 <li class="flex gap-2">
                                     <ChevronRight class="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />

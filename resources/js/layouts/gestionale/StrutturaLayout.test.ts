@@ -30,7 +30,7 @@ const Layout = (await import('./StrutturaLayout.vue')).default;
 describe('le schede del condominio', () => {
     test('«Impostazioni» in fondo, con l\'icona e l\'indirizzo del condominio', () => {
         const voci = shallowMount(Layout).findComponent({ name: 'NavSezione' }).props('items') as Array<{ title: string; href: string; icon?: unknown }>;
-        expect(voci.map((v) => v.title)).toEqual(['Dettagli', 'Palazzine', 'Scale', 'Risorse e fondi', 'Saldi Iniziali', 'Già versato', 'Recupero dei crediti', 'Impostazioni']);
+        expect(voci.map((v) => v.title)).toEqual(['Dettagli', 'Palazzine', 'Scale', 'Risorse e fondi', 'Saldi iniziali', 'Già versato', 'Recupero dei crediti', 'Impostazioni']);
         expect(voci.at(-1)!.href).toBe('/admin/gestionale/16/impostazioni');
         expect(voci.every((v) => !!v.icon)).toBe(true);
     });

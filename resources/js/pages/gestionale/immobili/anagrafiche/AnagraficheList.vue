@@ -34,6 +34,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { usePermission } from "@/composables/permissions";
 import { UsersRound, ArrowRightLeft, PieChart, UserPlus, List, History, CalendarCheck, ChevronDown, Home, KeyRound, KeySquare, Landmark, CheckCircle2, Scale, ContactRound, Printer, ScrollText, TriangleAlert } from 'lucide-vue-next';
 import type { BreadcrumbItem } from '@/types';
+import { conteggioStorico } from '@/lib/gestionale/passaggi/conteggioStorico';
 import type { Flash } from '@/types/flash';
 import type { Building } from '@/types/buildings';
 import type { Immobile } from '@/types/gestionale/immobili';
@@ -464,7 +465,7 @@ function urlPassaggio(tipo: TipoPassaggio) {
               title="Chi ha avuto questa unità"
             >
               <History class="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
-              <span>Storico<template v-if="storico.passaggi"> · {{ storico.passaggi }} {{ storico.passaggi === 1 ? 'passaggio' : 'passaggi' }}</template></span>
+              <span>Storico{{ conteggioStorico(storico) }}</span>
             </button>
           </div>
 

@@ -15,6 +15,7 @@ import {
     FileText,
     Lock,
     LockOpen,
+    MapPin,
     MessageSquare,
     MoreHorizontal,
     ShieldCheck,
@@ -90,6 +91,7 @@ const dataCalendario = computed(() =>
 );
 const estratto = computed(() => estrattoSegnalazione(props.segnalazione.description));
 const condominio = computed(() => nomeCondominioSegnalazione(props.segnalazione));
+const doveParola = computed(() => props.segnalazione.dove_parola || null);
 const persone = computed(() => nomiPersoneCoinvolte(props.segnalazione));
 const autore = computed(() => nomeAutoreSegnalazione(props.segnalazione));
 
@@ -372,6 +374,14 @@ function eliminaSegnalazione(): void {
                         <span class="max-w-[195px] truncate">{{ condominio }}</span>
                     </BadgeElenco>
 
+                    <!-- «Dove» (Coda 1179): la parte del palazzo scelta da chi l'ha mandata, subito dopo il condominio; senza «Dove» non c'è niente -->
+                    <span v-if="doveParola" data-dove class="inline-flex min-w-0 items-center gap-1">
+                        <MapPin class="size-3 shrink-0" aria-hidden="true" />
+                        <!-- Decisione 1608: un testo lungo di «Altro» si taglia come il badge del condominio, intero passandoci sopra -->
+                        <span data-dove-testo class="max-w-[220px] truncate" :title="doveParola">{{ doveParola }}</span>
+                    </span>
+                    <span v-if="doveParola && persone.length > 0" data-dopo-dove aria-hidden="true">·</span>
+
                     <button
                         v-if="persone.length > 0"
                         type="button"
@@ -601,6 +611,11 @@ function eliminaSegnalazione(): void {
                                 <span class="max-w-[175px] truncate">{{ condominio }}</span>
                             </BadgeElenco>
                         </dd>
+                    </div>
+
+                    <div v-if="doveParola" data-dove-mobile class="flex items-center justify-between gap-3">
+                        <dt class="shrink-0 text-muted-foreground">Dove</dt>
+                        <dd class="truncate font-medium text-foreground/85" :title="doveParola">{{ doveParola }}</dd>
                     </div>
 
                     <div v-if="persone.length > 0" class="flex items-center justify-between gap-3">

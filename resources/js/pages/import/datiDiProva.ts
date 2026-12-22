@@ -38,7 +38,8 @@ export const STUBS = {
 };
 
 export const aMeta = (altro: Record<string, unknown> = {}) => ({
-    uuid: 'u-a', condominio: 'Condominio Esempio', file_nomi: ['a.xls'], livello_corrente: 'unita', iniziata_il: '08/12/2026 alle 18:20', file: 4, posizione: 4, livelli_totali: 8, ha_scritto: true, ...altro,
+    uuid: 'u-a', condominio: 'Condominio Esempio', file_nomi: ['a.xls'], livello_corrente: 'unita', iniziata_il: '08/12/2026 alle 18:20', file: 4, posizione: 4, livelli_totali: 8, ha_scritto: true,
+    file_dei_saldi: null, con_scelte: false, riprendi: '/import/u-a/riconoscimento', ...altro,
 });
 export const hub = (altro: Record<string, unknown> = {}) => ({ interrotte: [], formati: ['xls', 'xlsx', 'csv'], dimensione_massima: '25 MB', ...altro });
 
@@ -105,7 +106,7 @@ export const rigaEsito = (livello: string, etichetta: string, altro: Record<stri
 export const SI_ANNULLA = { possibile: true, motivo: null, aiuto: null, impedimenti: {}, conteggi: { condominio: 1, esercizi: 1, soggetti: 31 }, condominio: 'Condominio Esempio' };
 export const esito = (livelli: unknown[] = [rigaEsito('condominio', 'Condominio')], altro: Record<string, unknown> = {}, lotto: Record<string, unknown> = {}) => ({
     lotto: {
-        uuid: 'u-1', stato: 'completato', condominio: 'Condominio Esempio', condominio_id: 1, url_condominio: '/c/1', url_controlli: '/c/1/controlli', url_rapporto: '/import/u-1/rapporto', url_piano_conti: '/c/1/conti', url_saldi: '/c/1/saldi',
+        uuid: 'u-1', riprendi: '/import/u-1/riconoscimento', stato: 'completato', condominio: 'Condominio Esempio', condominio_id: 1, url_condominio: '/c/1', url_controlli: '/c/1/controlli', url_rapporto: '/import/u-1/rapporto', url_piano_conti: '/c/1/conti', url_saldi: '/c/1/saldi',
         riferimento: 'B4DDCE13', completato_at: '09/12/2026 alle 15:42', ...lotto,
     },
     rapporto: { livelli, saldi: { scarto: '€ 0,00', quadra: true } },

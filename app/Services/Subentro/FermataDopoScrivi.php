@@ -1869,7 +1869,7 @@ final class FermataDopoScrivi
             array_map(fn (array $p) => sprintf('%s a %s di %s', MoneyHelper::format(abs($p['cifra'])), $p['cifra'] < 0 ? 'credito' : 'debito', $p['nome']), $x['parti']),
         )), $saldi);
 
-        return sprintf(' Se per %s hai registrato il saldo dal Wallet (%s), correggilo: il programma non lo toglie.', count($saldi) === 1 ? 'quella fermata' : 'quelle fermate', implode('; ', $righe));
+        return sprintf(' Se per %s hai registrato il saldo in «Saldi iniziali» (%s), correggilo: il programma non lo toglie.', count($saldi) === 1 ? 'quella fermata' : 'quelle fermate', implode('; ', $righe));
     }
 
     /** Le chiavi di una fermata che il registro del passaggio conserva: lo storico, l'annullamento e il prospetto le leggono da lì. */
@@ -1907,7 +1907,7 @@ final class FermataDopoScrivi
                     self::elenco((array) $f['resto_del_ripiego']['con']) ?: 'chi era già uscito') : '',
                 match (true) {
                     isset($f['ereditata']) => sprintf(' Con %s una parte, %s, è passata %s.', $f['ereditata']['passaggio'], self::cifraInParole((int) $f['coppia']), FrasiObbligati::a((string) $f['persona'])),
-                    isset($f['regolata']) => sprintf(' Con i saldi del Wallet legati %s una parte, %s, è passata %s.', self::al((string) $f['regolata']['passaggio']), self::cifraInParole((int) $f['coppia']), FrasiObbligati::a((string) $f['persona'])),
+                    isset($f['regolata']) => sprintf(' Con i saldi legati %s una parte, %s, è passata %s.', self::al((string) $f['regolata']['passaggio']), self::cifraInParole((int) $f['coppia']), FrasiObbligati::a((string) $f['persona'])),
                     default => '',
                 },
                 self::data($f['dal']), FrasiObbligati::a(self::elenco($f['verso'])),
@@ -2273,7 +2273,7 @@ final class FermataDopoScrivi
                     $righe->isNotEmpty()
                         ? 'se le parti hanno regolato la differenza fra loro, quell\'accordo va rivisto. ' . self::fattiDeiLegati($righe, [], 'la parte della sua fermata', chiNonLiCambia: 'l\'annullamento del conguaglio',
                             passaggiDellaVoce: self::passaggiIds($f))
-                        : 'se per questo hai registrato un saldo manuale dal Wallet, o le parti hanno regolato la differenza fra loro, rivedilo, perché l\'annullamento non lo toglie.');
+                        : 'se per questo hai registrato un saldo manuale in «Saldi iniziali», o le parti hanno regolato la differenza fra loro, rivedilo, perché l\'annullamento non lo toglie.');
             }
             // Coda 245: un passaggio dopo sullo stesso anello che ha letto questa fine con la regola del piano (la fine di chi restava, il cambio).
             // La sua coppia resta; annullato questo conguaglio, il prospetto dice le cifre del piano di oggi.
@@ -2310,7 +2310,7 @@ final class FermataDopoScrivi
                     FrasiObbligati::gestione($f['gestione'] ?? '?'), $verso,
                     match (true) {
                         $righe->isNotEmpty() => '. ' . self::fattiDeiLegati($righe, [], 'la parte della sua fermata', chiNonLiCambia: 'l\'annullamento del conguaglio'),
-                        ! isset($f['strada']) && ($f['wallet'] ?? true) => sprintf(': se per questo hai registrato un saldo manuale dal Wallet (%s), rivedilo, perché l\'annullamento non lo toglie.', self::rigaDelWallet($f, (string) ($f['persona'] ?? '?'))),
+                        ! isset($f['strada']) && ($f['wallet'] ?? true) => sprintf(': se per questo hai registrato un saldo manuale in «Saldi iniziali» (%s), rivedilo, perché l\'annullamento non lo toglie.', self::rigaDelWallet($f, (string) ($f['persona'] ?? '?'))),
                         default => ': se le parti l\'hanno regolata fra loro, quell\'accordo va rivisto.',
                     });
             }
@@ -2346,7 +2346,7 @@ final class FermataDopoScrivi
                 soggetto: sprintf('a questo passaggio sulla %s%s', FrasiObbligati::gestione($x->gestione?->nome ?? '?'), $piuUnita ? sprintf(' (%s)', $x->immobile?->nome ?? '?') : ''), perche: $parte['perche']);
         })->values()->all();
 
-        return 'Annullato il conguaglio, un saldo del Wallet legato a questo passaggio che lo correggeva conta da solo. ' . implode(' ', $fatti);
+        return 'Annullato il conguaglio, un saldo legato a questo passaggio che lo correggeva conta da solo. ' . implode(' ', $fatti);
     }
 
     /**
@@ -2456,12 +2456,12 @@ final class FermataDopoScrivi
         };
         // Un registro dalla 1.11.0-beta.53: il pannello indicava a tutti i candidati i saldi dal Wallet legati al passaggio.
         if (($f['strada'] ?? null) === self::STRADA_LEGATA) {
-            return $frase . ': ' . $seLiPagava($restanoNomi, $alPosto) . sprintf(', la strada indicata erano i saldi dal Wallet legati a questo passaggio, sulla stessa gestione: una riga a credito di %s e una a debito di %s.',
+            return $frase . ': ' . $seLiPagava($restanoNomi, $alPosto) . sprintf(', la strada indicata erano i saldi legati a questo passaggio, in «Saldi iniziali», sulla stessa gestione: una riga a credito di %s e una a debito di %s.',
                 $f['persona'] ?? '?', count($restanoNomi) > 1 || count($alPosto) > 1 ? 'ciascuno che li pagava' : 'chi li pagava');
         }
         $conUnSaldo = (array) ($f['con_un_saldo'] ?? []);
         $conWallet = [array_values(array_diff($restanoNomi, $conUnSaldo)), array_values(array_diff($alPosto, $conUnSaldo))];
-        $parti = [$seLiPagava($conWallet[0], $conWallet[1]) . sprintf(', la strada indicata era il saldo manuale dal Wallet sulla stessa gestione: una riga a credito di %s e una a debito di %s',
+        $parti = [$seLiPagava($conWallet[0], $conWallet[1]) . sprintf(', la strada indicata era il saldo manuale in «Saldi iniziali», sulla stessa gestione: una riga a credito di %s e una a debito di %s',
             $f['persona'] ?? '?', count($conWallet[0]) > 1 || count($conWallet[1]) > 1 ? 'ciascuno che li pagava' : 'chi li pagava')];
         $senza = [array_values(array_intersect($restanoNomi, $conUnSaldo)), array_values(array_intersect($alPosto, $conUnSaldo))];
         if ($senza[0] !== [] || $senza[1] !== []) {
@@ -2668,7 +2668,7 @@ final class FermataDopoScrivi
                 }
             }
         }
-        $testa = sprintf('%s %s %s %s', $piu ? 'I saldi del Wallet legati' : 'Il saldo del Wallet legato',
+        $testa = sprintf('%s %s %s %s', $piu ? 'I saldi legati' : 'Il saldo legato',
             $soggetto ?? self::elenco($passaggi->map(fn (Subentro $p) => self::al(self::passaggioInParole($p)))->all()), $piu ? 'sommano oggi' : 'è oggi di',
             self::elenco(array_map(fn (int $id) => self::cifraDi($somme[$id], [$nomi[$id]]), array_keys($somme))))
             . ($senzaRighe === [] ? '' : sprintf(', e %s non %s', self::elenco($senzaRighe), count($senzaRighe) > 1 ? 'ne hanno' : 'ne ha'));
@@ -2756,7 +2756,7 @@ final class FermataDopoScrivi
         }
         if ($daScegliere->isNotEmpty()) {
             $quanti = $daScegliere->sum(fn (Collection $g) => $g->count());
-            $frasi[] = sprintf('%s si %s nella pagina dei saldi scegliendo %s.',
+            $frasi[] = sprintf('%s si %s in «Saldi iniziali» scegliendo %s.',
                 ucfirst(self::elenco($daScegliere->map(fn (Collection $g) => $quelli($g, $nellEsercizio($g)))->all())) . ',', $quanti > 1 ? 'vedono' : 'vede',
                 implode(' o ', $daScegliere->map($sceltaDi)->all()));
         }
@@ -2766,7 +2766,7 @@ final class FermataDopoScrivi
                 continue;
             }
             $quanti = $gruppi->sum(fn (Collection $g) => $g->count());
-            $frasi[] = sprintf($i === 0 ? '%s la pagina dei saldi non %s mostra: mostra l\'esercizio in corso e, a scelta, i terminati.' : '%s la pagina dei saldi non %s mostra finché non c\'è un esercizio aperto.',
+            $frasi[] = sprintf($i === 0 ? '%s «Saldi iniziali» non %s mostra: mostra l\'esercizio in corso e, a scelta, i terminati.' : '%s «Saldi iniziali» non %s mostra finché non c\'è un esercizio aperto.',
                 ucfirst(self::elenco($gruppi->map(fn (Collection $g) => $quelli($g, $nellEsercizio($g)))->all())) . ',', $quanti > 1 ? 'li' : 'lo');
         }
 
@@ -2774,7 +2774,7 @@ final class FermataDopoScrivi
         $apri = ($chiNonLiCambia !== null ? sprintf('%s non %s cambia: ', $chiNonLiCambia, $piu ? 'li' : 'lo') : '')
             . ($voci === null ? sprintf('se non %s %s, ', $piu ? 'sono' : 'è', $quale) : '');
         if (self::esercizioAperto((int) $righe->first()->condominio_id) === null) {
-            $frasi[] = 'Oggi non c\'è un esercizio aperto, e la pagina dei saldi corregge e registra solo nell\'esercizio aperto: aprine uno prima.';
+            $frasi[] = 'Oggi non c\'è un esercizio aperto, e «Saldi iniziali» corregge e registra solo nell\'esercizio aperto: aprine uno prima.';
 
             return implode(' ', $frasi);
         }
@@ -2787,13 +2787,13 @@ final class FermataDopoScrivi
             default => null,
         };
         $a = $passaggi->count() > 1 ? 'a uno di quei passaggi' : self::al(self::passaggioInParole($passaggi->first()));
-        $correggiLi = $piu ? 'correggi dal Wallet i saldi che si modificano' : 'correggilo dal Wallet';
+        $correggiLi = $piu ? 'correggi in «Saldi iniziali» i saldi che si modificano' : 'correggilo in «Saldi iniziali»';
         $frasi[] = ucfirst($apri . match (true) {
             $correggi && $senza && $rifiuto === null => sprintf('%s, e per chi non ne ha uno registra la differenza con un saldo legato %s.', $correggiLi, $a),
-            $correggi && $senza => sprintf('%s; un saldo legato in più il Wallet non lo accetta %s.', $correggiLi, $rifiuto),
+            $correggi && $senza => sprintf('%s; un saldo legato in più non si registra %s.', $correggiLi, $rifiuto),
             $correggi => $correggiLi . '.',
-            $rifiuto === null => sprintf('registra dal Wallet la differenza con un saldo legato %s.', $a),
-            default => sprintf('dal Wallet non si corregge niente: i saldi non si modificano, e un saldo legato in più il Wallet non lo accetta %s.', $rifiuto),
+            $rifiuto === null => sprintf('registra in «Saldi iniziali» la differenza con un saldo legato %s.', $a),
+            default => sprintf('in «Saldi iniziali» non si corregge niente: i saldi non si modificano, e un saldo legato in più non si registra %s.', $rifiuto),
         });
 
         return implode(' ', $frasi);
@@ -2925,7 +2925,7 @@ final class FermataDopoScrivi
                     passaggiDellaVoce: self::passaggiIds($f));
         }
 
-        return $testa . ' Se per questo hai registrato un saldo manuale dal Wallet, o le parti hanno regolato la differenza fra loro, quel saldo o quell\'accordo vanno rivisti: annullare il passaggio non li toglie.';
+        return $testa . ' Se per questo hai registrato un saldo manuale in «Saldi iniziali», o le parti hanno regolato la differenza fra loro, quel saldo o quell\'accordo vanno rivisti: annullare il passaggio non li toglie.';
     }
 
     /**
@@ -2944,7 +2944,7 @@ final class FermataDopoScrivi
                     chiNonLiCambia: 'annullare il passaggio', passaggiDellaVoce: self::passaggiIds($f));
         }
 
-        return $testa . ' Se le parti hanno già regolato la differenza, o per questo hai registrato un saldo manuale dal Wallet, rivedilo: annullare il passaggio non lo toglie.';
+        return $testa . ' Se le parti hanno già regolato la differenza, o per questo hai registrato un saldo manuale in «Saldi iniziali», rivedilo: annullare il passaggio non lo toglie.';
     }
 
     /** La frase del rientro: un'informazione, con l'alternativa del rinnovo (annullare la fine, l'ultimo passaggio, e rifarla). */
@@ -3677,8 +3677,8 @@ final class FermataDopoScrivi
             }
             $piu = $qui->count() > 1;
             $avvisi[] = sprintf($piu
-                ? 'Dalla registrazione di questo passaggio sono stati scritti a mano dal Wallet, su %s, saldi non legati a nessun passaggio: %s. Se erano per questo passaggio, annullarlo non li toglie: rivedili dal Wallet, prima o dopo.'
-                : 'Dalla registrazione di questo passaggio è stato scritto a mano dal Wallet, su %s, un saldo non legato a nessun passaggio: %s. Se era per questo passaggio, annullarlo non lo toglie: rivedilo dal Wallet, prima o dopo.',
+                ? 'Dalla registrazione di questo passaggio sono stati scritti a mano in «Saldi iniziali», su %s, saldi non legati a nessun passaggio: %s. Se erano per questo passaggio, annullarlo non li toglie: rivedili lì, prima o dopo.'
+                : 'Dalla registrazione di questo passaggio è stato scritto a mano in «Saldi iniziali», su %s, un saldo non legato a nessun passaggio: %s. Se era per questo passaggio, annullarlo non lo toglie: rivedilo lì, prima o dopo.',
                 $qui->first()->immobile?->nome ?? 'l\'unità', self::righeInParole($qui, conPiano: true));
         }
 
@@ -3704,7 +3704,7 @@ final class FermataDopoScrivi
         // credito, e quella di chi resta a carico a debito.
         $debiti = array_map(fn (array $p) => sprintf('%s a %s di %s', MoneyHelper::format(abs((int) $p['cifra'])), (int) $p['cifra'] < 0 ? 'credito' : 'debito', $p['nome']), $f['parti'] ?? []);
 
-        return sprintf('Se vanno %s, registra dal Wallet i saldi legati a questo passaggio, sulla stessa gestione: %s a %s di %s%s %s. Un saldo legato non occupa il posto di un riporto, e si toglie se annulli il passaggio.',
+        return sprintf('Se vanno %s, registra in «Saldi iniziali» i saldi legati a questo passaggio, sulla stessa gestione: %s a %s di %s%s %s. Un saldo legato non occupa il posto di un riporto, e si toglie se annulli il passaggio.',
             FrasiObbligati::a($verso), MoneyHelper::format(abs((int) $f['cifra'])), (int) $f['cifra'] < 0 ? 'debito' : 'credito', $f['persona'], count($debiti) > 1 ? ',' : ' e', self::elenco($debiti));
     }
 

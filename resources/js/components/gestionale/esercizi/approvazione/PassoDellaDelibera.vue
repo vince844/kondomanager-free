@@ -23,6 +23,7 @@ import { euro as euroIntero } from '@/lib/gestionale/fatture/fatturaRettificata'
 import { giornoItaliano } from '@/lib/giorno';
 import RigheDelleRegistrazioni from '@/components/gestionale/esercizi/approvazione/RigheDelleRegistrazioni.vue';
 import { fraseDelleRegistrazioni, quanteRegistrazioni, registrazioniDopoLAssemblea, type Delibera } from '@/lib/gestionale/esercizi/approvazione';
+import { annoDetto } from '@/lib/gestionale/esercizi/nomeDellEsercizio';
 
 const props = defineProps<{ delibera: Delibera; nuovo: string }>();
 const emit = defineEmits<{ (e: 'apri', chiave: string, titolo: string): void; (e: 'guida', sezione: string): void }>();
@@ -178,7 +179,7 @@ const altre = computed(() => Math.max(0, c.value.persone_cambiate - c.value.pers
             </section>
 
             <div :class="AVVISO_DA_FARE" data-testid="che-cosa-vuol-dire">
-                <p><span class="font-semibold">Che cosa vuol dire.</span> Il conguaglio che porti nel {{ nuovo }} è quello <span class="font-semibold">approvato</span>, cioè quello del verbale. Le registrazioni fatte dopo non entrano nel conguaglio di nessuno: vanno sui «Riporti da esercizi precedenti», e lo vedi alla conferma.</p>
+                <p><span class="font-semibold">Che cosa vuol dire.</span> Il conguaglio che porti {{ annoDetto(nuovo, 'nel') }} è quello <span class="font-semibold">approvato</span>, cioè quello del verbale. Le registrazioni fatte dopo non entrano nel conguaglio di nessuno: vanno sui «Riporti da esercizi precedenti», e lo vedi alla conferma.</p>
             </div>
         </template>
 

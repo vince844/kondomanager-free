@@ -139,7 +139,7 @@ it('Coda 332 — due defunti sulla stessa unità, una riga non legata di Anna ac
 
     $r = b60ddGenera($this, $s);
     $frasi = b60ddFrasi($r);
-    expect($frasi['Ugo'])->toEndWith(B60DD_EREDI.' La parte di Anna entra due volte. Togline una dal Wallet: il piano assorbe quella che resta alla prossima generazione.'
+    expect($frasi['Ugo'])->toEndWith(B60DD_EREDI.' La parte di Anna entra due volte. Togline una in «Saldi iniziali»: il piano assorbe quella che resta alla prossima generazione.'
         .' Le parti di Ugo e Bruno entrano una volta sola.')
         ->and($frasi['Ada'])->toEndWith(B60DD_EREDI.' I saldi ci sono già: Ada, Anna e Bruno hanno saldi legati alla successione del 1 maggio 2026 su quella gestione e quell\'unità, e questo piano li assorbe nelle loro quote con questa generazione. Non serve registrare altro.')
         // La tabella sta nella sola voce che dice la parte due volte: Anna, € 118,36 a debito in tutte e due le serie.
@@ -224,7 +224,7 @@ it('Coda 332 — due defunti sulla stessa unità, la riga non legata di Anna è 
     $r = b60ddGenera($this, $s);
     $frasi = b60ddFrasi($r);
     expect($frasi['Ada'])->toEndWith(B60DD_EREDI.' I saldi ci sono già: Ada, Anna e Bruno hanno saldi legati alla successione del 1 maggio 2026 su quella gestione e quell\'unità, e questo piano li assorbe nelle loro quote con questa generazione. Non serve registrare altro.')
-        ->and($frasi['Ugo'])->toContain('Anna ha su quella gestione e quell\'unità saldi non legati alla successione, e il programma non sa se comprendono la parte: registra dal Wallet il saldo legato alla successione del 1 maggio 2026 che manca (€ 78,90 a debito di Bruno)')
+        ->and($frasi['Ugo'])->toContain('Anna ha su quella gestione e quell\'unità saldi non legati alla successione, e il programma non sa se comprendono la parte: registra in «Saldi iniziali» il saldo legato alla successione del 1 maggio 2026 che manca (€ 78,90 a debito di Bruno)')
         ->and(implode(' ', $frasi))->not->toContain('due volte')
         ->and(b60ddTabelle($r))->toBe(['Ugo' => [], 'Ada' => []]);
 

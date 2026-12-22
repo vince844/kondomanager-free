@@ -88,13 +88,13 @@ return [
     ],
     'confirm_delete' => [
         'title' => 'Eliminar comentario',
-        'description' => '¿Quieres eliminar el comentario de :autore? Su autor recibe un correo que le dice que su comentario se ha eliminado, salvo que haya desactivado el aviso «Comentario eliminado». La operación no se puede deshacer.',
+        'description' => '¿Quieres eliminar el comentario de :autore? Su autor recibe un correo que le dice que su comentario se ha eliminado, si ha activado el aviso «Comentario eliminado». La operación no se puede deshacer.',
         'bulk_title' => 'Eliminar los comentarios seleccionados',
-        'bulk_description' => '¿Quieres eliminar los comentarios seleccionados? Los que la ficha no te permite eliminar se quedan donde están. Sus autores reciben un correo por cada comentario eliminado, salvo quien haya desactivado el aviso «Comentario eliminado». La operación no se puede deshacer.',
+        'bulk_description' => '¿Quieres eliminar los comentarios seleccionados? Los que la ficha no te permite eliminar se quedan donde están. Sus autores reciben un correo por cada comentario eliminado, si han activado el aviso «Comentario eliminado». La operación no se puede deshacer.',
     ],
     'confirm_hide' => [
         'title' => 'Ocultar comentario',
-        'description' => '¿Quieres ocultar el comentario de :autore? Su autor recibe el aviso previsto para los comentarios ocultos.',
+        'description' => '¿Quieres ocultar el comentario de :autore? Su autor recibe un correo, si ha activado el aviso «Comentario oculto».',
         'bulk_title' => 'Ocultar los comentarios seleccionados',
         'bulk_description' => '¿Quieres ocultar los comentarios seleccionados? Los que la ficha no te permite ocultar se quedan donde están.',
     ],

@@ -13,11 +13,12 @@
 it('la conferma di «Elimina» dice l\'avviso all\'autore, in italiano come «Nascondi», e nelle altre tre lingue', function () {
     $it = fn (string $chiave) => __($chiave, ['autore' => 'Lucia Verdi'], 'it');
     // Con il testo di prima: «Vuoi eliminare il commento di Lucia Verdi? L'operazione non si può annullare.» Poi (H5) «riceve l'avviso che avete previsto per i
-    // commenti eliminati»; dal giro B delle correzioni della Fase 1-bis la frase dice che è un'email, e quando non parte (decisione 483 (3); la regola è
-    // quella di `CommentoService::elimina`: l'avviso «Commento eliminato» spento nelle preferenze di chi ha scritto).
+    // commenti eliminati»; dal giro B delle correzioni della Fase 1-bis la frase dice che è un'email, e quando parte (decisione 483 (3); la regola è
+    // quella di `CommentoService::elimina`). Coda 1250: l'avviso «Commento eliminato» di serie è spento, e «salvo che abbia spento» prometteva
+    // l'email a chi non l'ha mai accesa.
     expect($it('commenti_pagina.confirm_delete.description'))->toBe('Vuoi eliminare il commento di Lucia Verdi? Chi lo ha scritto riceve un\'email che il suo commento '
-        . 'è stato eliminato, salvo che abbia spento l\'avviso «Commento eliminato». L\'operazione non si può annullare.')
-        ->and($it('commenti_pagina.confirm_delete.bulk_description'))->toContain('Chi li ha scritti riceve un\'email per ogni commento eliminato, salvo chi ha spento '
+        . 'è stato eliminato, se ha acceso l\'avviso «Commento eliminato». L\'operazione non si può annullare.')
+        ->and($it('commenti_pagina.confirm_delete.bulk_description'))->toContain('Chi li ha scritti riceve un\'email per ogni commento eliminato, se ha acceso '
             . 'l\'avviso «Commento eliminato».');
     foreach (['en' => 'Comment deleted', 'es' => 'Comentario eliminado', 'pt' => 'Comentário eliminado'] as $lingua => $parole) {
         expect(__('commenti_pagina.confirm_delete.description', ['autore' => 'X'], $lingua))->toContain($parole)

@@ -129,6 +129,17 @@ describe('i sei passi', () => {
     });
 });
 
+describe('un esercizio che sta in due anni (Coda 1243)', () => {
+    test('il titolo e la finestra del riparto dicono «dell\'«Esercizio 2025/2026»»', async () => {
+        monta({ esercizio: { id: 5, nome: 'Esercizio 2025/2026', il: 'l\'«Esercizio 2025/2026»', anno: 'dell\'«Esercizio 2025/2026»', stato: 'approvato' },
+            secondarie: [{ chiave: 'riparto', etichetta: 'Registra l\'approvazione del riparto' }] });
+        expect(w!.get('[data-testid="titolo-della-strada"]').text()).toBe('La chiusura dell\'«Esercizio 2025/2026»');
+        await w!.findAll('button').find((b) => b.text() === 'Registra l\'approvazione del riparto')!.trigger('click');
+        await w!.vm.$nextTick();
+        expect(document.body.textContent).toContain('ha approvato lo stato di riparto dell\'«Esercizio 2025/2026». Non cambia una cifra.');
+    });
+});
+
 describe('le finestre', () => {
     test('«Registra l\'approvazione del riparto» vuole il giorno e manda giorno e numero del verbale', async () => {
         monta({ azione: { tipo: 'finestra', chiave: 'riparto', etichetta: 'Registra l\'approvazione del riparto' } });

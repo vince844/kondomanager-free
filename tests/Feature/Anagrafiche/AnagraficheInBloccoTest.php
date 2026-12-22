@@ -177,10 +177,12 @@ it('il CSV: BOM, «;», per nome, e la cella che comincia con «=» con l\'apost
 
 it('le prop della finestra arrivano solo quando si chiedono', function () {
     $this->actingAs($this->admin)->get(route('admin.anagrafiche.index'))
-        ->assertInertia(fn (AssertableInertia $p) => $p->missing('condomini_blocco')->missing('unita_in_corso')
-            ->reloadOnly(['condomini_blocco', 'unita_in_corso'], fn (AssertableInertia $r) => $r
+        ->assertInertia(fn (AssertableInertia $p) => $p->missing('condomini_blocco')->missing('unita_in_corso')->missing('quote_o_saldi')
+            ->reloadOnly(['condomini_blocco', 'unita_in_corso', 'quote_o_saldi'], fn (AssertableInertia $r) => $r
                 ->where('condomini_blocco', [['id' => $this->aurora->id, 'nome' => 'Aurora'], ['id' => $this->platani->id, 'nome' => 'Platani']])
-                ->where('unita_in_corso', [['anagrafica_id' => $this->ada->id, 'condominio_id' => $this->aurora->id]])));
+                ->where('unita_in_corso', [['anagrafica_id' => $this->ada->id, 'condominio_id' => $this->aurora->id]])
+                // La titolarità non chiusa di Ada tiene anche per la regola della scheda; quella di Bruno è finita ieri (Coda 1125).
+                ->where('quote_o_saldi', [['anagrafica_id' => $this->ada->id, 'condominio_id' => $this->aurora->id]])));
 });
 
 it('«Scrivi una comunicazione» apre la nuova comunicazione con le persone e i loro condomini', function () {

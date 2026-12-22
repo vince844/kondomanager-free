@@ -92,7 +92,7 @@ final class AnnullaPassaggioAction
     /** Il rifiuto con un saldo del Wallet legato al passaggio già assorbito da un piano: la stessa frase della coppia, con le stesse strade. */
     private static function fraseLegateAssorbite(Collection $legate, array $presiDaSeguire): string
     {
-        return AnnullaConguaglioAction::fraseAssorbite($legate, 'Un saldo del Wallet legato a questo passaggio è già stato assorbito da un piano rate, e il passaggio non si annulla così com\'è.',
+        return AnnullaConguaglioAction::fraseAssorbite($legate, 'Un saldo legato a questo passaggio è già stato assorbito da un piano rate, e il passaggio non si annulla così com\'è.',
             'torna qui', perIlPassaggio: true, presiDaSeguire: $presiDaSeguire, legate: true);
     }
 
@@ -222,7 +222,7 @@ final class AnnullaPassaggioAction
             $segna($chiusoDiUnId($id), 'i saldi del suo conguaglio');
         }
         foreach (Saldo::where('passaggio_id', $padre->id)->distinct()->pluck('esercizio_id') as $id) {
-            $segna($chiusoDiUnId($id), 'i saldi del Wallet legati al passaggio');
+            $segna($chiusoDiUnId($id), 'i saldi legati al passaggio');
         }
         // Le quote in bozza passate a chi entra (riga P06) tornano com'erano: il piano di un anno approvato o bloccato non si cambia più (decisione 1117);
         // quello di un anno terminato sì, come alla registrazione (P06 vale in ogni colonna).
@@ -253,7 +253,7 @@ final class AnnullaPassaggioAction
         $rimedio = in_array('la sua data', $cose, true)
             ? 'Se il passaggio è sbagliato, registra quello giusto: nei conti vale dal '
                 . ($dopo !== null ? $dopo->data_inizio->format('d/m/Y') . ', il primo giorno ' . \App\Services\Subentro\SuccessioneTardiva::detto($dopo, 'del') : 'primo giorno dell\'esercizio dopo, quando lo apri') . '.'
-            : 'Una differenza si registra dal Wallet dell\'esercizio in corso, con un saldo legato al passaggio.';
+            : 'Una differenza si registra in «Saldi iniziali», nell\'esercizio in corso, con un saldo legato al passaggio.';
 
         return sprintf('Il passaggio del %s non si annulla: %s %s nell\'esercizio %s, che non cambia più. %s', $padre->decorrenza?->format('d/m/Y') ?? '?',
             $elenco, count($cose) > 1 || $cose[0] !== 'la sua data' ? 'sono' : 'è', $chiuso->nomeEStato(), $rimedio);
@@ -461,7 +461,58 @@ final class AnnullaPassaggioAction
 
         return ['rate' => $this->quoteDelRegistro($padre)['voci']->pluck('rata_id')->unique()->count(), 'saldi' => Saldo::whereIn('subentro_id', $famiglia->pluck('id'))->count(),
             'arretrato' => count($padre->saldiDellArretrato()), 'legate' => self::legateInParole(Saldo::where('passaggio_id', $padre->id)->orderBy('id')->get()),
-            'interessi' => self::interessiInParole($padre), 'rimessi' => self::nomiDeiRimessi(self::daRimettere($padre))];
+            'interessi' => self::interessiInParole($padre), 'rimessi' => self::nomiDeiRimessi(self::daRimettere($padre)),
+            'copia' => self::copiaRicevuta($padre), 'senza_unita' => self::entratiSenzaUnita($padre, $this->righeAperteDa($padre), $this->chiRiapre($padre))];
+    }
+
+    /** Coda 1247: il giorno della copia autentica scritto sul passaggio, a parole, o null: annullato il passaggio, quello registrato di nuovo non ce l'ha. */
+    private static function copiaRicevuta(Subentro $padre): ?string
+    {
+        return $padre->copia_autentica_il === null ? null : \App\Helpers\DateHelper::giornoDetto($padre->copia_autentica_il);
+    }
+
+    /** Le righe di titolarità che l'annullamento toglie: quelle aperte dal passaggio, dalle sue pertinenze e dagli altri del suo insieme. @return list<int> */
+    private function righeAperteDa(Subentro $padre): array
+    {
+        return $this->membriDaAnnullare($padre)->flatMap(fn (Subentro $m) => $this->famiglia($m))
+            ->flatMap(fn (Subentro $s) => collect((array) ($s->registro['righe'] ?? []))->where('operazione', 'aperta')->pluck('id'))
+            ->filter()->map(fn ($id) => (int) $id)->unique()->values()->all();
+    }
+
+    /**
+     * Le persone che con l'annullamento riprendono una riga che il passaggio aveva chiuso, e che oggi varrebbe ancora: il comproprietario che aveva comprato
+     * l'altra parte torna alla sua, il nudo proprietario torna nudo proprietario.
+     *
+     * @return list<int>
+     */
+    private function chiRiapre(Subentro $padre): array
+    {
+        $oggi = \App\Helpers\DateHelper::oggiUtente();
+        $righe = $this->membriDaAnnullare($padre)->flatMap(fn (Subentro $m) => $this->famiglia($m))
+            ->flatMap(fn (Subentro $s) => collect((array) ($s->registro['righe'] ?? []))->where('operazione', 'chiusa'))
+            ->filter(fn ($r) => ($r['prima']['data_fine'] ?? null) === null || $r['prima']['data_fine'] >= $oggi)->pluck('id')->filter()->unique()->values()->all();
+
+        return DB::table('anagrafica_immobile')->whereIn('id', $righe)->where('attivo', true)->pluck('anagrafica_id')->map(fn ($id) => (int) $id)->unique()->values()->all();
+    }
+
+    /**
+     * Coda 1247: chi era entrato con il passaggio e, tolte le righe `$senza`, nel condominio non ha più nessuna unità: resta fra le sue persone, e
+     * prima nessuna frase lo diceva. Prima dell'annullamento le righe chiuse dal passaggio sono ancora chiuse: `$riaprono` sono le persone che le riprendono.
+     *
+     * @param list<int> $senza
+     * @param list<int> $riaprono
+     * @return array{testo: string, plurale: bool}|null
+     */
+    private static function entratiSenzaUnita(Subentro $padre, array $senza = [], array $riaprono = []): ?array
+    {
+        $entrati = $padre->entranti();
+        $nelCondominio = DB::table('anagrafica_condominio')->where('condominio_id', $padre->condominio_id)->whereIn('anagrafica_id', $entrati)->pluck('anagrafica_id')->all();
+        $conUnita = DB::table('anagrafica_immobile')->join('immobili', 'immobili.id', '=', 'anagrafica_immobile.immobile_id')
+            ->where('immobili.condominio_id', $padre->condominio_id)->whereIn('anagrafica_immobile.anagrafica_id', $entrati)->where('anagrafica_immobile.attivo', true)
+            ->where(fn ($q) => $q->whereNull('anagrafica_immobile.data_fine')->orWhere('anagrafica_immobile.data_fine', '>=', \App\Helpers\DateHelper::oggiUtente()))
+            ->whereNotIn('anagrafica_immobile.id', $senza)->pluck('anagrafica_immobile.anagrafica_id')->all();
+
+        return self::nomiDeiRimessi(Anagrafica::whereIn('id', array_diff($nelCondominio, $conUnita, $riaprono))->orderBy('nome')->get());
     }
 
     /**
@@ -491,7 +542,7 @@ final class AnnullaPassaggioAction
             $conguaglio => sprintf('%s del conguaglio %s dai saldi della gestione.',
                 $righeDelConguaglio === 1 ? 'La riga' : "Le {$righeDelConguaglio} righe",
                 $fatto ? ($righeDelConguaglio === 1 ? 'è stata tolta' : 'sono state tolte') : ($righeDelConguaglio === 1 ? 'si toglie' : 'si tolgono')),
-            default => $f,
+            default => str_replace('resta scritta sul passaggio annullato: se lo registri di nuovo,', 'resta scritta sui passaggi annullati: se li registri di nuovo,', $f),
         }, $frasi);
         $frasi = array_values(array_unique($frasi));
         // Prima le righe di titolarità, poi le quote tornate a ciascuna (nell'ordine dei passaggi), poi il resto: l'ordine della frase di un passaggio.
@@ -509,7 +560,7 @@ final class AnnullaPassaggioAction
      * Le frasi dell'esito, prima (`$fatto` falso, nel modulo) o dopo (nel messaggio di conferma): la stessa lettura. `$successione` non cambia la
      * preposizione, che è la stessa in ogni passaggio.
      *
-     * @param array{rate: int, saldi: int, arretrato?: int, legate?: array{testo: string, plurale: bool}|null, interessi?: array{defunto: string, dal: string, eredi: ?string}|null} $conti
+     * @param array{rate: int, saldi: int, arretrato?: int, legate?: array{testo: string, plurale: bool}|null, interessi?: array{defunto: string, dal: string, eredi: ?string}|null, copia?: ?string, senza_unita?: array{testo: string, plurale: bool}|null} $conti
      * @return list<string>
      */
     public static function frasiEffetti(array $conti, ?string $uscente, ?string $entrante, bool $fatto, bool $successione = false): array
@@ -539,13 +590,20 @@ final class AnnullaPassaggioAction
         // 1.11.0-beta.53 (Coda 244): i saldi del Wallet legati al passaggio si tolgono con lui, e si dicono con il verso a parole.
         if (! empty($conti['legate']['testo'])) {
             $piu = (bool) $conti['legate']['plurale'];
-            $frasi[] = sprintf('%s %s: %s.', $piu ? 'I saldi del Wallet legati a questo passaggio' : 'Il saldo del Wallet legato a questo passaggio',
+            $frasi[] = sprintf('%s %s: %s.', $piu ? 'I saldi legati a questo passaggio' : 'Il saldo legato a questo passaggio',
                 $fatto ? ($piu ? 'sono stati tolti' : 'è stato tolto') : ($piu ? 'si tolgono' : 'si toglie'), $conti['legate']['testo']);
         }
         // Chi la vendita aveva tolto dalle persone del condominio torna fra loro.
         if (! empty($conti['rimessi']['testo'])) {
             $piu = (bool) $conti['rimessi']['plurale'];
             $frasi[] = $conti['rimessi']['testo'] . ($fatto ? ($piu ? ' sono di nuovo' : ' è di nuovo') : ($piu ? ' tornano' : ' torna')) . ' fra le persone del condominio.';
+        }
+        // Coda 1247: ciò che l'annullamento non si porta via, detto allo stesso modo prima e dopo.
+        if (! empty($conti['senza_unita']['testo'])) {
+            $frasi[] = $conti['senza_unita']['testo'] . ($conti['senza_unita']['plurale'] ? ' restano' : ' resta') . ' fra le persone del condominio, senza nessuna unità.';
+        }
+        if (! empty($conti['copia'])) {
+            $frasi[] = sprintf('La copia autentica del titolo, ricevuta %s, resta scritta sul passaggio annullato: se lo registri di nuovo, indicala anche lì.', $conti['copia']);
         }
         // D3 della prova della Coda 663: con «si fermano al decesso» la proposta del defunto torna a contare i giorni dopo il decesso, e quella degli eredi non
         // conta più il debito ereditato.
@@ -1156,7 +1214,8 @@ final class AnnullaPassaggioAction
             }
 
             return ['righe' => $righe, 'rate' => count($rateToccate), 'saldi' => $saldi->count(), 'arretrato' => count($padre->saldiDellArretrato()), 'avvisi' => $avvisi, 'uscente' => $uscente, 'entrante' => $entrante,
-                'successione' => $padre->successione(), 'legate' => $legateInParole, 'interessi' => $interessi, 'rimessi' => $rimessi];
+                'successione' => $padre->successione(), 'legate' => $legateInParole, 'interessi' => $interessi, 'rimessi' => $rimessi,
+                'copia' => self::copiaRicevuta($padre), 'senza_unita' => self::entratiSenzaUnita($padre)];
         });
     }
 

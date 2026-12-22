@@ -53,6 +53,12 @@ describe('PianoRateDettaglioGuide — la scheda «Emissione»', () => {
 
         // prova: resources/js/lib/gestionale/pianiRate/accontiDaScalare.ts «export function spuntateDiSerie»
         expect(t).toContain('Di serie è spuntato: chi ha versato in anticipo si aspetta di trovarlo scalato.');
+        // Coda 1193 (decisione 1603 (2)): la casella tolta, con il caso di Rossi.
+        // prova: resources/js/lib/gestionale/pianiRate/accontiDaScalare.ts «export function fraseSenzaLoScalo»
+        // prova: tests/Feature/Gestionale/Beta6_113SoloQuantoRestaTest.php «Coda 1193 — Rossi: la stampa toglie l'acconto dalla 3ª»
+        expect(t).toContain('Se togli la spunta: la rata resta intera, e la finestra lo dice nella riga della persona. Rossi ha € 100,00 di acconto e la 3ª chiede € 250,00: '
+            + 'tolta la spunta, la 3ª resta € 250,00. Se lo scadenziario «Solo quanto resta» che hai dato toglieva l\'acconto da quella rata, quella cifra non vale più.');
+        expect(t).toContain('L\'acconto che resta: va alla prossima rata che chiede qualcosa alla persona, anche di un altro piano della gestione. Se non ce n\'è, resta a suo credito: la finestra lo dice nella riga.');
         expect(t).toContain('Che cosa scrive: una compensazione con la data dell\'emissione. Rossi ha € 120,00 di acconto e la rata chiede € 400,00: restano € 280,00 da pagare.');
         // prova: app/Http/Controllers/Gestionale/PianiRate/EmissioneRateController.php «$soloScali»
         expect(t).toContain('Come si annulla: annullando l\'emissione; lo scalo non la blocca, e l\'acconto torna alla persona.');

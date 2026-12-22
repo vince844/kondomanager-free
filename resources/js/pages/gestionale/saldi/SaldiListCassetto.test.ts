@@ -107,7 +107,7 @@ describe('da due gestioni in su: un riquadro solo e il cassetto (Coda 1104)', ()
 
         const righe = tutti('cassetto-gestione-incassabile');
         expect(righe).toHaveLength(2);
-        expect(perParagrafi(righe[0])).toBe('Contabilità generale 3 saldi non sono ancora in un piano rate: € 2.246,00 da incassare. Un altro è a credito, € 80,00: lo scala la prima rata. Rendi incassabili questi saldi');
+        expect(perParagrafi(righe[0])).toBe('Contabilità generale 3 saldi non sono ancora in un piano rate: € 2.246,00 da incassare. Un altro è a credito, € 80,00: lo scala il piano della gestione che applica i saldi, quando lo crei o al prossimo «Ricalcola», nelle rate che sceglie per i crediti. Rendi incassabili questi saldi');
         expect(perParagrafi(righe[1])).toBe('Tetto 2025 2 saldi non sono ancora in un piano rate: € 1.250,00 da incassare. di cui 1 saldo, € 450,00, dell\'esercizio 2025: nella creazione del piano è a parte, e il piano lo prende se resta spuntato. Rendi incassabili questi saldi');
         // Il pulsante porta alla creazione del piano di quella gestione, come oggi.
         expect(righe.map((r) => r.querySelector('a')!.getAttribute('href'))).toEqual([
@@ -159,7 +159,7 @@ describe('da due gestioni in su: un riquadro solo e il cassetto (Coda 1104)', ()
 
         const righe = tutti('cassetto-gestione-incassabile');
         expect(righe[1].querySelector('a')).toBeNull();
-        expect(normalizza(righe[1].textContent)).toContain('2 saldi a credito non sono ancora in un piano rate: € 1.250,00. Li scala la prima rata.');
+        expect(normalizza(righe[1].textContent)).toContain('2 saldi a credito non sono ancora in un piano rate: € 1.250,00. Li scala il piano della gestione che applica i saldi, quando lo crei o al prossimo «Ricalcola», nelle rate che sceglie per i crediti.');
     });
 
     test('una gestione con soli crediti va in fondo al gruppo, dopo quelle da rendere incassabili', async () => {

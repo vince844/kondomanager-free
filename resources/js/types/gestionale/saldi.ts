@@ -34,6 +34,8 @@ export interface Saldo {
   e_riporto?: boolean;
   riporto_anno?: string | null;
   frase_del_riporto?: string | null;
+  /** Coda 1115: la scheda «Conguaglio» dell'anno approvato, filtrata sulla persona; null senza persona o senza l'esercizio d'origine. */
+  riporto_href?: string | null;
   /** Una riga del conguaglio di un passaggio di titolarità (B2), una coppia per ogni persona che entra: si tolgono insieme, mai una sola. */
   e_conguaglio?: boolean;
   /** 1.11.0-beta.44: una delle righe dell'arretrato di una successione (decisione 65). */

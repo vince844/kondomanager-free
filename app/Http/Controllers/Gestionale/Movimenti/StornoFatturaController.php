@@ -208,8 +208,8 @@ class StornoFatturaController extends Controller
                 // Il segno lo mette il moltiplicatore −1 del servizio, che riceve queste righe
                 // come le riceverebbe da un modulo: naturali.
                 'righe' => $fattura->righe->map(fn($r) => [
-                    // Nei 1000 caratteri della colonna (Coda 1093): una riga lunga con «[STORNO] » davanti perde la fine, non fa fallire lo storno.
-                    'descrizione'        => mb_substr('[STORNO] ' . $r->descrizione, 0, 1000),
+                    // Nei 1000 caratteri della colonna (Coda 1093): una riga lunga con «[STORNO] » davanti si accorcia, con «…» (Coda 1111).
+                    'descrizione'        => self::rigaDelloStorno((string) $r->descrizione),
                     'importo_imponibile' => (float) $r->importo_imponibile / 100,
                     'aliquota_iva'       => (float) $r->aliquota_iva,
                     'importo_iva'        => (float) $r->importo_iva / 100,
@@ -381,7 +381,7 @@ class StornoFatturaController extends Controller
 
             RegistroModifiche::chiudiGesto($protocolloNC);
             DB::commit();
-            $fatto = "Storno eseguito! Nota di Credito n. {$protocolloNC} generata.{$fraseAggancio}";
+            $fatto = "Storno eseguito! Nota di Credito n. {$protocolloNC} generata.{$fraseAggancio}" . self::fraseDelleRigheAccorciate($fattura->righe);
 
             return back()->with($fraseRitenuta === '' ? $this->flashSuccess($fatto) : $this->flashWarning($fatto.$fraseRitenuta));
 
@@ -417,5 +417,32 @@ class StornoFatturaController extends Controller
             Log::error("Errore Storno Fattura ID {$fattura->id}: " . $e->getMessage());
             return back()->with($this->flashError("Impossibile stornare il documento: " . \App\Support\Errori\MessaggioPerLaPagina::di($e, 'StornoFatturaController@__invoke')));
         }
+    }
+
+    /**
+     * La causale di una riga della nota di credito: «[STORNO] » davanti alla riga della fattura, nei 1000 caratteri della colonna. Se non ci sta finisce con
+     * «…» (Coda 1111), così nella nota si vede che è accorciata; la riga della fattura resta intera.
+     */
+    private static function rigaDelloStorno(string $descrizione): string
+    {
+        $riga = '[STORNO] ' . $descrizione;
+        $massima = \App\Http\Requests\Gestionale\Movimenti\StoreFatturaRequest::CAUSALE_RIGA_MASSIMA;
+
+        return mb_strlen($riga) <= $massima ? $riga : mb_substr($riga, 0, $massima - 1) . '…';
+    }
+
+    /**
+     * Nel messaggio dello storno, quando una riga si è accorciata (Coda 1111): il caso è una riga da 1.000 caratteri, che con «[STORNO] » davanti ne avrebbe
+     * 1.009. Vuota se nessuna riga si accorcia.
+     */
+    private static function fraseDelleRigheAccorciate(iterable $righe): string
+    {
+        $quante = collect($righe)->filter(fn ($r) => self::rigaDelloStorno((string) $r->descrizione) !== '[STORNO] ' . $r->descrizione)->count();
+
+        return match (true) {
+            $quante === 0 => '',
+            $quante === 1 => ' La causale di una riga, con «[STORNO]» davanti, supera i 1.000 caratteri: nella nota di credito finisce con «…», e la fattura la tiene intera.',
+            default => " Le causali di {$quante} righe, con «[STORNO]» davanti, superano i 1.000 caratteri: nella nota di credito finiscono con «…», e la fattura le tiene intere.",
+        };
     }
 }

@@ -79,7 +79,7 @@ function pplsEmetti($test, array $s, array $numeri): void
 {
     $test->actingAs($test->user)->post(route('admin.gestionale.piani-rate.emetti', [$s['c'], $s['piano']]), [
         'rate_ids' => array_map(fn ($n) => (int) DB::table('rate')->where('piano_rate_id', $s['piano']->id)->where('numero_rata', $n)->value('id'), $numeri),
-        'data_emissione' => '2026-01-02', 'invia_notifiche' => false,
+        'data_emissione' => '2026-01-02', 'invia_notifiche' => true,
     ])->assertSessionHasNoErrors();
 }
 

@@ -216,7 +216,7 @@ type RigaDueSerie = NonNullable<DestinatarioCambiato['due_serie']>[number];
 
 const serie = (cifra_formattata: string, esercizi: string[], nel_wallet: boolean) => ({ cifra_formattata, esercizi, nel_wallet });
 
-const FRASE_DUE_SERIE = FRASE + ' Le parti di Ugo, Anna e Bruno entrano due volte. Togline una per ognuno dal Wallet: il piano assorbe quella che resta alla prossima generazione.';
+const FRASE_DUE_SERIE = FRASE + ' Le parti di Ugo, Anna e Bruno entrano due volte. Togline una per ognuno in «Saldi iniziali»: il piano assorbe quella che resta alla prossima generazione.';
 
 // La forma scelta da Vincenzo: le sei serie nello stesso esercizio, tutte nel Wallet.
 const NEL_2027: RigaDueSerie[] = [
@@ -244,7 +244,7 @@ describe('DestinatariWarning — la parte due volte, in una tabella (decisione 1
 
         expect(wrapper.find('[data-defunto] p').text()).toBe(FRASE_DUE_SERIE);
         expect(tabella.exists()).toBe(true);
-        expect(tabella.findAll('th').map(th => th.text())).toEqual(['Persona', 'Legata alla successione', 'Non legata', 'Esercizio', 'Nel Wallet']);
+        expect(tabella.findAll('th').map(th => th.text())).toEqual(['Persona', 'Legata alla successione', 'Non legata', 'Esercizio', 'Si toglie in «Saldi iniziali»']);
         const righe = tabella.findAll('tbody tr').map(celle);
         expect(righe).toEqual([
             ['Ugo', '€ 394,52 a credito', '€ 394,52 a credito', 'Esercizio 2027', 'tutte e due'],
@@ -258,7 +258,7 @@ describe('DestinatariWarning — la parte due volte, in una tabella (decisione 1
     test('le serie in esercizi diversi: niente colonna dell\'esercizio, che sta sotto la cifra di ogni serie (due esercizi detti «ed» davanti a «Esercizio»); il Wallet dice quale serie c\'è, o nessuna', () => {
         const tabella = tabellaDueSerie(monta([conDueSerie(MISTE)]));
 
-        expect(tabella.findAll('th').map(th => th.text())).toEqual(['Persona', 'Legata alla successione', 'Non legata', 'Nel Wallet']);
+        expect(tabella.findAll('th').map(th => th.text())).toEqual(['Persona', 'Legata alla successione', 'Non legata', 'Si toglie in «Saldi iniziali»']);
         const righe = tabella.findAll('tbody tr').map(r => r.findAll('td'));
         const laSerie = (td: (typeof righe)[number][number]) => [td.find('span').text(), td.find('[data-esercizi]').text()];
         expect(righe.map(td => td.length)).toEqual([4, 4, 4]);
@@ -363,7 +363,7 @@ describe('DestinatariWarning — la parte due volte, sul telefono: una scheda pe
         const schede = schedeDi(monta([conDueSerie(NEL_2027)]));
 
         expect(schede.map(persona)).toEqual(['Ugo', 'Anna', 'Bruno']);
-        expect(schede.map(etichette)).toEqual(Array(3).fill(['Legata alla successione', 'Non legata', 'Esercizio', 'Nel Wallet']));
+        expect(schede.map(etichette)).toEqual(Array(3).fill(['Legata alla successione', 'Non legata', 'Esercizio', 'Si toglie in «Saldi iniziali»']));
         expect(schede.map(valori)).toEqual([
             ['€ 394,52 a credito', '€ 394,52 a credito', 'Esercizio 2027', 'tutte e due'],
             ['€ 236,71 a debito', '€ 236,71 a debito', 'Esercizio 2027', 'tutte e due'],
@@ -377,7 +377,7 @@ describe('DestinatariWarning — la parte due volte, sul telefono: una scheda pe
         const schede = schedeDi(monta([conDueSerie(MISTE)]));
 
         expect(schede.map(persona)).toEqual(['Ugo', 'Anna', 'Bruno']);
-        expect(schede.map(etichette)).toEqual(Array(3).fill(['Legata alla successione', 'Non legata', 'Nel Wallet']));
+        expect(schede.map(etichette)).toEqual(Array(3).fill(['Legata alla successione', 'Non legata', 'Si toglie in «Saldi iniziali»']));
         const laSerie = (dd: (typeof schede)[number]) => [dd.find('span').text(), dd.find('[data-esercizi]').text()];
         const cifreEdEsercizi = schede.map(s => [laSerie(s.findAll('dd')[0]), laSerie(s.findAll('dd')[1])]);
         expect(cifreEdEsercizi).toEqual([

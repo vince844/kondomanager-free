@@ -41,25 +41,34 @@ class TwoFactorAuthController extends Controller
         // Con la verifica obbligatoria per il pannello la pagina lo dice, e non offre di toglierla.
         $bloccata = DueFattoriPerIlPannello::disattivazioneBloccata($user);
 
-        return Inertia::render('settings/TwoFactor', [
+        // La pagina sa solo quanti codici di recupero restano, mai quali. Chi trova il computer acceso con la pagina aperta non li legge,
+        // nemmeno nel sorgente, a meno che non siano appena stati fatti in quella pagina: i codici si vedono nella risposta di `confirm`
+        // e di `regenerateRecoveryCodes`, come nel portale, finché si lascia la pagina.
+        // `no-store`: chi torna indietro con il browser non deve ritrovare la pagina com'era, con i codici a video.
+        $risposta = Inertia::render('settings/TwoFactor', [
             'confirmed' => $confirmed,
-            'recoveryCodes' => $this->codiciDiRecupero($user),
+            'codiciRimasti' => $this->codiciRimasti($user),
             'obbligatoria' => $bloccata,
-        ]);
+        ])->toResponse($request);
+        $risposta->headers->set('Cache-Control', 'no-store, private');
+
+        return $risposta;
     }
 
-    /** I codici di recupero per la pagina; nessuno se non si leggono più (la chiave dell'applicazione è cambiata, Coda 760). */
-    private function codiciDiRecupero(User $user): mixed
+    /** Quanti codici di recupero restano: 0 senza verifica o se non si leggono più (la chiave dell'applicazione è cambiata, Coda 760). */
+    private function codiciRimasti(User $user): int
     {
-        if (is_null($user->two_factor_secret)) {
-            return [];
+        if (is_null($user->two_factor_secret) || is_null($user->two_factor_recovery_codes)) {
+            return 0;
         }
 
         try {
-            return json_decode(decrypt($user->two_factor_recovery_codes));
+            $codici = json_decode(decrypt($user->two_factor_recovery_codes), true);
         } catch (DecryptException) {
-            return [];
+            return 0;
         }
+
+        return is_array($codici) ? count($codici) : 0;
     }
 
     /**

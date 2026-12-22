@@ -39,6 +39,9 @@ const sorgenti = [
     'app/Services/Assemblee/Sala/TesteDelCondominio.php',
     // «Da fare» della dashboard del condominio, dove sta il compito dei sei mesi.
     'resources/js/pages/gestionale/dashboard/Dashboard.vue',
+    // Il credito e le segnalazioni dal portale (1.13.0-beta.6, decisioni 1614 e 1615): il compito «Usa il credito» e i pulsanti del portale.
+    'app/Http/Controllers/Portale/BonificoDelPortaleController.php',
+    'lang/it/portale.php',
 ].map(leggi).join('\n').replace(/\\'/g, '\'').replace(/\s+/g, ' ');
 
 let w: VueWrapper | null = null;

@@ -38,6 +38,7 @@ final class SegnalazioneNelRegistro extends SchedaNelRegistro
         'allegati_moderati' => 'Allegati in moderazione',
         'commenti_moderati' => 'Commenti in moderazione',
         'dove' => 'Dove',
+        'dove_altro' => 'Dove, a parole',
     ];
 
     public const FORMATI = [
@@ -56,7 +57,9 @@ final class SegnalazioneNelRegistro extends SchedaNelRegistro
         'allegati_accesso' => ['scelta', ComunicazioneNelRegistro::ACCESSO_ALLEGATI],
         'allegati_moderati' => 'si_no',
         'commenti_moderati' => 'si_no',
-        'dove' => ['scelta', \App\Support\Portale\SegnalazioniDelPortale::DOVE],
+        // Le parole dello studio («Appartamento», non «Casa mia»), da `DoveDellaSegnalazione`.
+        'dove' => ['parole', \App\Support\Segnalazioni\DoveDellaSegnalazione::class, 'parola'],
+        'dove_altro' => 'testo',
     ];
 
     /** Nessuna pagina la scrive. */

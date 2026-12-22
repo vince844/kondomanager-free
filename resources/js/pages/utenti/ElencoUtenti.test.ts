@@ -68,8 +68,8 @@ function apri(filters: Record<string, unknown> = {}, altro: Record<string, unkno
                 Popover: passa, PopoverTrigger: passa, PopoverContent: passa,
                 CardUtente: {
                     props: { utente: Object, scelto: Boolean, sceglibile: Boolean },
-                    emits: ['scegli'],
-                    template: '<article data-card-utente :data-scelto="scelto ? \'si\' : \'no\'">{{ utente.name }}<button v-if="sceglibile" type="button" data-scegli @click="$emit(\'scegli\', utente)" /></article>',
+                    emits: ['scegli', 'reinvita'],
+                    template: '<article data-card-utente :data-scelto="scelto ? \'si\' : \'no\'">{{ utente.name }}<button v-if="sceglibile" type="button" data-scegli @click="$emit(\'scegli\', utente)" /><button type="button" data-reinvita-dalla-card @click="$emit(\'reinvita\', utente)" /></article>',
                 },
                 // Il pulsante della conferma chiude la finestra e poi conferma, nell'ordine di `AlertDialogAction`.
                 ConfirmDialog: {
@@ -522,5 +522,48 @@ describe('«Invia l\'accesso» in blocco col portale dei condòmini spento (D4 d
         expect(conferma.get('[data-conferma-ok]').text()).toBe('Invia a 2 utenti');
         expect(conferma.get('[data-conferma-ok]').attributes('disabled')).toBeUndefined();
         expect(conferma.get('[data-conferma-no]').text()).toBe('Annulla');
+    });
+});
+
+describe('«Invia di nuovo l\'accesso» dalla card col portale dei condòmini spento (Coda 1160)', () => {
+    const PANNELLO = [{ name: 'Accesso pannello amministratore' }];
+    const RIGA = 'Il portale dei condòmini è spento: l\'invito al condòmino non parte. Per mandarlo accendi il portale in Impostazioni generali.';
+    const SPENTO = { acceso: false, riga: RIGA, url_interruttore: '/impostazioni/generali' };
+    const ACCESO = { acceso: true, riga: null, url_interruttore: '/impostazioni/generali' };
+    const amministratore = { auth: { user: { roles: ['amministratore'], permissions: ['Modifica utenti'] } } };
+    const dario = { ...anna, id: 13, name: 'Dario Galli', roles: ['utente'] };
+    const franco = { ...anna, id: 15, name: 'Franco Studio', permissions: PANNELLO };
+
+    async function reinvita(utente: { id: number }, portale: unknown) {
+        const elenco = apri({}, { users: [utente], portale, ...amministratore });
+        await elenco.get('[data-reinvita-dalla-card]').trigger('click');
+
+        return elenco;
+    }
+
+    test('al condòmino la finestra non promette l\'email: dice la riga del server e non manda niente', async () => {
+        const elenco = await reinvita(dario, SPENTO);
+        const conferma = elenco.get('[data-conferma]');
+
+        expect(conferma.get('h2').text()).toBe('L’invito a Dario Galli non parte');
+        expect(conferma.get('p').text()).toBe(RIGA);
+        expect(conferma.text()).not.toContain('riceverà una email');
+        expect(conferma.get('[data-conferma-ok]').attributes('disabled')).toBeDefined();
+        expect(conferma.get('[data-conferma-no]').text()).toBe('Chiudi');
+
+        await conferma.get('[data-conferma-ok]').trigger('click');
+        expect(inertia.post).not.toHaveBeenCalled();
+    });
+
+    test('a chi ha il pannello, e col portale acceso, la finestra di sempre', async () => {
+        for (const [utente, portale] of [[franco, SPENTO], [dario, ACCESO]] as const) {
+            const elenco = await reinvita(utente, portale);
+            const conferma = elenco.get('[data-conferma]');
+
+            expect(conferma.get('h2').text()).toBe('users.dialogs.invite_user_title');
+            expect(conferma.get('[data-conferma-ok]').attributes('disabled')).toBeUndefined();
+            expect(conferma.get('[data-conferma-no]').text()).toBe('Annulla');
+            elenco.unmount();
+        }
     });
 });

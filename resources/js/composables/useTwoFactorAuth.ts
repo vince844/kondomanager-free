@@ -22,7 +22,7 @@ interface RecoveryCodesResponse {
   recovery_codes: string[];
 }
 
-export function useTwoFactorAuth(initialConfirmed: boolean, initialRecoveryCodes: string[]) {
+export function useTwoFactorAuth(initialConfirmed: boolean, codiciRimastiIniziali = 0) {
  
   const page = usePage();
   const csrfToken = ref((page.props.csrf_token as string) || '');
@@ -30,13 +30,30 @@ export function useTwoFactorAuth(initialConfirmed: boolean, initialRecoveryCodes
   const confirmed = ref(initialConfirmed);
   const qrCodeSvg = ref('');
   const secretKey = ref('');
-  const recoveryCodesList = ref(initialRecoveryCodes);
+  // La pagina si apre con il solo numero dei codici rimasti. I codici arrivano dalla risposta della conferma e di «Nuovi codici di
+  // recupero», e restano qui finché non si lascia la pagina.
+  const recoveryCodesList = ref<string[]>([]);
+  const codiciRimasti = ref(codiciRimastiIniziali);
   const copied = ref(false);
   const passcode = ref('');
   const error = ref('');
   const verifyStep = ref(false);
-  const showingRecoveryCodes = ref(false);
   const showModal = ref(false);
+  // Mentre «Nuovi codici di recupero» è in corso il pulsante lo dice e non risponde ai clic.
+  const rigenerazioneInCorso = ref(false);
+  // Se la richiesta dei codici nuovi fallisce (non per la password scaduta), la pagina lo dice.
+  const rigenerazioneFallita = ref(false);
+
+  // Chi lascia la pagina, o ci torna con il tasto «indietro» del browser, non deve ritrovare i codici, la chiave e il QR a video:
+  // il browser può rimettere la pagina com'era, senza chiedere niente al server. La pagina chiama questa funzione.
+  const dimentica = () => {
+    recoveryCodesList.value = [];
+    secretKey.value = '';
+    qrCodeSvg.value = '';
+    showModal.value = false;
+    verifyStep.value = false;
+    passcode.value = '';
+  };
 
   const getHeaders = () => ({
     'Content-Type': 'application/json',
@@ -46,7 +63,6 @@ export function useTwoFactorAuth(initialConfirmed: boolean, initialRecoveryCodes
   });
 
   // Un doppio clic non manda due volte la stessa richiesta: «rigenera» farebbe codici nuovi due volte, «disattiva» due email di avviso (Coda 412).
-  let rigenerazioneInCorso = false;
   let disattivazioneInCorso = false;
 
   // Automatically enable 2FA when modal opens and QR is not yet fetched
@@ -95,12 +111,12 @@ export function useTwoFactorAuth(initialConfirmed: boolean, initialRecoveryCodes
         const data: ConfirmResponse = await response.json();
         if (data.recovery_codes) {
           recoveryCodesList.value = data.recovery_codes;
+          codiciRimasti.value = data.recovery_codes.length;
         }
 
         confirmed.value = true;
         verifyStep.value = false;
         showModal.value = false;
-        showingRecoveryCodes.value = true;
         passcode.value = '';
         error.value = '';
       } else if (confermaPoiRiprova(response.status, () => confirm())) {
@@ -119,8 +135,9 @@ export function useTwoFactorAuth(initialConfirmed: boolean, initialRecoveryCodes
   };
 
   const regenerateRecoveryCodes = async () => {
-    if (rigenerazioneInCorso) return;
-    rigenerazioneInCorso = true;
+    if (rigenerazioneInCorso.value) return;
+    rigenerazioneInCorso.value = true;
+    rigenerazioneFallita.value = false;
     try {
       const response = await fetch(route('two-factor.regenerate-recovery-codes'), {
         method: 'POST',
@@ -130,15 +147,18 @@ export function useTwoFactorAuth(initialConfirmed: boolean, initialRecoveryCodes
       if (response.ok) {
         const data: RecoveryCodesResponse = await response.json();
         recoveryCodesList.value = data.recovery_codes || [];
+        codiciRimasti.value = recoveryCodesList.value.length;
       } else if (confermaPoiRiprova(response.status, () => regenerateRecoveryCodes())) {
         return;
       } else {
+        rigenerazioneFallita.value = true;
         console.error('Error regenerating codes:', response.statusText);
       }
     } catch (error) {
+      rigenerazioneFallita.value = true;
       console.error('Error regenerating codes:', error);
     } finally {
-      rigenerazioneInCorso = false;
+      rigenerazioneInCorso.value = false;
     }
   };
 
@@ -153,8 +173,8 @@ export function useTwoFactorAuth(initialConfirmed: boolean, initialRecoveryCodes
 
       if (response.ok) {
         confirmed.value = false;
-        showingRecoveryCodes.value = false;
         recoveryCodesList.value = [];
+        codiciRimasti.value = 0;
         qrCodeSvg.value = '';
         secretKey.value = '';
       } else if (confermaPoiRiprova(response.status, () => disable())) {
@@ -169,10 +189,17 @@ export function useTwoFactorAuth(initialConfirmed: boolean, initialRecoveryCodes
     }
   };
 
-  const copyToClipboard = (text: string) => {
-    navigator.clipboard.writeText(text);
+  // «Copiata» solo se il browser ha davvero copiato: senza gli appunti (una pagina in http su un indirizzo della rete) o se li rifiuta, rende false.
+  const copyToClipboard = async (text: string): Promise<boolean> => {
+    try {
+      if (!navigator.clipboard) return false;
+      await navigator.clipboard.writeText(text);
+    } catch {
+      return false;
+    }
     copied.value = true;
     setTimeout(() => (copied.value = false), 1500);
+    return true;
   };
 
   return {
@@ -180,12 +207,15 @@ export function useTwoFactorAuth(initialConfirmed: boolean, initialRecoveryCodes
     qrCodeSvg,
     secretKey,
     recoveryCodesList,
+    codiciRimasti,
     copied,
     passcode,
     error,
     verifyStep,
-    showingRecoveryCodes,
     showModal,
+    dimentica,
+    rigenerazioneInCorso,
+    rigenerazioneFallita,
     enable,
     confirm,
     regenerateRecoveryCodes,

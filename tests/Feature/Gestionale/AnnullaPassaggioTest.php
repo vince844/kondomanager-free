@@ -885,7 +885,7 @@ it('A13 — il messaggio dopo l\'annullamento dice solo ciò che è tornato: una
         'copia_autentica' => false, 'data_fine_locazione' => '2030-05-31', 'regime_contratto' => 'abitativo', 'pertinenze' => [],
     ]);
 
-    apAnnulla($this, $s, $subentro)->assertRedirect()->assertSessionHas('message', fn ($m) => $m['message'] === 'Passaggio annullato. Le righe di titolarità scritte dal passaggio sono tornate come prima. Resta nello storico, con la tua nota.');
+    apAnnulla($this, $s, $subentro)->assertRedirect()->assertSessionHas('message', fn ($m) => $m['message'] === 'Passaggio annullato. Le righe di titolarità scritte dal passaggio sono tornate come prima. Verdi Luca resta fra le persone del condominio, senza nessuna unità. Resta nello storico, con la tua nota.');
 });
 
 it('A13 — dopo una vendita il messaggio conta le rate tornate e nomina le parti', function () {

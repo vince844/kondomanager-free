@@ -51,6 +51,7 @@ import {
     CANALI_SPEDIZIONE, FRASE_CONSERVATO, FRASE_FATTO, FRASE_SENZA_IBAN, FRASE_SENZA_TESTO, fraseDelloStudio, FRASE_TESTO_DEL_PROGRAMMA,
     domani, fraseDeiCampi, testoAccordiPassati, testoAccordoPassato, type FormaDelTermine,
     FRASE_TESTO_SINGOLO, SOLO_CARTA, coperteDalCredito, personeDelCanale, personeViste, testoAggiunte, testoConteggi, testoCredito, testoGestione,
+    testiGestioniAParte, testoAParteDellaPersona,
     testoOltreTetto, testoRestanti, testoUscite, testiSegnapostiAZero, CANALI_CON_LA_PEC, CANALI_CON_LA_STAMPA, FRASE_DOPO_LE_PEC, opzioniDelCanale,
     testoConfermaPec, testoPecNonComunicate, testoRestantiPec, FRASE_PEC_SENZA_RISPOSTA, FRASE_PEC_NON_COMUNICATA, fraseGiaPartita,
     type CanaleLettera, type PersonaDellAnteprima, type TipoLettera, type VoceDelCanale,
@@ -737,6 +738,8 @@ const alternaIndirizzo = (t: string) => {
                     </Button>
                     <p v-if="testoPecNonComunicate(pecNonComunicate)" class="text-xs text-amber-800 dark:text-amber-300" data-testid="pec-non-comunicate">{{ testoPecNonComunicate(pecNonComunicate) }}</p>
                     <p v-if="testoGestione(anteprima.gestione)" class="text-xs" data-testid="gestione-lettere">{{ testoGestione(anteprima.gestione) }}</p>
+                    <!-- Le gestioni che si pagano a parte (decisione 1611 (4)): nella lettera un blocco loro, con il loro totale e il loro IBAN. -->
+                    <p v-for="f in testiGestioniAParte(anteprima.gestioni_a_parte)" :key="f" class="text-xs" data-testid="gestioni-a-parte">{{ f }}</p>
                     <p v-for="c in anteprima.credito" :key="c.nome" class="text-xs text-sky-800 dark:text-sky-300">{{ testoCredito(c) }}</p>
                     <p v-if="testoAccordiPassati(persone.filter((p) => p.accordo_passato).map((p) => p.nome))" class="text-xs text-amber-800 dark:text-amber-300" data-testid="accordi-passati">
                         {{ testoAccordiPassati(persone.filter((p) => p.accordo_passato).map((p) => p.nome)) }}
@@ -770,6 +773,7 @@ const alternaIndirizzo = (t: string) => {
                                 <td class="p-1 text-right whitespace-nowrap">
                                     {{ euroTesto(p.totale) }} <span class="block text-xs text-slate-500 dark:text-slate-400">{{ p.righe === 1 ? '1 rata' : `${p.righe} rate` }}</span>
                                     <span v-if="testoInAccordoNellaLettera(p.in_accordo ?? 0)" class="block whitespace-normal text-xs text-sky-800 dark:text-sky-300" data-testid="in-accordo">{{ testoInAccordoNellaLettera(p.in_accordo ?? 0) }}</span>
+                                    <span v-if="testoAParteDellaPersona(p.a_parte)" class="block whitespace-normal text-xs text-slate-500 dark:text-slate-400" data-testid="a-parte">{{ testoAParteDellaPersona(p.a_parte) }}</span>
                                 </td>
                                 <td class="min-w-[12rem] p-1">
                                     <v-select :model-value="canaleDi(p)" :options="opzioniDelCanale(p)" label="nome" :reduce="(o: VoceDelCanale) => o.valore" :selectable="selezionabile"
@@ -818,6 +822,7 @@ const alternaIndirizzo = (t: string) => {
                                 </label>
                                 <span class="whitespace-nowrap">{{ euroTesto(p.totale) }}</span>
                             </div>
+                            <p v-if="testoAParteDellaPersona(p.a_parte)" class="text-slate-500 dark:text-slate-400" data-testid="a-parte-card">{{ testoAParteDellaPersona(p.a_parte) }}</p>
                             <v-select :model-value="canaleDi(p)" :options="opzioniDelCanale(p)" label="nome" :reduce="(o: VoceDelCanale) => o.valore" :selectable="selezionabile"
                                 :clearable="false" :searchable="false" append-to-body :calculate-position="posizionaIlMenu" class="text-xs" :data-testid="`canale-card-${p.id}`"
                                 @update:model-value="(v: CanaleLettera | null) => scegliCanale(p.id, v)" />

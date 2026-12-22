@@ -127,7 +127,7 @@ final class CatalogoDelRegistro
         Models\RicorrenzaEvento::class => 'dentro il gesto dell\'evento (decisione 547)',
         Models\EccezioneEvento::class => 'dentro il gesto dell\'evento (decisione 547)',
         Models\Commento::class => 'i commenti restano nel loro registro di moderazione (§6)',
-        Models\ComunicazioneLettura::class => 'le letture le scrive il gesto del condòmino nel portale (l\'apertura, «Confermo di aver letto»), e il giorno dell\'email il programma quando parte; le cancella l\'amministratore dalle impostazioni generali, e il riquadro delle letture della comunicazione dice quante ne restano',
+        Models\ComunicazioneLettura::class => 'le letture le scrive il gesto del condòmino nel portale (l\'apertura, «Ho letto»), e il giorno dell\'email il programma quando parte; le cancella l\'amministratore dalle impostazioni generali, e il riquadro delle letture della comunicazione dice quante ne restano',
         Models\DocumentoLettura::class => 'la prima apertura di un documento dal portale (decisione 1545): la scrive il programma quando il condòmino lo apre, una riga sola per documento e persona, e serve solo a dire che il documento non è più «nuovo» per lui',
         Models\Portale\RichiestaDalPortale::class => 'le richieste dal profilo del portale (eliminare l\'account, correggere i dati) le scrive il gesto del condòmino e le chiude lo studio dal compito della sua Inbox; la riga stessa tiene chi ha deciso, quando e la risposta (`deciso_da`, `deciso_il`, `motivo_risposta`), come le letture del portale',
         Gestionale\RegistroInvio::class => 'ha già il suo registro: racconta le consegne',

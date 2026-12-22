@@ -153,7 +153,7 @@ it('R9 — il resto della regola del piano alla fine di Dora, dopo la fine di In
     $frase = $a['rate']['frasi'][0] ?? '';
 
     expect(collect($a['rate']['resto_del_piano'])->sum('cifra'))->toBe(1199)
-        ->and($frase)->toContain('Se le parti la vogliono al piano, registra dal Wallet i saldi legati a questo passaggio, sulla gestione Ordinaria 2026: € 11,99 a credito di Ines e € 11,99 a debito di Ugo.')
+        ->and($frase)->toContain('Se le parti la vogliono al piano, registra in «Saldi iniziali» i saldi legati a questo passaggio, sulla gestione Ordinaria 2026: € 11,99 a credito di Ines e € 11,99 a debito di Ugo.')
         ->and($frase)->not->toContain('fra le parti');
 
     // Controllo: una riga non legata di chi ha già il riporto il Wallet la rifiuta ancora (il posto è occupato); quelle legate al passaggio no.
@@ -184,7 +184,7 @@ it('R12 — una fine con la fermata del coinquilino registrata da una beta (dall
 
     $conLaCifra = fds50Con(rbfStoricoSenzaAnnullabile($s, $fine->fresh()), '€ 90,74');
     expect($conLaCifra)->not->toBe([], 'Lo storico della fine non dice la fermata del coinquilino (€ 90,74).')
-        ->and(collect($conLaCifra)->contains(fn (string $t) => str_contains($t, 'Ines') && str_contains($t, 'Dora') && preg_match('/Wallet|le parti|a mano/u', $t) === 1))
+        ->and(collect($conLaCifra)->contains(fn (string $t) => str_contains($t, 'Ines') && str_contains($t, 'Dora') && preg_match('/Saldi iniziali|le parti|a mano/u', $t) === 1))
         ->toBeTrue('La frase dello storico con € 90,74 non dice Ines, Dora e la strada a mano: ' . implode(' | ', $conLaCifra));
 });
 
@@ -310,7 +310,7 @@ function rbfAnnullaConguaglio($test, array $s, Subentro $fine, string $nota = 'L
 /** Un testo che dice la fermata della vendita da rivedere: il passaggio, la cifra e i saldi del Wallet legati alla vendita. */
 function rbfAvvisoDellaFermata(string $t): bool
 {
-    return str_contains($t, 'vendita del 1 ottobre 2026') && str_contains($t, '€ 90,74') && str_contains($t, 'Wallet');
+    return str_contains($t, 'vendita del 1 ottobre 2026') && str_contains($t, '€ 90,74') && str_contains($t, 'Saldi iniziali');
 }
 
 it('R5, decisione 83.2 — prima di confermare «Annulla il conguaglio» della fine, lo storico avvisa che la vendita del 1/10 si era fermata su quella coppia (€ 90,74) e che i saldi del Wallet legati alla vendita vanno rivisti', function () {
@@ -947,7 +947,7 @@ it('ripresa, la guardia — la seconda vendita (Elsa → Carlo il 1/11) dopo la 
         ->and(implode(' ', fds50Storico($s, $seconda)['fermate'] ?? []))->toContain('da regolare a mano con Carlo, o fra Elsa e Carlo se la fermata della vendita del 1 settembre 2026 era già stata regolata.')
         // Dalla 1.11.0-beta.53 gli avvisi dell'annullamento non leggono il registro della fermata: nominano i saldi scritti a mano dopo la
         // registrazione (qui nessuno), e i saldi legati li dice l'effetto.
-        ->and(implode(' | ', app(\App\Actions\Subentro\AnnullaPassaggioAction::class)->avvisi($seconda->fresh())))->not->toContain('a debito di Carlo')->not->toContain('Wallet');
+        ->and(implode(' | ', app(\App\Actions\Subentro\AnnullaPassaggioAction::class)->avvisi($seconda->fresh())))->not->toContain('a debito di Carlo')->not->toContain('Saldi iniziali');
 });
 
 it('ripresa — Ugo e Rita comproprietari al 50 %, Ugo vende la sua metà a Elsa il 1/9 (la fermata, € 60,16, resta a carico di Ugo), Elsa rivende a Carlo il 1/11: la seconda vendita non dice che la fermata di prima è «rimasta a carico di Ugo e Rita», né che i € 30,08 di Carlo restano a carico di Ugo e Rita', function () {

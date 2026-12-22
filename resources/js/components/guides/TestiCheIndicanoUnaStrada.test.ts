@@ -68,10 +68,11 @@ describe('un testo che indica una strada nomina una cosa che c\'è', () => {
     });
 
     test('«Verifica i bonifici» porta a un elenco che ha anche le richieste di pagare con il credito, e la guida lo dice', () => {
-        // La richiesta di saldare la rata con il credito è un compito dello stesso tipo del bonifico segnalato: l'Inbox la elenca con i bonifici.
-        const portale = leggi('app/Http/Controllers/Eventi/Utenti/PaymentReportingController.php');
+        // La richiesta di saldare le rate con il credito è un compito dello stesso tipo del bonifico segnalato: l'Inbox la elenca con i bonifici. Dalla
+        // cifra unica (1.13.0-beta.6) il credito lo chiede solo «La mia posizione»: la rotta di prima non lo accetta più.
+        const portale = leggi('app/Http/Controllers/Portale/BonificoDelPortaleController.php');
         expect(portale).toContain('tipo: EventoTipo::VERIFICA_PAGAMENTO');
-        expect(portale).toContain('\'intent_usa_credito\' => $intentUsaCredito');
+        expect(portale).toContain('\'intent_usa_credito\' => $credito > 0');
         const guida = pulito(senzaCommenti(leggi('resources/js/components/guides/DashboardCondominioGuide.vue')).replace(/<[^>]+>/g, ' '));
         const frase = guida.slice(guida.indexOf('Bonifici segnalati dal portale'), guida.indexOf('Rate non ancora emesse'));
         expect(frase).toContain('«Verifica i bonifici»');

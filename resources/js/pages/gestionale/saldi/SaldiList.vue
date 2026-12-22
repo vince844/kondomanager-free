@@ -36,7 +36,7 @@ const props = defineProps<{
     gestione_id: number; gestione: string; numero: number; totale: number;
     altri_esercizi?: Array<{ esercizio: string; numero: number; totale: number }>;
   }>;
-  // Coda 1045: gli stessi saldi liberi divisi in debiti (da incassare) e crediti (li scala la prima rata), in centesimi.
+  // Coda 1045: gli stessi saldi liberi divisi in debiti (da incassare) e crediti (li scala il prossimo piano della gestione che applica i saldi), in centesimi.
   saldi_incassabili_per_segno?: Array<{ gestione_id: number; numero_debiti: number; totale_debiti: number; numero_crediti: number; totale_crediti: number }>;
   // Per gestione, i saldi col lucchetto che nessun piano rate tiene (`SaldoInizialeController::saldiColLucchettoSenzaPiano`), con le unità.
   saldi_col_lucchetto_senza_piano?: Array<{
@@ -181,7 +181,7 @@ const filteredImmobili = computed(() => {
 const headerBreadcrumbs = computed(() => [
   { title: 'Gestionale', href: generatePath('gestionale/:condominio', { condominio: props.condominio.id }) },
   { title: 'Struttura', href: '#' },
-  { title: 'Saldi Iniziali' }
+  { title: 'Saldi iniziali' }
 ]);
 
 const pageGuides = [
@@ -207,13 +207,13 @@ const pageGuides = [
 </script>
 
 <template>
-  <Head title="Saldi Iniziali" />
+  <Head title="Saldi iniziali" />
   <GestionaleLayout>
     <div class="px-6 py-8 space-y-4">
       <PageHeaderGuide
         :storia="props.esercizio?.id ? { tipo: 'saldi', id: props.esercizio.id } : null"
-        :page-title="`Saldi Iniziali - ${esercizio?.nome || 'Esercizio'}`"
-        page-subtitle="Configura il Wallet finanziario di partenza per ogni unità immobiliare."
+        :page-title="`Saldi iniziali - ${esercizio?.nome || 'Esercizio'}`"
+        page-subtitle="Registra i debiti e i crediti di partenza di ogni unità immobiliare."
         :guides="pageGuides"
         :breadcrumbs="headerBreadcrumbs"
         :condominio="condominio"

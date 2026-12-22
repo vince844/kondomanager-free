@@ -332,7 +332,7 @@ it('O-DL7-ENTRATA — con un\'entrata che supera la spesa la fermata è un credi
     expect(b51aFrasiConMenoEuro(['f' => b51aTestiDelleFermate($a)]))->toBe([], 'Il pannello dice la fermata con una cifra «€ -».')
         ->and(collect($frasi)->contains(fn ($t) => str_contains($t, '€ 70,51 di credito')))->toBeTrue('Nessuna frase dice «€ 70,51 di credito»: ' . implode(' | ', $frasi));
     // Il Wallet nel verso giusto: a debito di Ugo e a credito di Elsa (un credito che resta a chi ha la coppia).
-    expect(collect($frasi)->contains(fn ($t) => str_contains($t, 'Wallet') && preg_match('/debito[^.|]{0,20}Ugo/u', $t) === 1 && preg_match('/credito[^.|]{0,20}Elsa/u', $t) === 1))
+    expect(collect($frasi)->contains(fn ($t) => str_contains($t, 'Saldi iniziali') && preg_match('/debito[^.|]{0,20}Ugo/u', $t) === 1 && preg_match('/credito[^.|]{0,20}Elsa/u', $t) === 1))
         ->toBeTrue('La frase non dice il Wallet nel verso giusto: ' . implode(' | ', $frasi));
 });
 
@@ -524,7 +524,7 @@ it('O-DL7-WALLET — senza saldi e con un saldo manuale di Ugo o di Elsa il Wall
         expect($f['wallet'] ?? null)->toBeTrue("Con un saldo di {$chi} il Wallet non è la strada.")
             ->and($f['strada'] ?? null)->toBe('legata');
         $frasi = b51aFrasiConCifra($a, '€ 268,20');
-        expect(collect($frasi)->contains(fn ($t) => str_contains($t, 'registra dal Wallet i saldi legati a questo passaggio')))
+        expect(collect($frasi)->contains(fn ($t) => str_contains($t, 'registra in «Saldi iniziali» i saldi legati a questo passaggio')))
             ->toBeTrue("La frase non indica il Wallet con i saldi legati ({$chi}): " . implode(' | ', $frasi));
         expect(str_contains(implode(' | ', $frasi), 'fra le parti'))->toBeFalse('La frase dice ancora «fra le parti»: ' . implode(' | ', $frasi));
     }
@@ -548,7 +548,7 @@ it('O-DL7-ANNULLA — annullata la fine di Luca (l\'ultimo passaggio) la riga si
     $annullabile = fds50Storico($s, $fine)['annullabile'] ?? [];
     $testo = implode(' | ', [...($annullabile['avvisi'] ?? []), ...($annullabile['effetti'] ?? [])]);
     expect(str_contains($testo, '268,20'))->toBeTrue("Gli avvisi non nominano € 268,20: «{$testo}»")
-        ->and(str_contains($testo, 'Wallet'))->toBeTrue("Gli avvisi non nominano il Wallet: «{$testo}»");
+        ->and(str_contains($testo, 'saldi legati'))->toBeTrue("Gli avvisi non nominano il Wallet: «{$testo}»");
 
     fclAnnulla($this, $s, $fine)->assertStatus(302);
     expect(b51aSenzaConduttore($s))->toBe([['Ugo', 1559, 15, null]])
@@ -570,7 +570,7 @@ it('O-DL7-AVVISI — «Annulla il conguaglio» di Ines, con la fine di Luca regi
     $avvisi = b51aAvvisiDelConguaglio($s['fine_ines']);
     $luca = collect($avvisi)->filter(fn ($t) => str_contains($t, '268,20') && str_contains($t, 'fine della locazione di Luca'))->values();
     expect($luca)->toHaveCount(1, 'Gli avvisi di «Annulla il conguaglio» non nominano la fine di Luca e € 268,20: ' . implode(' | ', $avvisi));
-    expect(str_contains((string) $luca[0], 'Wallet'))->toBeTrue('L\'avviso non nomina il Wallet: ' . $luca[0]);
+    expect(str_contains((string) $luca[0], 'Saldi iniziali'))->toBeTrue('L\'avviso non nomina il Wallet: ' . $luca[0]);
     // Lo storico di Ines lo dice prima di confermare.
     $storico = collect(app(\App\Services\Subentro\StoricoTitolarita::class)->perImmobile($s['unita']->fresh())['subentri'])->firstWhere('id', $s['fine_ines']->id);
     expect(collect($storico['conguaglio']['avvisi'] ?? [])->contains(fn ($t) => str_contains((string) $t, '268,20') && str_contains((string) $t, 'fine della locazione di Luca')))

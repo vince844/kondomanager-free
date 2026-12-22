@@ -211,7 +211,7 @@ return [
      | Tooltips
      | ------------------------------------------------------------------ */
     'tooltip' => [
-        'notify_update' => "Sends an email to those who were already recipients, telling them the document has changed. Leave it off if you are fixing a typo: anyone added now receives it anyway, because for them it is new. While it is a draft or awaiting approval nothing is sent; once it is published and approved, all recipients receive it.",
+        'notify_update' => "Sends an email to those who were already recipients, telling them the document has changed. Leave it off if you are fixing a typo: anyone added now receives it anyway, because for them it is new. While it is a draft or awaiting approval nothing is sent; once it is published and approved, all recipients receive it. Each email only reaches those who turned that notice on.",
         'visibility' => 'A draft document, or one awaiting approval, is not shown to residents; once published and approved, the residents it is addressed to can see it.',
         'category'   => 'A document can belong to several categories, and it is found inside each of them. Select at least one, or create a new one.',
     ],

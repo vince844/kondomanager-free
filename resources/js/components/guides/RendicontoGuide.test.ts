@@ -140,13 +140,20 @@ const casi: Caso[] = [
             'Solo per sapere: non si riporta e non si paga.',
             'una riga per anno: «2026 € 900,00 · 2027 € 2.520,00».',
             'sulla carta e nelle versioni fermate non c\'è.',
+            // Coda 1115: la testa della scheda su una persona, con il caso di Rossi.
+            'Riportato nel 2027: € 100,00, l\'approvato. Il conto di oggi dà € 112,40, € 12,40 in più.',
+            // La testa segue la riga del prospetto: la cifra passata, poi l'approvata con il perché; la riga fuori rimanda a «Riporta il conguaglio».
+            'Riportato nel 2027: € 170,00. L\'approvato è € 220,00: dopo la versione approvata sono stati chiesti € 50,00 con un piano o un addebito; nel 2027 si porta il resto.',
+            'la riga si porta con «Riporta il conguaglio».',
         ],
         sorgenti: ['resources/views/pdf/gestionale/conguaglio_per_persona.blade.php', `${PAGINE}/Conguaglio.vue`, 'resources/js/components/gestionale/rendiconto/FiltriDelConguaglio.vue', 'resources/js/components/gestionale/rendiconto/SchedaDellaGestione.vue', 'resources/js/lib/gestionale/rendiconto/righeDelConguaglio.ts',
             SCHEDE, `${SERVIZI}/PerSapereDelConguaglio.php`, 'resources/js/components/gestionale/rendiconto/InvioDeiFogli.vue',
             'resources/js/components/gestionale/rendiconto/UltimoInvioDelFoglio.vue', 'resources/js/lib/gestionale/rendiconto/invioDeiFogli.ts',
             'resources/js/components/gestionale/addebiti/NuovoAddebitoDialog.vue', `${SERVIZI}/ConguaglioDelRendiconto.php`, `${SERVIZI}/ControlliDelConguaglio.php`,
             `${PAGINE}/Sintesi.vue`, `${PAGINE}/RiepilogoFinanziario.vue`, 'resources/js/components/gestionale/rendiconto/InquilinoSenzaRate.vue',
-            'resources/js/lib/gestionale/rendiconto/inquilinoSenzaRate.ts'],
+            'resources/js/lib/gestionale/rendiconto/inquilinoSenzaRate.ts', `${SERVIZI}/Esercizi/ProspettoChiusuraApertura.php`,
+            // La guida nomina la pagina da cui si arriva alla testa con la scritta di un saldo riportato: «Saldi iniziali».
+            'resources/js/pages/gestionale/saldi/SaldiList.vue'],
     },
     {
         nome: 'Controlli', file: 'RendicontoControlliGuide', testid: 'guida-rendiconto-controlli',
@@ -163,8 +170,11 @@ const casi: Caso[] = [
             'Accanto a «non calcolato», «Scrivi il saldo della banca» apre la nota sul campo del saldo di quel conto.',
             'nemmeno i giroconti fra il conto e i suoi fondi',
             'Il controllo della banca no: la sua spiegazione si scrive sotto il saldo della banca, accanto alle cifre',
+            // Coda 1116: le righe dei condòmini da stampare, con i totali di tutti.
+            'restano di tutti i 40, e una riga sopra la tabella lo dice.',
         ],
-        sorgenti: [`${PAGINE}/Controlli.vue`, SCHEDE, `${SERVIZI}/ControlliDelRendiconto.php`, `${SERVIZI}/ControlliDelConguaglio.php`, `${SERVIZI}/PerSapereDelConguaglio.php`,
+        // Il riquadro «Chiusura e apertura» della scheda e il suo foglio (Coda 1116).
+        sorgenti: [`${PAGINE}/Controlli.vue`, SCHEDE, 'resources/js/components/gestionale/esercizi/ProspettoChiusuraApertura.vue', 'resources/views/pdf/gestionale/_prospetto_chiusura_apertura.blade.php', `${SERVIZI}/ControlliDelRendiconto.php`, `${SERVIZI}/ControlliDelConguaglio.php`, `${SERVIZI}/PerSapereDelConguaglio.php`,
             `${SERVIZI}/StatoPatrimonialePaginaService.php`, `${SERVIZI}/SaldiDelleBanche.php`, `${SERVIZI}/PisteDellaBanca.php`, `${SERVIZI}/AnnoACavallo.php`,
             `${SERVIZI}/NotaSinteticaDelRendiconto.php`],
     },

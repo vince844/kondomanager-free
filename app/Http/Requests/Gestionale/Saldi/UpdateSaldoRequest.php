@@ -83,12 +83,17 @@ class UpdateSaldoRequest extends FormRequest
                     $validator->errors()->add('saldo', $frase);
                     return;
                 }
+                // Coda 1227: il saldo che «Approva il …» ha contato come già questo conguaglio.
+                if (($frase = $saldo->fraseContatoNelRiporto()) !== null) {
+                    $validator->errors()->add('saldo', $frase);
+                    return;
+                }
                 if ($saldo->subentro_id !== null && $saldo->subentro?->arretratoAgliEredi()) {
                     $validator->errors()->add('saldo', \App\Models\Saldo::FRASE_CONGUAGLIO_CON_ARRETRATO);
                     return;
                 }
                 if ($saldo->subentro_id !== null) {
-                    $validator->errors()->add('saldo', 'Questa riga fa parte del conguaglio di un passaggio di titolarità (righe di segno opposto che sommano zero, una coppia per ogni persona che entra): non si modifica da sola. Se le parti hanno regolato diversamente, annulla il conguaglio dallo storico dell\'unità («Passaggi registrati»): toglie tutte le sue righe insieme, con la tua nota; se un piano le ha già emesse, resta un saldo manuale di segno opposto, legato a quel passaggio dal Wallet.');
+                    $validator->errors()->add('saldo', 'Questa riga fa parte del conguaglio di un passaggio di titolarità (righe di segno opposto che sommano zero, una coppia per ogni persona che entra): non si modifica da sola. Se le parti hanno regolato diversamente, annulla il conguaglio dallo storico dell\'unità («Passaggi registrati»): toglie tutte le sue righe insieme, con la tua nota; se un piano le ha già emesse, resta un saldo manuale di segno opposto in «Saldi iniziali», legato a quel passaggio.');
                     return;
                 }
 

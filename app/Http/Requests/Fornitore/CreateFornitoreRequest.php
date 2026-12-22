@@ -128,6 +128,10 @@ class CreateFornitoreRequest extends FormRequest
         return [
             'natura_percipiente.required' => "Per un fornitore soggetto a ritenuta d'appalto serve la natura del percipiente: "
                 ."è il dato che decide il codice tributo dell'F24 — 1019 per chi è soggetto IRPEF, 1020 per chi è soggetto IRES.",
+            // Il campo a video si chiama «Scadenza», in giorni: la frase lo nomina così, non «giorni scadenza» come nel codice (Coda 1154).
+            'giorni_scadenza.required' => 'Scrivi la scadenza in giorni dalla data della fattura: 0 se si paga alla data.',
+            'giorni_scadenza.integer' => 'La scadenza va in giorni interi, per esempio 30.',
+            'giorni_scadenza.min' => 'La scadenza non può essere sotto zero: 0 vuol dire alla data della fattura.',
         ];
     }
 

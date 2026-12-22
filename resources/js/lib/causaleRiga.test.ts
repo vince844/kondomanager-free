@@ -43,11 +43,13 @@ describe('la causale della riga di fattura', () => {
             expect(testo).toContain("import { fraseCausaleTroppoLunga } from '@/lib/causaleRiga';");
             expect(testo).toContain('v-else-if="fraseCausaleTroppoLunga(riga.descrizione)" data-testid="causale-troppo-lunga"');
         }
-        for (const richiesta of ['StoreFatturaRequest.php', 'UpdateFatturaRequest.php']) {
-            const testo = leggi(`app/Http/Requests/Gestionale/Movimenti/${richiesta}`);
-            expect(testo).toContain("'required|string|max:1000'");
-            expect(testo).toContain("'La causale della riga può avere al massimo 1.000 caratteri.'");
-        }
+        // Dalla 1.13.0-beta.6 (Coda 1111) la convalida dice anche quanti caratteri ha la riga, con la stessa frase del campo: la regola è una sola,
+        // `StoreFatturaRequest::regolaCausaleRiga()`, e la usano tutte e due le richieste.
+        const registra = leggi('app/Http/Requests/Gestionale/Movimenti/StoreFatturaRequest.php');
+        expect(registra).toContain('public const CAUSALE_RIGA_MASSIMA = 1000;');
+        expect(registra).toContain("'La causale della riga può avere al massimo ' . number_format(self::CAUSALE_RIGA_MASSIMA, 0, ',', '.') . ' caratteri: questa ne ha '");
+        expect(registra).toContain("$rules['righe.*.descrizione'] = self::regolaCausaleRiga();");
+        expect(leggi('app/Http/Requests/Gestionale/Movimenti/UpdateFatturaRequest.php')).toContain("'righe.*.descrizione' => StoreFatturaRequest::regolaCausaleRiga(),");
     });
 
     test('la guida della registrazione lo spiega', () => {

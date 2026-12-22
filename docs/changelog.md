@@ -7,6 +7,29 @@ e il progetto adotta il [Versionamento Semantico](https://semver.org/lang/it/).
 
 ---
 
+## [1.13.0-beta.6] - Una cifra sola da versare nel portale, lo scadenziario «Solo quanto resta» e il conguaglio giusto dopo un passaggio
+
+**Tocca il database.** L'aggiornamento esegue da solo tre migrazioni nuove; nessuna cifra registrata cambia.
+- **Cinque colonne nuove**: il testo di chi sceglie «Altro» in «Dove» nelle segnalazioni; «Si paga a parte» e il suo conto nelle gestioni; «I condòmini possono usare il loro credito» e «I condòmini possono segnalare i bonifici» nelle impostazioni del condominio, accesi.
+- Nessun permesso nuovo; i requisiti non cambiano. Dopo l'aggiornamento ricarica le pagine già aperte.
+
+**Da ricontrollare.** Chi ha approvato un esercizio con la 1.13.0-beta.3, la beta.4 o la beta.5, e in quell'esercizio ha una vendita con «Pareggia i giorni», una successione con le spese o l'arretrato agli eredi, un usufrutto registrato con le rate già emesse o un conguaglio regolato fra le parti, può avere un conguaglio sbagliato: «Annulla l'approvazione», ricontrolla le cifre e approva di nuovo.
+
+**Che cosa fa la beta.**
+- **Nel portale una cifra sola da versare**: le rate scadute e quelle del prossimo giorno di scadenza, di tutte le gestioni, con il credito già tolto, e un bonifico solo da segnalare. Una gestione con un conto suo si segna «Si paga a parte». Due interruttori per condominio, per il credito e per le segnalazioni dei bonifici.
+- **Una rata emessa senza renderla visibile** non compare nel portale finché non la pubblichi, e un bonifico segnalato resta «In verifica» finché lo studio non lo registra o lo rifiuta. «Registra incasso» chiede se il versamento è il bonifico segnalato.
+- **Una regola per i debiti e una per i crediti degli anni prima** nel nuovo piano rate, con «A esaurimento» per i crediti. Proposto e scritto da `ghedy`: grazie.
+- **Lo scadenziario «Solo quanto resta»**, al netto di ciò che è pagato e dell'acconto.
+- **Dal saldo riportato al conguaglio dell'anno prima**, sulla persona, e il prospetto «chiusura e apertura» stampato solo per chi serve.
+- **Il conguaglio dopo una vendita, una successione o un usufrutto**: le scelte fatte nel passaggio valgono anche alla fine dell'anno.
+- **«Approva il …»**: un saldo già scritto a mano si tiene, e passa solo la differenza, anche quando il conguaglio è degli eredi. Il saldo dell'anno prima si vede subito nel portale e nella scheda della persona.
+- **«Già versato»**: la cassa segue gli importi corretti, azzerati o riscritti.
+- **«Dove» di una segnalazione** lo legge e lo corregge anche lo studio; «Saldi iniziali» al posto di «Wallet».
+- **Sicurezza**: un documento personale riapprovato non si pubblica al palazzo; documenti e pagine non restano in copia nel browser, e dopo «Esci» il tasto «indietro» non le riapre; i codici di recupero dello studio si vedono una volta sola.
+- **Corretto**: «Registra passaggio», con le date, le unità e le quote ancora in bozza, e il suo storico; le email di una comunicazione creata con dei file allegati e quelle della presa visione chiesta dopo; le date di un piano senza «Prima scadenza»; «Ricalcola» mentre un collega emette; le causali lunghe; la ripresa di un'importazione.
+
+---
+
 ## [1.13.0-beta.5] - Lo studio nella grafica nuova e il portale dei condòmini rifatto, con «La mia posizione», le assemblee e la delega
 
 **Tocca il database.** L'aggiornamento esegue da solo undici migrazioni nuove e due delle impostazioni; nessuna cifra registrata cambia.

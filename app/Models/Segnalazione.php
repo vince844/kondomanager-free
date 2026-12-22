@@ -47,7 +47,7 @@ class Segnalazione extends Model implements Commentable
         'allegati_accesso',
         'allegati_moderati',
         // «Dove» (1.13.0-beta.5, tappa 12, M1): la parte del palazzo, dall'elenco fisso del portale.
-        'dove',
+        'dove', 'dove_altro', // «dove_altro» (1.13.0-beta.6, decisione 1601): il posto a parole con «Altro»
     ];
 
     protected $casts = [

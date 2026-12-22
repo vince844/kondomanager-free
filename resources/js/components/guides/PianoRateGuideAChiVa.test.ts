@@ -40,10 +40,13 @@ describe('la guida del piano rate', () => {
         expect(t).not.toContain('Si cambia solo con il piano in bozza');
     });
 
-    test('i tre modi di distribuire il pregresso, a schema: il debito di prima resta riconoscibile', () => {
+    test('i due menu del pregresso, a schema: il debito di prima resta riconoscibile', () => {
         const t = testo(monta(), '[data-testid="guida-tre-modi"]');
 
-        expect(t).toContain('Con «Somma alla prima rata» il pregresso di ognuno si aggiunge alla rata 1; con «Spalma su tutte le rate» si divide fra le rate.');
+        // PR 86 (Coda 782): due menu, uno per i debiti e uno per i crediti, con il caso delle tre rate da € 300,00.
+        expect(t).toContain('Due menu: «Debiti pregressi» e «Crediti pregressi». Le scelte sono le stesse; i crediti hanno in più «A esaurimento».');
+        expect(t).toContain('Prima rata: il debito si aggiunge alla rata 1; il credito la riduce, anche sotto zero.');
+        expect(t).toContain('Il caso, con tre rate da € 300,00: € 150,00 di debito in «Prima rata» danno € 450,00 · € 300,00 · € 300,00.');
         expect(t).toContain('Un debito di prima resta riconoscibile: un versamento parziale lo paga per primo, e gli elenchi gli danno l\'età della sua origine.');
         expect(t).toContain('Un credito di prima riduce la rata e non si vede più a parte.');
         expect(t).not.toContain('il condòmino non distingue più il vecchio dal nuovo');

@@ -367,8 +367,8 @@ const testoApprova = computed(() => {
             ? "Il portale dei condòmini è spento: resta nell'archivio come bozza, nessun condòmino la vede e non parte nessuna email."
             : "Il portale dei condòmini è spento: restano nell'archivio come bozze, nessun condòmino le vede e non parte nessuna email."
         : daApprovare.value === 1
-          ? "Esce subito in bacheca e partono le email dell'avviso ai destinatari, come dalla card."
-          : "Escono subito in bacheca e partono le email dell'avviso ai destinatari, come dalla card.";
+          ? "Esce subito in bacheca e partono le email dell'avviso ai destinatari che lo ricevono, come dalla card."
+          : "Escono subito in bacheca e partono le email dell'avviso ai destinatari che lo ricevono, come dalla card.";
     if (altre === 0) return frase;
     return `${frase} ${altre === 1 ? "L'altra scelta resta com'è" : `Le altre ${altre} scelte restano come sono`}: non sono da approvare.`;
 });

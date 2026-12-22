@@ -247,7 +247,7 @@ it('chi resta obbligato: dal giorno dell\'atto in solido nudo proprietario e usu
     $subentro = ruRegistra($this, $s, ruRiserva($s));
     $vademecum = implode("\n", app(FrasiObbligati::class)->daSubentro($subentro));
     // Copia autentica registrata: nella vendita direbbe che chi vende «è liberato»; qui resta usufruttuario (decisione 28.3).
-    expect($vademecum)->toContain('non è liberato')->toContain('art. 67')->not->toContain('è liberato verso il condominio per i contributi successivi');
+    expect($vademecum)->toContain('la liberazione non vale per Venditore Ugo')->toContain('art. 67')->not->toContain('la liberazione verso il condominio');
 
     $note = app(NotaSolidarieta::class)->per($s['c'], $s['a']);
     expect($note)->toHaveCount(1)
@@ -924,7 +924,7 @@ it('testi T1 — la copia autentica registrata dopo, dallo storico, su una riser
     $r->assertRedirect();
     $messaggio = $r->getSession()->get('message');
     expect($messaggio['type'])->toBe('success')
-        ->and($messaggio['message'])->toBe('Copia autentica registrata, ricevuta il 20 maggio 2026: per i contributi successivi Venditore Ugo non è liberato, perché resta usufruttuario e risponde in solido con il nudo proprietario (art. 67 ult. co. disp. att. c.c.).')
+        ->and($messaggio['message'])->toBe('Copia autentica registrata, ricevuta il 20 maggio 2026: per i contributi successivi la liberazione non vale per Venditore Ugo, perché conserva l\'usufrutto e risponde in solido con il nudo proprietario (art. 67 ult. co. disp. att. c.c.).')
         // La copia si registra come per ogni vendita: la data resta sul passaggio e il vademecum la cita.
         ->and($subentro->fresh()->copia_autentica_il->toDateString())->toBe('2026-05-20');
 });
@@ -1079,15 +1079,15 @@ it('straordinaria in una catena, piano senza righe di riparto (anteriore alla be
     $frasi = implode("\n", $conguaglio['frasi']);
     expect($conguaglio['coppie'])->toBe([])
         ->and($frasi)
-        ->toContain("Sulla gestione Facciata (straordinaria): le quote emesse a Venditore Ugo ({$aUgo}) non passano a chi entra: l'assemblea ha deliberato il {$data}, quando l'unità era di {$eraDi} (art. 63 disp. att. c.c.).");
+        ->toContain("Sulla gestione Facciata (straordinaria): le quote {$aUgo} non passano a chi entra: l'assemblea ha deliberato il {$data}, quando l'unità era di {$eraDi} (art. 63 disp. att. c.c.).");
     // Dalla .42 il piano è emesso (marzo e aprile, € 400,00) prima della vendita a Zeta, che lo prende nel conguaglio: le quattro
     // bozze seguono la delibera. Deliberata prima, restano a Ugo; deliberata dopo, passano a Zeta, e sono davvero sue.
     $delibera === '2026-02-15'
         ? expect($frasi)->not->toContain('restano interamente a Venditrice Zeta')
         : expect($frasi)->toContain("Sulla gestione Facciata (straordinaria): € 800,00 restano interamente a Venditrice Zeta, perché l'assemblea ha deliberato il 15 marzo 2026, quando l'unità era sua");
 })->with([
-    'deliberata prima della vendita a Zeta: l\'unità era di Ugo' => ['2026-02-15', 'Venditore Ugo', '€ 1.200,00'],
-    'deliberata dopo la vendita a Zeta: l\'unità era sua' => ['2026-03-15', 'Venditrice Zeta', '€ 400,00'],
+    'deliberata prima della vendita a Zeta: l\'unità era di Ugo' => ['2026-02-15', 'Venditore Ugo', 'intestate a Venditore Ugo (€ 1.200,00, di cui € 400,00 emesse)'],
+    'deliberata dopo la vendita a Zeta: l\'unità era sua' => ['2026-03-15', 'Venditrice Zeta', 'emesse a Venditore Ugo (€ 400,00)'],
 ]);
 
 it('testi T5, vendita piena — il blocco 2 dice che la straordinaria segue la competenza (la data della delibera, o quella dichiarata sulla fattura), come la frase della riserva', function () {

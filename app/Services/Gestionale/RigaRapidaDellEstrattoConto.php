@@ -5,6 +5,7 @@
 
 namespace App\Services\Gestionale;
 
+use App\Actions\PianoRate\GenerateSaldiAction;
 use App\Models\Anagrafica;
 use App\Models\Esercizio;
 use App\Models\Saldo;
@@ -17,7 +18,7 @@ use App\Services\Gestionale\Esercizi\RiepilogoDellApertura;
  * in corso; con un altro esercizio in testa, o senza niente da dire, è `null`.
  *
  * Le rate sono quelle del riepilogo dell'apertura (`RiepilogoDellApertura::residuiDegliAnniPrima`), filtrate per la persona. I saldi sono le righe
- * `saldi` dell'esercizio in corso, nel condominio, della persona o delle sue unità senza persona (con `unita`), diverse da zero, senza quelle dei passaggi di titolarità (`subentro_id`,
+ * `saldi` dell'esercizio in corso, nel condominio, della persona o delle sue unità senza persona (con `unita`, solo se quel saldo è suo: Coda 1246), diverse da zero, senza quelle dei passaggi di titolarità (`subentro_id`,
  * `passaggio_id`): quelle hanno la loro nota. Due saldi con la stessa origine e lo stesso segno si sommano. Tutto in centesimi; positivo = debito,
  * negativo = credito.
  *
@@ -101,7 +102,7 @@ final class RigaRapidaDellEstrattoConto
     /** @return list<array{importo_cents: int, etichetta: string, esercizio_origine_anno: ?string, unita: ?string}> */
     private function saldiRiportati(Esercizio $inCorso, Anagrafica $anagrafica): array
     {
-        // Le unità della persona in questo condominio, le stesse della card «Unità immobiliari»: un saldo dell'unità senza persona è anche suo.
+        // Le unità della persona in questo condominio, le stesse della card «Unità immobiliari»: un saldo dell'unità senza persona può essere suo.
         $unita = $anagrafica->immobili()->where('immobili.condominio_id', $inCorso->condominio_id)->get()->keyBy('id');
 
         $righe = Saldo::query()->with('esercizioOrigine')
@@ -109,7 +110,13 @@ final class RigaRapidaDellEstrattoConto
             ->where(fn ($q) => $q->where('anagrafica_id', $anagrafica->id)
                 ->orWhere(fn ($u) => $u->whereNull('anagrafica_id')->whereIn('immobile_id', $unita->keys()->all())))
             ->where('saldo_iniziale', '!=', 0)->whereNull('subentro_id')->whereNull('passaggio_id')
-            ->orderBy('id')->get();
+            ->orderBy('id')->get()
+            // Coda 1246: il saldo dell'unità lo legge chi ce l'ha (il piano, o la sua regola), non chi l'unità l'ha comprata dopo. Se non si sa di chi è, chi ha l'unità.
+            ->filter(function (Saldo $riga) use ($anagrafica) {
+                $persone = $riga->anagrafica_id === null ? app(GenerateSaldiAction::class)->personeDelSaldoDellUnita($riga) : null;
+
+                return $persone === null || in_array((int) $anagrafica->id, $persone, true);
+            });
 
         $gruppi = [];
         foreach ($righe as $riga) {

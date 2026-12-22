@@ -249,7 +249,7 @@ it('S3, estinzione con la voce sul «Proprietario» — si estingue il 1/4 l\'us
     // L'estinzione rende Bice piena della sua metà, che già pagava: con la voce sul «Proprietario» non cambia niente.
     expect(qceNetti($s))->toBe([$s['v']->id => 60000, $s['bice']->id => 60000])
         ->and(qceFrasi($anteprima))
-        ->toContain('Sulla gestione Ordinaria 2026: nessun conguaglio — le quote emesse a Venditore Ugo (€ 600,00) sono della parte dell\'unità che Venditore Ugo tiene (la piena proprietà): non passano a Nuda Bice.')
+        ->toContain('Sulla gestione Ordinaria 2026: nessun conguaglio — le quote intestate a Venditore Ugo (€ 600,00, di cui € 150,00 emesse) sono della parte dell\'unità che Venditore Ugo tiene (la piena proprietà): non passano a Nuda Bice.')
         ->toContain('Le 9 quote del piano «Preventivo 2026» non ancora emesse resteranno intestate a Venditore Ugo: sono della parte dell\'unità che Venditore Ugo tiene, e non passano.');
 });
 

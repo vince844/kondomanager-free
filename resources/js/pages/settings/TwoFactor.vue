@@ -4,9 +4,9 @@ Copyright (C) Vincenzo Vecchio — KondoManager, https://github.com/vince844/kon
 Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 -->
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Head } from '@inertiajs/vue3';
-import { ArrowLeft, ArrowRight, Check, Copy, Download, Eye, EyeOff, Loader2, Lock, RefreshCw, ShieldAlert, X } from 'lucide-vue-next';
+import { ArrowLeft, ArrowRight, Check, Copy, Download, Loader2, Lock, RefreshCw, ShieldAlert, X } from 'lucide-vue-next';
 import { PinInputInput, PinInputRoot } from 'reka-ui';
 import { trans } from 'laravel-vue-i18n';
 import { Badge } from '@/components/ui/badge';
@@ -14,19 +14,21 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { useTwoFactorAuth } from '@/composables/useTwoFactorAuth';
 import TelaioSecondoIlRuolo from '@/layouts/TelaioSecondoIlRuolo.vue';
 import SettingsLayout from '@/layouts/settings/Layout.vue';
-import { formattaChiaveSegreta, scaricaCodiciRecupero } from '@/lib/settings/profilo';
+import { chiaveIntera } from '@/lib/portale/duePassaggi';
+import { scaricaCodiciRecupero } from '@/lib/settings/profilo';
 import { PULSANTE_CHIARO, PULSANTE_ROSSO, PULSANTE_SCURO } from '@/lib/finestre/pulsanti';
 
 const props = withDefaults(
     defineProps<{
         confirmed?: boolean;
-        recoveryCodes?: string[];
+        // Quanti codici di recupero restano, mai i codici: si vedono solo nella risposta della conferma e di «Nuovi codici di recupero».
+        codiciRimasti?: number;
         // Lo studio rende la verifica obbligatoria per chi entra nel pannello: la pagina lo dice e non offre di toglierla.
         obbligatoria?: boolean;
     }>(),
     {
         confirmed: false,
-        recoveryCodes: () => [],
+        codiciRimasti: 0,
         obbligatoria: false,
     },
 );
@@ -43,24 +45,60 @@ const {
     qrCodeSvg,
     secretKey,
     recoveryCodesList,
+    codiciRimasti,
     copied,
     passcode,
     error,
     verifyStep,
-    showingRecoveryCodes,
     showModal,
+    dimentica,
+    rigenerazioneInCorso,
+    rigenerazioneFallita,
     confirm,
     regenerateRecoveryCodes,
     disable,
     copyToClipboard,
-} = useTwoFactorAuth(props.confirmed, props.recoveryCodes);
+} = useTwoFactorAuth(props.confirmed, props.codiciRimasti);
 
 const pinValue = ref<string[]>([]);
 const pinInputContainerRef = ref<HTMLElement | null>(null);
 const disattivaAperta = ref(false);
 const codiciCopiati = ref(false);
+// Se il browser non dà gli appunti, la pagina lo dice sotto il pulsante invece di scrivere «Copiata».
+const chiaveNonCopiata = ref(false);
+const codiciNonCopiati = ref(false);
 
-const blocchiChiave = computed(() => formattaChiaveSegreta(secretKey.value));
+// Chi lascia la pagina, o ci torna con il tasto «indietro» del browser (che può rimetterla com'era, con i codici a video), non li ritrova. Si cancella solo
+// la pagina che entra nella memoria del browser (`pagehide` con `persisted`) o che ne torna (`pageshow` con `persisted`): al telefono `pagehide` arriva
+// anche quando si passa all'app dell'autenticatore per scrivere la chiave, e la finestra deve restare com'era; una pagina che si scarica davvero non torna,
+// perché la risposta è `no-store`. Come nel portale (`FinestraDuePassaggi.vue`).
+const allaPaginaInMemoria = (evento: Event) => {
+    if ((evento as PageTransitionEvent).persisted) dimentica();
+};
+onMounted(() => {
+    window.addEventListener('pagehide', allaPaginaInMemoria);
+    window.addEventListener('pageshow', allaPaginaInMemoria);
+});
+onBeforeUnmount(() => {
+    window.removeEventListener('pagehide', allaPaginaInMemoria);
+    window.removeEventListener('pageshow', allaPaginaInMemoria);
+});
+
+// La chiave da scrivere a mano, intera, come nel portale: a pezzi sembrava più chiavi.
+const chiaveDaScrivere = computed(() => chiaveIntera(secretKey.value));
+
+// Quanti codici restano, con le parole giuste anche per 1 e per 0.
+const fraseCodiciRimasti = computed(() => {
+    if (codiciRimasti.value === 0) return 'Non ti resta nessun codice di recupero.';
+    if (codiciRimasti.value === 1) return 'Ti resta 1 codice di recupero.';
+    return `Ti restano ${codiciRimasti.value} codici di recupero.`;
+});
+
+const fattoCodici = computed(() => {
+    if (codiciRimasti.value === 0) return 'Nessuno disponibile';
+    if (codiciRimasti.value === 1) return '1 disponibile';
+    return `${codiciRimasti.value} disponibili · uno per volta`;
+});
 
 const passiAttivazione = [
     {
@@ -107,24 +145,23 @@ const vaiAlCodice = () => {
     });
 };
 
-const toggleRecoveryCodes = () => {
-    showingRecoveryCodes.value = !showingRecoveryCodes.value;
-};
-
-const copiaTuttiCodici = () => {
+const copiaTuttiCodici = async () => {
     if (recoveryCodesList.value.length === 0) {
         return;
     }
-    copyToClipboard(recoveryCodesList.value.join('\n'));
+    const riuscita = await copyToClipboard(recoveryCodesList.value.join('\n'));
+    codiciNonCopiati.value = !riuscita;
+    if (!riuscita) {
+        return;
+    }
     codiciCopiati.value = true;
     setTimeout(() => {
         codiciCopiati.value = false;
     }, 1500);
 };
 
-const rigeneraEMostra = async () => {
-    await regenerateRecoveryCodes();
-    showingRecoveryCodes.value = true;
+const copiaLaChiave = async () => {
+    chiaveNonCopiata.value = !(await copyToClipboard(chiaveDaScrivere.value));
 };
 
 const confermaDisattivazione = async () => {
@@ -278,7 +315,7 @@ const confermaDisattivazione = async () => {
                                 <div class="grid items-start gap-4 sm:grid-cols-[auto_minmax(0,1fr)]">
                                     <div class="mx-auto flex size-44 items-center justify-center rounded-xl border border-border bg-white p-2.5 sm:mx-0">
                                         <div v-if="!qrCodeSvg" class="flex items-center justify-center text-muted-foreground">
-                                            <Loader2 class="size-6 animate-spin" />
+                                            <Loader2 class="size-6 animate-spin" aria-hidden="true" />
                                         </div>
                                         <img
                                             v-else
@@ -310,25 +347,25 @@ const confermaDisattivazione = async () => {
                                     </p>
 
                                     <div v-if="!secretKey" class="flex items-center gap-2 text-xs text-muted-foreground">
-                                        <Loader2 class="size-4 animate-spin" />
+                                        <Loader2 class="size-4 animate-spin" aria-hidden="true" />
                                         <span>Preparazione chiave in corso...</span>
                                     </div>
-                                    <div v-else class="flex flex-wrap items-center gap-2">
-                                        <div class="flex flex-wrap gap-1.5">
-                                            <span
-                                                v-for="(blocco, idx) in blocchiChiave"
-                                                :key="idx"
-                                                class="rounded-md border border-border bg-muted/50 px-2 py-1 text-sm font-semibold tracking-wider text-foreground tabular-nums"
-                                            >
-                                                {{ blocco }}
-                                            </span>
-                                        </div>
-                                        <button type="button" :class="PULSANTE_CHIARO" @click="copyToClipboard(secretKey)">
-                                            <Check v-if="copied" class="size-3.5 text-emerald-600" />
-                                            <Copy v-else class="size-3.5" />
+                                    <div v-else class="flex flex-col items-start gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+                                        <!-- La chiave in un riquadro solo, come nel portale e come la si scrive nell'app. Un clic la seleziona
+                                             tutta; se non sta su una riga va a capo dove serve. -->
+                                        <div
+                                            data-chiave
+                                            class="max-w-full rounded-md border border-border bg-muted/50 px-2.5 py-1 text-sm font-semibold tracking-wider break-all text-foreground tabular-nums select-all"
+                                        >{{ chiaveDaScrivere }}</div>
+                                        <button type="button" :class="PULSANTE_CHIARO" data-azione="copia-chiave" @click="copiaLaChiave">
+                                            <Check v-if="copied" class="size-3.5 text-emerald-600" aria-hidden="true" />
+                                            <Copy v-else class="size-3.5" aria-hidden="true" />
                                             <span>{{ copied ? 'Copiata' : 'Copia chiave' }}</span>
                                         </button>
                                     </div>
+                                    <p v-if="chiaveNonCopiata" data-campo="copia-chiave-fallita" class="mt-1.5 text-xs text-muted-foreground">
+                                        Copia non riuscita: seleziona la chiave e copiala a mano.
+                                    </p>
                                 </div>
                             </div>
 
@@ -439,7 +476,7 @@ const confermaDisattivazione = async () => {
                             <div data-fatto="codici" class="min-w-0 sm:border-l sm:border-slate-100 sm:pl-4 sm:py-0.5 dark:sm:border-slate-800">
                                 <div class="text-xs text-muted-foreground">Codici di recupero</div>
                                 <div class="mt-[3px] text-sm font-semibold text-foreground tabular-nums">
-                                    {{ recoveryCodesList.length }} disponibili · uno per volta
+                                    {{ fattoCodici }}
                                 </div>
                             </div>
                         </div>
@@ -466,7 +503,8 @@ const confermaDisattivazione = async () => {
                     </div>
                 </section>
 
-                <!-- Card codici di recupero -->
+                <!-- Card codici di recupero. I codici sono in pagina solo dopo la conferma o «Nuovi codici di recupero», finché non si lascia la
+                     pagina; prima, il riquadro dice quanti ne restano. -->
                 <section data-riquadro="codici-recupero" class="min-w-0 rounded-xl border border-border bg-card">
                     <div class="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 px-[18px] py-3.5 dark:border-slate-800">
                         <div class="min-w-0">
@@ -478,38 +516,65 @@ const confermaDisattivazione = async () => {
                             </p>
                         </div>
 
-                        <div class="flex flex-wrap items-center gap-2">
-                            <button type="button" :class="PULSANTE_CHIARO" data-azione="mostra-codici" @click="toggleRecoveryCodes">
-                                <EyeOff v-if="showingRecoveryCodes" class="size-3.5" />
-                                <Eye v-else class="size-3.5" />
-                                <span>
-                                    {{
-                                        showingRecoveryCodes
-                                            ? trans('settings.two_factor.hide_recovery_codes')
-                                            : trans('settings.two_factor.show_recovery_codes')
-                                    }}
-                                </span>
-                            </button>
-
-                            <button type="button" :class="PULSANTE_CHIARO" data-azione="rigenera-codici" @click="rigeneraEMostra">
-                                <RefreshCw class="size-3.5" />
+                        <div class="flex flex-col items-end gap-1.5">
+                            <button
+                                type="button"
+                                :class="PULSANTE_CHIARO"
+                                data-azione="rigenera-codici"
+                                :disabled="rigenerazioneInCorso"
+                                :aria-busy="rigenerazioneInCorso"
+                                @click="regenerateRecoveryCodes()"
+                            >
+                                <Loader2 v-if="rigenerazioneInCorso" class="size-3.5 animate-spin" aria-hidden="true" />
+                                <RefreshCw v-else class="size-3.5" aria-hidden="true" />
                                 <span>{{ trans('settings.two_factor.regenerate_codes') }}</span>
                             </button>
+                            <p v-if="rigenerazioneFallita" data-campo="rigenerazione-fallita" role="alert" class="text-xs text-destructive">
+                                Non sono arrivati i codici nuovi: riprova tra poco.
+                            </p>
                         </div>
                     </div>
 
                     <div class="px-[18px] py-4">
                         <div
-                            v-if="!showingRecoveryCodes"
-                            class="flex items-start gap-2.5 rounded-[10px] border border-border bg-muted/40 px-3.5 py-2.5 text-[13px] text-muted-foreground"
+                            v-if="recoveryCodesList.length === 0"
+                            data-campo="codici-rimasti"
+                            :class="[
+                                'flex items-start gap-2.5 rounded-[10px] border px-3.5 py-2.5 text-[13px]',
+                                codiciRimasti === 0
+                                    ? 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200'
+                                    : 'border-border bg-muted/40 text-muted-foreground',
+                            ]"
                         >
-                            <Eye class="mt-0.5 size-4 shrink-0 text-foreground" aria-hidden="true" />
-                            <p>
-                                Hai <b class="font-semibold text-foreground tabular-nums">{{ recoveryCodesList.length }}</b> codici di recupero salvati. Premi «{{ trans('settings.two_factor.show_recovery_codes') }}» per consultarli, copiarli o scaricarli.
-                            </p>
+                            <ShieldAlert v-if="codiciRimasti === 0" class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                            <Lock v-else class="mt-0.5 size-4 shrink-0 text-foreground" aria-hidden="true" />
+                            <div class="space-y-1">
+                                <p>
+                                    <b class="font-semibold tabular-nums" :class="codiciRimasti === 0 ? '' : 'text-foreground'">{{ fraseCodiciRimasti }}</b>
+                                    <template v-if="codiciRimasti > 0"> Non li mostriamo più: li hai visti quando li hai fatti.</template>
+                                    <template v-else> Se perdi il telefono, non hai un altro modo per entrare.</template>
+                                </p>
+                                <!-- Prima del clic: i codici nuovi annullano quelli di prima, e arriva un'email. -->
+                                <p v-if="codiciRimasti > 0">
+                                    Se non li trovi, premi «{{ trans('settings.two_factor.regenerate_codes') }}»: ne ricevi otto, quelli di prima smettono di valere e ti mandiamo un’email.
+                                </p>
+                                <p v-else>
+                                    Con «{{ trans('settings.two_factor.regenerate_codes') }}» ne ricevi otto e ti mandiamo un’email.
+                                </p>
+                            </div>
                         </div>
 
                         <div v-else data-codici-recupero class="space-y-3">
+                            <div
+                                role="status"
+                                class="flex items-start gap-2.5 rounded-[10px] border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[13px] text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200"
+                            >
+                                <ShieldAlert class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                                <p>
+                                    <b class="font-semibold">Si vedono solo adesso:</b> quando lasci la pagina non li mostriamo più. Copiali o scaricali, e tienili fuori dal telefono: stampati, o nel gestore delle password.
+                                </p>
+                            </div>
+
                             <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
                                 <div
                                     v-for="(code, index) in recoveryCodesList"
@@ -521,21 +586,24 @@ const confermaDisattivazione = async () => {
                             </div>
 
                             <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-                                <span class="text-xs text-muted-foreground tabular-nums">
-                                    Ti restano {{ recoveryCodesList.length }} codici di recupero. Conservali fuori dal telefono.
+                                <span data-campo="avviso-nuovi-codici" class="text-xs text-muted-foreground">
+                                    Ognuno vale una volta. Se premi di nuovo «{{ trans('settings.two_factor.regenerate_codes') }}», questi {{ recoveryCodesList.length }} smettono di valere e ti mandiamo un’altra email.
                                 </span>
                                 <div class="flex items-center gap-2">
-                                    <button type="button" :class="PULSANTE_CHIARO" @click="copiaTuttiCodici">
-                                        <Check v-if="codiciCopiati" class="size-3.5 text-emerald-600" />
-                                        <Copy v-else class="size-3.5" />
+                                    <button type="button" :class="PULSANTE_CHIARO" data-azione="copia-codici" @click="copiaTuttiCodici">
+                                        <Check v-if="codiciCopiati" class="size-3.5 text-emerald-600" aria-hidden="true" />
+                                        <Copy v-else class="size-3.5" aria-hidden="true" />
                                         <span>{{ codiciCopiati ? 'Copiati' : 'Copia tutti' }}</span>
                                     </button>
-                                    <button type="button" :class="PULSANTE_CHIARO" @click="scaricaCodiciRecupero(recoveryCodesList)">
-                                        <Download class="size-3.5" />
+                                    <button type="button" :class="PULSANTE_CHIARO" data-azione="scarica-codici" @click="scaricaCodiciRecupero(recoveryCodesList)">
+                                        <Download class="size-3.5" aria-hidden="true" />
                                         <span>Scarica .txt</span>
                                     </button>
                                 </div>
                             </div>
+                            <p v-if="codiciNonCopiati" data-campo="copia-codici-fallita" class="text-xs text-muted-foreground">
+                                Copia non riuscita: usa «Scarica .txt», o selezionali e copiali a mano.
+                            </p>
                         </div>
                     </div>
                 </section>

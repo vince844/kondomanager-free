@@ -314,6 +314,9 @@ class IncassoRateController extends Controller
 
                 return $l;
             })(),
+            // Coda 1244 (decisione 1719): i bonifici segnalati dal portale e non ancora registrati, per persona, per «è questo?».
+            'bonifici_segnalati' => (object) app(\App\Services\Gestionale\Incassi\BonificiSegnalati::class)->perLaPagina($condominio),
+            'gestioni_a_parte' => array_keys(\App\Support\Portale\PosizioneDelPortale::gestioniAParte((int) $condominio->id)),
         ] + $this->debitoEreditato($condominio));
     }
 
@@ -432,32 +435,7 @@ class IncassoRateController extends Controller
         $rataIdsReali = $coppie->pluck(0)->unique()->values()->all();
         $eventiRata->allineaPagato($coppie);
 
-        // Chiusura del Task Admin
-        // Solo un'attività di **questo** condominio: l'id arriva dal browser, e con `Evento::find()` si chiudeva un'attività
-        // di qualunque palazzo. E solo il compito di un bonifico segnalato, che è quello che porta qui con «Registra l'incasso»: un
-        // incasso non chiude una segnalazione di guasto o un'altra scadenza dell'agenda. Se non c'è — cancellata nel
-        // frattempo, di un altro condominio o di un altro tipo — l'incasso resta registrato e non si chiude niente.
-        $relatedTaskId = $request->validated('related_task_id');
-
-        if ($relatedTaskId) {
-            /** @var \App\Models\Evento|null $task */
-            $task = Evento::whereHas('condomini', fn ($q) => $q->where('condomini.id', $condominio->id))
-                ->find((int) $relatedTaskId);
-
-            if ($task && \App\Services\Gestionale\RispostePromemoria::eUnBonificoSegnalato($task)) {
-                $eraAperto = ! $task->is_completed;
-                if ($eraAperto) {
-                    $task->update([
-                        'is_completed' => true,
-                        'completed_at' => now(),
-                    ]);
-                }
-                // La segnalazione del bonifico non resta «in verifica»: la rata segnalata si riallinea alle quote (pagata, in parte, o di nuovo da versare
-                // se l'incasso è andato su altre rate), e il portale dice dove è andato il versamento. «Bonifico rivisto» parte solo se il compito si
-                // chiude adesso: un secondo incasso dallo stesso collegamento non lo rimanda.
-                app(\App\Services\Gestionale\SegnalazioneDelBonifico::class)->chiusa($task, $scrittura, avvisa: $eraAperto);
-            }
-        }
+        $restaAperta = $this->rispondeAllaSegnalazione($request, $condominio, $scrittura);
 
         // -------------------------------------------------------------
         // 2. SMART TASK KILLER: Uccisione Globale (Verifica incassi rata)
@@ -492,10 +470,71 @@ class IncassoRateController extends Controller
             ->fraseDelloSpostamento('l\'incasso è andato');
 
         $rimessi = $rimesso === null ? null : \App\Services\Gestionale\Incassi\OrdineDelleDate::fraseDelRimesso($rimesso);
-        $frasi = array_filter([$spostamento, $rimessi]);
+        $frasi = array_filter([$spostamento, $rimessi, $restaAperta]);
 
         return to_route('admin.gestionale.movimenti-rate.index', $condominio)
             ->with($this->flashSuccess($frasi !== [] ? 'Incasso registrato. ' . implode(' ', $frasi) : 'Incasso registrato con successo.'));
+    }
+
+    /**
+     * La segnalazione del bonifico dal portale: l'incasso (o l'acconto) chiude il suo compito, o lo studio ha detto che è un altro versamento.
+     *
+     * @return string|null la frase per lo studio quando il compito da cui è partito resta aperto, perché l'incasso è di un'altra persona
+     */
+    private function rispondeAllaSegnalazione(StoreIncassoRateRequest $request, Condominio $condominio, \App\Models\Gestionale\ScritturaContabile $scrittura): ?string
+    {
+        $restaAperta = null;
+        // Chiusura del Task Admin: il compito a cui il versamento risponde.
+        $task = $this->compitoDelBonifico($condominio, $request->validated('related_task_id'));
+        // La pagina aperta da un compito, con la persona cambiata: può riguardarlo lo stesso. Il caso: Sarti segnala la rata 1 e muore, e dal suo compito lo
+        // studio registra a Dolci il debito ereditato. Se la risposta è già per un altro bonifico («Sì, è questo»), il compito di partenza resta aperto.
+        $diPartenza = $this->compitoDelBonifico($condominio, $request->validated('dal_compito_id'));
+        if ($task !== null && $diPartenza !== null && ! $diPartenza->is($task)) {
+            $restaAperta = self::restaInDaFare($diPartenza);
+        }
+        $task ??= $diPartenza;
+
+        if ($task !== null && ! \App\Services\Gestionale\SegnalazioneDelBonifico::laRiguarda($task, $scrittura, (int) $request->validated('pagante_id'),
+            $request->validated('versato_da_id') === null ? null : (int) $request->validated('versato_da_id'))) {
+            $restaAperta = self::restaInDaFare($task);
+        } elseif ($task !== null) {
+            $eraAperto = ! $task->is_completed;
+            if ($eraAperto) {
+                $task->update([
+                    'is_completed' => true,
+                    'completed_at' => now(),
+                ]);
+            }
+            // La segnalazione del bonifico non resta «in verifica»: la rata segnalata si riallinea alle quote (pagata, in parte, o di nuovo da versare
+            // se l'incasso è andato su altre rate), e il portale dice dove è andato il versamento. «Bonifico rivisto» parte solo se il compito si
+            // chiude adesso: un secondo incasso dallo stesso collegamento non lo rimanda.
+            app(\App\Services\Gestionale\SegnalazioneDelBonifico::class)->chiusa($task, $scrittura, avvisa: $eraAperto);
+        }
+
+        // Coda 1244 (decisione 1719): «No, è un altro versamento» sui bonifici segnalati dalla persona. I loro compiti restano aperti.
+        app(\App\Services\Gestionale\Incassi\BonificiSegnalati::class)->eUnAltroVersamento($condominio, (int) $request->validated('pagante_id'),
+            array_map('intval', $request->validated('altro_versamento_di') ?? []), $scrittura);
+
+        return $restaAperta;
+    }
+
+    /**
+     * Il compito di un bonifico segnalato di **questo** condominio: l'id arriva dal browser, e con `Evento::find()` si chiudeva un'attività di qualunque
+     * palazzo. E solo quello di un bonifico, che è quello che porta qui con «Registra l'incasso»: un incasso non chiude una segnalazione di guasto o un'altra
+     * scadenza dell'agenda. Se non c'è — cancellato nel frattempo, di un altro condominio o di un altro tipo — l'incasso resta registrato e non si chiude niente.
+     */
+    private function compitoDelBonifico(Condominio $condominio, int|string|null $id): ?Evento
+    {
+        $compito = $id === null ? null : Evento::whereHas('condomini', fn ($q) => $q->where('condomini.id', $condominio->id))->find((int) $id);
+
+        return $compito !== null && \App\Services\Gestionale\RispostePromemoria::eUnBonificoSegnalato($compito) ? $compito : null;
+    }
+
+    /** La frase per lo studio quando il compito da cui è partito l'incasso resta aperto. */
+    private static function restaInDaFare(Evento $compito): ?string
+    {
+        return $compito->is_completed ? null : 'Il bonifico segnalato da ' . $compito->anagrafiche()->pluck('nome')->implode(', ')
+            . ' resta in «Da fare»: questo versamento è di un\'altra persona.';
     }
 
     /**
@@ -509,6 +548,7 @@ class IncassoRateController extends Controller
         } catch (IncassoNonRegistrabileException $e) {
             return back()->withInput()->withErrors([$e->campo() => $e->getMessage()]);
         }
+        $restaAperta = $this->rispondeAllaSegnalazione($request, $condominio, $scrittura);
         InboxService::clearAdminCache();
 
         $nome = (string) Anagrafica::whereKey((int) $request->validated('pagante_id'))->value('nome');
@@ -520,7 +560,7 @@ class IncassoRateController extends Controller
             ? "Acconto di {$importo} di {$nome} registrato per le rate dell'esercizio dopo. Lo scali dalla prima rata di quell'esercizio, quando la emetti."
             : "Acconto di {$importo} di {$nome} registrato. Lo scali dalla prima rata, quando la emetti.";
 
-        return to_route('admin.gestionale.movimenti-rate.index', $condominio)->with($this->flashSuccess($seguito . ($spostamento ? ' ' . $spostamento : '')));
+        return to_route('admin.gestionale.movimenti-rate.index', $condominio)->with($this->flashSuccess(implode(' ', array_filter([$seguito, $spostamento, $restaAperta]))));
     }
 
     /**

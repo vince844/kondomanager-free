@@ -53,6 +53,7 @@ import SpeseDopoIlDecesso from '@/components/gestionale/immobili/SpeseDopoIlDece
 import InteressiDegliEredi from '@/components/gestionale/immobili/InteressiDegliEredi.vue';
 import FormErrorSummary from '@/components/FormErrorSummary.vue';
 import RifiutoEsercizioDaAprire from '@/components/gestionale/esercizi/RifiutoEsercizioDaAprire.vue';
+import { selezionaLaData } from '@/lib/dataDigitata';
 import { fraseDaAprire } from '@/lib/gestionale/esercizi/esercizioDaAprire';
 import BadgeRuolo from '@/components/gestionale/immobili/BadgeRuolo.vue';
 import InputError from '@/components/InputError.vue';
@@ -227,6 +228,7 @@ function togliAllegato() {
  * Le date si digitano (`text-input`): il calendario si apre sotto il campo mentre si scrive e, senza
  * questo, restava aperto anche dopo Invio o Tab, sopra la frase «X risulterà titolare fino al…» che è la
  * cosa da leggere. `text-submit` è l'evento con cui VueDatePicker dice «data confermata da tastiera».
+ * Entrando in un campo che ha già una data il testo si seleziona, e scrivendo la nuova si sostituisce (`selezionaLaData`).
  */
 const dpDecorrenza = ref<any>(null);
 const dpFineLocazione = ref<any>(null);
@@ -546,7 +548,6 @@ const mancante = computed<string[]>(() => {
   // nessuno è stato scelto: finché non si sceglie un inquilino o non si spunta la casella, si aspetta. Con un altro inquilino la casella
   // dice chi resta (punto 5 della lista della .50).
   if (entranteFacoltativo.value && !nessunEntrante.value && !form.anagrafica_entrante_id) m.push(`chi entra, oppure la spunta «Nessuno — ${seNonEntraNessuno.value}»`);
-  if (form.copia_autentica && !form.copia_autentica_il) m.push('la data in cui hai ricevuto la copia autentica');
   if (props.tipo === 'usufrutto' && form.sottotipo === 'estinzione' && !nudoProprietario.value && !form.accrescimento) m.push('un nudo proprietario registrato, che torni proprietario pieno');
   if (eSuccessione.value) {
     if (form.eredi.some(e => !e.anagrafica_id)) m.push('chi sono gli eredi');
@@ -556,6 +557,8 @@ const mancante = computed<string[]>(() => {
   return m;
 });
 const completo = computed(() => mancante.value.length === 0);
+/** La copia autentica spuntata senza il suo giorno (Coda 1248): non cambia i conti, quindi il pannello si calcola lo stesso; la registrazione aspetta. */
+const mancaIlGiornoDellaCopia = computed(() => form.copia_autentica && !form.copia_autentica_il);
 
 // --- L'anteprima: il server calcola, la pagina mostra -------------------------------------------
 
@@ -637,7 +640,7 @@ function corpoAnteprima() {
     decorrenza: form.decorrenza,
     quota: form.quota,
     tipologia: form.tipologia,
-    copia_autentica: form.copia_autentica,
+    copia_autentica: form.copia_autentica && !mancaIlGiornoDellaCopia.value,
     copia_autentica_il: form.copia_autentica ? (form.copia_autentica_il || null) : null,
     estremi_titolo: form.estremi_titolo || null,
     nota: form.nota || null,
@@ -684,6 +687,8 @@ async function calcolaAnteprima() {
   if (!completo.value) {
     // Anche una risposta ancora in volo va scartata: il modulo a cui rispondeva non esiste più.
     ++ultimaRichiesta;
+    // Gli errori dell'ultimo calcolo erano su un dato che non c'è più; quelli di una registrazione rifiutata restano.
+    if (anteprimaBloccata.value) form.clearErrors();
     anteprima.value = null; gruppo.value = null; anteprimaErrore.value = false; anteprimaBloccata.value = false;
     anteprimaInCorso.value = false; anteprimaSuperata.value = false;
     return;
@@ -755,6 +760,7 @@ const cancelloRichiesto = computed(() => pannelloDati.value?.cancello.richiesto 
 const informazioniCancello = computed(() => pannelloDati.value?.cancello.informazioni ?? []);
 /** Rilievo T4 della Fase 1-bis della .43: gli avvisi senza spunta che non riguardano quote lasciate dov'erano (decisione 58). */
 const avvisiCancello = computed(() => pannelloDati.value?.cancello.avvisi ?? []);
+const comeFrase = (testo: string) => testo.charAt(0).toUpperCase() + testo.slice(1) + (/[.!?»]$/.test(testo) ? '' : '.');
 
 // --- Chi esce e il condominio --------------------------------------------------------------------
 
@@ -762,7 +768,7 @@ const avvisiCancello = computed(() => pannelloDati.value?.cancello.avvisi ?? [])
  * Chi esce e che cosa gli resta nel condominio dopo l'atto (`AnteprimaPassaggioRequest::chiEsceDalPassaggio`): chi vende, il defunto, il conduttore
  * alla fine della locazione, l'usufruttuario all'estinzione. Nella costituzione dell'usufrutto e all'inizio della locazione nessuno esce.
  */
-interface ChiEsceDalCondominio { id: number; nome: string; resta: string[] }
+interface ChiEsceDalCondominio { id: number; nome: string; resta: string[]; /** Con una data futura, l'ultimo giorno in cui ha l'unità, «al 29 dicembre 2026» (Coda 1248). */ fino_al?: string }
 const qualcunoEsce = computed(() => ['vendita', 'successione', 'fine_locazione'].includes(props.tipo)
   || (props.tipo === 'usufrutto' && form.sottotipo === 'estinzione'));
 const titoloChiEsce = computed(() => ({ successione: 'Il defunto e il condominio', fine_locazione: 'Chi lascia l\'affitto e il condominio',
@@ -775,13 +781,22 @@ watch(esceDalCondominio, (chi) => {
   const ids = chi.map(c => c.id);
   form.togli_dal_condominio = togliToccato.value
     ? form.togli_dal_condominio.filter(id => ids.includes(id))
-    : chi.filter(c => c.resta.length === 0).map(c => c.id);
+    : chi.filter(c => c.resta.length === 0 && !c.fino_al).map(c => c.id);
 });
 function spuntaTogli(id: number) {
   togliToccato.value = true;
   form.togli_dal_condominio = form.togli_dal_condominio.includes(id) ? form.togli_dal_condominio.filter(x => x !== id) : [...form.togli_dal_condominio, id];
 }
-const cancelloSoddisfatto = computed(() => !cancelloRichiesto.value || (form.ho_letto && form.nota_cancello.trim().length >= 10));
+const cancelloSoddisfatto = computed(() => !cancelloRichiesto.value || (form.ho_letto && caratteriMancanti.value === 0));
+/** Quanti caratteri mancano ai dieci della nota dell'avviso. */
+const caratteriMancanti = computed(() => Math.max(0, 10 - form.nota_cancello.trim().length));
+/** Che cosa manca davvero per accendere il pulsante: la spunta, la nota, o tutte e due (Coda 1248). */
+const mancaAlCancello = computed(() => {
+  if (!form.ho_letto && caratteriMancanti.value > 0) return 'Spunta «Ho letto cosa cambierà» e scrivi la nota per attivare la registrazione.';
+  if (!form.ho_letto) return 'Spunta «Ho letto cosa cambierà» per attivare la registrazione.';
+  if (form.nota_cancello.trim() === '') return 'Scrivi la nota dell\'avviso, almeno dieci caratteri, per attivare la registrazione.';
+  return `La nota è troppo corta: ${caratteriMancanti.value === 1 ? 'manca un carattere' : `mancano ${caratteriMancanti.value} caratteri`} per attivare la registrazione.`;
+});
 // Decisioni 72 e 73 (1.11.0-beta.48): nella successione e nel legato, con l'arretrato a nome del defunto, il conguaglio si sceglie
 // al posto della casella, e «Non scriverlo» non chiede una nota (se c'è, almeno dieci caratteri, come sul server). Decisione 77
 // (1.11.0-beta.50): lo stesso alla fine di una locazione, con un nuovo inquilino o senza, quando il pannello propone coppie.
@@ -803,7 +818,7 @@ const pianoDaRicalcolare = computed(() => gruppo.value
   : (anteprima.value?.rate.piano_da_ricalcolare ?? null));
 // Il pannello si ferma solo perché il server chiede l'erede di riferimento: è una scelta, non un dato sbagliato (P6).
 const attesaScelta = computed(() => anteprimaBloccata.value && Object.keys(form.errors).length > 0 && Object.keys(form.errors).every(k => k === 'erede_di_riferimento'));
-const puoConfermare = computed(() => completo.value && pannelloPronto.value && !anteprimaErrore.value && !anteprimaInCorso.value && !anteprimaSuperata.value && !anteprimaBloccata.value && !pianoDaRicalcolare.value && cancelloSoddisfatto.value && sceltaSoddisfatta.value && rinunciaSoddisfatta.value && !form.processing);
+const puoConfermare = computed(() => completo.value && pannelloPronto.value && !anteprimaErrore.value && !anteprimaInCorso.value && !anteprimaSuperata.value && !anteprimaBloccata.value && !pianoDaRicalcolare.value && !mancaIlGiornoDellaCopia.value && cancelloSoddisfatto.value && sceltaSoddisfatta.value && rinunciaSoddisfatta.value && !form.processing);
 
 /**
  * Il corpo della registrazione: quello dell'anteprima, più ciò che viaggia solo con la scrittura. Con l'insieme porta anche l'impronta del pannello
@@ -990,7 +1005,7 @@ function urlTipo(t: TipoPassaggio) {
             <!-- Errore di scrittura senza campo (`passaggio`): il catch di store, o un errore che nessun campo può ospitare. -->
             <!-- Il rifiuto «apri il 2027» (decisione 1125), se il server lo manda sotto la sua chiave: il riquadro comune, con il pulsante. -->
             <RifiutoEsercizioDaAprire :errore="fraseDaAprire(form.errors)" :condominio-id="props.condominio.id" />
-            <FormErrorSummary :errors="erroriSenzaRiquadro" :labels="ETICHETTE_ERRORI" titolo="La registrazione è stata rifiutata" />
+            <FormErrorSummary :errors="erroriSenzaRiquadro" :labels="ETICHETTE_ERRORI" :titolo="anteprimaBloccata ? 'Da correggere prima di registrare' : 'La registrazione è stata rifiutata'" />
             <div v-if="erroreScrittura" class="rounded-lg border border-amber-200 bg-amber-50 dark:border-amber-800/50 dark:bg-amber-900/10 p-4 flex items-start gap-3">
               <AlertTriangle class="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
               <p class="text-sm text-amber-900 dark:text-amber-200 leading-relaxed">{{ erroreScrittura }}</p>
@@ -1111,6 +1126,7 @@ function urlTipo(t: TipoPassaggio) {
                       ref="dpDecorrenza"
                       v-model="form.decorrenza"
                       @text-submit="chiudiCalendario(dpDecorrenza)"
+                      @focus="selezionaLaData"
                       model-type="yyyy-MM-dd"
                       text-input
                       :text-input-options="{ format: 'dd/MM/yyyy' }"
@@ -1129,6 +1145,7 @@ function urlTipo(t: TipoPassaggio) {
                       ref="dpFineLocazione"
                       v-model="form.data_fine_locazione"
                       @text-submit="chiudiCalendario(dpFineLocazione)"
+                      @focus="selezionaLaData"
                       model-type="yyyy-MM-dd"
                       text-input
                       :text-input-options="{ format: 'dd/MM/yyyy' }"
@@ -1662,7 +1679,7 @@ function urlTipo(t: TipoPassaggio) {
                   <label class="flex items-start gap-3 cursor-pointer select-none">
                     <input type="checkbox" v-model="form.copia_autentica" class="w-4 h-4 mt-0.5 accent-slate-900 dark:accent-slate-300 rounded border-slate-300" />
                     <span class="flex flex-col">
-                      <span class="text-sm font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-2"><FileSignature class="w-4 h-4 text-slate-400" /> Ho ricevuto copia autentica del titolo</span>
+                      <span class="text-sm font-semibold text-slate-800 dark:text-slate-200 flex items-center gap-2"><FileSignature class="w-4 h-4 text-slate-400" /> Ho ricevuto la copia autentica del titolo</span>
                       <!-- V4 della verifica a video (decisione 28.3): con la riserva la copia non libera chi vende, che resta usufruttuario. -->
                       <span v-if="riserva" class="text-[11px] text-slate-500 dark:text-slate-400 leading-snug mt-0.5">Con la riserva d'usufrutto la copia non libera chi vende: resta usufruttuario, e per i contributi successivi risponde in solido con il nudo proprietario (art. 67 ult. co. disp. att. c.c.). Si registra comunque, come per ogni vendita.</span>
                       <span v-else class="text-[11px] text-slate-500 dark:text-slate-400 leading-snug mt-0.5">È l'unico campo con un effetto giuridico diretto: finché il condominio non la riceve, chi vende resta obbligato per i contributi successivi (art. 63 co. 5 disp. att. c.c.).</span>
@@ -1671,7 +1688,7 @@ function urlTipo(t: TipoPassaggio) {
                   <div v-if="form.copia_autentica" class="pl-7">
                     <div class="max-w-xs">
                       <Label for="copia_autentica_il" class="mb-1.5 block text-xs">Ricevuta il</Label>
-                      <VueDatePicker ref="dpCopiaAutentica" v-model="form.copia_autentica_il" @text-submit="chiudiCalendario(dpCopiaAutentica)" model-type="yyyy-MM-dd" text-input :text-input-options="{ format: 'dd/MM/yyyy' }" format="dd/MM/yyyy" locale="it" :enable-time-picker="false" auto-apply placeholder="Data di ricezione" class="w-full" />
+                      <VueDatePicker ref="dpCopiaAutentica" v-model="form.copia_autentica_il" @text-submit="chiudiCalendario(dpCopiaAutentica)" @focus="selezionaLaData" model-type="yyyy-MM-dd" text-input :text-input-options="{ format: 'dd/MM/yyyy' }" format="dd/MM/yyyy" locale="it" :enable-time-picker="false" auto-apply placeholder="Data di ricezione" class="w-full" />
                     </div>
                     <div v-if="form.errors.copia_autentica_il" class="mt-2 flex items-start gap-2.5 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-[13px] leading-relaxed text-rose-900 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-200">
                       <AlertTriangle class="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
@@ -1702,7 +1719,7 @@ function urlTipo(t: TipoPassaggio) {
                     <button v-if="form.allegato_titolo" type="button" @click="togliAllegato" class="text-[11px] text-slate-500 hover:text-rose-600">Togli</button>
                   </div>
                   <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-snug">
-                    Alla registrazione il file finisce fra i <strong>Documenti dell'unità</strong>, agganciato a questo passaggio: lo ritrovi dallo storico.<template v-if="tipo === 'vendita'"> Non sostituisce la casella «Ho ricevuto copia autentica», che è la dichiarazione con effetto giuridico.</template>
+                    Alla registrazione il file finisce fra i <strong>Documenti dell'unità</strong>, agganciato a questo passaggio: lo ritrovi dallo storico.<template v-if="tipo === 'vendita'"> Non sostituisce la casella «Ho ricevuto la copia autentica del titolo», che è la dichiarazione con effetto giuridico.</template>
                   </p>
                   <InputError :message="form.errors.allegato_titolo" />
                 </div>
@@ -1736,14 +1753,16 @@ function urlTipo(t: TipoPassaggio) {
                 <Users class="w-5 h-5 text-slate-500 shrink-0 mt-0.5" />
                 <div class="space-y-1">
                   <p class="text-sm font-bold text-slate-800 dark:text-slate-200">{{ titoloChiEsce }}</p>
-                  <p class="text-[13px] text-slate-600 dark:text-slate-400">Le sue rate rimaste si incassano lo stesso, e il suo estratto conto resta: togliendolo non vede più il portale e non riceve le comunicazioni a tutti.</p>
+                  <p class="text-[13px] text-slate-600 dark:text-slate-400">Le sue rate rimaste si incassano lo stesso, e il suo estratto conto resta. Fuori dal condominio non vede più il portale e non riceve le comunicazioni a tutti.</p>
                 </div>
               </div>
               <label v-for="c in esceDalCondominio" :key="c.id" class="flex items-start gap-3 pl-8 cursor-pointer select-none">
                 <input type="checkbox" :data-testid="`togli-${c.id}`" :checked="form.togli_dal_condominio.includes(c.id)" @change="spuntaTogli(c.id)" class="w-4 h-4 mt-0.5 accent-slate-900 dark:accent-slate-300 rounded border-slate-300" />
                 <span class="text-[13px] text-slate-800 dark:text-slate-200">
                   <span class="font-semibold">Togli {{ c.nome }} dal condominio</span>
-                  <span class="block text-xs text-slate-500 dark:text-slate-400">{{ c.resta.length ? `Gli resta ${c.resta.join(', ')}: di solito resta fra le persone del condominio.` : 'Dopo l\'atto non gli resta nessuna unità qui.' }}</span>
+                  <span class="block text-xs text-slate-500 dark:text-slate-400">{{ c.resta.length ? `Dopo il passaggio ha ancora ${c.resta.join(', ')}: di solito resta fra le persone del condominio.`
+                    : c.fino_al ? `Ha l'unità fino ${c.fino_al}, perciò la casella parte senza spunta: chi si toglie esce subito. Dopo quel giorno la persona è nelle Anagrafiche fra chi è «Senza unità», e si toglie da lì.`
+                    : 'Dopo il passaggio non ha più unità qui, perciò la casella parte già spuntata: chi si toglie non compare più fra le persone del condominio e non si può scegliere in un altro passaggio. Togli la spunta se deve restare.' }}</span>
                 </span>
               </label>
               <InputError :message="form.errors.togli_dal_condominio" class="pl-8" />
@@ -1754,7 +1773,8 @@ function urlTipo(t: TipoPassaggio) {
                 <div class="space-y-1">
                   <p class="text-sm font-bold text-slate-800 dark:text-slate-200">Da sapere</p>
                   <ul class="text-[13px] text-slate-700 dark:text-slate-300 list-disc pl-4 space-y-0.5">
-                    <li v-for="m in avvisiCancello" :key="m"><FraseConImporti :testo="m" /></li>
+                    <!-- Il server li scrive come pezzi di frase («se le parti si sono accordate…»), senza maiuscola e senza punto: qui ognuno è una frase intera. -->
+                    <li v-for="m in avvisiCancello" :key="m"><FraseConImporti :testo="comeFrase(m)" /></li>
                   </ul>
                 </div>
               </div>
@@ -1788,7 +1808,7 @@ function urlTipo(t: TipoPassaggio) {
               <div>
                 <Label for="nota_cancello" class="mb-1.5 block text-amber-900 dark:text-amber-200">Perché lo registri così <span class="font-normal text-amber-700 dark:text-amber-400">(almeno dieci caratteri, resta con l'operazione)</span></Label>
                 <Textarea id="nota_cancello" v-model="form.nota_cancello" rows="2" class="w-full bg-white dark:bg-slate-950 resize-none border-amber-300" :placeholder="eSuccessione ? 'es. dichiarazione di successione letta, eredi e quote controllati' : 'es. rogito del 30/04, date controllate con il notaio'" />
-                <p class="text-[11px] mt-1" :class="form.nota_cancello.trim().length >= 10 ? 'text-emerald-700' : 'text-amber-700 dark:text-amber-400'">{{ form.nota_cancello.trim().length }}/10</p>
+                <p v-if="caratteriMancanti > 0" data-testid="conta-nota" class="text-[11px] mt-1 text-amber-700 dark:text-amber-400">{{ caratteriMancanti === 1 ? 'Manca un carattere' : `Mancano ${caratteriMancanti} caratteri` }}</p>
                 <InputError :message="form.errors.nota_cancello" />
               </div>
             </div>
@@ -1801,7 +1821,8 @@ function urlTipo(t: TipoPassaggio) {
                 <template v-else-if="!completo">Compila il modulo: il pulsante si attiva quando il pannello «Cosa cambierà» ha calcolato le conseguenze.</template>
                 <template v-else-if="anteprimaInCorso || anteprimaSuperata">Il pannello sta rileggendo il modulo.</template>
                 <template v-else-if="pianoDaRicalcolare">Il piano va ricalcolato prima di registrare, oppure scegli di non scrivere il conguaglio: nel pannello.</template>
-                <template v-else-if="cancelloRichiesto && !cancelloSoddisfatto">Spunta «Ho letto cosa cambierà» e scrivi la nota per attivare la registrazione.</template>
+                <template v-else-if="mancaIlGiornoDellaCopia">Scrivi il giorno in cui hai ricevuto la copia autentica, oppure togli la spunta.</template>
+                <template v-else-if="cancelloRichiesto && !cancelloSoddisfatto">{{ mancaAlCancello }}</template>
                 <template v-else-if="!sceltaSoddisfatta">Scegli se scrivere il conguaglio: nel pannello, «Scrivi il conguaglio» o «Non scriverlo».</template>
                 <template v-else-if="!rinunciaSoddisfatta && conLaScelta">La nota sul conguaglio è facoltativa, ma se la scrivi deve avere almeno dieci caratteri.</template>
                 <template v-else-if="!rinunciaSoddisfatta">Hai rinunciato al conguaglio proposto: scrivi perché nel pannello (almeno dieci caratteri).</template>
@@ -1856,7 +1877,7 @@ function urlTipo(t: TipoPassaggio) {
           <InputError :message="nuova.errors.codice_fiscale" />
         </div>
         <div>
-          <Label for="nuova_indirizzo" class="mb-1.5 block">Indirizzo</Label>
+          <Label for="nuova_indirizzo" class="mb-1.5 block">Indirizzo <span class="text-slate-400 font-normal">(obbligatorio)</span></Label>
           <Input id="nuova_indirizzo" v-model="nuova.indirizzo" class="w-full" placeholder="Via, numero, comune" />
           <InputError :message="nuova.errors.indirizzo" />
         </div>

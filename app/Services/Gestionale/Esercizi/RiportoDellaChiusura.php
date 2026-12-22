@@ -15,6 +15,7 @@ use App\Models\Gestionale\ChiusuraEsercizio;
 use App\Models\Gestionale\PianoRate;
 use App\Models\Gestionale\RataQuote;
 use App\Models\Gestionale\SceltaInquilinoSenzaRate;
+use App\Models\Gestionale\Subentro;
 use App\Models\Immobile;
 use App\Models\Saldo;
 use App\Services\Gestionale\Accessori\PropostaInteressi;
@@ -52,6 +53,10 @@ use Illuminate\Support\Facades\DB;
  *   paga il debito di un'altra della stessa persona, con lo stesso ruolo; con la casella anche fra gestioni. La componente `compensato` entra nel `totale` e mai in
  *   `conguaglio`, come l'acconto ({@see CompensazioneDelleUnita}).
  *
+ * - **Il conguaglio già scritto a mano** (Coda 1227, decisioni 1678 e 1706): un saldo scritto nel nuovo esercizio prima di «Approva il …», per esempio per
+ *   emettere le prime rate, con «È già questo conguaglio» si toglie dal `totale`, e il riporto porta solo la differenza. La componente `gia_scritto` non entra
+ *   mai in `conguaglio`, come l'acconto.
+ *
  * Ciò che non si può riportare con una cifra sicura resta **fuori**, con il nome e il perché, e le sue rate non si toccano: si porta dopo, con «Riporta il
  * conguaglio» (decisione 1271 (3)). Ciò che deve scegliere l'amministratore e non ha scelto sta in `mancano`: con un elenco non vuoto il clic si ferma.
  */
@@ -69,6 +74,9 @@ final class RiportoDellaChiusura
     public const TIENI = 'tieni';
 
     public const SOSTITUISCI = 'sostituisci';
+
+    /** «È già questo conguaglio» (Coda 1227): il saldo a mano resta, e il riporto aggiunge solo la differenza. Vale anche con il saldo già in un piano. */
+    public const GIA_QUESTO = 'gia';
 
     /** Perché una riga resta fuori dal riporto. */
     public const SENZA_CIFRA = 'senza_cifra';
@@ -101,7 +109,7 @@ final class RiportoDellaChiusura
     private const OPERA_IN_CORSO = 'opera_in_corso';
 
     /** Le parti a zero di chi, con «Riporta il conguaglio», prende o lascia la sola rata rimasta fuori. */
-    private const SENZA_CONGUAGLIO = ['conguaglio' => 0, 'chiesto_dopo' => 0, 'gia_portate' => 0, 'mai_emesse' => 0, 'personali' => [], 'quote_mai_emesse' => []];
+    private const SENZA_CONGUAGLIO = ['conguaglio' => 0, 'chiesto_dopo' => 0, 'gia_portate' => 0, 'mai_emesse' => 0, 'personali' => [], 'quote_mai_emesse' => [], 'di_defunti' => [], 'agli_eredi' => 0];
 
     /** @var list<array<string,mixed>> le righe del riporto, una per persona, unità e gestione d'origine */
     public array $righe = [];
@@ -138,6 +146,15 @@ final class RiportoDellaChiusura
 
     /** @var list<array{gestione_id:int, nome:string, perche:string, importo:int, persone:int}> i saldi che nessun piano prenderà da sé */
     public array $senzaPiano = [];
+
+    /** @var array<int, int> le gestioni che il nuovo esercizio ha già (id => qualunque valore) */
+    private array $gestioniDelNuovo = [];
+
+    /** @var \Illuminate\Support\Collection<int, Subentro>|null le successioni che chiudono la posizione del defunto, lette una volta */
+    private ?\Illuminate\Support\Collection $successioni = null;
+
+    /** @var list<array{saldo_id:int, unita:string, importo:int}> i saldi del nuovo esercizio scritti a mano sull'intera unità: un avviso, non una scelta */
+    public array $dellUnita = [];
 
     /** @var list<array{gestione_id:int, nome:string}> le opere in corso: nessuna loro cifra si tocca */
     public array $inCorso = [];
@@ -204,11 +221,12 @@ final class RiportoDellaChiusura
         $r->gliInquiliniSenzaRate();
         $r->ilChiestoDopo();
         $r->leRate();
+        $r->gliErediDopoLaVersione();
         $r->leRighe();
         $r->gliAcconti();
         $r->doveVanno();
-        $r->leUnitaCompensate();
         $r->scritteAMano();
+        $r->leUnitaCompensate();
         $r->ilRipartoNonDetto();
         $r->iSaldiSenzaUnPiano();
         $r->leDescrizioni();
@@ -231,7 +249,24 @@ final class RiportoDellaChiusura
     /** L'uguaglianza che deve sempre tornare (specifica 3.4): le righe sono i conguagli riportati, più ciò che le quote portano. */
     public function torna(): bool
     {
-        return array_sum(array_column($this->righe, 'totale')) === $this->conguagliRiportati() + array_sum(array_column($this->quote, 'riportato')) + $this->accontiRiportati();
+        return array_sum(array_column($this->righe, 'totale')) === $this->conguagliRiportati() + array_sum(array_column($this->quote, 'riportato')) + $this->accontiRiportati() - $this->giaScritti();
+    }
+
+    /**
+     * Quante persone ricevono qualcosa dal riporto: chi ha già tutto il conguaglio nel saldo scritto a mano (Coda 1227) non riceve niente dal clic.
+     *
+     * @param  list<array<string,mixed>>  $righe
+     */
+    public static function quantePersone(array $righe): int
+    {
+        return count(array_unique(array_map(fn (array $r) => (int) $r['anagrafica_id'],
+            array_filter($righe, fn (array $r) => (int) ($r['gia_scritto'] ?? 0) === 0 || (int) $r['totale'] !== 0))));
+    }
+
+    /** Ciò che il nuovo esercizio ha già in un saldo scritto a mano, con la scelta «È già questo conguaglio» (Coda 1227): la componente `gia_scritto` delle righe. */
+    public function giaScritti(): int
+    {
+        return (int) array_sum(array_column($this->righe, 'gia_scritto'));
     }
 
     /** Gli acconti che entrano nei saldi del nuovo esercizio, a credito (negativi): la componente `acconto` delle righe. */
@@ -335,6 +370,7 @@ final class RiportoDellaChiusura
             $p = &$this->parte($g, $aid, $iid);
             $p['spesa'] = (int) ($r['a'] ?? 0);
             $p['quote_versione'] = (int) ($r['b']['quote'] ?? 0) + (int) ($r['b']['gia_versato_persona'] ?? 0);
+            $p['passato_nella_versione'] = (int) ($r['b']['agli_eredi'] ?? 0);
             if (($r['non_disponibile'] ?? null) !== null || $r['conguaglio'] === null) {
                 $this->escludi($g, $aid, $iid, self::SENZA_CIFRA, (string) ($r['non_disponibile'] ?? 'La versione approvata non ha il suo conguaglio.'));
             } else {
@@ -703,8 +739,16 @@ final class RiportoDellaChiusura
             $valida = $data !== null && in_array($data['scelta'] ?? null, SceltaInquilinoSenzaRate::SCELTE, true);
             $vale = $data !== null ? (! $valida ? null : ['scelta' => (string) $data['scelta'], 'importo' => isset($data['importo_inquilino']) ? (int) $data['importo_inquilino'] : null, 'nota' => $data['nota'] ?? null])
                 : ($salvata !== null ? ['scelta' => (string) $salvata->scelta, 'importo' => $salvata->importo_inquilino, 'nota' => $salvata->nota] : null);
+            // «Due importi» ha il segno della parte e non va oltre (Coda 1220). Un importo che non ci sta vale come non scritto: la scelta resta da fare. Con «Riporta il
+            // conguaglio» delle sole righe rimaste fuori la scelta è quella già riportata, e non si tocca.
+            $scritto = $vale['importo'] ?? null;
+            if ($this->solo === null && $scritto !== null && $vale['scelta'] === SceltaInquilinoSenzaRate::DUE_IMPORTI) {
+                $vale['importo'] = SceltaInquilinoSenzaRate::importoNellaParte((int) $scritto, (int) array_sum($x['voci']));
+            }
             $this->inquilini[] = ['gestione_id' => $g, 'immobile_id' => $iid, 'anagrafica_id' => $aid, 'nome' => $this->nome($aid), 'unita' => $this->etichetta($iid),
-                'parte' => (int) array_sum($x['voci']), 'della_versione' => $x['scelta'], 'si_cambia' => $x['si_cambia'], 'vale' => $vale, 'da_salvare' => $data !== null,
+                'parte' => (int) array_sum($x['voci']), 'della_versione' => $x['scelta'], 'si_cambia' => $x['si_cambia'], 'vale' => $vale,
+                // Anche una scelta già salvata si riscrive, se il segno non era quello della parte: il consuntivo la rilegge da lì, e deve dire i saldi del riporto.
+                'da_salvare' => $data !== null || ($vale['importo'] ?? null) !== $scritto,
                 'a_chi' => array_map(fn (int $id) => $this->nome($id), array_map('intval', array_keys($x['pesi'])))];
             if ($vale === null) {
                 $daDecidere[] = [$g, $aid, $iid];
@@ -1136,6 +1180,44 @@ final class RiportoDellaChiusura
         return $resta;
     }
 
+    // --- Chi è morto dopo la versione ----------------------------------------------------------------------------------------------------
+
+    /**
+     * Una successione con «Arretrato agli eredi» registrata fra la versione approvata e il clic: la versione ha ancora il conguaglio a nome del defunto, e la
+     * sua posizione è già degli eredi (decisione 1664). Il conguaglio, senza ciò che è già stato chiesto o portato, passa agli eredi per quota come quello
+     * delle successioni che la versione conosceva ({@see ConsuntivoPerPersona}); le sue rate non pagate restano nella sua riga, dove le chiudono le righe
+     * dell'arretrato. Se la riga del defunto o di un erede è fuori non si sposta niente.
+     */
+    private function gliErediDopoLaVersione(): void
+    {
+        $calcolato = substr((string) ($this->versione['calcolato_il'] ?? ''), 0, 19);
+        if ($calcolato === '') {
+            return;
+        }
+        $successioni = $this->lePosizioniAgliEredi()->filter(fn (Subentro $s) => $s->created_at?->format('Y-m-d H:i:s') > $calcolato);
+        foreach ($successioni as $s) {
+            $defunto = (int) $s->anagrafica_uscente_id;
+            $pesi = $s->pesiDegliEredi();
+            foreach ($this->parti as $g => $perPersona) {
+                foreach (array_intersect($s->unitaDelPassaggio(), array_keys($perPersona[$defunto] ?? [])) as $iid) {
+                    $p = $this->parti[$g][$defunto][$iid];
+                    $passa = $p['conguaglio'] - $p['chiesto_dopo'] - $p['gia_portate'];
+                    if ($passa === 0 || ! $this->nelSolo($g, $defunto, $iid) || collect([$defunto, ...array_keys($pesi)])->contains(fn (int $chi) => ! $this->nelSolo($g, $chi, $iid) || $this->fuoriPer($g, $chi, $iid) !== null)) {
+                        continue;
+                    }
+                    $this->parti[$g][$defunto][$iid]['conguaglio'] -= $passa;
+                    $this->parti[$g][$defunto][$iid]['agli_eredi'] += $passa;
+                    foreach (MoneyHelper::ripartisciPerQuote($passa, $pesi) as $erede => $parte) {
+                        $sua = &$this->parte($g, (int) $erede, $iid);
+                        $sua['conguaglio'] += $parte;
+                        $sua['di_defunti'][$defunto] = ($sua['di_defunti'][$defunto] ?? 0) + $parte;
+                        unset($sua);
+                    }
+                }
+            }
+        }
+    }
+
     // --- Le righe ------------------------------------------------------------------------------------------------------------------------
 
     private function leRighe(): void
@@ -1178,7 +1260,7 @@ final class RiportoDellaChiusura
                         $this->quote[$id] = $v + ['emessa' => true, 'anagrafica_id' => $aid];
                     }
                     $totale = $p['conguaglio'] - $p['chiesto_dopo'] - $p['gia_portate'] + $p['mai_emesse'] + $p['non_pagate'];
-                    if ($totale === 0 && $p['conguaglio'] === 0 && $p['chiesto_dopo'] === 0 && $p['gia_portate'] === 0 && $p['mai_emesse'] === 0 && $p['non_pagate'] === 0 && $personali === []
+                    if ($totale === 0 && $p['conguaglio'] === 0 && $p['chiesto_dopo'] === 0 && $p['gia_portate'] === 0 && $p['mai_emesse'] === 0 && $p['non_pagate'] === 0 && $p['agli_eredi'] === 0 && $personali === []
                         // Una rata mai emessa ma già versata non porta niente nel saldo, e la sua emissione nel giornale manca lo stesso.
                         && $p['quote_mai_emesse'] === []) {
                         continue;
@@ -1189,7 +1271,9 @@ final class RiportoDellaChiusura
                         'di_inquilini' => array_map(fn (int $chi) => ['anagrafica_id' => $chi, 'nome' => $this->nome($chi), 'importo' => $p['di_inquilini'][$chi]], array_keys($p['di_inquilini'])),
                         'quote' => [...array_keys($p['quote_mai_emesse']), ...array_keys($p['quote_non_pagate'])],
                         'personali' => $personali, 'acconto' => 0, 'compensato' => 0, 'compensato_con' => [], 'totale' => $totale, 'gestione_di_arrivo' => null, 'descrizione' => null, 'saldo_id' => null,
-                    ];
+                    // Il conguaglio di una successione registrata dopo la versione, già dentro (o fuori da) `conguaglio`: di chi era, e quanto è passato agli eredi.
+                    ] + ($p['di_defunti'] === [] ? [] : ['di_defunti' => array_map(fn (int $chi) => ['anagrafica_id' => $chi, 'nome' => $this->nome($chi), 'importo' => $p['di_defunti'][$chi]], array_keys($p['di_defunti']))])
+                      + ($p['agli_eredi'] === 0 ? [] : ['agli_eredi' => $p['agli_eredi']]);
                 }
             }
         }
@@ -1278,9 +1362,15 @@ final class RiportoDellaChiusura
                 return;
             }
         }
-        $this->righe[] = ['anagrafica_id' => $aid, 'immobile_id' => $iid, 'gestione_id' => $g, 'nome' => $this->nome($aid), 'unita' => $this->etichetta($iid), 'gestione' => $this->nomeGestione($g),
+        $this->righe[] = ['acconto' => -$importo, 'totale' => -$importo] + $this->rigaVuota($g, $aid, $iid);
+    }
+
+    /** La riga del riporto di chi non ne ha una: tutte le componenti a zero. @return array<string,mixed> */
+    private function rigaVuota(int $g, int $aid, int $iid): array
+    {
+        return ['anagrafica_id' => $aid, 'immobile_id' => $iid, 'gestione_id' => $g, 'nome' => $this->nome($aid), 'unita' => $this->etichetta($iid), 'gestione' => $this->nomeGestione($g),
             'conguaglio' => 0, 'chiesto_dopo' => 0, 'gia_portate' => 0, 'mai_emesse' => 0, 'non_pagate' => 0, 'di_inquilini' => [], 'quote' => [], 'personali' => [],
-            'acconto' => -$importo, 'compensato' => 0, 'compensato_con' => [], 'totale' => -$importo, 'gestione_di_arrivo' => null, 'descrizione' => null, 'saldo_id' => null];
+            'acconto' => 0, 'compensato' => 0, 'compensato_con' => [], 'totale' => 0, 'gestione_di_arrivo' => null, 'descrizione' => null, 'saldo_id' => null];
     }
 
     /**
@@ -1317,7 +1407,7 @@ final class RiportoDellaChiusura
     /** Dove va ogni riga (specifica 3.5): la stessa gestione se il nuovo esercizio la ha; altrimenti lo sceglie l'amministratore, gestione per gestione (decisione 1301). */
     private function doveVanno(): void
     {
-        $delNuovo = DB::table('esercizio_gestione')->where('esercizio_id', $this->nuovo->id)->pluck('gestione_id')->map(fn ($id) => (int) $id)->flip()->all();
+        $delNuovo = $this->gestioniDelNuovo = DB::table('esercizio_gestione')->where('esercizio_id', $this->nuovo->id)->pluck('gestione_id')->map(fn ($id) => (int) $id)->flip()->all();
         $ordinaria = AperturaDellEsercizio::primaOrdinaria($this->nuovo);
         $finite = [];
         foreach ($this->righe as $i => $r) {
@@ -1350,8 +1440,8 @@ final class RiportoDellaChiusura
     }
 
     /**
-     * Le unità della stessa persona compensate (Coda 1057): dopo `doveVanno`, perché serve la gestione di arrivo. `scritteAMano` guarda il totale prima della
-     * compensazione: un box portato a zero, il cui credito paga l'appartamento, chiede lo stesso «Tieni» o «Sostituisci». Una divisione scritta che non torna ferma il clic.
+     * Le unità della stessa persona compensate (Coda 1057): dopo `doveVanno`, perché serve la gestione di arrivo, e dopo `scritteAMano`: un credito che la persona
+     * ha già in un saldo scritto a mano non è più nel riporto, e non paga l'altra unità. Una divisione scritta che non torna ferma il clic.
      */
     private function leUnitaCompensate(): void
     {
@@ -1366,37 +1456,241 @@ final class RiportoDellaChiusura
         }
     }
 
-    /** Le righe scritte a mano sul nuovo esercizio, nel posto di una riga del riporto (decisione 1262): si chiede riga per riga, senza una scelta già fatta. */
+    /**
+     * Le righe scritte a mano sul nuovo esercizio, nel posto di una riga del riporto (decisione 1262): si chiede riga per riga, senza una scelta già fatta.
+     *
+     * Le scelte sono tre. «È già questo conguaglio» toglie il saldo dal riporto, che porta la differenza; «Tieni» lascia il saldo e aggiunge il riporto;
+     * «Sostituiscilo» toglie il saldo, e non si può se un piano rate o una successione l'hanno già usato: `perche` lo dice alla carta.
+     *
+     * Si chiede prima della compensazione (Coda 1057): un box il cui credito pagherebbe l'appartamento chiede lo stesso che cosa fare del suo saldo, altrimenti
+     * il credito si userebbe due volte. E anche di una riga a zero perché il conguaglio a credito copre le rate portate: il saldo a mano lo conterebbe di nuovo.
+     */
     private function scritteAMano(): void
     {
-        $viste = [];
-        $senzaScelta = [];
-        foreach ($this->righe as $r) {
-            // Il totale prima della compensazione (Coda 1057): un box portato a zero perché il suo credito paga l'appartamento chiede lo stesso che cosa fare del
-            // saldo scritto a mano. Senza la domanda il saldo resterebbe, e il credito si userebbe due volte.
-            if ($r['totale'] - (int) ($r['compensato'] ?? 0) === 0 || $r['gestione_di_arrivo'] === null) {
-                continue;
+        // Due gestioni d'origine possono andare sulla stessa d'arrivo (una finita, «Con l'ordinaria»): il posto è uno, le righe due.
+        $posti = [];
+        foreach ($this->righe as $i => $r) {
+            if ($r['gestione_di_arrivo'] !== null && ($r['totale'] !== 0 || $r['conguaglio'] - $r['chiesto_dopo'] - $r['gia_portate'] !== 0)) {
+                $posti[$r['gestione_di_arrivo'] . '|' . $r['immobile_id'] . '|' . $r['anagrafica_id']][] = $i;
             }
-            foreach (Saldo::query()->postoOccupato((int) $this->nuovo->id, $r['gestione_di_arrivo'], $r['immobile_id'], $r['anagrafica_id'])->orderBy('id')->get() as $s) {
-                if (isset($viste[(int) $s->id]) || (int) $s->saldo_iniziale === 0) {
-                    continue;
-                }
-                $viste[(int) $s->id] = true;
+        }
+        $this->iSaldiDellUnita($posti);
+        $passati = $this->conguagliPassatiAgliEredi();
+        [$diChiEredita, $ereditato] = $this->saldiDiChiEredita($passati);
+        $posti += array_map(fn (array $x) => $this->righeDelPosto($x), $diChiEredita);
+        // Il conguaglio di ogni posto, letto prima che una risposta lo cambi: senza le rate non pagate e l'acconto, che la carta non confronta con il saldo a mano,
+        // e senza la parte ereditata, che si chiede nel posto del defunto.
+        $conguagli = [];
+        foreach (array_keys($posti + $passati) as $posto) {
+            $conguagli[$posto] = (int) array_sum(array_map(fn (int $i) => $this->righe[$i]['totale'] - $this->righe[$i]['non_pagate'] - $this->righe[$i]['acconto'], $posti[$posto] ?? []))
+                + (int) array_sum(array_column($passati[$posto] ?? [], 'importo')) - ($ereditato[$posto] ?? 0);
+        }
+        $senzaScelta = [];
+        foreach (array_keys($conguagli) as $posto) {
+            $indici = $posti[$posto] ?? [];
+            $r = $indici === [] ? $passati[$posto][0] ?? $diChiEredita[$posto] : $this->righe[$indici[0]];
+            foreach (Saldo::query()->postoOccupato((int) $this->nuovo->id, $r['gestione_di_arrivo'], $r['immobile_id'], $r['anagrafica_id'])->where('saldo_iniziale', '!=', 0)->orderBy('id')->get() as $s) {
+                $importo = (int) $s->saldo_iniziale;
                 $perche = $s->eBloccato() ? 'è già in un piano rate che non si modifica più' : ($s->piano_rate_id !== null || $s->is_applicato ? 'è già in un piano rate' : ($s->fraseFonteDellArretrato() !== null
-                    ? 'una successione l\'ha usata per l\'arretrato' : null));
+                    ? 'una successione l\'ha usato per l\'arretrato' : null));
                 $scelta = $this->scelte['saldi'][(int) $s->id] ?? null;
-                $scelta = $scelta === self::TIENI || ($scelta === self::SOSTITUISCI && $perche === null) ? $scelta : null;
+                $scelta = in_array($scelta, [self::GIA_QUESTO, self::TIENI], true) || ($scelta === self::SOSTITUISCI && $perche === null) ? $scelta : null;
+                $conguaglio = $conguagli[$posto];
                 $this->aMano[] = ['saldo_id' => (int) $s->id, 'anagrafica_id' => $r['anagrafica_id'], 'immobile_id' => $r['immobile_id'], 'nome' => $r['nome'], 'unita' => $r['unita'],
-                    'importo' => (int) $s->saldo_iniziale, 'descrizione' => $s->descrizione, 'si_sostituisce' => $perche === null, 'perche' => $perche, 'scelta' => $scelta];
-                if ($scelta === null) {
-                    $senzaScelta[(int) $s->id] = $r['nome'] . ' (' . ApprovazioneDellEsercizio::euroConMeno((int) $s->saldo_iniziale) . ')';
+                    'importo' => $importo, 'descrizione' => $s->descrizione, 'conguaglio' => $conguaglio, 'differenza' => $conguaglio - $importo, 'si_sostituisce' => $perche === null, 'perche' => $perche, 'scelta' => $scelta, 'agli_eredi' => isset($passati[$posto])];
+                if ($scelta === self::GIA_QUESTO && isset($passati[$posto])) {
+                    $this->togliAgliEredi($passati[$posto], (int) $s->id, $importo);
+                } elseif ($scelta === self::GIA_QUESTO) {
+                    $this->togliIlGiaScritto($indici !== [] ? $indici : [$this->rigaDi($r)], (int) $s->id, $importo);
+                } elseif ($scelta === null) {
+                    $senzaScelta[(int) $s->id] = $r['nome'] . ' (' . ApprovazioneDellEsercizio::euroConMeno($importo) . ')';
                 }
             }
         }
         if ($senzaScelta !== []) {
             $this->manca('saldi', 'Sul ' . AggancioDellaGestione::anni($this->nuovo) . ' c\'è già un saldo scritto a mano per ' . implode(', ', $senzaScelta)
-                . ': scegli se tenerlo insieme al riporto o sostituirlo.', array_keys($senzaScelta));
+                . ': scegli se è già questo conguaglio, se tenerlo insieme al riporto o sostituirlo.', array_keys($senzaScelta));
         }
+    }
+
+    /**
+     * I conguagli passati agli eredi con «Arretrato agli eredi» (decisione 1664), nel posto del defunto. Il saldo scritto a mano a nome suo si confronta con
+     * questi, anche se la sua riga del riporto è a zero o non c'è. Il caso: Sarti ha un conguaglio 2026 di € 112,55, scritto a mano nel 2027; muore a gennaio e
+     * la successione passa i € 112,55 a Dolci. Il conguaglio approvato è già di Dolci: senza la domanda Dolci lo avrebbe due volte, € 225,10.
+     *
+     * Solo dove tutti gli eredi portano la loro parte in questo riporto: se la riga di uno è fuori, non si toglie metà cifra.
+     *
+     * @return array<string, list<array{anagrafica_id:int, immobile_id:int, gestione_id:int, nome:string, unita:?string, gestione_di_arrivo:int, importo:int, eredi:list<int>}>>
+     */
+    private function conguagliPassatiAgliEredi(): array
+    {
+        $posti = [];
+        foreach ($this->lePosizioniAgliEredi() as $s) {
+            $defunto = (int) $s->anagrafica_uscente_id;
+            foreach ($this->parti as $g => $perPersona) {
+                foreach (array_intersect($s->unitaDelPassaggio(), array_keys($perPersona[$defunto] ?? [])) as $iid) {
+                    // Il suo, senza ciò che aveva ricevuto da un defunto prima di lui: quello si guarda nel posto di chi l'aveva.
+                    $p = $perPersona[$defunto][$iid];
+                    $suo = $p['passato_nella_versione'] + $p['agli_eredi'] - (int) array_sum($p['di_defunti']);
+                    $eredi = array_keys($this->fraGliEredi($defunto, (int) $iid, $suo));
+                    if ($suo === 0 || in_array($defunto, $eredi, true) || collect($eredi)->contains(fn (int $chi) => ! $this->nelSolo($g, $chi, $iid) || $this->fuoriPer($g, $chi, $iid) !== null)) {
+                        continue;
+                    }
+                    $arrivo = collect($this->righe)->first(fn (array $r) => $r['gestione_id'] === $g && $r['immobile_id'] === $iid && in_array($r['anagrafica_id'], $eredi, true))['gestione_di_arrivo']
+                        ?? (isset($this->gestioniDelNuovo[$g]) ? $g : null);
+                    if ($arrivo !== null) {
+                        $posti[$arrivo . '|' . $iid . '|' . $defunto][$g] = ['anagrafica_id' => $defunto, 'immobile_id' => $iid, 'gestione_id' => $g, 'nome' => $this->nome($defunto),
+                            'unita' => $this->etichetta($iid), 'gestione_di_arrivo' => $arrivo, 'importo' => $suo, 'eredi' => $eredi];
+                    }
+                }
+            }
+        }
+
+        return array_map('array_values', $posti);
+    }
+
+    /** @return \Illuminate\Support\Collection<int, Subentro> */
+    private function lePosizioniAgliEredi(): \Illuminate\Support\Collection
+    {
+        return $this->successioni ??= Subentro::conLaPosizioneAgliEredi((int) $this->approvato->condominio_id);
+    }
+
+    /**
+     * Una cifra del defunto divisa fra i suoi eredi, per quota; se un erede è morto a sua volta, fra i suoi.
+     *
+     * @return array<int, int>  persona => centesimi
+     */
+    private function fraGliEredi(int $defunto, int $iid, int $importo): array
+    {
+        $parti = [$defunto => $importo];
+        foreach ($this->lePosizioniAgliEredi() as $s) {
+            $chi = (int) $s->anagrafica_uscente_id;
+            if (! isset($parti[$chi]) || ! in_array($iid, $s->unitaDelPassaggio(), true)) {
+                continue;
+            }
+            $sua = $parti[$chi];
+            unset($parti[$chi]);
+            foreach (MoneyHelper::ripartisciPerQuote($sua, $s->pesiDegliEredi()) as $erede => $parte) {
+                $parti[(int) $erede] = ($parti[(int) $erede] ?? 0) + $parte;
+            }
+        }
+
+        return $parti;
+    }
+
+    /**
+     * «È già questo conguaglio» su un saldo del defunto: il conguaglio è già degli eredi, e la cifra esce dalle loro righe, per quota.
+     *
+     * @param  list<array<string,mixed>>  $passati  i conguagli di quel posto ({@see conguagliPassatiAgliEredi()})
+     */
+    private function togliAgliEredi(array $passati, int $saldoId, int $importo): void
+    {
+        $resta = $importo;
+        foreach ($passati as $n => $x) {
+            $parte = $n === array_key_last($passati) ? $resta : ($importo > 0 ? min($resta, max(0, $x['importo'])) : max($resta, min(0, $x['importo'])));
+            $resta -= $parte;
+            foreach ($this->fraGliEredi($x['anagrafica_id'], $x['immobile_id'], $parte) as $erede => $sua) {
+                $this->togliIlGiaScritto([$this->rigaDi(['anagrafica_id' => $erede] + $x)], $saldoId, $sua);
+            }
+        }
+    }
+
+    /**
+     * I saldi scritti a mano a nome di chi eredita, nel posto del conguaglio che riceve. Si chiedono anche se la sua riga è a zero, o non c'è. Il caso: Sarti e
+     * Dolci hanno l'interno 1 a metà, e le rate del 2026 sono state chieste tutte a Sarti: il conguaglio di Sarti è − € 337,65, quello di Dolci € 337,65, e sono
+     * scritti a mano nel 2027. Alla morte di Sarti eredita Dolci, e il suo conguaglio approvato diventa € 0,00. Chiedendo del solo saldo di Sarti, a Dolci
+     * restavano da pagare € 337,65.
+     *
+     * La seconda cifra è ciò che la persona ha ereditato e che si chiede già nel posto del defunto, perché lì c'è un saldo scritto a mano: la sua carta confronta
+     * il suo saldo con il suo conguaglio.
+     *
+     * @param  array<string, list<array<string,mixed>>>  $passati  {@see conguagliPassatiAgliEredi()}
+     * @return array{0: array<string, array<string,mixed>>, 1: array<string,int>}
+     */
+    private function saldiDiChiEredita(array $passati): array
+    {
+        $aMano = fn (array $x, int $chi) => Saldo::query()->postoOccupato((int) $this->nuovo->id, $x['gestione_di_arrivo'], $x['immobile_id'], $chi)->where('saldo_iniziale', '!=', 0)->exists();
+        $posti = $ereditato = [];
+        foreach ($passati as $lista) {
+            $delDefunto = $aMano($lista[0], $lista[0]['anagrafica_id']);
+            foreach ($lista as $x) {
+                foreach ($this->fraGliEredi($x['anagrafica_id'], $x['immobile_id'], $x['importo']) as $erede => $sua) {
+                    $posto = $x['gestione_di_arrivo'] . '|' . $x['immobile_id'] . '|' . $erede;
+                    $ereditato[$posto] = ($ereditato[$posto] ?? 0) + ($delDefunto ? $sua : 0);
+                    if (! isset($posti[$posto]) && $aMano($x, $erede)) {
+                        $posti[$posto] = ['anagrafica_id' => $erede, 'nome' => $this->nome($erede)] + $x;
+                    }
+                }
+            }
+        }
+
+        return [$posti, $ereditato];
+    }
+
+    /** Le righe del riporto che vanno in un posto. @param array<string,mixed> $x @return list<int> */
+    private function righeDelPosto(array $x): array
+    {
+        return array_keys(array_filter($this->righe, fn (array $r) => $r['gestione_di_arrivo'] === $x['gestione_di_arrivo'] && $r['immobile_id'] === $x['immobile_id'] && $r['anagrafica_id'] === $x['anagrafica_id']));
+    }
+
+    /**
+     * La riga del riporto di quella persona, su quell'unità e quella gestione; se non c'è, nasce a zero: ciò che la persona aveva di suo e ciò che ha ereditato
+     * si compensavano.
+     *
+     * @param  array<string,mixed>  $x
+     */
+    private function rigaDi(array $x): int
+    {
+        $i = array_key_first(array_filter($this->righe, fn (array $r) => $r['gestione_id'] === $x['gestione_id'] && $r['immobile_id'] === $x['immobile_id'] && $r['anagrafica_id'] === $x['anagrafica_id']));
+        if ($i !== null) {
+            return $i;
+        }
+        $this->righe[] = ['gestione_di_arrivo' => $x['gestione_di_arrivo']] + $this->rigaVuota($x['gestione_id'], $x['anagrafica_id'], $x['immobile_id']);
+
+        return array_key_last($this->righe);
+    }
+
+    /**
+     * I saldi scritti a mano sull'intera unità («Intero immobile (solidale)»), dove il riporto porta una riga: non sono di una persona, e la domanda qui sopra non
+     * li vede. Il caso: Ada ha un conguaglio di € 98,03 e lo studio l'ha già scritto nel 2027 sull'unità; con il riporto Ada lo deve due volte. Il riepilogo lo
+     * dice prima del clic, e non ferma: può essere un'altra cosa, e con più titolari non si sa di chi sia la cifra.
+     *
+     * @param  array<string, list<int>>  $posti  `gestione|unità|persona` => le righe del riporto
+     */
+    private function iSaldiDellUnita(array $posti): void
+    {
+        $unita = [];
+        foreach ($posti as $indici) {
+            $r = $this->righe[$indici[0]];
+            $unita[$r['gestione_di_arrivo'] . '|' . $r['immobile_id']] = $r;
+        }
+        foreach ($unita as $r) {
+            foreach (Saldo::query()->postoOccupato((int) $this->nuovo->id, $r['gestione_di_arrivo'], $r['immobile_id'], null)->where('saldo_iniziale', '!=', 0)->orderBy('id')->get() as $s) {
+                $this->dellUnita[] = ['saldo_id' => (int) $s->id, 'unita' => $r['unita'], 'importo' => (int) $s->saldo_iniziale];
+            }
+        }
+    }
+
+    /**
+     * «È già questo conguaglio»: il saldo a mano esce dalle righe del suo posto, da ognuna per ciò che porta e il resto dall'ultima, così il riporto è la differenza.
+     *
+     * @param  list<int>  $indici  le righe del riporto che vanno in quel posto
+     */
+    private function togliIlGiaScritto(array $indici, int $saldoId, int $importo): void
+    {
+        $resta = $importo;
+        foreach ($indici as $n => $i) {
+            $totale = $this->righe[$i]['totale'];
+            $parte = $n === array_key_last($indici) ? $resta : ($importo > 0 ? min($resta, max(0, $totale)) : max($resta, min(0, $totale)));
+            if ($parte === 0) {
+                continue;
+            }
+            $this->righe[$i]['gia_scritto'] = ($this->righe[$i]['gia_scritto'] ?? 0) + $parte;
+            $this->righe[$i]['gia_scritti'][] = ['saldo_id' => $saldoId, 'importo' => $parte];
+            $this->righe[$i]['totale'] -= $parte;
+            $resta -= $parte;
+        }
+        $this->totali['riporto'] -= $importo;
     }
 
     /**
@@ -1446,8 +1740,12 @@ final class RiportoDellaChiusura
         $anni = AggancioDellaGestione::anni($this->approvato);
         foreach ($this->righe as $i => $r) {
             $pezzi = [];
-            if ($r['conguaglio'] !== 0) {
-                $pezzi[] = 'conguaglio ' . ApprovazioneDellEsercizio::euroConMeno($r['conguaglio']);
+            $diDefunti = (int) array_sum(array_column($r['di_defunti'] ?? [], 'importo'));
+            if ($r['conguaglio'] - $diDefunti !== 0) {
+                $pezzi[] = 'conguaglio ' . ApprovazioneDellEsercizio::euroConMeno($r['conguaglio'] - $diDefunti);
+            }
+            foreach ($r['di_defunti'] ?? [] as $x) {
+                $pezzi[] = 'conguaglio di ' . $x['nome'] . ' ' . ApprovazioneDellEsercizio::euroConMeno($x['importo']);
             }
             if ($r['chiesto_dopo'] !== 0) {
                 $pezzi[] = ($r['chiesto_dopo'] > 0 ? 'già chiesto dopo il rendiconto ' : 'non più chiesto dopo il rendiconto ') . ApprovazioneDellEsercizio::euroConMeno(-$r['chiesto_dopo']);
@@ -1468,6 +1766,9 @@ final class RiportoDellaChiusura
             if ($r['acconto'] !== 0) {
                 $pezzi[] = 'acconto versato ' . ApprovazioneDellEsercizio::euroConMeno($r['acconto']);
             }
+            if (($r['gia_scritto'] ?? 0) !== 0) {
+                $pezzi[] = 'già scritto a mano nel ' . AggancioDellaGestione::anni($this->nuovo) . ' ' . ApprovazioneDellEsercizio::euroConMeno(-$r['gia_scritto']);
+            }
             // Coda 1057: «credito del Box 3 − € 50,00», fra gestioni «credito dell'Ordinaria (Box 3) − € 50,00»; sull'unità che dà, «passato all'Appartamento 2 € 50,00».
             foreach ($r['compensato_con'] ?? [] as $x) {
                 $pezzi[] = $x['importo'] < 0
@@ -1486,7 +1787,7 @@ final class RiportoDellaChiusura
     {
         if (! isset($this->parti[$g][$aid][$iid])) {
             $this->parti[$g][$aid][$iid] = ['spesa' => 0, 'conguaglio' => 0, 'quote_versione' => 0, 'chiesto_dopo' => 0, 'gia_portate' => 0, 'personali' => [], 'mai_emesse' => 0, 'da_pagare' => 0, 'non_pagate' => 0,
-                'quote_mai_emesse' => [], 'quote_non_pagate' => [], 'di_inquilini' => []];
+                'quote_mai_emesse' => [], 'quote_non_pagate' => [], 'di_inquilini' => [], 'di_defunti' => [], 'agli_eredi' => 0, 'passato_nella_versione' => 0];
         }
 
         return $this->parti[$g][$aid][$iid];

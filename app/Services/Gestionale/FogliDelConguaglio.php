@@ -154,7 +154,7 @@ final class FogliDelConguaglio
                     'non_emesse' => (int) $r['b']['di_cui_non_emesse'] + (int) ($r['personali']['chieste_non_emesse'] ?? 0),
                     'gia' => (int) $r['posizione'] + (int) $r['fuori_dalle_rate'],
                     'non_disponibile' => $nd,
-                    'senza_rate' => ConguaglioDelRendiconto::frasiComprese($g['conduttori_senza_rate'][$iid] ?? [], $aid),
+                    'senza_rate' => [...ConguaglioDelRendiconto::frasiComprese($g['conduttori_senza_rate'][$iid] ?? [], $aid), ...ConguaglioDelRendiconto::frasiDellEredita($r)],
                 ];
                 $totale['gia'] += (int) $r['posizione'] + (int) $r['fuori_dalle_rate'];
                 $spiegano['gia_versato_prima'] += (int) $r['b']['gia_versato_persona'] + (int) $r['gia_versato_unita'];

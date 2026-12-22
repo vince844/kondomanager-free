@@ -24,6 +24,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
  */
 import { computed, ref, watch } from 'vue';
 import { Head, router, usePage } from '@inertiajs/vue3';
+import { selezionaLaData } from '@/lib/dataDigitata';
 import GestionaleLayout from '@/layouts/GestionaleLayout.vue';
 import StrutturaLayout from '@/layouts/gestionale/StrutturaLayout.vue';
 import PageHeaderGuide from '@/components/PageHeaderGuide.vue';
@@ -245,7 +246,7 @@ const breadcrumbs = computed(() => [
                                     <Label for="dp-input-regola-dal" class="text-xs font-semibold text-slate-700 dark:text-slate-300" data-testid="etichetta-dal">Da quando vale</Label>
                                     <VueDatePicker ref="dpDal" v-model="nuova.dal" uid="regola-dal" model-type="yyyy-MM-dd" text-input :text-input-options="{ format: 'dd/MM/yyyy' }"
                                         format="dd/MM/yyyy" locale="it" :enable-time-picker="false" auto-apply placeholder="Scegli la data" class="w-full"
-                                        @text-submit="chiudiCalendario" />
+                                        @text-submit="chiudiCalendario" @focus="selezionaLaData" />
                                 </div>
 
                                 <div class="space-y-2">

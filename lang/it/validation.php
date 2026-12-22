@@ -165,7 +165,7 @@ return [
     // un file che va benissimo (revisione della beta.58).
     'caricamento_interrotto' => 'Il caricamento si è interrotto prima di completarsi, e non per la dimensione del file. Di solito è il disco del server pieno, una cartella temporanea non scrivibile o la connessione caduta a metà. Riprova; se si ripete, il problema è sul server e va guardato lì.',
     'corpo_troppo_grande' => 'Il file che stai caricando supera il limite complessivo di questo server (:limite): la richiesta è stata scartata prima di arrivare al programma, e per questo può sembrare una sessione scaduta. Chiedi a chi gestisce il server di alzare post_max_size (oltre a upload_max_filesize), oppure carica un file più piccolo.',
-    'uploaded' => 'Il caricamento di :attribute non è riuscito: il file supera il limite di questo server (:limite). Chiedi a chi lo gestisce di alzare upload_max_filesize e post_max_size, oppure carica un file più piccolo.',
+    'uploaded' => 'Caricamento non riuscito per :attribute: il file supera il limite di questo server (:limite). Chiedi a chi lo gestisce di alzare upload_max_filesize e post_max_size, oppure carica un file più piccolo.',
     'uppercase' => ':attribute deve essere maiuscolo.',
     'url' => ':attribute deve essere un URL valido.',
     'ulid' => ':attribute deve essere un ULID valido.',
@@ -249,7 +249,7 @@ return [
             'after:today' => 'Il campo :attribute deve essere successivo a oggi',
             'before:today' => 'Il campo :attribute deve essere precedente a oggi',
             'codice_fiscale' => [
-                'unique' => 'Esiste già una anagrafica registrata con questo :attribute'
+                'unique' => 'Esiste già un\'anagrafica registrata con questo :attribute'
             ]
         ],
         'evento' => [
@@ -286,8 +286,8 @@ return [
             'roles' => 'ruolo'
         ],
         'anagrafica' => [
-            'nome' => 'nome e cognome anagrafica',
-            'indirizzo' => 'indirizzo anagrafica',
+            'nome' => 'nome e cognome',
+            'indirizzo' => 'indirizzo',
             'scadenza_documento' => 'scadenza documento',
             'data_nascita' => 'data nascita',
             'codice_fiscale' => 'codice fiscale'
@@ -312,6 +312,8 @@ return [
             'priority' => 'priorità segnalazione',
             'stato' => 'stato segnalazione',
             'condominio_id' => 'condominio',
+            'dove' => 'dove',
+            'dove_altro' => 'dove, a parole',
         ],
         'documenti' => [
             'name' => 'nome',

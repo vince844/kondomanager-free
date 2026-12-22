@@ -182,8 +182,10 @@ enum ReportType: string
     public function cosaProduce(): string
     {
         return match ($this) {
-            self::ElencoUnita => 'Persone · Unità · Titolarità · Saldo precedente',
-            self::AnagraficaMillesimi => 'Persone · Unità · Tabelle millesimali',
+            // Coda 1202: la colonna «saldo precedente» di Danea si legge ma non entra da nessuna parte (i saldi vengono dal riparto), e i
+            // millesimi non portano le persone (la Verifica lo dice con un avviso). La riga promette solo ciò che entra.
+            self::ElencoUnita => 'Persone · Unità · Titolarità',
+            self::AnagraficaMillesimi => 'Unità · Tabelle millesimali',
             self::RipartoConsuntivo => 'Saldi di apertura, con il totale su cui quadrarli',
             self::BilancioConsuntivo => 'Struttura dei capitoli di spesa',
             // L'archivio storico dei movimenti non è ancora implementato. Il file resta utile —

@@ -13,6 +13,7 @@ use App\Exceptions\Gestionale\RifiutoDellEsercizioDellaData;
 use App\Services\Gestionale\Esercizi\EsercizioDellaData;
 use App\Services\Gestionale\Esercizi\EsitoDellaData;
 use App\Models\Gestionale\Cassa;
+use App\Models\Gestionale\Conto;
 use App\Models\Gestionale\ContoContabile;
 use App\Models\Gestionale\ScritturaContabile;
 use App\Services\Gestionale\DoubleEntryValidator;
@@ -42,6 +43,10 @@ use Illuminate\Support\Facades\DB;
  * resterebbe un dato di solo riparto, senza contropartita in liquidità reale —
  * verificato con un test: la cassa restava a saldo zero anche con centinaia di
  * euro di già-versato registrati.
+ *
+ * Dalla 1.13.0-beta.6 (Coda 1234, decisione 1696) l'importo può essere negativo: il già versato corretto in meno, o azzerato, toglie dalla cassa la
+ * differenza con la scrittura inversa (DARE Fondo Passate Gestioni / AVERE cassa), e l'accredito di prima resta com'è. Ogni scrittura porta il legame con
+ * la sua voce (`riferimento` sulle righe): da lì `GiaVersatoInCassa` legge quanto di quella voce è già entrato.
  *
  * SICUREZZA — nessun caso dubbio viene forzato: importo zero o mancanze nei
  * dati di contesto (esercizio, contropartita) restituiscono false senza
@@ -80,9 +85,9 @@ class RegistraContributoInCassaAction
     }
 
     /** @throws EsercizioDaAprireException oggi è dopo la fine dell'esercizio in corso (`esitoPer`) */
-    public function execute(Cassa $cassa, int $importoCents, string $causale): bool
+    public function execute(Cassa $cassa, int $importoCents, string $causale, ?Conto $voce = null): bool
     {
-        if ($importoCents <= 0 || ! $cassa->conto_contabile_id) {
+        if ($importoCents === 0 || ! $cassa->conto_contabile_id) {
             return false;
         }
 
@@ -99,7 +104,10 @@ class RegistraContributoInCassaAction
         $oggi = DateHelper::oggiUtente();
         $giornoNelGiornale = $esito->dataNelGiornale;
 
-        DB::transaction(function () use ($cassa, $esercizio, $contropartita, $importoCents, $causale, $oggi, $giornoNelGiornale) {
+        $entra = $importoCents > 0;
+        $legame = $voce === null ? [] : ['riferimento_type' => Conto::class, 'riferimento_id' => $voce->id];
+
+        DB::transaction(function () use ($cassa, $esercizio, $contropartita, $importoCents, $causale, $oggi, $giornoNelGiornale, $entra, $legame) {
             $scrittura = ScritturaContabile::create([
                 'condominio_id'      => $cassa->condominio_id,
                 'gestione_id'        => null,
@@ -112,19 +120,19 @@ class RegistraContributoInCassaAction
                 'created_by'         => auth()->id(),
             ]);
 
-            $scrittura->righe()->create([
+            $scrittura->righe()->create($legame + [
                 'conto_contabile_id' => $cassa->conto_contabile_id,
                 'cassa_id'           => $cassa->id,
-                'tipo_riga'          => 'dare',
-                'importo'            => $importoCents,
-                'note'               => 'Già versato — soldi ancora in cassa',
+                'tipo_riga'          => $entra ? 'dare' : 'avere',
+                'importo'            => abs($importoCents),
+                'note'               => $entra ? 'Già versato — soldi ancora in cassa' : 'Già versato corretto in meno',
             ]);
 
-            $scrittura->righe()->create([
+            $scrittura->righe()->create($legame + [
                 'conto_contabile_id' => $contropartita->id,
                 'cassa_id'           => null,
-                'tipo_riga'          => 'avere',
-                'importo'            => $importoCents,
+                'tipo_riga'          => $entra ? 'avere' : 'dare',
+                'importo'            => abs($importoCents),
                 'note'               => 'Contropartita accantonamento già versato',
             ]);
 

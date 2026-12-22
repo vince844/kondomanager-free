@@ -293,7 +293,9 @@ it('rilievo 2 — il messaggio dopo «Annulla i passaggi» dice le frasi dell\'i
     expect(session('message')['message'])->toBe('2 passaggi annullati insieme. Le righe di titolarità scritte dai passaggi sono tornate come prima. '
         . 'La quota di una rata passata a Luca Toscani è tornata a Cecilia Angeli, con le regole di prima. '
         . 'La quota di una rata passata a Luca Toscani è tornata a Marta Acciaioli, con le regole di prima. '
-        . 'Le 4 righe del conguaglio sono state tolte dai saldi della gestione. Restano nello storico, con la tua nota.');
+        . 'Le 4 righe del conguaglio sono state tolte dai saldi della gestione. Luca Toscani resta fra le persone del condominio, senza nessuna unità. '
+        . 'La copia autentica del titolo, ricevuta il 16 novembre 2026, resta scritta sui passaggi annullati: se li registri di nuovo, indicala anche lì. '
+        . 'Restano nello storico, con la tua nota.');
 });
 
 /*

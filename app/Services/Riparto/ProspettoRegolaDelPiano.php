@@ -312,7 +312,7 @@ final class ProspettoRegolaDelPiano
             $somme = $righe->groupBy('anagrafica_id')->map(fn ($g) => (int) $g->sum('saldo_iniziale'))->filter(fn (int $c) => $c !== 0)->all();
             if ($somme !== []) {
                 $nomi = Anagrafica::whereIn('id', array_keys($somme))->pluck('nome', 'id')->map(fn ($n) => (string) $n)->all();
-                $frasi[] = sprintf('Ci sono saldi del Wallet legati %s: %s; se sono la parte che qui è «da restituire» e «da rimborsare», quella parte è già regolata.',
+                $frasi[] = sprintf('Ci sono saldi legati %s: %s; se sono la parte che qui è «da restituire» e «da rimborsare», quella parte è già regolata.',
                     FermataDopoScrivi::al(FermataDopoScrivi::passaggioInParole($x['s'])), RegolaDelPiano::partiInParole($somme, $nomi));
             }
         }

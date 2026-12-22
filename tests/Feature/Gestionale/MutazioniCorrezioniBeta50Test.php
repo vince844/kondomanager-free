@@ -288,7 +288,7 @@ it('M47 — la riga di Ines chiusa a mano, senza un passaggio: il cancello dell\
 
     $informazioni = implode(' | ', fclAnteprima($this, $s, mcb50Inizio($s, 'Luca'))['cancello']['informazioni']);
 
-    expect($informazioni)->toContain('resta nelle rate di Ines: chi paga i giorni dopo la sua uscita lo decide l\'amministratore — se serve, dal Wallet con saldi legati a questo passaggio, sulla stessa gestione');
+    expect($informazioni)->toContain('resta nelle rate di Ines: chi paga i giorni dopo la sua uscita lo decide l\'amministratore — se serve, in «Saldi iniziali» con saldi legati a questo passaggio, sulla stessa gestione');
 });
 
 it('M46, M54 — un piano della 1.10, senza riparto: dopo la fine di Ines con «Non scriverlo» l\'inizio di Luca dice che il rimborso a Ines si regola fra le parti, perché il prospetto quel piano lo lascia fuori', function () {
@@ -596,7 +596,7 @@ it('M78 — la fermata della successione verso Anna e Bruno: la strada del Walle
 
     $a = fclAnteprima($this, $s, fds50ModuloSuccessione($s, Subentro::ARRETRATO_AL_DEFUNTO, Subentro::SCRIVI_IL_CONGUAGLIO, '2026-10-01'));
 
-    expect(implode(' ', $a['rate']['frasi']))->toContain('registra dal Wallet i saldi legati a questo passaggio, sulla stessa gestione: € 90,74 a credito di Ugo, € 45,37 a debito di Anna e € 45,37 a debito di Bruno.');
+    expect(implode(' ', $a['rate']['frasi']))->toContain('registra in «Saldi iniziali» i saldi legati a questo passaggio, sulla stessa gestione: € 90,74 a credito di Ugo, € 45,37 a debito di Anna e € 45,37 a debito di Bruno.');
 });
 
 it('M49 — Ines rientra il 1/10 con due piani fermi: sul preventivo la parte l\'ha presa Ugo con la coppia della fine, sul riscaldamento (fermo dopo la fine, senza coppia) è già nelle rate di Ines', function () {
@@ -864,7 +864,7 @@ it('M102 — «Annulla il conguaglio» dopo una fine «Scrivi» scrive nel regis
 it('M103 — annullare la fine con Dora che resta non avvisa più di un saldo manuale dal Wallet scritto per la fermata, con o senza il riporto di Ines', function () {
     // Dalla 1.11.0-beta.53 gli avvisi dell'annullamento non leggono il registro della fermata: i saldi legati al passaggio li dice l'effetto,
     // quelli scritti a mano senza legame la ricerca dei saldi a mano scritti dopo (`Beta53SaldiAManoDiPrimaTest`). Senza saldi, niente avviso.
-    $avviso = 'perché la locazione continuava con Dora: se per questo hai registrato un saldo manuale dal Wallet';
+    $avviso = 'perché la locazione continuava con Dora: se per questo hai registrato un saldo manuale in «Saldi iniziali»';
     foreach ([false, true] as $riporto) {
         $s = fclScenario([['Ugo', 'proprietario', 100]], ['inquilini' => [['Ines', 50], ['Dora', 50]]]);
         if ($riporto) {
@@ -879,7 +879,7 @@ it('M103 — annullare la fine con Dora che resta non avvisa più di un saldo ma
         $avvisi = implode(' | ', app(\App\Actions\Subentro\AnnullaPassaggioAction::class)->avvisi($fine->fresh()));
 
         expect(str_contains($avvisi, $avviso))->toBeFalse($avvisi)
-            ->and(str_contains($avvisi, 'Wallet'))->toBeFalse($avvisi)
+            ->and(str_contains($avvisi, 'Saldi iniziali'))->toBeFalse($avvisi)
             ->and($avvisi)->toContain('il condominio addebita a ciascun conduttore la sua parte, per quota e per giorni');
     }
 });

@@ -174,4 +174,41 @@ describe('ComunicazioniEdit — «Chiedi la presa visione»', () => {
 
         expect(mandatoModifica()).toMatchObject({ chiedi_presa_visione: false });
     });
+
+    // Coda 1251: accesa su una comunicazione già in bacheca, al salvataggio parte l'email a chi la vede già.
+    const avviso = (pagina: VueWrapper) => pagina.find('[data-avviso="parte-la-conferma"]');
+
+    test('accesa adesso su una comunicazione già in bacheca, la pagina dice che al salvataggio parte l\'email', async () => {
+        const pagina = montaModifica();
+        await flushPromises();
+        expect(avviso(pagina).exists()).toBe(false);
+
+        stato(pagina).form.chiedi_presa_visione = true;
+        await flushPromises();
+        expect(avviso(pagina).text()).toBe('comunicazioni.tooltip.ask_acknowledgement_email');
+
+        stato(pagina).form.chiedi_presa_visione = false;
+        await flushPromises();
+        expect(avviso(pagina).exists()).toBe(false);
+    });
+
+    test('in bozza, da approvare, già chiesta, rimessa in bozza o col portale spento la riga non c\'è', async () => {
+        for (const campi of [{ is_published: false }, { is_approved: false }, { chiedi_presa_visione: true }]) {
+            const pagina = montaModifica(campi);
+            stato(pagina).form.chiedi_presa_visione = true;
+            await flushPromises();
+            expect(avviso(pagina).exists()).toBe(false);
+        }
+        const inBozza = montaModifica();
+        stato(inBozza).form.chiedi_presa_visione = true;
+        (stato(inBozza) as unknown as { statoSelezionato: string }).statoSelezionato = 'draft';
+        await flushPromises();
+        expect(avviso(inBozza).exists()).toBe(false);
+
+        const spento = montaModifica();
+        stato(spento).form.chiedi_presa_visione = true;
+        await spento.setProps({ portale: { acceso: false } } as never);
+        await flushPromises();
+        expect(avviso(spento).exists()).toBe(false);
+    });
 });

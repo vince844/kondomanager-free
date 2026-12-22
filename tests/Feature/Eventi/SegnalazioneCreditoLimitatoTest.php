@@ -4,9 +4,16 @@
 // Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 
 /**
- * Il credito che il condòmino dichiara di usare nella segnalazione del pagamento ha un tetto: il credito della Rata 0 del piano ancora spendibile
- * (`CreditoService::nettoSpendibile`, riletto sotto lock) e il restante della rata. Fuori dal tetto la segnalazione si rifiuta con la cifra, senza
- * compito e senza toccare la rata.
+ * Il credito nella segnalazione del pagamento dalla rotta di prima (`user.eventi.report_payment`).
+ *
+ * Dalla cifra unica (1.13.0-beta.6, decisione 1611 (2)) il credito lo calcola solo il server, già tolto gestione per gestione dalla cifra di «La mia
+ * posizione»: la rotta di prima non lo accetta più, né come scelta né come cifra, e lo rifiuta prima di scrivere, con la frase che dice dove si trova.
+ * Fino alla 1.13.0-beta.5 il credito dichiarato aveva un tetto (il credito della Rata 0 ancora spendibile e il restante della rata): le prove di quel
+ * tetto sono diventate prove del rifiuto.
+ *
+ * Restano le richieste di credito di prima, ancora in verifica nei promemoria: il credito che chiedono non si offre una seconda volta
+ * (`CreditoService::creditoGiaDichiarato()`, Coda 1051), finché lo studio non le registra o le rifiuta. Qui si scrivono come le scriveva la rotta, e il
+ * credito che resta da offrire su un'altra rata si legge come lo leggeva il tetto ({@see t6d_tetto()}).
  *
  * Il caso: Elena, rata da € 100,00, con € 30,00 di credito sulla Rata 0 dello stesso piano.
  */
@@ -71,62 +78,70 @@ function t6d_elena(int $credito = 3000, int $restante = 10000, bool $conPiano = 
     return compact('user', 'evento', 'quotaZero');
 }
 
-function t6d_segnala($test, array $s, int $credito)
-{
-    return $test->actingAs($s['user'])->from('/agenda')->post(route('user.eventi.report_payment', $s['evento']), [
-        'intent_usa_credito' => true, 'credito_richiesto' => $credito,
-    ]);
-}
-
 function t6d_nessunCompito(array $s): void
 {
     expect(Evento::where('meta->type', EventoTipo::VERIFICA_PAGAMENTO->value)->count())->toBe(0)
         ->and($s['evento']->fresh()->meta['status'])->toBe('pending');
 }
 
-it('un credito negativo si rifiuta: nessun compito, la rata come prima', function () {
+/**
+ * Una richiesta di credito di prima della cifra unica, ancora in verifica: la segnalazione della rotta di prima (con il suo compito), e il credito chiesto
+ * scritto nel promemoria come lo scriveva la rotta fino alla 1.13.0-beta.5.
+ */
+function t6d_richiestaDiPrima($test, array $s, int $credito): void
+{
+    $test->actingAs($s['user'])->from('/agenda')->post(route('user.eventi.report_payment', $s['evento']))->assertSessionHasNoErrors();
+    $e = $s['evento']->fresh();
+    $e->forceFill(['meta' => array_merge($e->meta, ['intent_usa_credito' => true, 'credito_richiesto' => $credito])])->save();
+}
+
+/**
+ * Il credito che resta da offrire sulla rata, come lo leggeva il tetto della rotta di prima: il credito della Rata 0 del piano ancora spendibile, meno
+ * quello già chiesto in segnalazioni ancora in verifica su altre rate dello stesso piano, al massimo il restante della rata. Letto di nuovo, senza la
+ * memoria della richiesta.
+ */
+function t6d_tetto(Evento $evento): int
+{
+    app()->forgetScopedInstances();
+    $crediti = app(\App\Services\Gestionale\CreditoService::class);
+    $piano = (int) ($evento->meta['context']['piano_rate_id'] ?? 0);
+    $persona = (int) $evento->anagrafiche()->first()->id;
+    if ($piano === 0) {
+        return 0;
+    }
+
+    return min(max(0, $crediti->creditoRataZeroSpendibile($piano, $persona) - $crediti->creditoGiaDichiarato($piano, $persona, (int) $evento->id)),
+        max(0, (int) ($evento->fresh()->meta['importo_restante'] ?? 0)));
+}
+
+it('la rotta di prima rifiuta ogni credito, anche quello giusto: nessun compito, la rata come prima, e la frase dice dove si trova il credito', function (array $corpo) {
     $s = t6d_elena();
-    t6d_segnala($this, $s, -50000)->assertRedirect('/agenda')->assertSessionHasErrors(['evento' => 'Il credito da usare deve essere più di zero.']);
+    $this->actingAs($s['user'])->from('/agenda')->post(route('user.eventi.report_payment', $s['evento']), $corpo)
+        ->assertRedirect('/agenda')
+        ->assertSessionHasErrors(['evento' => 'Il tuo credito è già tolto dalla cifra di «La mia posizione»: segnala il bonifico da lì.']);
     t6d_nessunCompito($s);
-});
+    expect($s['evento']->fresh()->meta)->not->toHaveKey('credito_richiesto');
+})->with([
+    'il credito giusto' => [['intent_usa_credito' => true, 'credito_richiesto' => 3000]],
+    'più alto dello spendibile' => [['intent_usa_credito' => true, 'credito_richiesto' => 50000]],
+    'negativo' => [['intent_usa_credito' => true, 'credito_richiesto' => -50000]],
+    'la scelta senza la cifra' => [['intent_usa_credito' => true]],
+    'la cifra senza la scelta' => [['credito_richiesto' => 3000]],
+    'la cifra scritta come parola' => [['credito_richiesto' => 'tutto']],
+]);
 
-it('un credito più alto di quello spendibile si rifiuta con la cifra', function () {
+it('senza credito la rotta di prima segnala come sempre: la rata intera in banca, e una cifra zero non è una richiesta di credito', function () {
     $s = t6d_elena();
-    t6d_segnala($this, $s, 50000)->assertSessionHasErrors(['evento' => 'Puoi usare al massimo € 30,00 di credito su questa rata. Ricarica la pagina.']);
-    t6d_nessunCompito($s);
-});
-
-it('un credito più alto del restante della rata si rifiuta con il restante', function () {
-    $s = t6d_elena(credito: 50000, restante: 10000);
-    t6d_segnala($this, $s, 20000)->assertSessionHasErrors(['evento' => 'Puoi usare al massimo € 100,00 di credito su questa rata. Ricarica la pagina.']);
-    t6d_nessunCompito($s);
-});
-
-it('senza credito o senza il piano nel promemoria il credito non si usa', function () {
-    $s = t6d_elena(credito: 0);
-    t6d_segnala($this, $s, 1000)->assertSessionHasErrors(['evento' => 'Su questa rata il credito non si può usare.']);
-    t6d_nessunCompito($s);
-
-    $t = t6d_elena(conPiano: false);
-    t6d_segnala($this, $t, 1000)->assertSessionHasErrors(['evento' => 'Su questa rata il credito non si può usare.']);
-});
-
-it('il credito usato dall\'amministratore fra l\'apertura e l\'invio: la segnalazione si rifiuta con quello che resta', function () {
-    $s = t6d_elena();
-    // La pagina del portale proponeva € 30,00; intanto un incasso ne ha compensati € 20,00.
-    $s['quotaZero']->update(['importo_pagato' => -2000]);
-    t6d_segnala($this, $s, 3000)->assertSessionHasErrors(['evento' => 'Puoi usare al massimo € 10,00 di credito su questa rata. Ricarica la pagina.']);
-    t6d_nessunCompito($s);
-});
-
-it('il credito giusto passa come oggi: il compito dice € 30,00 dal credito e € 70,00 in banca', function () {
-    $s = t6d_elena();
-    t6d_segnala($this, $s, 3000)->assertSessionHasNoErrors()->assertRedirect('/agenda');
+    $this->actingAs($s['user'])->from('/agenda')->post(route('user.eventi.report_payment', $s['evento']), ['intent_usa_credito' => false, 'credito_richiesto' => 0])
+        ->assertSessionHasNoErrors()->assertRedirect('/agenda');
 
     $compito = Evento::where('meta->type', EventoTipo::VERIFICA_PAGAMENTO->value)->sole();
-    expect($compito->description)->toContain('€ 30,00')->toContain('€ 70,00')
-        ->and($compito->meta['importo_dichiarato'])->toBe(7000)
+    expect($compito->description)->toContain('€ 100,00')
+        ->and($compito->meta['importo_dichiarato'])->toBe(10000)
+        ->and($compito->meta['intent_usa_credito'])->toBeFalse()
         ->and($s['evento']->fresh()->meta['status'])->toBe('reported');
+    parse_str((string) parse_url($compito->meta['action_url'], PHP_URL_QUERY), $q);
+    expect($q)->not->toHaveKey('intent_usa_credito');
 });
 
 /** Un'altra rata da € 100,00 dello stesso piano per la stessa persona, ancora da pagare. */
@@ -147,59 +162,54 @@ function t6x_compiti(): \Illuminate\Support\Collection
     return Evento::where('meta->type', EventoTipo::VERIFICA_PAGAMENTO->value)->orderBy('id')->get();
 }
 
-it('il credito già dichiarato su un\'altra rata non si dichiara due volte', function () {
+it('il credito già chiesto su un\'altra rata non si offre due volte', function () {
     $s = t6d_elena();
     $seconda = t6x_altraRata($s);
-    t6d_segnala($this, $s, 3000)->assertSessionHasNoErrors();
+    expect(t6d_tetto($seconda))->toBe(3000);
+    t6d_richiestaDiPrima($this, $s, 3000);
 
-    t6d_segnala($this, ['evento' => $seconda] + $s, 3000)
-        ->assertSessionHasErrors(['evento' => "Il tuo credito è già dichiarato su un'altra rata. Ricarica la pagina."]);
-
-    expect(t6x_compiti())->toHaveCount(1)
+    expect(t6d_tetto($seconda))->toBe(0)
+        ->and(t6x_compiti())->toHaveCount(1)
         ->and($seconda->fresh()->meta['status'])->toBe('pending');
 });
 
-it('resta da dichiarare solo il credito che le altre segnalazioni non hanno chiesto', function () {
+it('resta da offrire solo il credito che le altre segnalazioni non hanno chiesto', function () {
     $s = t6d_elena(credito: 5000);
     $seconda = t6x_altraRata($s);
-    t6d_segnala($this, $s, 3000)->assertSessionHasNoErrors();
+    t6d_richiestaDiPrima($this, $s, 3000);
 
-    t6d_segnala($this, ['evento' => $seconda] + $s, 3000)
-        ->assertSessionHasErrors(['evento' => 'Puoi usare al massimo € 20,00 di credito su questa rata. Ricarica la pagina.']);
-    t6d_segnala($this, ['evento' => $seconda] + $s, 2000)->assertSessionHasNoErrors();
-
-    expect(t6x_compiti())->toHaveCount(2);
+    expect(t6d_tetto($seconda))->toBe(2000);
 });
 
-it('rifiutata la prima segnalazione, il suo credito torna dichiarabile', function () {
+it('rifiutata la prima segnalazione, il suo credito torna da offrire', function () {
     $s = t6d_elena();
     $seconda = t6x_altraRata($s);
-    t6d_segnala($this, $s, 3000)->assertSessionHasNoErrors();
+    t6d_richiestaDiPrima($this, $s, 3000);
 
     app(\App\Services\Gestionale\RispostePromemoria::class)->nonServeDelCompito(t6x_compiti()->sole(), 'Non risulta il bonifico', null);
     expect($s['evento']->fresh()->meta['status'])->toBe('rejected');
 
-    t6d_segnala($this, ['evento' => $seconda] + $s, 3000)->assertSessionHasNoErrors();
+    expect(t6d_tetto($seconda))->toBe(3000);
 });
 
 it('registrato l\'incasso della prima, il credito usato non si toglie due volte', function () {
     $s = t6d_elena(credito: 6000);
     $seconda = t6x_altraRata($s);
-    t6d_segnala($this, $s, 3000)->assertSessionHasNoErrors();
+    t6d_richiestaDiPrima($this, $s, 3000);
 
     // L'incasso registrato: la Rata 0 ha speso € 30,00 e la segnalazione si chiude.
     $s['quotaZero']->update(['importo_pagato' => -3000]);
     app(\App\Services\Gestionale\SegnalazioneDelBonifico::class)->chiusa(t6x_compiti()->sole());
     expect($s['evento']->fresh()->meta['status'])->not->toBe('reported');
 
-    t6d_segnala($this, ['evento' => $seconda] + $s, 3000)->assertSessionHasNoErrors();
+    expect(t6d_tetto($seconda))->toBe(3000);
 });
 
 it('il salvadanaio del portale non propone il credito già dichiarato su un\'altra rata', function () {
     $s = t6d_elena(credito: 5000);
     $s['user']->setRelation('anagrafica', $s['evento']->anagrafiche->first());
     $seconda = t6x_altraRata($s, ['credito_rata_zero' => 5000]);
-    t6d_segnala($this, $s, 3000)->assertSessionHasNoErrors();
+    t6d_richiestaDiPrima($this, $s, 3000);
 
     $this->actingAs($s['user']);
     $servito = (new \App\Http\Resources\Evento\EventoResource($seconda->fresh()))->toArray(request());
@@ -220,7 +230,7 @@ function t6x_flusso($test): object
     $test->travelTo('2026-01-02 10:00:00');
     $s = lcdScenario(['A' => ['ugo', 1000]], 12, 'rata_zero', [['ugo', 'A', -6000]]);
     \App\Events\Gestionale\PianoRateStatusUpdated::dispatch($s['c'], $s['e'], $s['piano'], $test->user, \App\Enums\StatoPianoRate::BOZZA, \App\Enums\StatoPianoRate::APPROVATO);
-    lcdEmetti($test, $s, [0, 1, 2, 3], '2026-01-02');
+    lcdEmetti($test, $s, [0, 1, 2, 3], '2026-01-02', visibili: true);
     $condomino = User::factory()->create(['email_verified_at' => now()]);
     $condomino->assignRole(Role::UTENTE->value);
     $s['persone']['ugo']->update(['user_id' => $condomino->id]);
@@ -234,10 +244,16 @@ function t6x_promemoria(object $f, int $n): Evento
     return Evento::where('tipo', EventoTipo::SCADENZA_RATA_CONDOMINO->value)->where('meta->context->rata_id', lcdRata($f->s, $n))->firstOrFail();
 }
 
+/** La segnalazione della rata `$n` dalla rotta di prima: con `$credito`, una richiesta di credito di prima ({@see t6d_richiestaDiPrima()}). */
 function t6x_dalPortale($test, object $f, int $n, ?int $credito)
 {
-    return $test->actingAs($f->condomino)->from('/agenda')->post(route('user.eventi.report_payment', t6x_promemoria($f, $n)),
-        $credito === null ? [] : ['intent_usa_credito' => true, 'credito_richiesto' => $credito]);
+    $risposta = $test->actingAs($f->condomino)->from('/agenda')->post(route('user.eventi.report_payment', t6x_promemoria($f, $n)));
+    if ($credito !== null) {
+        $e = t6x_promemoria($f, $n);
+        $e->forceFill(['meta' => array_merge($e->meta, ['intent_usa_credito' => true, 'credito_richiesto' => $credito])])->save();
+    }
+
+    return $risposta;
 }
 
 /** La compensazione dalla pagina degli incassi, nessun denaro: [numero della rata => centesimi presi dal credito]. Rende la scrittura dell'incasso. */
@@ -267,7 +283,7 @@ it('il credito usato dall\'amministratore su un\'altra rata non si toglie due vo
 
     // Stornato l'incasso il credito torna sulla Rata 0, e la richiesta sulla rata 3 è di nuovo tutta da compensare.
     lcdStorna($this, $f->s, $incasso);
-    t6x_dalPortale($this, $f, 2, 6000)->assertSessionHasErrors(['evento' => 'Puoi usare al massimo € 30,00 di credito su questa rata. Ricarica la pagina.']);
+    expect(t6d_tetto(t6x_promemoria($f, 2)))->toBe(3000);
 });
 
 it('compensata solo in parte, resta dichiarata la differenza', function () {
@@ -276,8 +292,7 @@ it('compensata solo in parte, resta dichiarata la differenza', function () {
     t6x_compensa($this, $f, [1 => 1000]);
 
     // Sulla Rata 0 restano € 50,00, di cui € 20,00 ancora chiesti per la rata 3.
-    t6x_dalPortale($this, $f, 2, 5000)->assertSessionHasErrors(['evento' => 'Puoi usare al massimo € 30,00 di credito su questa rata. Ricarica la pagina.']);
-    t6x_dalPortale($this, $f, 2, 3000)->assertSessionHasNoErrors();
+    expect(t6d_tetto(t6x_promemoria($f, 2)))->toBe(3000);
 });
 
 it('il credito usato sulla rata di un\'altra segnalazione non libera quella ancora in verifica', function () {
@@ -288,33 +303,33 @@ it('il credito usato sulla rata di un\'altra segnalazione non libera quella anco
     expect(t6x_promemoria($f, 2)->meta['status'])->toBe('partial')
         ->and(t6x_promemoria($f, 3)->meta['status'])->toBe('reported');
 
-    t6x_dalPortale($this, $f, 1, 3000)->assertSessionHasErrors(['evento' => "Il tuo credito è già dichiarato su un'altra rata. Ricarica la pagina."]);
+    expect(t6d_tetto(t6x_promemoria($f, 1)))->toBe(0);
 
     // La rata 2 risegnalata senza credito non porta con sé la richiesta di prima, e il suo credito usato resta suo.
     t6x_dalPortale($this, $f, 2, null)->assertSessionHasNoErrors();
-    t6x_dalPortale($this, $f, 1, 3000)->assertSessionHasErrors(['evento' => "Il tuo credito è già dichiarato su un'altra rata. Ricarica la pagina."]);
+    expect(t6d_tetto(t6x_promemoria($f, 1)))->toBe(0);
 });
 
 it('una segnalazione senza credito, dopo una con il credito rifiutata, non tiene impegnato il credito', function () {
     $s = t6d_elena();
     $seconda = t6x_altraRata($s);
-    t6d_segnala($this, $s, 3000)->assertSessionHasNoErrors();
+    t6d_richiestaDiPrima($this, $s, 3000);
     app(\App\Services\Gestionale\RispostePromemoria::class)->nonServeDelCompito(t6x_compiti()->sole(), 'Non risulta il bonifico', null);
     $this->actingAs($s['user'])->from('/agenda')->post(route('user.eventi.report_payment', $s['evento']))->assertSessionHasNoErrors();
     expect($s['evento']->fresh()->meta['status'])->toBe('reported');
 
-    t6d_segnala($this, ['evento' => $seconda] + $s, 3000)->assertSessionHasNoErrors();
+    expect(t6d_tetto($seconda))->toBe(3000);
 });
 
 it('la segnalazione di una rata con l\'emissione annullata non tiene impegnato il credito', function () {
     $s = t6d_elena();
     $seconda = t6x_altraRata($s);
-    t6d_segnala($this, $s, 3000)->assertSessionHasNoErrors();
+    t6d_richiestaDiPrima($this, $s, 3000);
     // Come lascia il promemoria l'annullamento dell'emissione.
     $prima = $s['evento']->fresh();
     $prima->update(['meta' => array_merge($prima->meta, ['is_emitted' => false, 'is_published' => false])]);
 
-    t6d_segnala($this, ['evento' => $seconda] + $s, 3000)->assertSessionHasNoErrors();
+    expect(t6d_tetto($seconda))->toBe(3000);
 });
 
 // Coda 877: il portale non offre la segnalazione di una rata che lo studio non ha ancora emesso, e il server la rifiuta allo stesso modo.
@@ -327,10 +342,12 @@ it('la segnalazione di una rata non emessa si rifiuta: nessun compito, la rata c
     $s = t6d_elena();
     t877_nonEmessa($s, $nonEmessa);
 
+    // Con il credito il rifiuto del credito viene prima (1.13.0-beta.6): non si scrive niente in tutti e due i casi.
     $this->actingAs($s['user'])->from('/agenda')
         ->post(route('user.eventi.report_payment', $s['evento']), $conCredito ? ['intent_usa_credito' => true, 'credito_richiesto' => 3000] : [])
         ->assertRedirect('/agenda')
-        ->assertSessionHasErrors(['evento' => 'La rata non è ancora emessa: la puoi segnalare quando lo studio la emette.']);
+        ->assertSessionHasErrors(['evento' => $conCredito ? __('portale.bonifico.credito_dalla_posizione')
+            : 'La rata non è ancora emessa: la puoi segnalare quando lo studio la emette.']);
 
     t6d_nessunCompito($s);
 })->with([

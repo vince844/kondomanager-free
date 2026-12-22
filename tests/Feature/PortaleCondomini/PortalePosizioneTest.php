@@ -145,7 +145,7 @@ function pdpEmetti($test, array $s, array $numeri, string $il): void
 {
     $test->actingAs($test->user)->post(route('admin.gestionale.piani-rate.emetti', [$s['c'], $s['piano']]), [
         'rate_ids' => array_map(fn ($n) => (int) DB::table('rate')->where('piano_rate_id', $s['piano']->id)->where('numero_rata', $n)->value('id'), $numeri),
-        'data_emissione' => $il, 'invia_notifiche' => false,
+        'data_emissione' => $il, 'invia_notifiche' => true,
     ])->assertSessionHasNoErrors();
 }
 
@@ -201,7 +201,9 @@ test('la linea della Casa ha un punto per giorno con tutti i piani: il 05/03 di 
         ->and($punti->keys()->all())->toBe(['05/01', '05/02', '05/03', '05/04', '05/05', '05/06', '05/07', '05/08', '05/09', '05/10', '05/11', '18/11', '05/12'])
         // 4099 + 6558 + 11238 (ordinaria) + 200 + 320 + 880 (integrativo) + 382 + 204 + 280 (straordinario)
         ->and(\Illuminate\Support\Arr::except($punti['05/03'], ['parti']))
-        ->toBe(['etichetta' => '05/03', 'importo' => 24161, 'stato' => 'non_emessa', 'versato' => 0, 'pagata_il' => null, 'passata' => true, 'giorno' => '2026-03-05'])
+        // `pagata_col_credito` (Coda 1147) e `a_parte` (decisione 1611 (3)) dalla 1.13.0-beta.6.
+        ->toBe(['etichetta' => '05/03', 'importo' => 24161, 'stato' => 'non_emessa', 'versato' => 0, 'pagata_il' => null, 'pagata_col_credito' => false, 'passata' => true,
+            'giorno' => '2026-03-05', 'a_parte' => false])
         // La situazione a inizio gestione (€ 100,00, lo stesso giorno) non è nel punto del 05/01.
         ->and($punti['05/01']['importo'])->toBe(24161)
         ->and($punti['18/11']['importo'])->toBe(21 + 53 + 35)
@@ -280,7 +282,8 @@ test('cifra per cifra con la lettura comune: le rate emesse aperte hanno le stes
         ->toBe([['2026-02-10', 4000, 'Bonifico · acconto sulla rata 2'], ['2026-01-20', 10000, 'Bonifico · rata 1']])
         ->and($p['posizione']['versato_anno'])->toBe(14000)
         ->and(\Illuminate\Support\Arr::except(collect(pdpCasa($this, $s['condomino'])['rate_grafico'])->firstWhere('etichetta', '05/01'), ['parti']))
-        ->toBe(['etichetta' => '05/01', 'importo' => 10000, 'stato' => 'pagata', 'versato' => 10000, 'pagata_il' => '2026-01-20', 'passata' => true, 'giorno' => '2026-01-05']);
+        ->toBe(['etichetta' => '05/01', 'importo' => 10000, 'stato' => 'pagata', 'versato' => 10000, 'pagata_il' => '2026-01-20', 'pagata_col_credito' => false, 'passata' => true,
+            'giorno' => '2026-01-05', 'a_parte' => false]);
 });
 
 test('la somma del server è la somma della pagina: le rate accorpate per promemoria danno il da pagare del riepilogo', function () {
@@ -421,6 +424,24 @@ test('con l\'interruttore spento «Da fare per te» non ha nessuna rata, nemmeno
     expect($accesa)->toHaveCount(1)
         ->and($accesa[0]['importo'])->toBe(10000)
         ->and($accesa[0]['stato'])->toBe('scaduta');
+});
+
+test('con scelto un condominio non attivo «Da fare per te» tiene il bonifico dell\'altro, con il suo nome (decisione 1675)', function () {
+    // Il caso di Cecilia: sceglie «Condominio Via delle Acacie 12», che non ha la situazione attiva, e il bonifico dell'altro condominio resta in cima.
+    $s = pdpEmesso();
+    pdpEmetti($this, $s, [1], '2026-01-02');
+    pdpPromemoria($this, $s, 1, 10000);
+    pdpAccendi($s['c']->id);
+    $acacie = \App\Models\Condominio::factory()->create(['nome' => 'Condominio Via delle Acacie 12']);
+    $s['condomino']->anagrafica->condomini()->syncWithoutDetaching([$acacie->id]);
+
+    $casa = $this->actingAs($s['condomino'])->get(route('user.dashboard', ['condominio' => $acacie->id]))->assertOk()->viewData('page')['props'];
+    $rate = collect($casa['da_fare'])->where('tipo', 'rata')->values();
+
+    expect([$casa['situazione']['id'], $casa['situazione']['disponibile'], $casa['situazione']['motivo']])->toBe([$acacie->id, false, 'spenta'])
+        ->and($casa['rate_grafico'])->toBeEmpty()
+        ->and($rate)->toHaveCount(1)
+        ->and([$rate[0]['importo'], $rate[0]['palazzo']])->toBe([10000, $s['c']->nome]);
 });
 
 test('su una rata pagata una segnalazione rifiutata di prima non vale più: la riga è «Pagata», senza «Da rivedere»', function () {

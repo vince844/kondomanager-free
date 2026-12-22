@@ -10,8 +10,10 @@ import { Check } from 'lucide-vue-next';
 import ImportoEuro from '@/components/portale/ImportoEuro.vue';
 import CassettoDelGiorno from '@/components/portale/casa/CassettoDelGiorno.vue';
 import PuntoVersamentoParziale from '@/components/portale/casa/PuntoVersamentoParziale.vue';
+import { useCurrencyFormatter } from '@/composables/useCurrencyFormatter';
 import { classiDelPuntoDellaRata, giornoCorto, indiceDiOggi, testoSottoLaRata } from '@/lib/portale/casa';
 import { haLeParti } from '@/lib/portale/cassettoDelGiorno';
+import { classiDellaLinea } from '@/lib/portale/lineaDelleRate';
 import type { RataNelGrafico } from '@/types/portale';
 
 defineOptions({
@@ -50,6 +52,10 @@ const versamentiParziali = computed(() =>
     }),
 );
 
+// In orizzontale solo se ogni giorno ha il suo spazio nella scheda, altrimenti in verticale come sul telefono (Coda 1212).
+const { euro } = useCurrencyFormatter();
+const disegno = computed(() => classiDellaLinea(props.rate.map((rata) => euro(rata.importo))));
+
 const indiceOggi = computed(() => indiceDiOggi(props.rate));
 const etichettaOggi = computed(() => trans('portale.casa.linea.oggi', { giorno: giornoCorto(props.oggi) }));
 
@@ -71,10 +77,10 @@ function classeOrizzontaleOggi(indice: number, posizione: 'prima' | 'dopo'): str
 </script>
 
 <template>
-    <div v-if="rate.length > 0" class="mt-5 border-t border-border/60 pt-5">
+    <div v-if="rate.length > 0" class="@container mt-5 border-t border-border/60 pt-5">
         <div
             data-linea="orizzontale"
-            class="relative hidden pt-8 sm:grid"
+            :class="['relative hidden pt-8', disegno.orizzontale]"
             :style="{ gridTemplateColumns: `repeat(${rate.length}, minmax(0, 1fr))` }"
         >
             <component
@@ -146,13 +152,13 @@ function classeOrizzontaleOggi(indice: number, posizione: 'prima' | 'dopo'): str
             </component>
         </div>
 
-        <div data-linea="verticale" class="flex flex-col sm:hidden">
+        <div data-linea="verticale" :class="disegno.verticale">
             <div
                 v-for="(rata, indice) in rate"
                 :key="`${rata.etichetta}-${indice}`"
                 data-rata
                 :data-stato="rata.stato"
-                class="relative"
+                class="relative break-inside-avoid"
             >
                 <div
                     v-if="posizioneOggi(indice) === 'prima'"

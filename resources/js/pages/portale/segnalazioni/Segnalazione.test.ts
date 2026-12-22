@@ -34,6 +34,7 @@
  *   `aggiungi_foto`): «Scatta una foto» (`label[data-azione="scatta"]`, la fotocamera, **solo sugli schermi a tocco**:
  *   `hidden pointer-coarse:inline-flex`), «Aggiungi foto o documenti» (`label[data-azione="aggiungi-file"]`, immagini e PDF) e
  *   `[data-campo="ancora"]`; i file scelti vanno a `aggiungiLeFoto`, al massimo le rimaste. Non più nel modulo dei commenti.
+ *   Un file che pesa troppo o di un altro tipo non parte: sotto, `[role="alert"] [data-errore="file"]` dice quale e perché (Coda 1238).
  * - «I commenti» `[data-riquadro="commenti"]`, solo se `commenti` c'è: il titolo, la riga con il numero dei pubblicati; un
  *   commento per `[data-commento="<id>"]`: la sigla nel tondo `[data-sigla]`, chi (`[data-campo="autore"]`: «Lo studio» per
  *   lo studio), la scala e il giorno (`[data-campo="quando"]`), il testo; un tuo commento in attesa ha il badge
@@ -396,6 +397,79 @@ describe('le foto e i documenti, nella loro linguetta', () => {
         expect(richieste.foto.mock.calls[1][1].map((f: File) => f.name)).toEqual(['scatto.jpg']);
     });
 
+    describe('un file che non si può aggiungere (Coda 1238)', () => {
+        const pesante = (nome: string, mega: number, tipo = 'application/pdf') => {
+            const f = new File(['x'], nome, { type: tipo });
+            Object.defineProperty(f, 'size', { value: mega * 1024 * 1024 });
+
+            return f;
+        };
+        const conLeRegole = (id = 990933) => {
+            const pagina = paginaDellaSegnalazione(id);
+            Object.assign(pagina.segnalazione.aggiungi_foto!, { limite: '20 MB', limite_byte: 20 * 1024 * 1024, formati: ['jpg', 'jpeg', 'png', 'webp', 'pdf'] });
+
+            return pagina;
+        };
+        const galleria = (w: ReturnType<typeof monta>) => w.find('label[data-azione="aggiungi-file"] input[type="file"]').element as HTMLInputElement;
+        const frasi = (w: ReturnType<typeof monta>) => w.findAll('[data-pannello="file"] [role="alert"] [data-errore="file"]').map((e) => e.text());
+
+        test('Giulia sceglie un PDF da 22 MB e un .txt: non parte niente, e sotto il pulsante c\'è il perché di ognuno', async () => {
+            const w = monta(conLeRegole());
+            expect(frasi(w)).toEqual([]);
+            await sceglieIFile(galleria(w), [pesante('verbale.pdf', 22), new File(['x'], 'note.txt', { type: 'text/plain' })]);
+
+            expect(richieste.foto).not.toHaveBeenCalled();
+            expect(frasi(w)).toEqual([
+                'portale.segnalazioni.scheda.file_troppo_grande {"nome":"verbale.pdf","peso":"22 MB","limite":"20 MB"}',
+                'portale.segnalazioni.scheda.file_di_un_altro_tipo {"nome":"note.txt"}',
+            ]);
+            expect(precede(w.find('[data-aggiungi]').element, w.find('[data-pannello="file"] [role="alert"]').element)).toBe(true);
+        });
+
+        test('un PDF che supera il limite di pochi byte: il peso scritto è più del limite', async () => {
+            const w = monta(conLeRegole());
+            await sceglieIFile(galleria(w), [pesante('verbale.pdf', 20.0001)]);
+            expect(frasi(w)).toEqual(['portale.segnalazioni.scheda.file_troppo_grande {"nome":"verbale.pdf","peso":"20,1 MB","limite":"20 MB"}']);
+        });
+
+        test('le foto scelte insieme partono lo stesso; la scelta dopo toglie la frase', async () => {
+            const w = monta(conLeRegole());
+            await sceglieIFile(galleria(w), [pesante('verbale.pdf', 22), pesante('MACCHIA.JPG', 20, 'image/jpeg')]);
+
+            expect(richieste.foto.mock.calls[0][1].map((f: File) => f.name)).toEqual(['MACCHIA.JPG']);
+            expect(frasi(w)).toHaveLength(1);
+            richieste.foto.mock.calls[0][2]?.onFinish?.();
+            await flushPromises();
+            await sceglieIFile(galleria(w), [new File(['x'], 'parete.png', { type: 'image/png' })]);
+            expect(richieste.foto).toHaveBeenCalledTimes(2);
+            expect(frasi(w)).toEqual([]);
+        });
+
+        test('un rifiuto del server si legge nello stesso posto; più file dei posti rimasti: la frase dice quanti ne ha presi', async () => {
+            const w = monta(conLeRegole());
+            await sceglieIFile(galleria(w), [new File(['x'], 'finta.pdf', { type: 'application/pdf' })]);
+            richieste.foto.mock.calls[0][2]?.onError?.({ 'allegati.0': 'Il file non è un PDF.' });
+            richieste.foto.mock.calls[0][2]?.onFinish?.();
+            await flushPromises();
+            expect(frasi(w)).toEqual(['Il file non è un PDF.']);
+
+            await sceglieIFile(galleria(w), ['a', 'b', 'c', 'd'].map((n) => new File(['x'], `${n}.jpg`, { type: 'image/jpeg' })));
+            expect(richieste.foto.mock.calls[1][1]).toHaveLength(3);
+            expect(frasi(w)).toEqual(['portale.segnalazioni.finestra.troppe {"massimo":3}']);
+        });
+
+        test('quando con le foto buone i posti finiscono, la frase resta', async () => {
+            const w = monta(conLeRegole());
+            await sceglieIFile(galleria(w), [pesante('verbale.pdf', 22), new File(['x'], 'a.jpg', { type: 'image/jpeg' })]);
+            const dopo = conLeRegole();
+            dopo.segnalazione.aggiungi_foto = null;
+            await w.setProps(dopo as never);
+
+            expect(w.find('[data-aggiungi]').exists()).toBe(false);
+            expect(frasi(w)).toHaveLength(1);
+        });
+    });
+
     test('niente «Aggiungi» nel modulo dei commenti, né senza `aggiungi_foto`; e c\'è anche senza i commenti', () => {
         expect(monta(paginaDellaSegnalazione(990933)).find('[data-riquadro="commenti"] [data-aggiungi], [data-riquadro="commenti"] input[type="file"]').exists()).toBe(false);
         expect(monta(paginaDellaSegnalazione(990939)).find('[data-aggiungi]').exists()).toBe(false);
@@ -655,5 +729,28 @@ describe('«Com\'è andata» (compito 2)', () => {
         expect(card.find('[data-tappa="deliberata"]').text()).not.toContain('approvata"}, incaricata');
         expect(card.find('[data-tappa="chiusa"]').text()).toContain('portale.com_e_andata.sottotitoli.chiusa');
         expect(monta(paginaDellaSegnalazione(990938)).find('[data-riquadro="com-e-andata"]').text()).toContain('portale.com_e_andata.testo_altri');
+    });
+});
+
+describe('«Altro»: dove, a parole, sotto il titolo (decisione 1601)', () => {
+    const conAltro = (dove_altro: string | null) => {
+        const pagina = paginaDellaSegnalazione(990933);
+        pagina.segnalazione.dove = 'altro';
+        pagina.segnalazione.dove_altro = dove_altro;
+
+        return pezzi(monta(pagina).find('[data-riquadro="testo"]'));
+    };
+
+    test('con «Altro» e il testo di Paolo si legge «locale caldaia», fra chi e quando e chi la vede', () => {
+        expect(conAltro('locale caldaia')).toEqual([
+            'portale.com_e_andata.segnalata_da_te {"giorno":"03/11/2026"}',
+            'locale caldaia',
+            'portale.segnalazioni.scheda.chi_la_vede.palazzo',
+        ]);
+    });
+
+    test('con «Altro» senza testo non c\'è il luogo, come prima', () => {
+        expect(conAltro(null)).toEqual(['portale.com_e_andata.segnalata_da_te {"giorno":"03/11/2026"}', 'portale.segnalazioni.scheda.chi_la_vede.palazzo']);
+        expect(conAltro('  ')).toHaveLength(2);
     });
 });

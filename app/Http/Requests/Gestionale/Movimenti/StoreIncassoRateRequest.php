@@ -107,6 +107,11 @@ class StoreIncassoRateRequest extends FormRequest
             // condominio lo applica `IncassoRateController::store()` cercandola fra le attività di questo condominio:
             // un'attività sparita nel frattempo non deve impedire di registrare l'incasso.
             'related_task_id' => ['nullable', 'integer'],
+            // Il compito da cui si è aperta la pagina, se chi registra ha poi cambiato persona: `store()` lo chiude solo se il versamento lo riguarda.
+            'dal_compito_id' => ['nullable', 'integer'],
+            // I bonifici segnalati che lo studio ha detto diversi da questo incasso (Coda 1244): come sopra, li cerca `store()` fra i compiti del condominio.
+            'altro_versamento_di' => ['nullable', 'array', 'max:60'],
+            'altro_versamento_di.*' => ['integer'],
 
             // Scopati per condominio: StoreIncassoRateAction fa Cassa::findOrFail e
             // RataQuote::whereIn senza filtro di appartenenza, quindi un id altrui

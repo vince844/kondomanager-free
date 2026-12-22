@@ -6,11 +6,14 @@
 namespace App\Services\Subentro;
 
 use App\Actions\Subentro\AnnullaConguaglioAction;
+use App\Enums\RuoloAnagraficaImmobile;
 use App\Helpers\DateHelper;
 use App\Models\Gestionale\Subentro;
 use App\Models\Immobile;
 use App\Models\TitolaritaImmobile;
 use App\Services\Gestionale\Titolarita\RigheAQuotaZero;
+use App\Services\Riparto\RisolutoreTitolari;
+use App\Support\PeriodoCompetenza;
 use Carbon\CarbonImmutable;
 
 /**
@@ -40,10 +43,11 @@ class StoricoTitolarita
     public function __construct(
         private readonly FrasiObbligati $frasiObbligati = new FrasiObbligati(),
         private readonly RigheAQuotaZero $righeAQuotaZero = new RigheAQuotaZero(),
+        private readonly RisolutoreTitolari $titolari = new RisolutoreTitolari(),
     ) {
     }
 
-    /** @return array{passaggi: int, righe: list<array<string, mixed>>, gruppi: list<array{diritto: string, righe: list<array<string, mixed>>}>, subentri: list<array<string, mixed>>} */
+    /** @return array{passaggi: int, annullati: int, giorni_senza_titolare: list<array<string, mixed>>, righe: list<array<string, mixed>>, gruppi: list<array{diritto: string, righe: list<array<string, mixed>>}>, subentri: list<array<string, mixed>>} */
     public function perImmobile(Immobile $immobile): array
     {
         $oggi = DateHelper::oggiUtenteImmutable();
@@ -73,13 +77,79 @@ class StoricoTitolarita
         // (decisione 705) sono una voce sola e si contano uno per persona: sono i passaggi che il programma ha scritto, come dice il badge.
         $attivi = (int) array_sum(array_map(fn (array $p) => $p['annullato'] ? 0 : (! empty($p['insieme']) ? count($p['insieme']['passaggi']) : 1), $passaggiRegistrati));
 
+        $annullati = (int) array_sum(array_map(fn (array $p) => $p['annullato'] ? (! empty($p['insieme']) ? count($p['insieme']['passaggi']) : 1) : 0, $passaggiRegistrati));
+
         return [
             'passaggi' => $attivi > 0 ? $attivi : $periodiChiusi,
+            // Coda 1247: annullato l'ultimo passaggio il pulsante che apre lo storico restava senza numero, con i passaggi annullati dentro.
+            'annullati' => $annullati,
             'periodi_chiusi' => $periodiChiusi,
+            'giorni_senza_titolare' => $this->giorniSenzaTitolare($titolarita),
             'righe' => $righe->all(),
             'gruppi' => $gruppi,
             'subentri' => $passaggiRegistrati,
         ];
+    }
+
+    /**
+     * Coda 1247: i giorni fra un titolare e l'altro in cui l'unità non ha nessuno con un diritto reale, dopo una data scritta o corretta a mano (Bice fino
+     * al 14 dicembre, Paolo dal 16: il 15 non è di nessuno). Li trova la regola del motore ({@see RisolutoreTitolari::giorniScoperti()}), che la spesa di
+     * quei giorni non la chiede a nessuno. Solo i buchi in mezzo: prima del primo titolare e dopo l'ultimo non c'è una data sbagliata da indicare. Le righe
+     * a quota zero hanno il loro avviso (`giorni_scoperti` della riga), e qui contano come coperte.
+     *
+     * @param \Illuminate\Support\Collection<int, TitolaritaImmobile> $titolarita
+     * @return list<array{dal: string, al: string, giorni: int, frase: string}>
+     */
+    private function giorniSenzaTitolare(\Illuminate\Support\Collection $titolarita): array
+    {
+        $ruoli = array_map(fn (RuoloAnagraficaImmobile $r) => $r->value, RuoloAnagraficaImmobile::titolariDiDirittoReale());
+        $diNessuno = $this->buchi($titolarita, $ruoli);
+        // Un usufruttuario copre le sue voci, non quelle sul «Proprietario»: la catena del riparto da lì passa alla nuda proprietà e si ferma
+        // (`RuoloAnagraficaImmobile::catenaRiparto`). I giorni già detti qui sopra non si ripetono.
+        $senzaProprietario = $this->buchi($titolarita, [RuoloAnagraficaImmobile::PROPRIETARIO->value, RuoloAnagraficaImmobile::NUDA_PROPRIETA->value], $diNessuno);
+        $quando = fn (PeriodoCompetenza $b) => $b->giorni() === 1 ? ucfirst(DateHelper::giornoDetto($b->dal))
+            : sprintf('%s %s (%d giorni)', ucfirst(DateHelper::giornoDetto($b->dal, 'dal')), DateHelper::giornoDetto($b->al, 'al'), $b->giorni());
+        $usufruttuari = fn (PeriodoCompetenza $b) => $titolarita->filter(fn (TitolaritaImmobile $t) => (bool) $t->attivo && $t->tipologia === RuoloAnagraficaImmobile::USUFRUTTUARIO->value
+            && ($t->data_inizio === null || $t->data_inizio->toDateString() <= $b->al->toDateString()) && ($t->data_fine === null || $t->data_fine->toDateString() >= $b->dal->toDateString()))
+            ->pluck('anagrafica_id')->unique()->count() > 1 ? 'gli usufruttuari' : 'l\'usufruttuario';
+        $correggi = 'Se è una data sbagliata, correggi quella di chi c\'era prima o di chi è entrato dopo.';
+
+        return collect($diNessuno)->map(fn (PeriodoCompetenza $b) => [$b, sprintf('%s l\'unità non ha nessun titolare: la spesa di %s non si chiede a nessuno. %s',
+            $quando($b), $b->giorni() === 1 ? 'quel giorno' : 'quei giorni', $correggi)])
+            ->concat(collect($senzaProprietario)->map(fn (PeriodoCompetenza $b) => [$b, sprintf('%s l\'unità ha solo %s, e nessun proprietario: la spesa di %s delle voci sul «Proprietario» non si chiede a nessuno. %s',
+                $quando($b), $usufruttuari($b), $b->giorni() === 1 ? 'quel giorno' : 'quei giorni', $correggi)]))
+            ->sortBy(fn (array $x) => $x[0]->dal->toDateString())
+            ->map(fn (array $x) => ['dal' => $x[0]->dal->toDateString(), 'al' => $x[0]->al->toDateString(), 'giorni' => $x[0]->giorni(), 'frase' => $x[1]])->values()->all();
+    }
+
+    /**
+     * I giorni fra la prima riga che finisce e l'ultima che comincia in cui nessuna riga attiva dei ruoli dati è in vigore, tolti i periodi `$giaDetti`.
+     *
+     * @param \Illuminate\Support\Collection<int, TitolaritaImmobile> $titolarita
+     * @param list<string> $ruoli
+     * @param list<PeriodoCompetenza> $giaDetti
+     * @return list<PeriodoCompetenza>
+     */
+    private function buchi(\Illuminate\Support\Collection $titolarita, array $ruoli, array $giaDetti = []): array
+    {
+        $righe = $titolarita->filter(fn (TitolaritaImmobile $t) => (bool) $t->attivo && in_array($t->tipologia, $ruoli, true))
+            ->map(fn (TitolaritaImmobile $t) => (object) ['id' => (int) $t->id, 'immobile_id' => (int) $t->immobile_id, 'anagrafica_id' => (int) $t->anagrafica_id, 'tipologia' => $t->tipologia,
+                'attivo' => true, 'quota' => 100, 'data_inizio' => $t->data_inizio?->toDateString(), 'data_fine' => $t->data_fine?->toDateString()])->values();
+        $prima = $righe->pluck('data_fine')->filter()->min();
+        $dopo = $righe->pluck('data_inizio')->filter()->max();
+        if ($prima === null || $dopo === null || $dopo <= $prima) {
+            return [];
+        }
+        $buchi = $this->titolari->giorniScoperti($righe, new PeriodoCompetenza(CarbonImmutable::parse($prima), CarbonImmutable::parse($dopo)))?->periodi() ?? [];
+        // Di ogni buco resta la parte che nessuna frase ha ancora detto.
+        foreach ($giaDetti as $gia) {
+            $buchi = array_merge(...array_map(fn (PeriodoCompetenza $b) => $gia->al->lt($b->dal) || $gia->dal->gt($b->al) ? [$b] : [
+                ...($gia->dal->gt($b->dal) ? [new PeriodoCompetenza($b->dal, $gia->dal->subDay())] : []),
+                ...($gia->al->lt($b->al) ? [new PeriodoCompetenza($gia->al->addDay(), $b->al)] : []),
+            ], $buchi));
+        }
+
+        return $buchi;
     }
 
     /**
@@ -136,7 +206,7 @@ class StoricoTitolarita
                     'tipo_passaggio' => $s->tipo_passaggio,
                     'sottotipo' => $this->sottotipo($s),
                     'decorrenza' => $s->decorrenza?->toDateString(),
-                    'decorrenza_a_parole' => $s->decorrenza ? $this->data($s->decorrenza) : null,
+                    'decorrenza_a_parole' => $s->decorrenza ? DateHelper::giornoDetto($s->decorrenza, 'dal') : null,
                     // Decisione 1113: l'atto datato in un esercizio che non cambia più; nei conti il passaggio vale dalla decorrenza.
                     'data_atto' => $s->data_atto?->toDateString(),
                     'frase_atto' => $s->decorrenza ? TitolaritaNellAnnoChiuso::fraseDellAtto((int) $s->condominio_id, $s->data_atto, $s->decorrenza, (string) $s->tipo_passaggio,
@@ -150,7 +220,7 @@ class StoricoTitolarita
                     'accrescimento' => $s->conAccrescimento(),
                     'estremi_titolo' => $s->estremi_titolo,
                     'copia_autentica_il' => $s->copia_autentica_il?->toDateString(),
-                    'copia_autentica_a_parole' => $s->copia_autentica_il ? $this->data($s->copia_autentica_il) : null,
+                    'copia_autentica_a_parole' => $s->copia_autentica_il ? DateHelper::giornoDetto($s->copia_autentica_il) : null,
                     'copia_autentica_attesa' => $s->tipo_passaggio === 'vendita' && $s->copia_autentica_il === null,
                     'documento_url' => $this->urlDelTitolo($s),
                     'pertinenze' => $s->pertinenze->map(fn (Subentro $p) => $p->immobile?->nome)->filter()->values()->all(),
@@ -371,7 +441,7 @@ class StoricoTitolarita
                 'sottotipo' => $this->sottotipo($subentro),
                 'decorrenza' => $subentro->decorrenza?->toDateString(),
                 'estremi_titolo' => $subentro->estremi_titolo,
-                'copia_autentica_il' => $subentro->copia_autentica_il ? $this->data($subentro->copia_autentica_il) : null,
+                'copia_autentica_il' => $subentro->copia_autentica_il ? DateHelper::giornoDetto($subentro->copia_autentica_il) : null,
                 'ruolo_nel_passaggio' => $comeUscente ? 'uscente' : ($comeEntrante ? 'entrante' : 'continuazione'),
                 // S5: il PDF del titolo (solo per l'amministratore) e la rinuncia al conguaglio, se c'è stata.
                 'documento_url' => $this->urlDelTitolo($subentro),
@@ -421,17 +491,17 @@ class StoricoTitolarita
             return null;
         }
         $scelta = (string) $registro['ordinaria_dopo_atto'];
-        $dal = $s->decorrenza ? $this->data($s->decorrenza) : null;
+        $dal = $s->decorrenza ? ucfirst(DateHelper::giornoDetto($s->decorrenza, 'dal')) : null;
 
         if (! empty($registro['ordinaria_ereditata_da'])) {
             // Rilievo D4: l'estinzione chiude la scelta dell'usufrutto che si estingue; la si dice con il passaggio da cui viene.
             $origine = Subentro::conAnnullati()->find((int) $registro['ordinaria_ereditata_da']);
 
             return ['scelta' => $scelta, 'voci' => [], 'testo' => sprintf('Come dice ogni voce, la scelta del passaggio%s da cui era nato l\'usufrutto: nel conguaglio le voci sul «Proprietario» erano già del nudo proprietario.',
-                $origine?->decorrenza ? ' del ' . $this->data($origine->decorrenza) : '')];
+                $origine?->decorrenza ? ' ' . DateHelper::giornoDetto($origine->decorrenza, 'del') : '')];
         }
         if ($scelta === Subentro::ORDINARIA_COME_LA_VOCE) {
-            return ['scelta' => $scelta, 'voci' => [], 'testo' => sprintf('Dal %s come dice ogni voce, scelta alla registrazione: le voci sul «Proprietario» %s, le altre %s. Le voci non sono state toccate.',
+            return ['scelta' => $scelta, 'voci' => [], 'testo' => sprintf('%s come dice ogni voce, scelta alla registrazione: le voci sul «Proprietario» %s, le altre %s. Le voci non sono state toccate.',
                 $dal, $s->riservaUsufrutto() ? 'passano a chi ha comprato la nuda proprietà' : 'restano al nudo proprietario', $s->riservaUsufrutto() ? 'restano all\'usufruttuario' : 'vanno all\'usufruttuario')];
         }
         $spostate = $registro['voci_spostate'] ?? [];
@@ -440,7 +510,7 @@ class StoricoTitolarita
         // Se a passare sono solo entrate l'art. 1004 c.c., che riguarda le spese, non si cita, e la frase non dice la regola di legge.
         $soloEntrate = $spostate !== [] && array_filter($spostate, fn (array $v) => ($v['tipo'] ?? null) !== 'entrata') === [];
 
-        return ['scelta' => $scelta, 'voci' => $voci, 'testo' => sprintf('Dal %s all\'usufruttuario%s: %s', $dal, $soloEntrate ? '' : ', secondo la regola di legge (art. 1004 c.c.)', match (count($voci)) {
+        return ['scelta' => $scelta, 'voci' => $voci, 'testo' => sprintf('%s all\'usufruttuario%s: %s', $dal, $soloEntrate ? '' : ', secondo la regola di legge (art. 1004 c.c.)', match (count($voci)) {
             0 => 'nessuna voce spostata.',
             1 => ($soloEntrate ? 'questa entrata è passata' : 'questa voce è passata') . ' dal «Proprietario» all\'«Usufruttuario».',
             default => ($soloEntrate ? 'queste entrate sono passate' : 'queste voci sono passate') . ' dal «Proprietario» all\'«Usufruttuario».',
@@ -651,13 +721,13 @@ class StoricoTitolarita
             return 'senza date';
         }
         if ($al === null) {
-            return $futuro ? sprintf('dal %s (non ancora iniziato)', $this->data($dal)) : sprintf('dal %s · in corso', $this->data($dal));
+            return DateHelper::giornoDetto($dal, 'dal') . ($futuro ? ' (non ancora iniziato)' : ' · in corso');
         }
         if ($dal === null) {
-            return sprintf('fino al %s', $this->data($al));
+            return 'fino ' . DateHelper::giornoDetto($al, 'al');
         }
 
-        return sprintf('dal %s al %s', $this->data($dal), $this->data($al));
+        return DateHelper::giornoDetto($dal, 'dal') . ' ' . DateHelper::giornoDetto($al, 'al');
     }
 
     /** «7 anni», «8 mesi», «20 giorni»: la grandezza più grande che non sia zero, e mai i giorni di un decennio. */
@@ -687,14 +757,9 @@ class StoricoTitolarita
         return $giorni === 1 ? '1 giorno' : "{$giorni} giorni";
     }
 
-    private function data(CarbonImmutable|\DateTimeInterface $d): string
-    {
-        return CarbonImmutable::instance($d)->locale('it')->translatedFormat('j F Y');
-    }
-
     /**
      * Un istante registrato dal server (in UTC) come giorno dell'utente: fra mezzanotte e le due, a Roma, è già il giorno
-     * dopo (lo stesso fuso di `DateHelper::oggiUtente`). Le date senza ora — decorrenza, copia autentica — restano `data()`.
+     * dopo (lo stesso fuso di `DateHelper::oggiUtente`). Le date senza ora (decorrenza, copia autentica) le dice `DateHelper::giornoDetto()`.
      */
     private function giornoUtente(\DateTimeInterface $d): string
     {

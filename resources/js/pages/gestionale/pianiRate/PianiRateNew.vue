@@ -31,7 +31,7 @@ import { usePermission } from '@/composables/permissions';
 import type { Building } from '@/types/buildings';
 import type { Esercizio } from '@/types/gestionale/esercizi';
 import type { Gestione } from '@/types/gestionale/gestioni';
-import { partenzaCalendario } from '@/lib/gestionale/pianiRate/calendario';
+import { partenzaCalendario, soloData } from '@/lib/gestionale/pianiRate/calendario';
 import { centesimiDaImporto, fraseDaRipartire, totaliDaImportiInEuro } from '@/lib/gestionale/pianiRate/totaliPerTipo';
 import { avvisoFatturaNelCarrello, notaCollegataNelCarrello, senzaCompetenzaScelte } from '@/lib/gestionale/pianiRate/avvisoCarrello';
 import { motivoPianoAZero } from '@/lib/gestionale/pianiRate/pianoAZero';
@@ -168,7 +168,7 @@ const pageGuides = computed(() => [
   },
   {
     title: 'Saldi Pregressi',
-    description: "Scegli se creare una Rata 0 per i debiti precedenti o spalmarli sul nuovo piano.",
+    description: "Scegli dove vanno i debiti e i crediti degli anni prima: in una Rata 0 separata o dentro le rate del nuovo piano.",
     icon: Wallet,
     colorVariant: 'amber' as const
   },
@@ -271,7 +271,7 @@ const form = useForm({
   saldi_config: [] as any[],
   numero_rate: 12,
   giorno_scadenza: 5,
-  // Vuota = «parte dall'inizio della gestione», che è il comportamento di sempre.
+  // Vuota = «parte dall'inizio della gestione, o dell'esercizio se viene dopo» (Coda 1235).
   data_prima_scadenza: null as string | null,
   note: '',
   genera_subito: true,
@@ -479,7 +479,13 @@ const etichettaMotivazione = computed(() => form.tipo_autorizzazione === 'urgenz
 const partenzaSuggerita = computed<string | null>(() => {
   const gestione = props.gestioni?.find(g => g.id === form.gestione_id);
 
-  return partenzaCalendario(form.data_prima_scadenza, (gestione as any)?.data_inizio);
+  return partenzaCalendario(form.data_prima_scadenza, (gestione as any)?.data_inizio, props.esercizio?.data_inizio);
+});
+/** Da dove viene la partenza quando la data è vuota: dall'esercizio, se comincia dopo la gestione. */
+const partenzaDallEsercizio = computed(() => {
+  const inizio = soloData((props.gestioni?.find(g => g.id === form.gestione_id) as any)?.data_inizio);
+  const esercizio = soloData(props.esercizio?.data_inizio);
+  return inizio !== null && esercizio !== null && esercizio > inizio;
 });
 
 // --- LETTURA DEEP-LINK DA DASHBOARD ---
@@ -1062,8 +1068,21 @@ const rataDelPregresso = (segno: SegnoPregresso) =>
   opzioniRataPregresso.value.find(rata => rata.value === form.pregresso[segno].rata);
 const pregressoPersonalizzato = computed(() => mostraDistribuzioneSaldo.value && !props.precompilato
   && segniPregresso.some(segno => form.pregresso[segno].modo !== 'rata_zero'));
-const errorePregresso = (segno: SegnoPregresso) => form.pregresso[segno].modo === 'rata' && !rataDelPregresso(segno)
+// Mentre il calendario si ricalcola (una data, una voce, una fattura cambiate) le rate non ci sono ancora: la rata scelta non si giudica, e «Salva» la
+// lascia al server. Prima l'errore lampeggiava a ogni ritocco e, con «Salva» in quel momento, restava anche a calendario tornato.
+const errorePregresso = (segno: SegnoPregresso) => form.pregresso[segno].modo === 'rata' && !attesaScadenze.value && !rataDelPregresso(segno)
   ? 'Scegli una rata con una scadenza nel calendario del piano.' : '';
+/**
+ * U2 della revisione della PR 86: appena si sceglie «Una rata a scelta» la rata non c'è ancora, e l'errore in rosso prima della scelta sembrava uno sbaglio.
+ * Si vede quando la rata scelta non c'è più nel calendario (le rate sono diventate 3 e la scelta era la 5), oppure dopo «Salva piano rate», che lo
+ * scrive negli errori del modulo e porta il menu della rata sotto gli occhi.
+ */
+const errorePregressoVisibile = (segno: SegnoPregresso) => form.pregresso[segno].rata !== null ? errorePregresso(segno) : '';
+const fermaPerLaRataDelPregresso = () => {
+  const mancanti = segniPregresso.filter(segno => errorePregresso(segno) !== '');
+  mancanti.forEach(segno => form.setError(`pregresso.${segno}.rata`, errorePregresso(segno)));
+  if (mancanti.length) document.getElementById(`pregresso-rata-${mancanti[0]}`)?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+};
 const pregressoNonValido = computed(() => pregressoPersonalizzato.value && segniPregresso.some(errorePregresso));
 const attesaScadenze = ref(false);
 const erroreScadenze = ref('');
@@ -1196,7 +1215,11 @@ const handleProcediDestinatari = (nota: string) => {
 
 const submit = () => {
   // Coda 686 (b): senza una fattura scelta la richiesta sarebbe rifiutata; il pulsante lo dice già, e qui non parte.
-  if (senzaFattureScelte.value || erroreDistribuzione.value || pregressoNonValido.value) return;
+  if (pregressoNonValido.value) {
+    fermaPerLaRataDelPregresso();
+    return;
+  }
+  if (senzaFattureScelte.value || erroreDistribuzione.value) return;
 
   // 1. Prepariamo i capitoli solo se siamo in ordinario
   // Il piano dei saldi non manda voci.
@@ -1577,8 +1600,12 @@ const submit = () => {
                         <p v-for="scelta in sceltePerSegno(segno)" :key="scelta.value">
                           <strong>{{ scelta.label }}</strong> — {{ scelta[segno] }}
                         </p>
-                        <p v-if="segno === 'crediti'">
-                          Con «A esaurimento» tre rate da € 300,00 e € 400,00 di credito danno € 0,00 · € 200,00 · € 300,00; con «Prima rata» −€ 100,00 · € 300,00 · € 300,00.
+                        <!-- U3 e U4 della revisione della PR 86: un esempio anche per i debiti, e «€» non va a capo dalla cifra (`&nbsp;`). -->
+                        <p v-if="segno === 'debiti'" data-testid="esempio-pregresso-debiti">
+                          Con tre rate da €&nbsp;300,00 e €&nbsp;150,00 di debito: «Prima rata» dà €&nbsp;450,00 · €&nbsp;300,00 · €&nbsp;300,00; «Una rata a scelta», la rata&nbsp;3, €&nbsp;300,00 · €&nbsp;300,00 · €&nbsp;450,00; «Tutte le rate in parti uguali» €&nbsp;350,00 · €&nbsp;350,00 · €&nbsp;350,00.
+                        </p>
+                        <p v-else data-testid="esempio-pregresso-crediti">
+                          Con «A esaurimento» tre rate da €&nbsp;300,00 e €&nbsp;400,00 di credito danno €&nbsp;0,00 · €&nbsp;200,00 · €&nbsp;300,00; con «Prima rata» −€&nbsp;100,00 · €&nbsp;300,00 · €&nbsp;300,00.
                         </p>
                       </SuggerimentoDellaI>
                     </div>
@@ -1608,7 +1635,7 @@ const submit = () => {
                         placeholder="Scegli una rata"
                         @update:modelValue="form.clearErrors(`pregresso.${segno}.rata`)"
                       />
-                      <InputError :message="form.errors[`pregresso.${segno}.rata`] || errorePregresso(segno)" />
+                      <InputError :message="form.errors[`pregresso.${segno}.rata`] || errorePregressoVisibile(segno)" :data-testid="`errore-pregresso-rata-${segno}`" />
                     </div>
 
                     <p v-if="form.pregresso[segno].modo === 'esaurimento'" class="mt-2 text-xs text-muted-foreground">
@@ -1642,7 +1669,17 @@ const submit = () => {
                 </div>
 
                 <div v-else>
-                  <Label for="metodo-distribuzione-saldi" class="mb-2">Metodo di distribuzione</Label>
+                  <!-- U1 della revisione della PR 86: il piano dei soli saldi («Rendi incassabili questi saldi») tiene il menu di una volta, con la sua «i». -->
+                  <div class="mb-2 flex items-center gap-2">
+                    <Label for="metodo-distribuzione-saldi" class="text-sm font-bold text-slate-700 dark:text-slate-300">Metodo di distribuzione</Label>
+                    <SuggerimentoDellaI titolo="Metodo di distribuzione" testid="aiuto-metodo-distribuzione"
+                      testo="Crea rata separata (Rata 0): i saldi stanno in una rata a sé. Somma alla prima rata: i saldi stanno nella rata 1. Spalma su tutte le rate: i saldi si dividono in parti uguali fra le rate.">
+                      <p><strong>Crea rata separata (Rata 0)</strong> — i saldi stanno in una rata a sé, la rata 0.</p>
+                      <p><strong>Somma alla prima rata</strong> — i saldi stanno nella rata 1.</p>
+                      <p><strong>Spalma su tutte le rate</strong> — i saldi si dividono in parti uguali fra le rate.</p>
+                      <p data-testid="esempio-metodo-distribuzione">Con €&nbsp;300,00 di debito e tre rate: una rata 0 da €&nbsp;300,00; oppure €&nbsp;300,00 nella rata 1; oppure €&nbsp;100,00 · €&nbsp;100,00 · €&nbsp;100,00.</p>
+                    </SuggerimentoDellaI>
+                  </div>
                   <v-select
                     input-id="metodo-distribuzione-saldi"
                     :options="[
@@ -2298,12 +2335,12 @@ const submit = () => {
                 -->
                 <div class="flex items-center gap-2">
                   <Label for="data_prima_scadenza">Prima scadenza</Label>
-                  <SuggerimentoDellaI titolo="Quando cade la prima rata" testo="Se la lasci vuota si parte dall'inizio della gestione. Se indichi una data, la prima rata cade esattamente lì; dalla seconda in poi comanda il giorno del mese.">
+                  <SuggerimentoDellaI titolo="Quando cade la prima rata" testo="Se la lasci vuota si parte dall'inizio della gestione, o dell'esercizio se viene dopo. Se indichi una data, la prima rata cade esattamente lì; dalla seconda in poi comanda il giorno del mese.">
                     <p><strong class="font-semibold">Se la lasci vuota</strong><br>
                       <span class="text-neutral-300">
-                        Si parte dall'inizio della gestione<template v-if="partenzaSuggerita">, il
-                        <strong class="font-semibold text-white">{{ partenzaSuggerita.split('-').reverse().join('/') }}</strong></template>.
-                        Il piano continua a seguire la gestione anche se un domani la sua data cambia.
+                        Si parte dall'inizio {{ partenzaDallEsercizio ? 'dell\'esercizio' : 'della gestione' }}<template v-if="partenzaSuggerita">, il
+                        <strong class="font-semibold text-white">{{ partenzaSuggerita.split('-').reverse().join('/') }}</strong></template>{{ partenzaDallEsercizio ? ', perché la gestione è cominciata prima' : '' }}.
+                        Il piano continua a seguire la gestione e l'esercizio anche se un domani la loro data cambia.
                       </span></p>
                     <p><strong class="font-semibold text-emerald-400">Se indichi una data</strong><br>
                       <span class="text-neutral-300">
@@ -2463,7 +2500,7 @@ const submit = () => {
           <!-- Coda 686 (b): senza una fattura scelta il pulsante non manda una richiesta destinata al rifiuto, e la scritta dice perché (non è un pulsante
                spento muto: resta raggiungibile da tastiera, e chi lo legge sa che cosa manca). P9 della Fase 1-bis della beta.12: la frase a dimensione
                normale e con la maiuscola solo all'inizio; «Salva piano rate» resta nella forma dei pulsanti di salvataggio del gestionale. -->
-          <Button type="submit" :disabled="form.processing || competenzeConErrori || Boolean(erroreDistribuzione) || pregressoNonValido"
+          <Button type="submit" :disabled="form.processing || competenzeConErrori || Boolean(erroreDistribuzione)"
                   :aria-disabled="senzaFattureScelte ? 'true' : undefined" data-pulsante="salva"
                   class="h-9 px-8 shadow-md gap-2"
                   :class="senzaFattureScelte

@@ -57,7 +57,7 @@ function sl53wUnita(array $props, int $immobileId): array
 /** L'apertura del rifiuto dell'eliminazione di chi ha solo saldi legati a un passaggio: non compare in nessun passaggio, lo nominano i suoi saldi. */
 const SL53W_NOMINA = 'Questa anagrafica non si può eliminare, perché i saldi legati a un passaggio di titolarità (vendita, locazione, usufrutto o successione) la nominano.';
 /** Il rifiuto dell'eliminazione di Dora, con la sua riga legata alla vendita (€ 10,00 a debito). */
-const SL53W_DORA = SL53W_NOMINA . ' Il saldo del Wallet legato alla vendita del 1 novembre 2026 è oggi di € 10,00 a debito di Dora.';
+const SL53W_DORA = SL53W_NOMINA . ' Il saldo legato alla vendita del 1 novembre 2026 è oggi di € 10,00 a debito di Dora.';
 /** Il rifiuto, con la riga di Dora nell'esercizio 2026 chiuso e libera. */
 const SL53W_DORA_CHIUSO = SL53W_DORA . ' Quello nell\'esercizio «Esercizio 2026», terminato (€ 10,00 a debito di Dora), si vede nei saldi dell\'unità scegliendo «Esercizio 2026, terminato»: se non serve più, si toglie annullando la vendita del 1 novembre 2026 dallo storico dell\'unità, che dice se prima c\'è qualcosa da fare, e un passaggio avvenuto davvero poi si registra di nuovo.';
 /** Coda 1097: la riga libera nel terminato si toglie dai saldi dell'unità scegliendolo; presa da un piano, si toglie annullando la vendita. */
@@ -417,7 +417,7 @@ it('una persona con i saldi legati a due vendite nell\'esercizio chiuso e le rat
         $this->travel(1)->minutes();
     });
 
-    expect(sl53wEliminaDora($this, $dora))->toEndWith(SL53W_NOMINA . ' I saldi del Wallet legati alla vendita del 1 novembre 2026 e alla vendita del 15 dicembre 2026 sommano oggi € 15,00 a debito di Dora. Quelli nell\'esercizio «Esercizio 2026», terminato (€ 10,00 a debito di Dora, € 5,00 a debito di Dora), se non servono più, si tolgono dai saldi dell\'unità scegliendo «Esercizio 2026, terminato».');
+    expect(sl53wEliminaDora($this, $dora))->toEndWith(SL53W_NOMINA . ' I saldi legati alla vendita del 1 novembre 2026 e alla vendita del 15 dicembre 2026 sommano oggi € 15,00 a debito di Dora. Quelli nell\'esercizio «Esercizio 2026», terminato (€ 10,00 a debito di Dora, € 5,00 a debito di Dora), se non servono più, si tolgono dai saldi dell\'unità scegliendo «Esercizio 2026, terminato».');
 
     // La strada detta, dalle rotte: la vendita ad Anna, l'ultima registrata; poi lo storico dice di annullare le emissioni delle rate passate con la
     // vendita a Elsa; fatto, la vendita si annulla, e Dora si elimina.
@@ -435,7 +435,7 @@ it('una persona con i saldi legati a due vendite nell\'esercizio chiuso e le rat
 });
 
 /** Il rifiuto, con la riga di Dora portata a zero dal Wallet nell'esercizio 2026 chiuso. */
-const SL53W_DORA_ZERO = SL53W_NOMINA . ' Il saldo del Wallet legato alla vendita del 1 novembre 2026 è oggi di € 0,00 per Dora. Quello nell\'esercizio «Esercizio 2026», terminato (€ 0,00 per Dora), se non serve più, si toglie dai saldi dell\'unità scegliendo «Esercizio 2026, terminato».';
+const SL53W_DORA_ZERO = SL53W_NOMINA . ' Il saldo legato alla vendita del 1 novembre 2026 è oggi di € 0,00 per Dora. Quello nell\'esercizio «Esercizio 2026», terminato (€ 0,00 per Dora), se non serve più, si toglie dai saldi dell\'unità scegliendo «Esercizio 2026, terminato».';
 
 it('una persona con il saldo legato portato a € 0,00 e l\'esercizio chiuso: la riga blocca l\'eliminazione anche a zero, e il messaggio dice dove toglierla; seguito, la vendita si annulla e la persona si elimina', function () {
     $s = sl53Scenario($this);
@@ -459,7 +459,7 @@ it('una persona con il saldo legato portato a € 0,00 e l\'esercizio chiuso: la
 });
 
 /** Il rifiuto, con le righe di Dora legate alla fine di Ines (€ 7,00) e alla vendita (€ 10,00), nell'esercizio 2026 chiuso. */
-const SL53W_DORA_INES = SL53W_NOMINA . ' I saldi del Wallet legati alla fine della locazione di Ines del 1 luglio 2026 e alla vendita del 1 novembre 2026 sommano oggi € 17,00 a debito di Dora. Quelli nell\'esercizio «Esercizio 2026», terminato (€ 10,00 a debito di Dora, € 7,00 a debito di Dora), se non servono più, si tolgono dai saldi dell\'unità scegliendo «Esercizio 2026, terminato».';
+const SL53W_DORA_INES = SL53W_NOMINA . ' I saldi legati alla fine della locazione di Ines del 1 luglio 2026 e alla vendita del 1 novembre 2026 sommano oggi € 17,00 a debito di Dora. Quelli nell\'esercizio «Esercizio 2026», terminato (€ 10,00 a debito di Dora, € 7,00 a debito di Dora), se non servono più, si tolgono dai saldi dell\'unità scegliendo «Esercizio 2026, terminato».';
 
 it('una persona con i saldi legati alla fine di Ines e alla vendita, nell\'esercizio chiuso: il messaggio dice di annullare quei passaggi dallo storico, che dice di annullare prima la vendita; seguito, la persona si elimina', function () {
     $s = sl53Scenario($this);
@@ -542,7 +542,7 @@ it('con il 2026 bloccato la vendita non si annulla più: lo storico e la rotta l
     });
     $s['e']->update(['stato' => 'bloccato']);
     $riga = Saldo::where('anagrafica_id', $dora->id)->firstOrFail();
-    $frase = 'Il passaggio del 01/11/2026 non si annulla: la sua data, i saldi del suo conguaglio, i saldi del Wallet legati al passaggio e le quote del '
+    $frase = 'Il passaggio del 01/11/2026 non si annulla: la sua data, i saldi del suo conguaglio, i saldi legati al passaggio e le quote del '
         . 'piano «Preventivo 2026» sono nell\'esercizio «Esercizio 2026», bloccato, che non cambia più. Se il passaggio è sbagliato, registra quello giusto: nei conti vale dal 01/01/2027, il primo giorno del 2027.';
 
     expect(fds50Storico($s, $s['vendita']->fresh())['annullabile']['motivo'] ?? null)->toBe($frase);

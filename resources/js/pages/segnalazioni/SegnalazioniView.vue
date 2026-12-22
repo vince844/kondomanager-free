@@ -20,6 +20,7 @@ import {
     Globe,
     Lock,
     LockOpen,
+    MapPin,
     MessageSquare,
     MoreHorizontal,
     Settings2,
@@ -188,6 +189,7 @@ const condominioId = computed<number | null>(() => {
     return raw !== null && raw !== undefined ? Number(raw) : null;
 });
 
+const doveParola = computed(() => props.segnalazione.dove_parola || null);
 const dataCreazione = computed(() => props.segnalazione.creata_il || props.segnalazione.created_at || '');
 
 const descrizioneFormattata = computed(() => contieneHtmlFormattato(props.segnalazione.description));
@@ -584,7 +586,7 @@ const breadcrumbs: BreadcrumbItem[] = [];
 
                                         <!-- Mobile: testo inline pulito senza puntino orfano a fine riga -->
                                         <p class="mt-1.5 text-xs leading-relaxed text-muted-foreground md:hidden">
-                                            Inviata da <span class="font-medium text-foreground">{{ nomeMittente }}</span> · <span class="tabular-nums">{{ dataCreazione }}</span><template v-if="nomeCondominio"> · {{ nomeCondominio }}</template>
+                                            Inviata da <span class="font-medium text-foreground">{{ nomeMittente }}</span> · <span class="tabular-nums">{{ dataCreazione }}</span><template v-if="doveParola"> · <span data-dove-mobile>{{ doveParola }}</span></template><template v-if="nomeCondominio"> · {{ nomeCondominio }}</template>
                                         </p>
                                         <!-- Desktop: riga con icona edificio discreta -->
                                         <div class="mt-1.5 hidden flex-wrap items-center gap-x-2 gap-y-1 text-[13px] leading-relaxed text-muted-foreground md:flex">
@@ -594,6 +596,15 @@ const breadcrumbs: BreadcrumbItem[] = [];
                                             </span>
                                             <span aria-hidden="true">·</span>
                                             <span class="tabular-nums">{{ dataCreazione }}</span>
+                                            <!-- «Dove» (Coda 1179): la parte del palazzo scelta da chi l'ha mandata; senza «Dove» né la parola né il puntino -->
+                                            <template v-if="doveParola">
+                                                <span aria-hidden="true">·</span>
+                                                <span data-dove class="inline-flex min-w-0 items-center gap-1">
+                                                    <MapPin class="size-3.5 shrink-0" aria-hidden="true" />
+                                                    <!-- Decisione 1608: un testo lungo di «Altro» si taglia, così il condominio resta sulla riga; intero passandoci sopra e in «Dettagli e visibilità» -->
+                                                    <span data-dove-testo class="max-w-[15rem] truncate" :title="doveParola">{{ doveParola }}</span>
+                                                </span>
+                                            </template>
                                             <template v-if="nomeCondominio">
                                                 <span aria-hidden="true">·</span>
                                                 <BadgeElenco tono="bianco">{{ nomeCondominio }}</BadgeElenco>
@@ -986,6 +997,12 @@ const breadcrumbs: BreadcrumbItem[] = [];
                                         {{ nomeCondominio }}
                                     </span>
                                 </div>
+                            </div>
+
+                            <!-- «Dove» intero (decisione 1608): nella riga sotto il titolo si taglia, qui va a capo -->
+                            <div v-if="doveParola" class="flex items-start justify-between gap-3">
+                                <span class="shrink-0 text-muted-foreground">Dove</span>
+                                <span data-parametro="dove" class="min-w-0 break-words text-right font-medium text-foreground">{{ doveParola }}</span>
                             </div>
 
                             <div class="flex items-start justify-between gap-3">

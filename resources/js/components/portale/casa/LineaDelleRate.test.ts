@@ -8,8 +8,9 @@
  * La linea del tempo delle rate in «La tua situazione» (compito 9, fase 3; decisione 724, bozza della Casa rivista, scene 2 e 4):
  * `components/portale/casa/LineaDelleRate.vue`, al posto del grafico a barre. Props `rate` (`RataNelGrafico[]`) e `oggi`
  * (`AAAA-MM-GG`).
- * - Due disegni degli stessi dati: `[data-linea="orizzontale"]` dal computer (`hidden sm:grid`, una colonna per rata con
- *   `grid-template-columns: repeat(<n>, minmax(0, 1fr))`) e `[data-linea="verticale"]` al telefono (`sm:hidden`).
+ * - Due disegni degli stessi dati: `[data-linea="orizzontale"]` quando nella scheda ci stanno le date e gli importi (Coda 1212, le soglie sono di
+ *   `lib/portale/lineaDelleRate.ts`; una colonna per rata con
+ *   `grid-template-columns: repeat(<n>, minmax(0, 1fr))`) e `[data-linea="verticale"]` altrimenti, e sempre al telefono.
  * - In ciascuno una `[data-rata]` per rata, nell'ordine, con `data-stato`: il pallino `[data-punto]` (`classiDelPuntoDellaRata`),
  *   il giorno della scadenza, la cifra (`ImportoEuro`) e la riga di `testoSottoLaRata`.
  * - «oggi» (`[data-oggi]`, `portale.casa.linea.oggi` con il giorno corto) sta dentro la rata di indice `indiceDiOggi(rate)`,
@@ -33,15 +34,17 @@ const piano = (t: string) => t.split(String.fromCharCode(160)).join(' ');
 const conLeClassi = (e: { classes: () => string[] }, classi: string) => classi.split(/\s+/).filter(Boolean).every((c) => e.classes().includes(c));
 
 describe('la linea del tempo', () => {
-    test('al computer una colonna per rata; al telefono una sotto l\'altra', () => {
+    test('con lo spazio nella scheda una colonna per rata; senza, e al telefono, una sotto l\'altra', () => {
         const rate = casaDelPalazzo(1).rate_grafico;
         const w = mount(Linea, { props: { rate, oggi: '2026-11-22' } });
         const oriz = w.find('[data-linea="orizzontale"]');
         const vert = w.find('[data-linea="verticale"]');
 
-        expect(conLeClassi(oriz, 'hidden sm:grid')).toBe(true);
+        // Cinque rate da € 245,00 vogliono 270 px.
+        expect(w.element.classList.contains('@container')).toBe(true);
+        expect(conLeClassi(oriz, 'hidden sm:@min-[300px]:grid')).toBe(true);
         expect(oriz.attributes('style')).toMatch(/grid-template-columns:\s*repeat\(5,\s*minmax\(0(px)?,\s*1fr\)\)/);
-        expect(conLeClassi(vert, 'sm:hidden')).toBe(true);
+        expect(conLeClassi(vert, 'sm:@min-[300px]:hidden')).toBe(true);
         for (const linea of [oriz, vert]) {
             expect(linea.findAll('[data-rata]').map((r) => r.attributes('data-stato'))).toEqual(['pagata', 'pagata', 'pagata', 'da_pagare', 'non_emessa']);
         }

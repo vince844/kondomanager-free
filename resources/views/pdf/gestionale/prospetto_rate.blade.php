@@ -7,6 +7,8 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 {{-- I titoli e i loro filetti hanno il colore della carta dello studio; senza un colore, quello di sempre. --}}
 @php
     $coloreTitoli = \App\Services\PDF\Carta::coloreDi($carta ?? null, '#1e3a5f');
+    // «Solo quanto resta» (Coda 1126, decisione 1598): null per «Tutto il piano», la stampa di sempre.
+    $quantoResta = $quantoResta ?? null;
 @endphp
 
 @section('title', 'Scadenziario Rate')
@@ -17,7 +19,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 @php $periodoGestione = \App\Support\PeriodoDellaGestioneInStampa::per($pianoRate->gestione, $esercizio); @endphp
 <div style="margin-bottom: 14px; border-bottom: 2px solid {{ $coloreTitoli }}; padding-bottom: 8px;">
     <h2 style="margin: 0; padding: 0; font-size: 13pt; color: {{ $coloreTitoli }}; letter-spacing: 0.5px;">
-        SCADENZIARIO RATE
+        SCADENZIARIO RATE{{ $quantoResta ? ' — QUANTO RESTA DA PAGARE AL ' . $quantoResta['al'] : '' }}
         @if($modalita === 'anagrafica') — PER CONDÒMINO
         @elseif($modalita === 'immobile') — PER UNITÀ IMMOBILIARE E PER SOGGETTO
         @else — PER CONDÒMINO E PER UNITÀ IMMOBILIARE
@@ -49,6 +51,8 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
         <p style="color: #888; font-style: italic; text-align: center; margin: 20px 0;">
             Nessuna quota registrata per questo piano rate.
         </p>
+    @elseif($quantoResta)
+        @include('pdf.gestionale._tabella_quanto_resta', ['forma' => $quantoResta['perCondomino'], 'colonne' => $quantoResta['colonne'], 'perSoggetto' => false, 'coloreTitoli' => $coloreTitoli])
     @else
         @include('pdf.gestionale._tabella_scadenziario', [
             'matrice'    => $matriceAnagrafica,
@@ -72,7 +76,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
     {{-- Ripeto header del documento sulla seconda pagina --}}
     <div style="margin-bottom: 14px; border-bottom: 2px solid {{ $coloreTitoli }}; padding-bottom: 8px;">
         <h2 style="margin: 0; padding: 0; font-size: 13pt; color: {{ $coloreTitoli }}; letter-spacing: 0.5px;">
-            SCADENZIARIO RATE — PER CONDÒMINO E PER UNITÀ IMMOBILIARE
+            SCADENZIARIO RATE{{ $quantoResta ? ' — QUANTO RESTA DA PAGARE AL ' . $quantoResta['al'] : '' }} — PER CONDÒMINO E PER UNITÀ IMMOBILIARE
         </h2>
         <div style="font-size: 8.5pt; color: #444; margin-top: 3px;">
             Piano rate: <strong>{{ $pianoRate->nome }}</strong> &nbsp;|&nbsp;
@@ -95,6 +99,8 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
         <p style="color: #888; font-style: italic; text-align: center; margin: 20px 0;">
             Nessuna unità immobiliare trovata in questo piano rate.
         </p>
+    @elseif($quantoResta)
+        @include('pdf.gestionale._tabella_quanto_resta', ['forma' => $quantoResta['perUnita'], 'colonne' => $quantoResta['perUnita']['colonne'], 'perSoggetto' => true, 'coloreTitoli' => $coloreTitoli])
     @else
         @include('pdf.gestionale._tabella_scadenziario', [
             'matrice'    => $matriceImmobile['righe'],

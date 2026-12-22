@@ -8,8 +8,9 @@
  * `trans()` o `transChoice()`: nessuna frase è scritta nelle pagine.
  *
  * I testi di «La mia posizione» sono fissati qui parola per parola: sono i testi scelti con Vincenzo, e restano com'erano,
- * salvo le due parole del pulsante della rata, «Ho fatto il bonifico» e «Dettaglio», la spiegazione di «Come pagare» e i due
- * badge della segnalazione, «Bonifico in verifica» e «Da rivedere», come nelle bozze (22/11/2026, decisione 688).
+ * salvo le due parole del pulsante della rata, «Ho fatto il bonifico» e «Dettaglio», e i due badge della segnalazione, «Bonifico
+ * in verifica» e «Da rivedere», come nelle bozze (22/11/2026, decisione 688). Il titolo e la spiegazione di «Come pagare» non ci
+ * sono più: i dati del conto stanno nel bollettino di «Da pagare adesso» (1.13.0-beta.6, decisione 1630).
  * Dal compito 1 del portale il file ha anche le chiavi nuove: le fissa, con le prove sulle quattro lingue,
  * `tests/Feature/PortaleCondomini/PortaleTestiTest.php`.
  *
@@ -83,12 +84,8 @@ function portaleTestiItaliani(): array
             'rifiutata'   => 'Da rivedere',
         ],
         'come_pagare' => [
-            'titolo'         => 'Come pagare',
-            // Come nella bozza (decisione 688, 22/11/2026).
-            'spiegazione'    => 'Fai il bonifico, poi segnalalo dalla rata.',
             'intestatario'   => 'Intestato a',
             'iban'           => 'IBAN',
-            'banca'          => 'Banca',
             'copia'          => 'Copia l\'IBAN',
             'copiato'        => 'IBAN copiato',
             'non_copiato'    => 'Copia non riuscita: seleziona l\'IBAN e copialo a mano.',
@@ -152,8 +149,9 @@ test('le pagine esistono e leggono i testi dal file di lingua', function () {
     $file = portaleFileDellePagine();
     $nomi = array_map('basename', $file);
 
-    // `RiepilogoPalazzo.vue` e `SceltaPalazzo.vue` non ci sono più: nessuna pagina li usava (tappa 16).
-    foreach (['Posizione.vue', 'RateDellUnita.vue', 'ComePagare.vue', 'ImportoEuro.vue', 'posizione.ts'] as $atteso) {
+    // `RiepilogoPalazzo.vue` e `SceltaPalazzo.vue` non ci sono più: nessuna pagina li usava (tappa 16). `ComePagare.vue` nemmeno: dalla 1.13.0-beta.6
+    // i dati del bonifico stanno nel bollettino di «Da pagare adesso», `ModuloDelBonifico.vue` (decisione 1630).
+    foreach (['Posizione.vue', 'RateDellUnita.vue', 'ModuloDelBonifico.vue', 'ImportoEuro.vue', 'posizione.ts'] as $atteso) {
         expect($nomi)->toContain($atteso);
     }
 

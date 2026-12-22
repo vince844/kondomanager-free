@@ -8,6 +8,7 @@ namespace App\Services\Subentro;
 use App\Enums\NaturaGestione;
 use App\Helpers\MoneyHelper;
 use App\Models\Esercizio;
+use App\Services\Gestionale\Esercizi\AperturaDellEsercizio;
 use App\Services\Gestionale\VersioniDelRendiconto;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -197,12 +198,10 @@ final class GiorniDellAnnoChiuso
         $origine = 'vendita del ' . $atto->format('d/m/Y');
         $speseTotali = (int) array_sum(array_column($anni, 'spese'));
         $dellUnita = self::delleUnita($unita);
-        $anniNomi = array_map(fn (Esercizio $e) => self::nome($e), $nomeEsercizi);
-        $titolo = $deiUno
-            ? sprintf('Il %s dell\'ordinaria resta %s', $anniNomi[0], $a($nomeUscente))
-            : sprintf('%s dell\'ordinaria restano %s', ucfirst(self::elenco(array_map(fn (string $n) => 'il ' . $n, $anniNomi))), $a($nomeUscente));
-        $ilRendiconto = $deiUno ? 'Il rendiconto ' . $anniNomi[0] : 'I rendiconti ' . self::elenco($anniNomi);
-        $ilAnno = $deiUno ? 'il ' . $anniNomi[0] : self::elenco(array_map(fn (string $n) => 'il ' . $n, $anniNomi));
+        $anniNomi = array_map(fn (Esercizio $e) => AperturaDellEsercizio::anno($e), $nomeEsercizi);
+        $ilAnno = self::elenco(array_map(fn (Esercizio $e) => SuccessioneTardiva::detto($e, 'il'), $nomeEsercizi));
+        $titolo = sprintf('%s dell\'ordinaria %s %s', ucfirst($ilAnno), $deiUno ? 'resta' : 'restano', $a($nomeUscente));
+        $nonCambia = $deiUno ? 'Il rendiconto ' . $anniNomi[0] . ' non cambia' : 'I rendiconti ' . self::elenco($anniNomi) . ' non cambiano';
 
         $conIlGiorno = fn (array $x): string => $x['dal'] === $x['esercizio']->data_inizio->toDateString()
             ? 'l\'anno intero'
@@ -250,8 +249,8 @@ final class GiorniDellAnnoChiuso
             'esercizi' => array_map(fn (array $x) => ['id' => (int) $x['esercizio']->id, 'nome' => (string) $x['esercizio']->nome, 'stato' => (string) $x['esercizio']->stato,
                 'giorni' => $x['giorni'], 'totale_giorni' => $x['totale_giorni'], 'spese' => $x['spese'], 'importo' => $x['importo']], $anni),
             'esercizio_in_corso' => $inCorso->nome,
-            'frase' => sprintf('Le spese approvate %s %s sono %s, tutte di %s. %s non cambia; se il rogito dice che %s paga i suoi giorni, il conto si pareggia %s.',
-                $dei, $dellUnita, MoneyHelper::format($speseTotali), $nomeUscente, $ilRendiconto, $nomeEntrante, $nelInCorso),
+            'frase' => sprintf('Le spese approvate %s %s sono %s, tutte di %s. %s; se il rogito dice che %s paga i suoi giorni, il conto si pareggia %s.',
+                $dei, $dellUnita, MoneyHelper::format($speseTotali), $nomeUscente, $nonCambia, $nomeEntrante, $nelInCorso),
             'etichetta_restano' => 'Restano ' . $a($nomeUscente),
             'frase_restano' => 'Chi vende resta obbligato fino alla copia dell\'atto (art. 63 disp. att. c.c.).',
             'etichetta_pareggia' => sprintf('Pareggia i giorni %s %s', $dei, $nelInCorso),
@@ -261,10 +260,10 @@ final class GiorniDellAnnoChiuso
             'righe' => $righeSaldi,
             'frase_solo_ordinaria' => sprintf('Solo l\'ordinaria: le straordinarie seguono la delibera. Si chiedono con la prossima rata o si vedono nel conguaglio %s.', SuccessioneTardiva::detto($inCorso, 'del')),
             'frase_cosa_cambia' => $scelta === self::RESTANO
-                ? sprintf('%s resta %s: le spese approvate %s %s sono %s, e il rendiconto non cambia.', ucfirst($ilAnno . ' dell\'ordinaria'),
-                    $a($nomeUscente), $dei, $dellUnita, MoneyHelper::format($speseTotali))
-                : sprintf('%s dell\'ordinaria: credito %s %s, debito %s %s, con l\'origine «%s». %s %s non cambia.', ucfirst($deiSaldi), MoneyHelper::format($totale), $a($nomeUscente),
-                    MoneyHelper::format($totale), $a($nomeEntrante), $origine, $giorniDelCosaCambia, $ilRendiconto),
+                ? sprintf('%s: le spese approvate %s %s sono %s, e %s.', $titolo, $dei, $dellUnita, MoneyHelper::format($speseTotali),
+                    $deiUno ? 'il rendiconto non cambia' : 'i rendiconti non cambiano')
+                : sprintf('%s dell\'ordinaria: credito %s %s, debito %s %s, con l\'origine «%s». %s %s.', ucfirst($deiSaldi), MoneyHelper::format($totale), $a($nomeUscente),
+                    MoneyHelper::format($totale), $a($nomeEntrante), $origine, $giorniDelCosaCambia, $nonCambia),
             'nota' => $nota,
             'spese_ripiego' => $ripiego,
             'spese_titolo' => $righeSpese === [] ? null : sprintf('Le spese %s %s (%d)', $dei, $dellUnita, count($righeSpese)),
@@ -392,12 +391,6 @@ final class GiorniDellAnnoChiuso
     private static function arrotonda(string $centesimi): int
     {
         return (int) bcadd($centesimi, '0.5', 0);
-    }
-
-    /** L'esercizio nelle frasi: «2025» per un periodo dentro un anno, altrimenti il nome fra virgolette. */
-    private static function nome(Esercizio $e): string
-    {
-        return $e->data_inizio->format('Y') === $e->data_fine->format('Y') ? $e->data_inizio->format('Y') : '«' . $e->nome . '»';
     }
 
     /** «dell'Interno 3», «delle unità «Interno 3» e «Box 1»»: il nome dell'unità com'è, senza indovinare l'articolo. */

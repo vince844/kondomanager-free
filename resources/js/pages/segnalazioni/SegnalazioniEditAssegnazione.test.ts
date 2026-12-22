@@ -299,7 +299,7 @@ describe('SegnalazioniEdit — chi non assegna e non approva', () => {
 
         expect(salva(w).campi).toEqual({
             subject: 'Il cancello non chiude', description: 'Da due giorni resta aperto', priority: 'media', stato: 'aperta',
-            condominio_id: 3, can_comment: true, is_featured: false, is_published: true, anagrafiche: [], avvisa_destinatari: false,
+            condominio_id: 3, can_comment: true, is_featured: false, is_published: true, anagrafiche: [], avvisa_destinatari: false, dove: null, dove_altro: '',
         });
     });
 });

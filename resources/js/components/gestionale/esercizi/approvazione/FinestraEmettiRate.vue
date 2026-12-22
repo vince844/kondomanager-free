@@ -29,6 +29,7 @@ import { euro as euroIntero } from '@/lib/gestionale/fatture/fatturaRettificata'
 import { fraseDaAprire } from '@/lib/gestionale/esercizi/esercizioDaAprire';
 import { giornoItaliano, oggiDiRoma } from '@/lib/giorno';
 import type { RataMaiEmessa } from '@/lib/gestionale/esercizi/approvazione';
+import { annoDetto } from '@/lib/gestionale/esercizi/nomeDellEsercizio';
 import { PULSANTE_CHIARO } from '@/components/impostazioni/caselle/classi';
 
 const props = defineProps<{ open: boolean; anno: string; /** L'anno del nuovo esercizio: l'emissione si scrive lì. */ nuovo: string; condominioId: number; rate: RataMaiEmessa[] }>();
@@ -145,7 +146,7 @@ function emetti() {
     <Dialog :open="open" @update:open="(v: boolean) => { if (!inCorso) emit('update:open', v); }">
         <DialogContent :class="CONTENUTO_LARGO" data-testid="finestra-emetti-rate">
             <DialogHeader :class="TESTA">
-                <DialogTitle class="text-base">Emetti le rate mai emesse del {{ anno }}</DialogTitle>
+                <DialogTitle class="text-base">Emetti le rate mai emesse {{ annoDetto(anno, 'del') }}</DialogTitle>
                 <DialogDescription class="text-xs">Scegli quali emettere. Le altre restano da scegliere nella carta.</DialogDescription>
             </DialogHeader>
             <div :class="CORPO">
@@ -186,7 +187,7 @@ function emetti() {
                     <RifiutoEsercizioDaAprire solo-rifiuto :errore="rifiuto" :condominio-id="condominioId" />
                     <p v-if="altroErrore" :class="ARANCIO" role="alert" data-testid="errore-dell-emissione">{{ altroErrore }}</p>
                     <p v-if="noticeDelServer" class="rounded-lg bg-muted/60 px-2.5 py-2 text-xs leading-snug text-foreground" role="status" data-testid="avviso-dell-emissione">{{ noticeDelServer }}</p>
-                    <p class="rounded-lg bg-muted/60 px-2.5 py-2 text-xs leading-snug text-foreground">La rata si emette nel {{ nuovo }}, alla data che scegli, e tiene la sua scadenza del {{ anno }}. Gli acconti da scalare si chiedono come nell'emissione di sempre.</p>
+                    <p class="rounded-lg bg-muted/60 px-2.5 py-2 text-xs leading-snug text-foreground">La rata si emette {{ annoDetto(nuovo, 'nel') }}, alla data che scegli, e tiene la sua scadenza {{ annoDetto(anno, 'del') }}. Gli acconti da scalare si chiedono come nell'emissione di sempre.</p>
                 </div>
             </div>
             <div :class="PIEDE">

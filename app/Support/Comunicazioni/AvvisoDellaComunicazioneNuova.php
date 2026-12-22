@@ -46,4 +46,16 @@ final class AvvisoDellaComunicazioneNuova
 
         return new $classe($comunicazione);
     }
+
+    /** Coda 1251: la conferma chiesta dopo la pubblicazione, per chi la comunicazione la vedeva già. */
+    public static function giaInBacheca(Comunicazione $comunicazione): ComunicazioneDaConfermareNotification
+    {
+        return new ComunicazioneDaConfermareNotification($comunicazione, giaInBacheca: true);
+    }
+
+    /** La conferma si chiede ancora, e la comunicazione è in bacheca: si guarda quando l'avviso esce dalla coda. */
+    public static function laConfermaSiChiede(object $oggetto): bool
+    {
+        return $oggetto instanceof Comunicazione && self::chiedeLaConferma($oggetto) && $oggetto->is_published && $oggetto->is_approved;
+    }
 }

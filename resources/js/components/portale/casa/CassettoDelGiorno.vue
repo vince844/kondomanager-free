@@ -25,6 +25,7 @@ import {
     pezziDelloStato,
     puntoVicino,
     residuoDelPunto,
+    fuoriDalTotale,
     type PezzoDelloStato,
 } from '@/lib/portale/cassettoDelGiorno';
 import { CLASSE_PULSANTE_NERO } from '@/lib/portale/elenco';
@@ -96,6 +97,10 @@ function testoDelPezzo(pezzo: PezzoDelloStato): string {
             return trans('portale.casa.cassetto.versati', { importo: euro(pezzo.importo) });
         case 'da_pagare':
             return trans('portale.casa.cassetto.da_pagare', { importo: euro(pezzo.importo) });
+        case 'coperta':
+            return trans('portale.casa.cassetto.coperta');
+        case 'dal_credito':
+            return trans('portale.casa.cassetto.dal_credito', { importo: euro(pezzo.importo) });
         default:
             return trans(`portale.casa.linea.stati.${pezzo.stato}`);
     }
@@ -195,9 +200,11 @@ const CLASSE_FRECCIA =
                         <span data-campo="importo" class="text-sm font-semibold whitespace-nowrap text-foreground tabular-nums">
                             <ImportoEuro :centesimi="parte.importo" />
                         </span>
-                        <span data-campo="piano" class="col-span-2 col-start-2 text-xs text-muted-foreground">{{ parte.piano }}</span>
+                        <span data-campo="piano" class="col-span-2 col-start-2 text-xs text-muted-foreground">
+                            {{ parte.piano }}<template v-if="punto && fuoriDalTotale(punto, parte) === 'a_parte'"><span data-campo="a-parte"> · {{ trans('portale.casa.cassetto.a_parte') }}</span></template>
+                        </span>
                         <span data-campo="stato" :class="['col-span-2 col-start-2 text-xs', classiDelTono(tonoDelloStato(parte.stato))]">
-                            {{ rigaDelloStato(parte) }}
+                            {{ rigaDelloStato(parte) }}<template v-if="punto && fuoriDalTotale(punto, parte) === 'non_richiesta'"><span data-campo="fuori"> · {{ trans('portale.casa.cassetto.fuori_dal_totale') }}</span></template>
                         </span>
                     </li>
                 </ul>

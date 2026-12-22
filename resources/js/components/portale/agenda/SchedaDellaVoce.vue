@@ -64,7 +64,8 @@ const serieAperta = ref(false);
                 :class="CLASSE_AZIONE_DEL_PIEDE_PIENA"
                 @click="emit('apri-rata', voce.promemoria.id)"
             >
-                {{ trans(`portale.agenda.azioni.${azione}`) }}
+                <!-- Il credito paga tutta la rata (rilievo V3 della tappa 5): la finestra della rata chiede allo studio di usarlo, e la voce lo dice. -->
+                {{ voce.paga_il_credito ? trans('portale.bonifico.chiedi_il_credito') : trans(`portale.agenda.azioni.${azione}`) }}
             </button>
             <button
                 v-else-if="azione === 'dettaglio' && voce.promemoria"

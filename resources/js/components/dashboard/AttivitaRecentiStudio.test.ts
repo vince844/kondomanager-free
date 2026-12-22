@@ -50,6 +50,7 @@ describe('AttivitaRecentiStudio', () => {
                 created_at: 'ieri',
                 pubblicata_il: 'ieri',
                 is_published: true,
+                is_approved: true,
                 created_by: { user: { id: 2, name: 'Studio Rossi' }, anagrafica: null },
                 condomini: { full: [{ id: 2, nome: 'Condominio Magnolie' }], options: [] },
                 priority: 'media',
@@ -107,6 +108,26 @@ describe('AttivitaRecentiStudio', () => {
         expect(rigaDoc.element.tagName).toBe('A');
         expect(rigaDoc.attributes('href')).toBe('/admin.documenti.download/33');
         expect(rigaDoc.text()).toContain('PDF · 1,4 MB');
+    });
+
+    test('Coda 1156 — la comunicazione da approvare non è «Pubblicata in bacheca»: lo stato è quello dell\'elenco della bacheca', async () => {
+        const comunicazione = (id: number, is_published: boolean, is_approved: boolean) => ({
+            id, subject: `Avviso ${id}`, description: '', created_at: 'oggi', pubblicata_il: null, is_published, is_approved,
+            created_by: { user: { id: 5, name: 'Sara Bellini' }, anagrafica: null }, condomini: { full: [], options: [] }, priority: 'media',
+        });
+        const w = mount(AttivitaRecentiStudio, {
+            props: { ...(propsDiProva as Record<string, unknown>), comunicazioni: [comunicazione(1, true, false), comunicazione(2, false, true), comunicazione(3, true, true)] } as never,
+            global: { stubs: { EventDetailsDialog: true }, mocks: { route: (globalThis as Record<string, unknown>).route } },
+        });
+
+        await w.get('[data-tab-attivita="comunicazioni"]').trigger('click');
+        expect(w.get('[data-riga-attivita="com-1"]').text()).toContain('Scritta da Sara Bellini, da approvare');
+        expect(w.get('[data-riga-attivita="com-1"]').text()).not.toContain('Pubblicata in bacheca');
+        expect(w.get('[data-riga-attivita="com-2"]').text()).toContain('Bozza di Sara Bellini');
+        expect(w.get('[data-riga-attivita="com-3"]').text()).toContain('Pubblicata in bacheca da Sara Bellini');
+        expect(w.get('[data-riga-attivita="com-1"]').text()).toContain('Da approvare');
+        expect(w.get('[data-riga-attivita="com-2"]').text()).toContain('Bozza');
+        expect(w.get('[data-riga-attivita="com-3"]').text()).toContain('Pubblicata');
     });
 
     test('la scheda in cui si è ha il fondo grigio sulla barra bianca, come la voce attiva del menu in alto', async () => {

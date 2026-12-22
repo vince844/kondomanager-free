@@ -76,9 +76,10 @@ final class StampaDelRiporto
     {
         $scelte = array_filter($voci, fn (array $v) => match ($chi) {
             'tutte' => true,
-            'a_debito' => $v['passa'] + $v['restano_cents'] > 0,
-            'a_credito' => $v['passa'] + $v['restano_cents'] < 0,
-            default => $v['passa'] !== 0 || $v['restano_cents'] !== 0 || ($v['acconto_dopo'] ?? null) !== null || ($v['acconto_resta'] ?? null) !== null,
+            // Il conguaglio già scritto a mano nel nuovo esercizio (Coda 1227) la persona lo deve, anche se la chiusura non porta niente.
+            'a_debito' => $v['passa'] + $v['gia_scritto'] + $v['restano_cents'] > 0,
+            'a_credito' => $v['passa'] + $v['gia_scritto'] + $v['restano_cents'] < 0,
+            default => $v['passa'] !== 0 || $v['gia_scritto'] !== 0 || $v['restano_cents'] !== 0 || ($v['acconto_dopo'] ?? null) !== null || ($v['acconto_resta'] ?? null) !== null,
         });
 
         return array_values(array_map(fn (array $v) => (int) $v['anagrafica_id'], $scelte));
@@ -189,10 +190,22 @@ final class StampaDelRiporto
         }
         // L'inquilino senza rate a cui il condominio chiede la sua parte («All'inquilino», «Due importi»): nella versione la parte sta sulla riga del proprietario,
         // nel riporto passa all'inquilino. Le due pagine lo dicono, perché le cifre di ognuna tornino.
+        // Una parte può essere un credito (una nota di credito più grande delle spese): allora le parole sono altre (Coda 1220). Il segno è quello della versione; una
+        // versione di prima della 1.13.0-beta.3 non ce l'ha, e lo dice la riga dell'inquilino.
+        $parti = [];
+        foreach ($letta['conguaglio']['gestioni'] ?? [] as $g) {
+            foreach ((array) ($g['conduttori_senza_rate'] ?? []) as $x) {
+                $parti[(int) $g['gestione_id'] . '|' . (int) $x['immobile_id'] . '|' . (int) $x['anagrafica_id']] = (int) array_sum((array) $x['voci']);
+            }
+        }
+        foreach ($c->righe['persone'] ?? [] as $r) {
+            $parti[(int) $r['gestione_id'] . '|' . (int) $r['immobile_id'] . '|' . (int) $r['anagrafica_id']] ??= (int) $r['conguaglio'];
+        }
         $inquilini = [];
         foreach ((array) ($c->scelte['inquilini'] ?? []) as $i) {
             if (in_array($i['scelta'] ?? null, ['inquilino', 'due_importi'], true)) {
-                $inquilini[(int) $i['gestione_id'] . '|' . (int) $i['immobile_id']] = ['inquilino' => (int) $i['anagrafica_id'], 'scelta' => (string) $i['scelta']];
+                $k = (int) $i['gestione_id'] . '|' . (int) $i['immobile_id'];
+                $inquilini[$k] = ['inquilino' => (int) $i['anagrafica_id'], 'scelta' => (string) $i['scelta'], 'credito' => ($parti[$k . '|' . (int) $i['anagrafica_id']] ?? 0) < 0];
             }
         }
         $nomiDellaVersione = [];
@@ -217,6 +230,11 @@ final class StampaDelRiporto
         $ruoli = self::ruoli($ids, array_keys($unita));
         $piani = self::pianiDeiSaldi($c);
         $altriSaldi = $nuovo === null || $ids === [] ? [] : self::altriSaldi($nuovo, $c, $ids);
+        // I saldi scritti a mano che sono già il conguaglio (Coda 1227): vengono dall'anno chiuso, e la nota non dice il contrario.
+        $giaScritti = array_flip(array_merge(...array_map(fn (array $r) => array_map('intval', array_column((array) ($r['gia_scritti'] ?? []), 'saldo_id')), array_values((array) ($c->righe['persone'] ?? [])))));
+        // E le righe che una successione ha dato agli eredi leggendo uno di quei saldi: il conguaglio scritto a mano a nome di Sarti è arrivato a Dolci così.
+        $dallaSuccessione = $giaScritti === [] ? [] : array_flip(\App\Models\Gestionale\Subentro::where('condominio_id', $c->condominio_id)->where('tipo_passaggio', 'successione')->get()
+            ->filter(fn (\App\Models\Gestionale\Subentro $s) => array_intersect($s->fontiDellArretrato(), array_keys($giaScritti)) !== [])->flatMap(fn ($s) => $s->saldiDellArretrato())->all());
 
         $voci = [];
         foreach ($ids as $aid) {
@@ -232,8 +250,8 @@ final class StampaDelRiporto
                 $unitaGestione = (int) $r['gestione_id'] . '|' . (int) $r['immobile_id'];
                 $inq = $inquilini[$unitaGestione] ?? null;
                 $conInquilino = $inq === null ? null : ($inq['inquilino'] === $aid
-                    ? ['ruolo' => 'inquilino', 'scelta' => $inq['scelta'], 'altro' => implode(', ', array_diff_key($nomiDellaVersione[$unitaGestione] ?? [], [$aid => true]))]
-                    : ['ruolo' => 'proprietario', 'scelta' => $inq['scelta'], 'altro' => trim((string) ($anagrafiche[$inq['inquilino']]->nome ?? ''))]);
+                    ? ['ruolo' => 'inquilino', 'scelta' => $inq['scelta'], 'credito' => $inq['credito'], 'altro' => implode(', ', array_diff_key($nomiDellaVersione[$unitaGestione] ?? [], [$aid => true]))]
+                    : ['ruolo' => 'proprietario', 'scelta' => $inq['scelta'], 'credito' => $inq['credito'], 'altro' => trim((string) ($anagrafiche[$inq['inquilino']]->nome ?? ''))]);
                 $sezione = self::sezione($r, $v, $vecchio, $nelNuovo, $portate, $giorno, $oggi, $conInquilino);
                 $sezione['ruolo'] = $ruoli[$aid][(int) $r['immobile_id']] ?? null;
                 $sezioni[] = $sezione;
@@ -250,13 +268,19 @@ final class StampaDelRiporto
             if ($altri !== []) {
                 $nelNuovoRighe[] = ['testo' => ucfirst(AperturaDellEsercizio::detto($esercizio, 'dal')) . ', qui sopra', 'importo' => $passa, 'tipo' => 'riga'];
                 foreach ($altri as $a) {
-                    $nelNuovoRighe[] = ['testo' => $a['descrizione'], 'nota' => 'non viene ' . AperturaDellEsercizio::detto($esercizio, 'dal') . ', resta com\'è', 'importo' => $a['importo'], 'tipo' => 'riga'];
+                    $nelNuovoRighe[] = ['testo' => $a['descrizione'], 'nota' => match (true) {
+                        isset($giaScritti[$a['id']]) => 'è già il conguaglio ' . $vecchio . ', scritto a mano',
+                        isset($dallaSuccessione[$a['id']]) => 'comprende il conguaglio ' . $vecchio . ', scritto a mano e passato con la successione',
+                        // Il saldo del defunto era già in una rata emessa, e la successione l'ha letto da lì: la riga lo può comprendere, e la nota non dice il contrario.
+                        $a['del_passaggio'] && array_sum(array_column($righe, 'gia_scritto')) !== 0 => 'viene dal passaggio, resta com\'è',
+                        default => 'non viene ' . AperturaDellEsercizio::detto($esercizio, 'dal') . ', resta com\'è',
+                    }, 'importo' => $a['importo'], 'tipo' => 'riga'];
                 }
             }
 
             $voci[$aid] = [
                 'anagrafica_id' => $aid, 'nome' => $nome, 'indirizzo' => trim((string) ($anagrafiche[$aid]->indirizzo ?? '')),
-                'passa' => $passa, 'conguaglio' => $conguaglio, 'restano_cents' => $restanoTotale,
+                'passa' => $passa, 'conguaglio' => $conguaglio, 'restano_cents' => $restanoTotale, 'gia_scritto' => (int) array_sum(array_column($righe, 'gia_scritto')),
                 'da_dove' => ['rendiconto' => AperturaDellEsercizio::anno($esercizio), 'approvato_il' => $approvata === null ? null : $giorno($approvata)],
                 'quando' => $passa === 0 ? null : self::quando($passa, $conPiano, $nelNuovo, $giorno),
                 'sezioni' => $sezioni,
@@ -277,7 +301,7 @@ final class StampaDelRiporto
             'titolo' => 'Che cosa passa ' . $nelNuovo,
             'sotto' => ($approvata === null ? 'Il rendiconto ' . $vecchio . ' è approvato.' : 'L\'assemblea del ' . $giorno($approvata) . ' ha approvato il rendiconto ' . trim(AperturaDellEsercizio::anno($esercizio)) . '.')
                 . ' Ciò che resta ' . $vecchio . ' passa ' . $nelNuovo . ', con l\'anno da cui viene.',
-            'nel_nuovo' => $nelNuovo, 'del_nuovo' => $delNuovo, 'del_vecchio' => $vecchio, 'dal_vecchio' => AperturaDellEsercizio::detto($esercizio, 'dal'), 'anno_vecchio' => AperturaDellEsercizio::anno($esercizio),
+            'nel_nuovo' => $nelNuovo, 'del_nuovo' => $delNuovo, 'del_vecchio' => $vecchio, 'dal_vecchio' => AperturaDellEsercizio::detto($esercizio, 'dal'), 'anno_vecchio' => AggancioDellaGestione::anni($esercizio),
         ]];
     }
 
@@ -341,33 +365,45 @@ final class StampaDelRiporto
      * @return array{titolo:string, righe:list<array<string,mixed>>, passa:int}
      */
     /**
-     * @param  array{ruolo: string, scelta: string, altro: string}|null  $inquilino  la scelta per l'inquilino senza rate sulla stessa unità e gestione: chi è
-     *     questa persona («proprietario» o «inquilino») e il nome dell'altro
+     * @param  array{ruolo: string, scelta: string, credito: bool, altro: string}|null  $inquilino  la scelta per l'inquilino senza rate sulla stessa unità e gestione: chi è
+     *     questa persona («proprietario» o «inquilino»), se la parte dell'inquilino è un credito e il nome dell'altro
      */
     private static function sezione(array $r, ?array $v, string $vecchio, string $nelNuovo, array $portate, \Closure $giorno, string $oggi, ?array $inquilino = null): array
     {
         $righe = [];
         $anno = trim($vecchio);
+        // Una successione registrata dopo la versione approvata: il conguaglio approvato resta quello votato, e il passaggio agli eredi è una riga sua.
+        $diDefunti = (array) ($r['di_defunti'] ?? []);
+        $approvato = (int) $r['conguaglio'] + (int) ($r['agli_eredi'] ?? 0) - (int) array_sum(array_column($diDefunti, 'importo'));
         if ($v !== null && ($v['b']['totale'] ?? null) !== null) {
             $spese = [['testo' => 'Le sue spese ' . $vecchio . ', dal rendiconto approvato', 'importo' => (int) $v['a'], 'tipo' => 'riga']];
             if ((int) ($v['personali'] ?? 0) !== 0) {
                 $spese[] = ['testo' => '+ Le sue spese personali non ancora chieste', 'importo' => (int) $v['personali'], 'tipo' => 'riga'];
             }
             // Il conguaglio del riporto è quello della versione, meno la parte che il condominio chiede all'inquilino.
-            $allInquilino = (int) $v['a'] + (int) ($v['personali'] ?? 0) - (int) $v['b']['totale'] - (int) $r['conguaglio'];
+            $allInquilino = (int) $v['a'] + (int) ($v['personali'] ?? 0) - (int) $v['b']['totale'] - $approvato;
             // Il segno sta nel testo e l'importo è sempre positivo: un condòmino legge «− € 90,00», mai «− − € 90,00».
             $concordato = ($inquilino['scelta'] ?? null) === 'due_importi' ? ', come concordato' : '';
+            $credito = $inquilino['credito'] ?? false;
             if ($allInquilino !== 0 && ($inquilino['ruolo'] ?? null) === 'proprietario') {
-                $spese[] = ['testo' => $allInquilino > 0
-                    ? '− La parte di ' . $inquilino['altro'] . ' (inquilino), chiesta direttamente all\'inquilino' . $concordato
-                    : '+ La parte di ' . $inquilino['altro'] . ' (inquilino) che resta a suo carico' . $concordato, 'importo' => abs($allInquilino), 'tipo' => 'riga'];
+                $di = $inquilino['altro'] . ' (inquilino)';
+                $spese[] = ['testo' => match (true) {
+                    $allInquilino > 0 && ! $credito => '− La parte di ' . $di . ', chiesta direttamente all\'inquilino',
+                    $allInquilino > 0 => '− La parte del credito di ' . $di . ' compresa nel suo saldo',
+                    $credito => '+ Il credito di ' . $di . ', passato direttamente all\'inquilino',
+                    default => '+ La parte di ' . $di . ' che resta a suo carico',
+                } . $concordato, 'importo' => abs($allInquilino), 'tipo' => 'riga'];
                 $allInquilino = 0;
             } elseif ($allInquilino !== 0 && ($inquilino['ruolo'] ?? null) === 'inquilino') {
                 // L'inquilino con una riga sua nella versione (una spesa solo sua) e la parte che stava sulla riga del proprietario, o che torna a lui.
                 $di = $inquilino['altro'] === '' ? '' : ' ' . $inquilino['altro'];
-                $spese[] = ['testo' => $allInquilino < 0
-                    ? '+ La sua parte' . ($di === '' ? ' chiesta dal condominio' : ', che nel rendiconto stava sulla riga di' . $di) . $concordato
-                    : '− La parte che resta al proprietario' . $di . $concordato, 'importo' => abs($allInquilino), 'tipo' => 'riga'];
+                $stava = $di === '' ? null : ', che nel rendiconto stava sulla riga di' . $di;
+                $spese[] = ['testo' => match (true) {
+                    $allInquilino < 0 && ! $credito => '+ La sua parte' . ($stava ?? ' chiesta dal condominio'),
+                    $allInquilino < 0 => '+ La parte del suo credito che resta al proprietario' . $di,
+                    $credito => '− Il suo credito' . ($stava ?? ''),
+                    default => '− La parte che resta al proprietario' . $di,
+                } . $concordato, 'importo' => abs($allInquilino), 'tipo' => 'riga'];
                 $allInquilino = 0;
             }
             $spese[] = ['testo' => '− Le rate ' . $vecchio, 'importo' => (int) $v['b']['totale'], 'tipo' => 'riga'];
@@ -376,11 +412,21 @@ final class StampaDelRiporto
                 $righe = $spese;
             }
         } elseif (($inquilino['ruolo'] ?? null) === 'inquilino') {
-            $righe[] = ['testo' => 'La sua parte delle spese ' . $vecchio . ($inquilino['scelta'] === 'due_importi' ? ', concordata con il proprietario' : ', dal rendiconto approvato'),
+            $credito = $inquilino['credito'];
+            $righe[] = ['testo' => ($credito ? 'Il suo credito sulle spese ' : 'La sua parte delle spese ') . $vecchio
+                . ($inquilino['scelta'] === 'due_importi' ? ', concordat' . ($credito ? 'o' : 'a') . ' con il proprietario' : ', dal rendiconto approvato'),
                 'importo' => (int) $r['conguaglio'], 'tipo' => 'riga'];
             $righe[] = ['testo' => '− Le rate ' . $vecchio . ' a suo nome', 'nota' => $inquilino['altro'] === '' ? null : 'le rate erano a nome di ' . $inquilino['altro'], 'importo' => 0, 'tipo' => 'riga'];
         }
-        $righe[] = ['testo' => '= Conguaglio approvato', 'importo' => (int) $r['conguaglio'], 'tipo' => 'k', 'verbo' => true];
+        if ($approvato !== 0 || $diDefunti === []) {
+            $righe[] = ['testo' => '= Conguaglio approvato', 'importo' => $approvato, 'tipo' => 'k', 'verbo' => true];
+        }
+        if ((int) ($r['agli_eredi'] ?? 0) !== 0) {
+            $righe[] = ['testo' => (int) $r['agli_eredi'] > 0 ? '− Passa agli eredi con l\'arretrato' : '+ Credito passato agli eredi con l\'arretrato', 'importo' => abs((int) $r['agli_eredi']), 'tipo' => 'riga'];
+        }
+        foreach ($diDefunti as $x) {
+            $righe[] = ['testo' => (int) $x['importo'] > 0 ? '+ Conguaglio approvato di ' . $x['nome'] . ', passato agli eredi' : '− Credito di ' . $x['nome'] . ', passato agli eredi', 'importo' => abs((int) $x['importo']), 'tipo' => 'riga'];
+        }
         if ((int) $r['mai_emesse'] !== 0) {
             $righe[] = ['testo' => '+ Rate ' . $vecchio . ' mai chieste', 'importo' => (int) $r['mai_emesse'], 'tipo' => 'riga'];
         }
@@ -410,6 +456,10 @@ final class StampaDelRiporto
         if ((int) ($r['acconto'] ?? 0) !== 0) {
             // Un acconto che resta nella gestione che finisce e che la persona ha scelto di portare nel conguaglio: un credito, che il saldo conta con il segno meno.
             $righe[] = ['testo' => '− Acconto versato, passato nel saldo a credito', 'importo' => abs((int) $r['acconto']), 'tipo' => 'riga'];
+        }
+        if ((int) ($r['gia_scritto'] ?? 0) !== 0) {
+            // Coda 1227: il saldo scritto a mano prima dell'approvazione è già questo conguaglio, e qui passa la differenza.
+            $righe[] = ['testo' => ((int) $r['gia_scritto'] > 0 ? '− Già scritto a mano ' : '+ Credito già scritto a mano ') . $nelNuovo, 'importo' => abs((int) $r['gia_scritto']), 'tipo' => 'riga'];
         }
         // Coda 1057: le unità della stessa persona compensate. Il conguaglio approvato resta quello votato; la compensazione è una riga sua, con il segno nel testo.
         foreach ((array) ($r['compensato_con'] ?? []) as $x) {
@@ -594,14 +644,15 @@ final class StampaDelRiporto
      * I saldi che la persona ha nel nuovo esercizio e che non vengono da questa chiusura (un acconto scritto a mano, un riporto di un'altra chiusura).
      *
      * @param  list<int>  $ids
-     * @return array<int, list<array{descrizione:string, importo:int}>>
+     * @return array<int, list<array{id:int, descrizione:string, importo:int, del_passaggio:bool}>>
      */
     private static function altriSaldi(Esercizio $nuovo, ChiusuraEsercizio $c, array $ids): array
     {
         $per = [];
         foreach (Saldo::where('esercizio_id', $nuovo->id)->whereIn('anagrafica_id', $ids)->whereNull('fornitore_id')->where('saldo_iniziale', '!=', 0)
-            ->where(fn ($q) => $q->whereNull('chiusura_id')->orWhere('chiusura_id', '!=', $c->id))->orderBy('id')->get(['anagrafica_id', 'saldo_iniziale', 'descrizione']) as $s) {
-            $per[(int) $s->anagrafica_id][] = ['descrizione' => trim((string) $s->descrizione) === '' ? 'Un saldo scritto a mano' : trim((string) $s->descrizione), 'importo' => (int) $s->saldo_iniziale];
+            ->where(fn ($q) => $q->whereNull('chiusura_id')->orWhere('chiusura_id', '!=', $c->id))->orderBy('id')->get(['id', 'anagrafica_id', 'saldo_iniziale', 'descrizione', 'subentro_id']) as $s) {
+            $per[(int) $s->anagrafica_id][] = ['id' => (int) $s->id, 'descrizione' => trim((string) $s->descrizione) === '' ? 'Un saldo scritto a mano' : trim((string) $s->descrizione), 'importo' => (int) $s->saldo_iniziale,
+                'del_passaggio' => $s->subentro_id !== null];
         }
 
         return $per;

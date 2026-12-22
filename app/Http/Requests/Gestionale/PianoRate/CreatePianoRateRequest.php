@@ -602,7 +602,7 @@ class CreatePianoRateRequest extends FormRequest
             'pesi_rate'            => ['required_with:distribuzione_rate', 'array', 'list'],
             'pesi_rate.*'          => ['required', 'integer', 'min:1', 'max:9007199254740991'],
             'giorno_scadenza'      => ['nullable', 'integer'],
-            // Assente o vuota significa «parte dall'inizio della gestione»: è una scelta, non
+            // Assente o vuota significa «parte dall'inizio della gestione, o dell'esercizio se viene dopo»: è una scelta, non
             // un dato mancante, e per questo è `nullable` e non `required`.
             'data_prima_scadenza'  => ['nullable', 'date'],
             'note'                 => ['nullable', 'string'],
@@ -723,7 +723,7 @@ class CreatePianoRateRequest extends FormRequest
      * nessuno, e nessun avviso la nomina più. È il quarto modo in cui un pregresso poteva
      * sparire in silenzio, dopo i tre chiusi da questa stessa beta.
      *
-     * L'avviso c'era già — `PianiRateNew.vue:2494` colora di giallo la somma che non combacia —
+     * L'avviso c'era già — `PianiRateNew.vue:2619` colora di giallo la somma che non combacia —
      * ma non legava, e un avviso che si può ignorare non è una guardia. Il controllo sta qui e
      * non nell'azione di generazione perché il riparto manuale entra **solo** da questo modulo,
      * alla creazione del piano, ed è il momento in cui l'amministratore ha ancora i suoi numeri

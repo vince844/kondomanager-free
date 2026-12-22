@@ -51,7 +51,7 @@ const LCT_TESTI = [
     'comunicazioni.guides.tracking_title' => 'Letture',
     'comunicazioni.guides.tracking_desc' => 'Per ogni comunicazione vedi chi ha confermato la presa visione e, se lo attivi nelle impostazioni generali, chi l\'ha aperta nel portale.',
     'comunicazioni.label.ask_acknowledgement' => 'Chiedi la presa visione',
-    'comunicazioni.tooltip.ask_acknowledgement' => 'Sotto la comunicazione il condòmino trova il pulsante «Confermo di aver letto», e nella scheda vedi chi ha confermato e chi no. Non ha valore legale.',
+    'comunicazioni.tooltip.ask_acknowledgement' => 'Sotto la comunicazione il condòmino trova il pulsante «Ho letto», e nella scheda vedi chi ha confermato e chi no. Non ha valore legale.',
     'comunicazioni.readings.title' => 'Letture',
     'comunicazioni.readings.no_legal_value' => 'È un\'informazione per lo studio: non ha valore legale.',
     'comunicazioni.readings.how_to_enable' => 'Per questa comunicazione non si registra niente. Per sapere chi l\'ha letta, chiedi la presa visione dalla modifica, oppure accendi «Registra quando una comunicazione viene aperta nel portale» nelle impostazioni generali.',
@@ -74,7 +74,7 @@ const LCT_TESTI = [
     'comunicazioni.readings.list_acknowledged' => 'Prese visione: :count',
     'comunicazioni.readings.portal_opened' => 'Lo studio vede che hai aperto questa comunicazione il :date alle :time.',
     'comunicazioni.readings.confirm_hint' => 'Lo studio chiede di confermare che hai letto questa comunicazione.',
-    'comunicazioni.readings.confirm_button' => 'Confermo di aver letto',
+    'comunicazioni.readings.confirm_button' => 'Ho letto',
     'comunicazioni.readings.confirmed_on' => 'Hai confermato la presa visione il :date alle :time.',
     'impostazioni.dialogs.comunicazioni_registra_aperture_title' => 'Registra quando una comunicazione viene aperta nel portale',
     'impostazioni.dialogs.comunicazioni_registra_aperture_description' => 'Con questa impostazione accesa il programma segna, per ogni condòmino, il giorno e l\'ora in cui apre una comunicazione nel portale. Lo vede solo lo studio, e il condòmino ne è avvisato sotto la comunicazione. Vale per tutte le comunicazioni. È diversa da «Chiedi la presa visione», che si sceglie per la singola comunicazione: lì è il condòmino a confermare di aver letto, premendo un pulsante.',
@@ -246,7 +246,7 @@ test('le pagine prendono i testi delle letture da lang, non li scrivono', functi
         $usate = array_merge($usate, $trovate[1]);
 
         // Nessuna delle frasi italiane è scritta nel file della pagina.
-        foreach (['Confermo di aver letto', 'Chi manca', 'Senza accesso al portale', 'Cancella le aperture', 'Chiedi la presa visione', 'Aperture registrate'] as $frase) {
+        foreach (['Ho letto', 'Chi manca', 'Senza accesso al portale', 'Cancella le aperture', 'Chiedi la presa visione', 'Aperture registrate'] as $frase) {
             expect(str_contains($testo, $frase))->toBeFalse("«{$frase}» è scritta in {$percorso}: va in lang, nelle quattro lingue");
         }
     }

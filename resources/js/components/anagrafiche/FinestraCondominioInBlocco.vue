@@ -7,8 +7,9 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 /**
  * La finestra «Aggiungi a un condominio» / «Togli da un condominio» dell'elenco delle anagrafiche (decisione 943, la bozza
  * approvata): il condominio dal menu con la ricerca, poi l'anteprima di chi entra o esce e di chi resta com'è, e il
- * riquadro azzurro con ciò che cambia nel portale. I condomini e le unità arrivano dal server quando la finestra si apre
- * (prop `Inertia::optional` dell'elenco); i conti dell'anteprima sono in `lib/anagrafiche/azioniInBlocco.ts`.
+ * riquadro azzurro con ciò che cambia nel portale. I condomini, le unità e chi ha ancora quote o saldi (Coda 1125) arrivano
+ * dal server quando la finestra si apre (prop `Inertia::optional` dell'elenco); i conti dell'anteprima sono in
+ * `lib/anagrafiche/azioniInBlocco.ts`.
  */
 import { computed, ref, watch } from 'vue';
 import { Check, Info, X } from 'lucide-vue-next';
@@ -32,6 +33,8 @@ const props = defineProps<{
     // `null` finché il server non li ha mandati.
     condomini: Array<{ id: number; nome: string }> | null;
     unita: UnitaInCorso[] | null;
+    // Le coppie persona–condominio con quote o saldi (Coda 1125); `null` finché il server non le ha mandate.
+    quoteOSaldi: UnitaInCorso[] | null;
     inCorso: boolean;
 }>();
 
@@ -52,7 +55,11 @@ watch(
 const aggiungi = computed(() => props.tipo === 'aggiungi');
 const quante = computed(() => props.persone.length);
 const persone = computed(() => `${quante.value} ${quante.value === 1 ? 'persona' : 'persone'}`);
-const caricamento = computed(() => (aggiungi.value ? props.condomini === null : props.unita === null));
+const caricamento = computed(() => (aggiungi.value ? props.condomini === null : props.unita === null || props.quoteOSaldi === null));
+
+function anteprimaDelTogli(id: number) {
+    return anteprimaTogli(props.persone, id, props.unita ?? [], props.quoteOSaldi ?? []);
+}
 
 const opzioni = computed(() => (aggiungi.value ? opzioniAggiungi(props.persone, props.condomini ?? []) : opzioniTogli(props.persone)));
 const condominioId = computed(() => (scelta.value ? Number(scelta.value) : null));
@@ -82,7 +89,7 @@ const gruppi = computed<Gruppo[]>(() => {
             motivo: a.gia.length === 1 ? "resta com'è" : 'restano come sono',
         });
     } else {
-        const t = anteprimaTogli(props.persone, id, props.unita ?? []);
+        const t = anteprimaDelTogli(id);
         lista.push({ chiave: 'escono', n: t.escono.length, pallino: 'bg-emerald-500', titolo: `Esc${t.escono.length === 1 ? 'e' : 'ono'} ${t.escono.length}`, nomi: nomi(t.escono) });
         lista.push({
             chiave: 'restano',
@@ -91,6 +98,14 @@ const gruppi = computed<Gruppo[]>(() => {
             titolo: `Resta${t.restano.length === 1 ? '' : 'no'} ${t.restano.length}`,
             nomi: nomi(t.restano),
             motivo: t.restano.length === 1 ? 'ha unità in questo condominio' : 'hanno unità in questo condominio',
+        });
+        lista.push({
+            chiave: 'con_dati',
+            n: t.conDati.length,
+            pallino: 'bg-amber-500',
+            titolo: `Resta${t.conDati.length === 1 ? '' : 'no'} ${t.conDati.length}`,
+            nomi: nomi(t.conDati),
+            motivo: t.conDati.length === 1 ? 'ha ancora quote o saldi in questo condominio' : 'hanno ancora quote o saldi in questo condominio',
         });
         lista.push({
             chiave: 'fuori',
@@ -107,7 +122,7 @@ const gruppi = computed<Gruppo[]>(() => {
 const daFare = computed(() => {
     const id = condominioId.value;
     if (id === null) return 0;
-    return aggiungi.value ? anteprimaAggiungi(props.persone, id).entrano.length : anteprimaTogli(props.persone, id, props.unita ?? []).escono.length;
+    return aggiungi.value ? anteprimaAggiungi(props.persone, id).entrano.length : anteprimaDelTogli(id).escono.length;
 });
 
 function conferma(): void {
@@ -122,7 +137,7 @@ function conferma(): void {
             <DialogHeader class="text-left">
                 <DialogTitle>{{ aggiungi ? `Aggiungi ${persone} a un condominio` : `Togli ${persone} da un condominio` }}</DialogTitle>
                 <DialogDescription>
-                    {{ aggiungi ? 'Le persone tengono i condomini che hanno già.' : 'Solo chi lì non ha unità; chi le ha resta.' }}
+                    {{ aggiungi ? 'Le persone tengono i condomini che hanno già.' : 'Solo chi lì non ha unità, quote o saldi; chi li ha resta.' }}
                 </DialogDescription>
             </DialogHeader>
 

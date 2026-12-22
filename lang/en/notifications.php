@@ -98,6 +98,8 @@ return [
         'subject'   => 'Communication to confirm',
         'greeting'  => 'Hello :name',
         'line_1'    => 'User :user has published a communication on the condominium notice board and asks you to confirm you have read it.',
+        // Chiesta dopo la pubblicazione (Coda 1251).
+        'line_1_gia_in_bacheca' => 'User :user asks you to confirm you have read a communication that is already on the condominium notice board.',
         'object'    => 'Subject',
         'priority'  => 'Priority',
         'line_2'    => 'Open the communication and press «I confirm I have read it».',
@@ -113,6 +115,12 @@ return [
         'line_rifiutato'     => 'The office could not find the bank transfer you reported for «:rata».',
         'motivo'             => 'Reason',
         'line_di_nuovo'      => 'Once you have made the transfer, you can report it again from the portal calendar.',
+        // The «Use the credit» request: not a bank transfer.
+        'subject_registrato_credito' => 'The office has used your credit',
+        'subject_rifiutato_credito'  => 'The office has not used your credit',
+        'line_registrato_credito'    => 'The office has used your credit for «:rata».',
+        'line_rifiutato_credito'     => 'The office has not used your credit for «:rata».',
+        'line_di_nuovo_credito'      => 'You can ask again from «My position» in the portal.',
         'action'             => 'Open the calendar',
     ],
 

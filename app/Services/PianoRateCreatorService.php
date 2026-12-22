@@ -49,7 +49,7 @@ class PianoRateCreatorService
             'note'                 => $data['note'] ?? null,
             'attivo'               => true,
             // NULL non è un dato mancante: è la scelta di far partire il piano dall'inizio
-            // della gestione, cioè il comportamento di sempre. Vedi
+            // della gestione, o dell'esercizio se viene dopo. Vedi
             // `PianoRate::dataPartenzaCalendario()`.
             'data_prima_scadenza'  => $data['data_prima_scadenza'] ?? null,
         ];
@@ -65,6 +65,18 @@ class PianoRateCreatorService
         // `giorno_scadenza` sul modello appena creato prende `null`. Il default resta in
         // migrazione come rete per gli insert che non passano di qui.
         $attributi['giorno_scadenza'] = $data['giorno_scadenza'] ?? self::GIORNO_SCADENZA_PREDEFINITO;
+
+        // Le due regole dei saldi degli anni prima (PR 86) nascono con il piano, così la riga «creata» del registro delle modifiche le dice al posto del
+        // metodo. La rata scelta si controlla dopo, quando il calendario c'è (`RipartizionePregresso::convalida`), e il controller le riscrive uguali.
+        if (isset($data['pregresso'])) {
+            $pregresso = $data['pregresso'];
+            foreach ($pregresso as $segno => $regola) {
+                if (($regola['modo'] ?? null) === 'rata') {
+                    $pregresso[$segno]['rata'] = (int) $regola['rata'];
+                }
+            }
+            $attributi['regole_rate'] = ['v' => 1, 'pregresso' => $pregresso];
+        }
 
         return PianoRate::create($attributi);
     }

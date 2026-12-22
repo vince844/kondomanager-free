@@ -206,8 +206,9 @@ return [
         'comments'    => 'When this option is selected, comments will be enabled for this communication.',
         'commenti_moderati' => 'Comments written by recipients await the management office\'s approval before becoming visible.',
         'ask_acknowledgement' => 'Below the communication the resident will find the button "I confirm I have read", and in the details you see who confirmed and who did not. Has no legal value.',
+        'ask_acknowledgement_email' => 'When you save, the «Communication to confirm» email goes to those who can already see it and have not confirmed yet. Anyone who turned that notice off does not receive it.',
         'featured'    => 'Featured communications are highlighted on the bulletin board to draw more attention.',
-        'notify_update' => "Sends an email to those who were already recipients, telling them the communication has changed. Leave it off if you are fixing a typo: anyone added to the audience now receives it anyway, because for them it is new. While it is a draft or awaiting approval nothing is sent; once it is published and approved, all recipients receive it.",
+        'notify_update' => "Sends an email to those who were already recipients, telling them the communication has changed. Leave it off if you are fixing a typo: anyone added to the audience now receives it anyway, because for them it is new. While it is a draft or awaiting approval nothing is sent; once it is published and approved, all recipients receive it. Each email only reaches those who turned that notice on.",
         'private'     => 'Private communications can only be viewed by administrators and you.',
     ],
 

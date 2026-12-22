@@ -12,6 +12,7 @@ import EventDetailsDialog from '@/components/eventi/EventDetailsDialog.vue';
 import { usePermission } from '@/composables/permissions';
 import { Permission } from '@/enums/Permission';
 import { BARRA_SCHEDE, classiNumeroScheda, classiScheda } from '@/lib/dashboard/barraSchede';
+import { statoNonUscita } from '@/lib/pubblicazione';
 import type { Comunicazione } from '@/types/comunicazioni';
 import type { Documento } from '@/types/documenti';
 import type { Evento } from '@/types/eventi';
@@ -117,12 +118,18 @@ const vociComunicazioni = computed<VoceAttivita[]>(() => {
 
     return props.comunicazioni.map((c) => {
         const autore = c.created_by?.user?.name;
-        const stato = c.data_programmata ? 'Programmata' : c.is_published ? 'Pubblicata' : 'Bozza';
+        // Lo stato come lo dice l'elenco della bacheca (`statoNonUscita`): «Bozza» se non è pubblicata, «Da approvare» se aspetta
+        // l'approvazione. Prima guardava solo `is_published` e diceva «Pubblicata in bacheca da …» anche per una da approvare (Coda 1156).
+        const nonUscita = statoNonUscita('comunicazioni', c.is_published, c.is_approved);
+        const daApprovare = nonUscita?.chiave === 'comunicazioni.publication.pending';
+        const stato = c.data_programmata ? 'Programmata' : nonUscita === null ? 'Pubblicata' : daApprovare ? 'Da approvare' : 'Bozza';
         const azione = c.data_programmata
             ? 'In pubblicazione'
-            : autore
-              ? `Pubblicata in bacheca da ${autore}`
-              : 'Pubblicata in bacheca';
+            : nonUscita === null
+              ? autore ? `Pubblicata in bacheca da ${autore}` : 'Pubblicata in bacheca'
+              : daApprovare
+                ? autore ? `Scritta da ${autore}, da approvare` : 'Da approvare'
+                : autore ? `Bozza di ${autore}` : 'Bozza';
         const tempo = c.pubblicata_il || c.created_at;
 
         return {

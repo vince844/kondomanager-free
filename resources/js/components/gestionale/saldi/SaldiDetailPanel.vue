@@ -10,6 +10,8 @@ import { router, usePage } from "@inertiajs/vue3";
 import { useCurrencyFormatter } from "@/composables/useCurrencyFormatter";
 import { Pencil, Trash2, Lock, Plus, Users, Coins, TrendingUp, TrendingDown, ChevronDown, Building2, User, AlertTriangle } from "lucide-vue-next";
 import MoneyInput from '@/components/MoneyInput.vue';
+// Coda 1115: la scritta del riporto porta al conguaglio dell'anno approvato, sulla persona.
+import ScrittaDelRiporto from '@/components/gestionale/ScrittaDelRiporto.vue';
 import { unformat } from 'v-money3';
 import vSelect from "vue-select";
 import type { ImmobileConSaldi, PassaggioLegabile } from "@/types/gestionale/saldi";
@@ -214,7 +216,7 @@ function saveEdit(saldo: any, tipo: 'credito' | 'debito') {
 function cancelEdit() { editingSaldoId.value = null; }
 
 function deleteSaldo(saldo: any) {
-  if (!confirm('Rimuovere questo saldo dal wallet?')) return;
+  if (!confirm('Eliminare questo saldo?')) return;
   router.delete(
     route('admin.gestionale.saldi.destroy', { condominio: props.condominio.id, saldo: saldo.id }),
     { preserveScroll: true }
@@ -526,7 +528,7 @@ function submitAddModal() {
                       <span class="text-xs font-semibold text-emerald-700 dark:text-emerald-400 shrink-0">
                         {{ euro(Math.abs(item.saldo.saldo_iniziale)) }}
                       </span>
-                      <span v-if="(item.saldo.origine === 'manuale' || item.saldo.e_riporto) && item.saldo.descrizione" data-testid="nota-del-saldo" class="min-w-0 text-xs text-slate-500 dark:text-slate-400" :class="item.saldo.e_riporto ? 'order-last basis-full' : 'truncate'" :title="item.saldo.descrizione">{{ item.saldo.descrizione }}</span>
+                      <span v-if="(item.saldo.origine === 'manuale' || item.saldo.e_riporto) && item.saldo.descrizione" data-testid="nota-del-saldo" class="min-w-0 text-xs text-slate-500 dark:text-slate-400" :class="item.saldo.e_riporto ? 'order-last basis-full' : 'truncate'" :title="item.saldo.descrizione"><ScrittaDelRiporto :testo="item.saldo.descrizione" :href="item.saldo.riporto_href" /></span>
                       <!-- 1.13.0-beta.3: il conguaglio riportato da una chiusura si toglie solo annullando l'approvazione: niente Modifica, Sblocca, Elimina. -->
                       <span v-if="item.saldo.e_riporto"
                             class="text-slate-400 shrink-0" data-testid="lucchetto-riporto"
@@ -624,7 +626,7 @@ function submitAddModal() {
                       </span>
                       <!-- Decisione 1311: l'acconto versato prima che la gestione avesse una rata, accanto al debito. -->
                       <span v-if="item.saldo.frase_acconto" data-testid="acconto-del-saldo" class="shrink-0 rounded-md bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-950/60 dark:text-amber-200">{{ item.saldo.frase_acconto }}</span>
-                      <span v-if="(item.saldo.origine === 'manuale' || item.saldo.e_riporto) && item.saldo.descrizione" data-testid="nota-del-saldo" class="min-w-0 text-xs text-slate-500 dark:text-slate-400" :class="item.saldo.e_riporto ? 'order-last basis-full' : 'truncate'" :title="item.saldo.descrizione">{{ item.saldo.descrizione }}</span>
+                      <span v-if="(item.saldo.origine === 'manuale' || item.saldo.e_riporto) && item.saldo.descrizione" data-testid="nota-del-saldo" class="min-w-0 text-xs text-slate-500 dark:text-slate-400" :class="item.saldo.e_riporto ? 'order-last basis-full' : 'truncate'" :title="item.saldo.descrizione"><ScrittaDelRiporto :testo="item.saldo.descrizione" :href="item.saldo.riporto_href" /></span>
                       <!-- L'origine del pregresso: si dichiara anche su un saldo fermo, perché non tocca l'importo. -->
                       <button v-if="!item.saldo.e_riporto" type="button" data-testid="dichiara-origine" @click="emit('dichiara-origine', item.saldo.id)"
                               class="text-[10px] text-slate-400 hover:text-indigo-600 underline decoration-dotted shrink-0">

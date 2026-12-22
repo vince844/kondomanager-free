@@ -275,6 +275,8 @@ class StornoIncassoRateAction
             // la coppia non vale più: si toglie se nessun piano l'ha presa, altrimenti si scrive quella rovescia, che il piano dopo compensa. Le letture del
             // giornale non contano più il versamento da sé: l'incasso è annullato, e la sua rettifica non porta il legame all'erede.
             if ($stornate->contains(fn (ScritturaContabile $x) => (int) $x->id === (int) $scrittura->id)) {
+                // Il portale non dice più dove è andato un versamento che non c'è più.
+                app(\App\Services\Gestionale\SegnalazioneDelBonifico::class)->stornato((int) $scrittura->id);
                 app(\App\Services\Gestionale\Accessori\VersamentoDegliEredi::class)->storna($scrittura, $oggi);
             }
         });

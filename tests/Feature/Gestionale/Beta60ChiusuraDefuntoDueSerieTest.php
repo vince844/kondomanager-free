@@ -170,7 +170,7 @@ function b60sDueSerieNel2027($test): array
  * Le due serie di tutti e tre nell'esercizio aperto: la frase dice i nomi e la strada, le cifre e l'esercizio stanno nella tabella (decisione 170,
  * la forma scelta da Vincenzo).
  */
-const B60S_TUTTI_NEL_2027 = 'Le parti di Ugo, Anna e Bruno entrano due volte. Togline una per ognuno dal Wallet: il piano assorbe quella che resta alla prossima generazione.';
+const B60S_TUTTI_NEL_2027 = 'Le parti di Ugo, Anna e Bruno entrano due volte. Togline una per ognuno in «Saldi iniziali»: il piano assorbe quella che resta alla prossima generazione.';
 
 /** Le parti della regola come le dice la tabella, con il verso del Wallet: il credito di Ugo, il debito degli eredi. */
 const B60S_DETTA = ['ugo' => '€ 394,52 a credito', 'anna' => '€ 236,71 a debito', 'bruno' => '€ 157,81 a debito'];
@@ -322,7 +322,7 @@ it('Coda 332 — Anna e Bruno con due serie e Ugo con una sola: la voce dice le 
 
     $voce = b60sVoce(b60sGenera($this, $s, $piano));
     // Decisione 170: «quella di Ugo» dopo la strada si leggerebbe riferito alla serie che resta: la frase dice «la parte».
-    expect($voce['frase'])->toEndWith(' Le parti di Anna e Bruno entrano due volte. Togline una per ognuno dal Wallet: il piano assorbe quella che resta alla prossima generazione.'
+    expect($voce['frase'])->toEndWith(' Le parti di Anna e Bruno entrano due volte. Togline una per ognuno in «Saldi iniziali»: il piano assorbe quella che resta alla prossima generazione.'
         .' La parte di Ugo entra una volta sola.')
         ->and($voce['frase'])->not->toContain('Non serve registrare altro')
         ->and($voce['due_serie'])->toBe(b60sTabellaNel2027($s, ['anna', 'bruno']));
@@ -341,8 +341,8 @@ it('Coda 332 — la serie non legata di Ugo importata nel 2026 chiuso: il Wallet
 
     $voce = b60sVoce(b60sGenera($this, $s, $piano));
     // Tutti e due ne hanno una nel Wallet: la strada vale per ognuno, e per Ugo è quella che il Wallet mostra (la legata, del 2027).
-    expect($voce['frase'])->toEndWith(' Le parti di Ugo e Anna entrano due volte. Togline una per ognuno dal Wallet: il piano assorbe quella che resta alla prossima generazione.'
-        .' Dal Wallet si tolgono i saldi dell\'esercizio in corso e quelli di un terminato che nessun piano ha preso: per Ugo ce n\'è solo una, ed è quella da togliere. La parte di Bruno entra una volta sola.')
+    expect($voce['frase'])->toEndWith(' Le parti di Ugo e Anna entrano due volte. Togline una per ognuno in «Saldi iniziali»: il piano assorbe quella che resta alla prossima generazione.'
+        .' In «Saldi iniziali» si tolgono i saldi dell\'esercizio in corso e quelli di un terminato che nessun piano ha preso: per Ugo ce n\'è solo una, ed è quella da togliere. La parte di Bruno entra una volta sola.')
         ->and($voce['due_serie'])->toBe([
             b60sRiga($s, 'ugo', b60sParte('ugo', ['Esercizio 2027'], true), b60sParte('ugo', ['Esercizio 2026'], false), null),
             b60sRiga($s, 'anna', b60sParte('anna', ['Esercizio 2027'], true), b60sParte('anna', ['Esercizio 2027'], true), 'Esercizio 2027'),
@@ -353,7 +353,7 @@ it('Coda 332 — la serie non legata di Ugo importata nel 2026 chiuso: il Wallet
     b60sTogli($this, $s, 'anna', legate: false);
     $dopo = b60sVoce(b60sGenera($this, $s, $piano));
     expect($dopo['frase'])->toContain('I saldi ci sono già: Ugo, Anna e Bruno hanno un saldo su quella gestione e quell\'unità (quelli di Anna e Bruno legati alla successione del 1 maggio 2026)')
-        ->and($dopo['frase'])->toEndWith('Non serve registrare altro. Il saldo dell\'esercizio «Esercizio 2026» non compare nel Wallet, che mostra l\'esercizio in corso e, a scelta, i terminati: il piano lo assorbe lo stesso, perché prende i saldi della gestione di ogni esercizio.')
+        ->and($dopo['frase'])->toEndWith('Non serve registrare altro. Il saldo dell\'esercizio «Esercizio 2026» non compare in «Saldi iniziali», che mostra l\'esercizio in corso e, a scelta, i terminati: il piano lo assorbe lo stesso, perché prende i saldi della gestione di ogni esercizio.')
         ->and($dopo['due_serie'])->toBe([]);
 });
 
@@ -373,10 +373,10 @@ it('Coda 332 — le righe legate scritte nel 2026 quando era aperto: per Ugo, co
 
     $voce = b60sVoce(b60sGenera($this, $s, $piano));
     // La strada, e quella che resta, solo per Anna: per Ugo le serie restano due, e la frase dice che il Wallet non ne mostra nessuna.
-    expect($voce['frase'])->toEndWith(' Le parti di Ugo e Anna entrano due volte. Per Anna togline una dal Wallet: il piano assorbe quella che resta alla prossima generazione.'
-        .' Dal Wallet si tolgono i saldi dell\'esercizio in corso e quelli di un terminato che nessun piano ha preso: per Anna ce n\'è solo una, ed è quella da togliere; per Ugo non ce n\'è nessuna. La parte di Bruno entra una volta sola.'
+    expect($voce['frase'])->toEndWith(' Le parti di Ugo e Anna entrano due volte. Per Anna togline una in «Saldi iniziali»: il piano assorbe quella che resta alla prossima generazione.'
+        .' In «Saldi iniziali» si tolgono i saldi dell\'esercizio in corso e quelli di un terminato che nessun piano ha preso: per Anna ce n\'è solo una, ed è quella da togliere; per Ugo non ce n\'è nessuna. La parte di Bruno entra una volta sola.'
         // Bruno ha la sua riga legata nel 2026: la frase della Coda 332 lo dice, come prima.
-        .' Il saldo dell\'esercizio «Esercizio 2026» non compare nel Wallet, che mostra l\'esercizio in corso e, a scelta, i terminati: il piano lo assorbe lo stesso, perché prende i saldi della gestione di ogni esercizio.')
+        .' Il saldo dell\'esercizio «Esercizio 2026» non compare in «Saldi iniziali», che mostra l\'esercizio in corso e, a scelta, i terminati: il piano lo assorbe lo stesso, perché prende i saldi della gestione di ogni esercizio.')
         ->and($voce['frase'])->not->toContain('Togline una per ognuno')
         ->and($voce['due_serie'])->toBe([
             b60sRiga($s, 'ugo', b60sParte('ugo', ['Esercizio 2026'], false), b60sParte('ugo', ['Esercizio 2026'], false), 'Esercizio 2026'),
@@ -412,8 +412,8 @@ it('Coda 332 — le serie di Ugo tutte e due nel 2026 chiuso e quelle di Anna tu
     $voce = b60sVoce(b60sGenera($this, $s, $piano));
     // Ognuna delle due persone ha le sue serie in un esercizio solo, ma non è lo stesso: la tabella lo dice su ogni riga. Tolta una serie, quella che
     // resta c'è per Anna; per Ugo le serie restano due.
-    expect($voce['frase'])->toContain(' Le parti di Ugo e Anna entrano due volte. Per Anna togline una dal Wallet: il piano assorbe quella che resta alla prossima generazione.'
-        .' Dal Wallet si tolgono i saldi dell\'esercizio in corso e quelli di un terminato che nessun piano ha preso: per Ugo non ce n\'è nessuna. La parte di Bruno entra una volta sola.')
+    expect($voce['frase'])->toContain(' Le parti di Ugo e Anna entrano due volte. Per Anna togline una in «Saldi iniziali»: il piano assorbe quella che resta alla prossima generazione.'
+        .' In «Saldi iniziali» si tolgono i saldi dell\'esercizio in corso e quelli di un terminato che nessun piano ha preso: per Ugo non ce n\'è nessuna. La parte di Bruno entra una volta sola.')
         ->and($voce['due_serie'])->toBe([
             b60sRiga($s, 'ugo', b60sParte('ugo', ['Esercizio 2026'], false), b60sParte('ugo', ['Esercizio 2026'], false), 'Esercizio 2026'),
             b60sRiga($s, 'anna', b60sParte('anna', ['Esercizio 2027'], true), b60sParte('anna', ['Esercizio 2027'], true), 'Esercizio 2027'),
@@ -430,8 +430,8 @@ it('Coda 332 — Ugo con due serie, Anna con la sua riga legata, Bruno senza nie
     b60sWallet($this, $s, 'anna', $sub);
 
     $voce = b60sVoce(b60sGenera($this, $s, $piano));
-    expect($voce['frase'])->toContain('Per passare la parte agli eredi registra dal Wallet il saldo legato alla successione del 1 maggio 2026 che manca, sulla stessa gestione: € 157,81 a debito di Bruno; il piano lo assorbe alla prossima generazione. Quello di Anna c\'è già.')
-        ->and($voce['frase'])->toEndWith(' La parte di Ugo entra due volte. Togline una dal Wallet: il piano assorbe quella che resta alla prossima generazione.')
+    expect($voce['frase'])->toContain('Per passare la parte agli eredi registra in «Saldi iniziali» il saldo legato alla successione del 1 maggio 2026 che manca, sulla stessa gestione: € 157,81 a debito di Bruno; il piano lo assorbe alla prossima generazione. Quello di Anna c\'è già.')
+        ->and($voce['frase'])->toEndWith(' La parte di Ugo entra due volte. Togline una in «Saldi iniziali»: il piano assorbe quella che resta alla prossima generazione.')
         ->and($voce['frase'])->not->toContain('Quello di Ugo')
         ->and($voce['due_serie'])->toBe(b60sTabellaNel2027($s, ['ugo']));
 });
@@ -450,8 +450,8 @@ it('Coda 332 — la serie non legata di Ugo divisa fra il 2025 e il 2026, quella
     }
 
     $voce = b60sVoce(b60sGenera($this, $s, $piano));
-    expect($voce['frase'])->toEndWith(' Le parti di Ugo e Anna entrano due volte. Togline una per ognuno dal Wallet: il piano assorbe quella che resta alla prossima generazione.'
-        .' Dal Wallet si tolgono i saldi dell\'esercizio in corso e quelli di un terminato che nessun piano ha preso: per Ugo e Anna ce n\'è solo una per ognuno, ed è quella da togliere. La parte di Bruno entra una volta sola.')
+    expect($voce['frase'])->toEndWith(' Le parti di Ugo e Anna entrano due volte. Togline una per ognuno in «Saldi iniziali»: il piano assorbe quella che resta alla prossima generazione.'
+        .' In «Saldi iniziali» si tolgono i saldi dell\'esercizio in corso e quelli di un terminato che nessun piano ha preso: per Ugo e Anna ce n\'è solo una per ognuno, ed è quella da togliere. La parte di Bruno entra una volta sola.')
         // La serie non legata di Ugo: € 200,00 + € 194,52 = € 394,52 a credito, in due esercizi in ordine di data; quella di Anna con il centesimo in più.
         ->and($voce['due_serie'])->toBe([
             b60sRiga($s, 'ugo', b60sParte('ugo', ['Esercizio 2027'], true), b60sSerie('€ 394,52 a credito', ['Esercizio 2025', 'Esercizio 2026'], false), null),
@@ -503,7 +503,7 @@ it('Coda 332 — le due serie di Ugo divise tutte e due fra il 2026 e il 2027: l
 
     $voce = b60sVoce(b60sGenera($this, $s, $piano));
     // Ogni serie ha una riga nel 2026, che il Wallet non mostra: nessuna delle due si toglie intera dal Wallet, e la frase non gli indica il Wallet.
-    expect($voce['frase'])->toContain(' La parte di Ugo entra due volte. Dal Wallet si tolgono i saldi dell\'esercizio in corso e quelli di un terminato che nessun piano ha preso: per Ugo non ce n\'è nessuna.')
+    expect($voce['frase'])->toContain(' La parte di Ugo entra due volte. In «Saldi iniziali» si tolgono i saldi dell\'esercizio in corso e quelli di un terminato che nessun piano ha preso: per Ugo non ce n\'è nessuna.')
         ->and($voce['frase'])->not->toContain('togli')
         ->and($voce['due_serie'])->toBe([
             b60sRiga($s, 'ugo', b60sParte('ugo', ['Esercizio 2026', 'Esercizio 2027'], false), b60sParte('ugo', ['Esercizio 2026', 'Esercizio 2027'], false), null),
@@ -525,9 +525,9 @@ it('Coda 332 — le righe legate di tutti nel 2026 chiuso, e quelle non legate d
     b60sWallet($this, $s, 'bruno');
 
     $voce = b60sVoce(b60sGenera($this, $s, $piano));
-    expect($voce['frase'])->toEndWith(' Le parti di Anna e Bruno entrano due volte. Togline una per ognuno dal Wallet: il piano assorbe quella che resta alla prossima generazione.'
-        .' Dal Wallet si tolgono i saldi dell\'esercizio in corso e quelli di un terminato che nessun piano ha preso: per Anna e Bruno ce n\'è solo una per ognuno, ed è quella da togliere. La parte di Ugo entra una volta sola.'
-        .' Il saldo dell\'esercizio «Esercizio 2026» non compare nel Wallet, che mostra l\'esercizio in corso e, a scelta, i terminati: il piano lo assorbe lo stesso, perché prende i saldi della gestione di ogni esercizio.')
+    expect($voce['frase'])->toEndWith(' Le parti di Anna e Bruno entrano due volte. Togline una per ognuno in «Saldi iniziali»: il piano assorbe quella che resta alla prossima generazione.'
+        .' In «Saldi iniziali» si tolgono i saldi dell\'esercizio in corso e quelli di un terminato che nessun piano ha preso: per Anna e Bruno ce n\'è solo una per ognuno, ed è quella da togliere. La parte di Ugo entra una volta sola.'
+        .' Il saldo dell\'esercizio «Esercizio 2026» non compare in «Saldi iniziali», che mostra l\'esercizio in corso e, a scelta, i terminati: il piano lo assorbe lo stesso, perché prende i saldi della gestione di ogni esercizio.')
         ->and($voce['due_serie'])->toBe([
             b60sRiga($s, 'anna', b60sParte('anna', ['Esercizio 2026'], false), b60sParte('anna', ['Esercizio 2027'], true), null),
             b60sRiga($s, 'bruno', b60sParte('bruno', ['Esercizio 2026'], false), b60sParte('bruno', ['Esercizio 2027'], true), null),
@@ -548,8 +548,8 @@ it('Coda 332 — le due serie di Ugo tutte e due nel 2026 chiuso: la voce le dic
     b60sApertoSolo($es, 2027);
 
     $voce = b60sVoce(b60sGenera($this, $s, $piano));
-    expect($voce['frase'])->toEndWith(' La parte di Ugo entra due volte. Dal Wallet si tolgono i saldi dell\'esercizio in corso e quelli di un terminato che nessun piano ha preso: per Ugo non ce n\'è nessuna. Le parti di Anna e Bruno entrano una volta sola.'
-        .' I saldi dell\'esercizio «Esercizio 2026» non compaiono nel Wallet, che mostra l\'esercizio in corso e, a scelta, i terminati: il piano li assorbe lo stesso, perché prende i saldi della gestione di ogni esercizio.')
+    expect($voce['frase'])->toEndWith(' La parte di Ugo entra due volte. In «Saldi iniziali» si tolgono i saldi dell\'esercizio in corso e quelli di un terminato che nessun piano ha preso: per Ugo non ce n\'è nessuna. Le parti di Anna e Bruno entrano una volta sola.'
+        .' I saldi dell\'esercizio «Esercizio 2026» non compaiono in «Saldi iniziali», che mostra l\'esercizio in corso e, a scelta, i terminati: il piano li assorbe lo stesso, perché prende i saldi della gestione di ogni esercizio.')
         ->and($voce['frase'])->not->toContain('quella che resta')
         ->and($voce['frase'])->not->toContain('togli')
         ->and($voce['due_serie'])->toBe([
@@ -572,7 +572,7 @@ it('Coda 332 — il piano che non applica i saldi, con le due serie: la frase di
     // Questo piano non assorbe niente: la frase della V2 con le righe legate già registrate, come prima.
     $voce = b60sVoce(b60sGenera($this, $s, 'Preventivo 2026'));
     expect($voce['piano_applica_saldi'])->toBeFalse()
-        ->and($voce['frase'])->toEndWith('Questo piano non applica i saldi del Wallet: quelli già registrati non entrano nelle sue quote. Le parti di Ugo, Anna e Bruno ci sono già, nei saldi legati alla successione. Crea di nuovo il piano, che assorbe i saldi legati alla successione, e non registrare altro. Senza un piano nuovo la parte si regola fra le parti, e allora i saldi legati alla successione ancora liberi nel Wallet si tolgono: altrimenti li assorbe il prossimo piano della stessa gestione che applica i saldi.')
+        ->and($voce['frase'])->toEndWith('Questo piano non applica i saldi: quelli già registrati non entrano nelle sue quote. Le parti di Ugo, Anna e Bruno ci sono già, nei saldi legati alla successione. Crea di nuovo il piano, che assorbe i saldi legati alla successione, e non registrare altro. Senza un piano nuovo la parte si regola fra le parti, e allora i saldi legati alla successione ancora liberi si tolgono in «Saldi iniziali»: altrimenti li assorbe il prossimo piano della stessa gestione che applica i saldi.')
         ->and($voce['due_serie'])->toBe([]);
 
     // Seguendo la frase: il piano si elimina dalla sua pagina e si crea di nuovo; il piano nuovo applica i saldi, e il suo cancello vede le due serie.

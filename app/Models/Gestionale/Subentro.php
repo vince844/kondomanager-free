@@ -274,6 +274,31 @@ class Subentro extends Model
     }
 
     /**
+     * Le righe del passaggio che non sono del conguaglio: l'arretrato del defunto e quelle delle scelte. Portano da una persona all'altra ciò che è rimasto
+     * aperto, o i giorni di un anno già approvato: non sono rate dell'anno in cui sono scritte, e il conguaglio di fine anno non le conta fra le quote
+     * (Code 1215 e 1216). Restano da incassare a chi le ha.
+     *
+     * @return list<int>
+     */
+    public function saldiFuoriDalleQuote(): array
+    {
+        return array_values(array_unique([...$this->saldiDellArretrato(), ...$this->saldiDelleScelte()]));
+    }
+
+    /**
+     * Le righe fuori dalle quote ({@see saldiFuoriDalleQuote()}) dei passaggi dati (id della riga => true).
+     *
+     * @param array<int, int|string|null> $subentroIds
+     * @return array<int, true>
+     */
+    public static function righeFuoriDalleQuote(array $subentroIds): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $subentroIds))));
+
+        return $ids === [] ? [] : array_fill_keys(self::whereIn('id', $ids)->get(['id', 'registro'])->flatMap(fn (self $s) => $s->saldiFuoriDalleQuote())->all(), true);
+    }
+
+    /**
      * Delle righe dell'arretrato, quelle che portano agli eredi gli addebiti a una persona sola del defunto (un contributo, una spesa con la fattura dello
      * studio): sono righe a parte, perché l'addebito non è una quota e il conguaglio le tiene fuori da B. Sono anche fra `saldiDellArretrato()`.
      *
@@ -373,6 +398,40 @@ class Subentro extends Model
     public function arretratoAgliEredi(): bool
     {
         return $this->successione() && ($this->registro['arretrato']['scelta'] ?? null) === self::ARRETRATO_AGLI_EREDI && $this->saldiDellArretrato() !== [];
+    }
+
+    /**
+     * La scelta «Arretrato agli eredi», anche quando il giorno della registrazione non c'era niente da passare: il conguaglio di fine anno del defunto va
+     * comunque agli eredi (decisione 1664).
+     */
+    public function posizioneAgliEredi(): bool
+    {
+        return $this->successione() && ! $this->legato() && ($this->registro['arretrato']['scelta'] ?? null) === self::ARRETRATO_AGLI_EREDI
+            && (int) $this->anagrafica_uscente_id > 0 && $this->pesiDegliEredi() !== [];
+    }
+
+    /**
+     * Le successioni del condominio che chiudono la posizione del defunto ({@see posizioneAgliEredi()}), dalla prima: se un erede muore a sua volta, la sua
+     * successione viene dopo, e passa anche ciò che ha ricevuto.
+     *
+     * @return \Illuminate\Support\Collection<int, self>
+     */
+    public static function conLaPosizioneAgliEredi(int $condominioId): \Illuminate\Support\Collection
+    {
+        return self::where('condominio_id', $condominioId)->where('tipo_passaggio', 'successione')->whereNull('subentro_padre_id')
+            ->orderBy('decorrenza')->orderBy('id')->get()->filter(fn (self $s) => $s->posizioneAgliEredi())->values();
+    }
+
+    /** @return array<int, float> erede => quota ereditata, nell'ordine del passaggio (il centesimo di resto al primo) */
+    public function pesiDegliEredi(): array
+    {
+        return array_diff_key(array_column($this->eredi(), 'quota', 'anagrafica_id'), [(int) $this->anagrafica_uscente_id => true]);
+    }
+
+    /** @return list<int> l'unità del passaggio e le sue pertinenze */
+    public function unitaDelPassaggio(): array
+    {
+        return array_values(array_unique([(int) $this->immobile_id, ...self::where('subentro_padre_id', $this->id)->pluck('immobile_id')->map(fn ($id) => (int) $id)->all()]));
     }
 
     /**
@@ -673,6 +732,18 @@ class Subentro extends Model
         $ultimo = array_pop($pezzi);
 
         return sprintf('%s e %s sulla %s', implode(', ', $pezzi), $ultimo, FrasiObbligati::gestione($voce['gestione'] ?? '?'));
+    }
+
+    /**
+     * Una riga di `regolato_per_esercizio` nel registro (Coda 1217): la riga che la coppia avrebbe nei saldi, con lo stesso segno, quando le parti la regolano
+     * fra loro. La usano la rinuncia alla registrazione e l'annullamento del conguaglio.
+     *
+     * @return array{gestione_id: int, immobile_id: int, esercizio_id: ?int, esercizio_origine_id: ?int, anagrafica_id: int, importo: int}
+     */
+    public static function rigaRegolata(int $gestioneId, int $immobileId, int|string|null $esercizioId, int|string|null $origineId, int $anagraficaId, int $importo): array
+    {
+        return ['gestione_id' => $gestioneId, 'immobile_id' => $immobileId, 'esercizio_id' => $esercizioId === null ? null : (int) $esercizioId,
+            'esercizio_origine_id' => $origineId === null ? null : (int) $origineId, 'anagrafica_id' => $anagraficaId, 'importo' => $importo];
     }
 
     /**

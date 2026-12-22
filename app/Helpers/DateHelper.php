@@ -29,6 +29,20 @@ class DateHelper
     }
 
     /**
+     * Un giorno a parole con la preposizione: «il 20 dicembre 2026», «l'8 luglio 2026», «dall'11 agosto 2026». L'8 e l'11 cominciano per vocale; il primo del
+     * mese no, perché «1 luglio» si legge «primo luglio»: «dal 1 luglio 2026», come nel resto dei passaggi.
+     *
+     * @param 'il'|'del'|'al'|'dal' $come
+     */
+    public static function giornoDetto(\DateTimeInterface|string $giorno, string $come = 'il'): string
+    {
+        $g = is_string($giorno) ? \Carbon\CarbonImmutable::parse($giorno) : \Carbon\CarbonImmutable::instance($giorno);
+        $davanti = in_array($g->day, [8, 11], true) ? ['il' => 'l\'', 'del' => 'dell\'', 'al' => 'all\'', 'dal' => 'dall\''][$come] : $come . ' ';
+
+        return $davanti . $g->locale('it')->translatedFormat('j F Y');
+    }
+
+    /**
      * L'istante di adesso nel fuso dell'amministratore: il giorno e l'ora che una stampa scrive («Stampato il …», «Documento emesso il …»).
      * Fra le 00:00 e le 02:00 di Roma `now()` (UTC) è ancora il giorno prima, e alle 00:30 del 01/01 una stampa di fine anno diceva il 31/12.
      */

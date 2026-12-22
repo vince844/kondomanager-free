@@ -19,7 +19,8 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
  *
  * ⚠️ Ogni affermazione di questo file è stata verificata sul codice il 12/08/2026; il conto da cui esce
  * il credito riportato e lo storno (scheda «Credito» e «Conferma») il 10/10/2026, con la 1.11.0-beta.49, e
- * il credito delle entrate dell'anno e la quota rimasta fuori dall'emissione l'11/10/2026, nella stessa beta; il portale del condòmino, il badge «Credito attivo» e «In attesa della compensazione» il 17/10/2026, con la 1.11.0-beta.52.
+ * il credito delle entrate dell'anno e la quota rimasta fuori dall'emissione l'11/10/2026, nella stessa beta; il portale del condòmino, il badge «Credito attivo» e «In attesa della compensazione» il 17/10/2026, con la 1.11.0-beta.52; il bonifico
+ * già segnalato dal portale il 22/12/2026, con la 1.13.0-beta.6.
  * Alcune descrivono comportamenti che sono difetti aperti, non scelte: sono segnati «per ora» e hanno
  * una voce in roadmap. Se li correggi, questo file va corretto con loro.
  */
@@ -184,7 +185,7 @@ defineEmits(['update:open']);
                                 <p>Per esempio: Elena e Marco sono gli eredi di Ettore. Elena ha ereditato da Ettore € 150,00 della rata di aprile e versa € 150,00.</p>
                                 <ul class="mt-1 list-disc space-y-1 pl-5">
                                     <li>Il versamento chiude la sua parte della rata di Ettore, con il suo nome.</li>
-                                    <li>Nel Wallet una riga legata alla successione toglie i € 150,00 dal suo arretrato, così il prossimo piano non glieli
+                                    <li>In «Saldi iniziali» una riga legata alla successione toglie i € 150,00 dal suo arretrato, così il prossimo piano non glieli
                                     chiede di nuovo.</li>
                                     <li>In «Rate scadute» e nella proposta degli interessi Elena non deve più niente, Marco deve ancora la sua parte.</li>
                                 </ul>
@@ -200,8 +201,8 @@ defineEmits(['update:open']);
                                 <li><strong>Sulle sue rate</strong>.</li>
                             </ul>
                             <p class="mt-2 text-xs text-slate-500">
-                                Lo storno dell'incasso toglie anche la riga del Wallet, o ne scrive una rovescia se un piano l'ha già presa; la riga non si
-                                cambia a mano dal Wallet. Dopo che un piano ha messo l'arretrato nelle rate degli eredi, il debito si incassa da quelle rate: un
+                                Lo storno dell'incasso toglie anche la riga di «Saldi iniziali», o ne scrive una rovescia se un piano l'ha già presa; la riga non si
+                                cambia a mano. Dopo che un piano ha messo l'arretrato nelle rate degli eredi, il debito si incassa da quelle rate: un
                                 versamento sulla rata del defunto lo fa dire al modulo, che chiede se resta comunque al defunto.
                             </p>
                         </section>
@@ -302,6 +303,29 @@ defineEmits(['update:open']);
                                 <li>Una dichiarazione sbagliata si corregge stornando l'incasso (menu della riga, «Storna», «Registrazione
                                 sbagliata») e registrandolo di nuovo.</li>
                             </ul>
+                        </section>
+
+                        <!-- 1.13.0-beta.6, Coda 1244 (decisione 1719): il bonifico segnalato dal portale, registrato da qui. -->
+                        <section data-testid="guida-bonifico-segnalato">
+                            <h3 class="mb-2 font-bold text-slate-900 dark:text-slate-100">Un bonifico già segnalato dal portale</h3>
+                            <p>
+                                Se la persona scelta ha segnalato un bonifico dal portale e non è ancora registrato, il modulo lo dice sotto l'importo e
+                                chiede se è questo versamento:
+                            </p>
+                            <ul class="mt-2 list-disc space-y-1 pl-5">
+                                <li><strong>«Sì, è questo»</strong>: con l'incasso si chiude anche il compito della segnalazione, e nel portale la cifra da versare è aggiornata subito.</li>
+                                <li><strong>«No, è un altro versamento»</strong>: il compito resta aperto e nel portale il bonifico resta in verifica.</li>
+                            </ul>
+                            <p class="mt-2">«Sì» è già scelto quando un solo bonifico segnalato può essere quel versamento:</p>
+                            <ul class="mt-2 list-disc space-y-1 pl-5">
+                                <li>ha la stessa cifra e una data che va bene per la segnalazione;</li>
+                                <li>è del palazzo, o della gestione a parte, che stai registrando;</li>
+                                <li>nessun incasso uguale è già nei conti.</li>
+                            </ul>
+                            <p class="mt-2">
+                                In contanti, o con «Versato da» un'altra persona, niente è già scelto. Puoi registrare anche senza rispondere: il compito resta
+                                aperto.
+                            </p>
                         </section>
 
                         <!-- 1.13.0-beta.4, Coda 1092 (decisioni 1377, 1380): i versamenti nell'ordine delle loro date. -->
@@ -505,8 +529,9 @@ defineEmits(['update:open']);
                         <section>
                             <h3 class="mb-2 font-bold text-slate-900 dark:text-slate-100">Da quale conto esce il credito</h3>
                             <p>
-                                Un credito riportato da un esercizio precedente — la quota a credito di una rata che porta il
-                                riporto: la rata zero, la prima, o ogni rata con «tutte le rate» — entra nel libro giornale con
+                                Un credito riportato da un esercizio precedente — la quota a credito della rata che dice la scelta
+                                del piano per i «Crediti pregressi»: la rata 0, la prima, una rata a scelta, ogni rata con «Tutte le
+                                rate in parti uguali», o le rate una dopo l'altra con «A esaurimento» — entra nel libro giornale con
                                 l'emissione della sua rata.
                             </p>
                             <div class="mt-2 overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800">

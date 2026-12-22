@@ -228,13 +228,16 @@ defineEmits(['update:open']);
                             <p class="mb-3">
                                 Il riparto non se ne occupa — a lui basta sapere quanto è già stato versato.
                                 Ma quei soldi <strong>esistono anche fuori dal riparto</strong>, e la risposta
-                                decide se il programma deve scriverli in cassa o no. Si risponde una volta sola.
+                                decide se il programma deve scriverli in cassa o no. Si risponde una volta sola per
+                                le righe di un esercizio: quelle di un altro esercizio hanno la loro risposta.
                             </p>
                             <ul class="ml-5 list-disc space-y-2">
                                 <li>
                                     <strong>Sono ancora fermi, mai spesi.</strong> Sono su un conto del
                                     condominio e il programma non li ha ancora visti: li accredita subito sulla
-                                    cassa che scegli, come farebbe con un saldo di apertura.
+                                    cassa che scegli, come farebbe con un saldo di apertura. Se poi correggi gli
+                                    importi, la cassa segue: da € 1.863,27 a € 1.683,27 scende di € 180,00, e
+                                    azzerando le righe i soldi escono. La pagina lo dice sopra «Salva».
                                 </li>
                                 <li>
                                     <strong>Sono fermi, e già nel saldo di apertura.</strong> Sono in banca, ma
@@ -258,6 +261,11 @@ defineEmits(['update:open']);
                                     conto, la risposta è sì — e la scelta giusta è la seconda.
                                 </p>
                             </div>
+                            <p class="mt-3" data-testid="guida-cassa-diversa">
+                                Se l'elenco dice <strong>«La cassa non corrisponde»</strong>, un salvataggio fatto con una versione di
+                                prima ha lasciato la cassa con di più o con di meno. Apri la voce: l'avviso in alto dice di quanto,
+                                e «Salva» scrive la differenza.
+                            </p>
                         </section>
 
                         <section>

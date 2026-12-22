@@ -155,6 +155,21 @@ describe('I file', () => {
         expect(parte(monta(Hub, hub()), 'importazioni-a-meta').exists()).toBe(false);
     });
 
+    test('due importazioni con gli stessi primi file si distinguono: il file dei saldi e le scelte già fatte, e «Riprendi» va dove dice il server', () => {
+        const stessi = { condominio: null, file_nomi: ['elenco_unita.xls', 'anagrafica_millesimi.xls', 'riparto.xls'], file: 3, livello_corrente: null, posizione: null, ha_scritto: false };
+        const w = monta(Hub, hub({ interrotte: [
+            aMeta({ ...stessi, uuid: 'u-a', file_dei_saldi: 'riparto_ritoccato.xls' }),
+            aMeta({ ...stessi, uuid: 'u-b', file_dei_saldi: 'riparto.xls', con_scelte: true, riprendi: '/import/u-b/anteprima' }),
+            aMeta({ ...stessi, uuid: 'u-c', con_scelte: true, riprendi: '/import/u-c/anteprima' }),
+        ] }));
+        const riga = (u: string) => w.find(`[data-importazione="${u}"]`);
+        expect(parola(riga('u-a'))).toContain('3 file, saldi da «riparto_ritoccato.xls»');
+        expect(parola(riga('u-a'))).not.toContain('scelt');
+        expect(parola(riga('u-b'))).toContain('3 file, saldi da «riparto.xls» · con delle scelte già fatte');
+        expect(parola(riga('u-c'))).toContain('3 file · con delle scelte già fatte');
+        expect(['u-a', 'u-b', 'u-c'].map((u) => riga(u).find('a').attributes('href'))).toEqual(['/import/u-a/riconoscimento', '/import/u-b/anteprima', '/import/u-c/anteprima']);
+    });
+
     test('senza file il pulsante si vede ed è spento, con un file si accende e lo conta', async () => {
         const w = monta(Hub, hub());
         expect(parte(w, 'file-scelti').exists()).toBe(false);
@@ -279,8 +294,9 @@ describe('I file', () => {
         expect(parola(quale)).not.toContain('In quale condominio entrano i dati?');
         expect(quale.findAll('h2').map(parola)).toEqual(['Un condominio nuovo', 'Un condominio che hai già']);
         expect(parola(quale)).toContain('Con le stampe di Danea in Excel o il modello compilato a mano');
-        expect(parola(quale)).toContain('Con l\'export «Import/Export tramite Excel» di Danea');
-        expect(parola(quale)).toContain('lo scegli tu nella verifica. Deve avere un esercizio aperto.');
+        // Il modello compilato a mano entra anche in un condominio che c'è già (lo trova dal codice fiscale o dal nome): il blocco diceva solo l'export di Danea.
+        expect(parola(quale)).toContain('Con il modello compilato a mano: lo riconosco dal codice fiscale o dal nome.');
+        expect(parola(quale)).toContain('O con l\'export «Import/Export tramite Excel» di Danea: lì il nome non c\'è, quindi lo scegli tu nella verifica, e deve avere un esercizio aperto.');
     });
 
     test('le due rassicurazioni stanno insieme nella barra, con una sola icona', () => {

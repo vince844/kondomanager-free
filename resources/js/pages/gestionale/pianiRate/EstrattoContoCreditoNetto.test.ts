@@ -186,6 +186,27 @@ describe('con credito e debito su gestioni diverse il riquadro li dice separati'
         expect(testo(w)).not.toContain('Nessun credito attivo');
     });
 
+    test('il riporto di «Approva il 2026» non ancora in un piano (Coda 903): Conti ha € 564,02 da versare, € 308,40 dal 2026 e la rata di € 255,62; niente parole sui passaggi', () => {
+        const w = monta({ credito_da_versare: '€ 564,02', credito_da_versare_raw: 56402, credito_lordo: '€ 0,00', credito_lordo_raw: 0, credito_conguaglio: '+ € 308,40', credito_conguaglio_raw: 30840,
+            credito_conguaglio_origine: { frase: 'Saldo del 2026', nei_saldi: 'del 2027' }, credito_conguaglio_dei_passaggi: false, compensabile_rate: 0 });
+
+        expect(w.get('[data-testid="titolo-del-credito"]').text()).toBe('Da versare');
+        expect(w.get('[data-testid="credito-da-versare"]').text()).toBe('€ 564,02');
+        expect(testo(w)).toContain('Saldo del 2026: + € 308,40. Nessun credito sulle quote.');
+        expect(w.find('[data-testid="saldi-non-nel-piano"]').exists()).toBe(true);
+        expect(testo(w)).not.toContain('passaggio');
+    });
+
+    test('gli stessi soldi da un passaggio: le parole restano «Conguaglio da versare»', () => {
+        const w = monta({ credito_da_versare: '€ 308,40', credito_da_versare_raw: 30840, credito_lordo: '€ 0,00', credito_lordo_raw: 0, credito_conguaglio: '+ € 308,40', credito_conguaglio_raw: 30840,
+            credito_conguaglio_origine: { frase: 'Conguaglio del passaggio del 15/11/2026', nei_saldi: 'del 2026' }, credito_conguaglio_dei_passaggi: true, compensabile_rate: 0 });
+
+        expect(w.get('[data-testid="titolo-del-credito"]').text()).toBe('Conguaglio da versare');
+        expect(w.get('[data-testid="credito-da-versare"]').text()).toBe('€ 308,40 da versare');
+        expect(testo(w)).toContain('Conguaglio del passaggio del 15/11/2026. Nessun credito sulle quote.');
+        expect(w.find('[data-testid="saldi-non-nel-piano"]').exists()).toBe(false);
+    });
+
     test('una rata coperta: «copre 1 rata»', () => {
         const w = monta({ credito_disponibile: '€ 20,00', credito_disponibile_raw: 2000, credito_da_versare_raw: 0, credito_lordo_raw: 2000, credito_lordo: '€ 20,00', compensabile_rate: 1 });
 

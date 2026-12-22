@@ -5,30 +5,31 @@
 // @vitest-environment jsdom
 
 /**
- * La segnalazione del bonifico da «La mia posizione», con la finestra vera.
+ * La segnalazione del bonifico da «La mia posizione», con le finestre vere.
  *
  * Qui niente è sostituito tranne il telaio, Chart.js (che nel documento di prova non disegna) e il router di Inertia: la
- * pagina, le righe delle rate e la finestra della rata
- * (`EventDetailsDialog.vue`, con il suo `Dialog` della libreria, che scrive nel documento) sono quelli veri. È la prova che
- * dalla riga di una rata si arriva alla stessa finestra del riquadro «Prossime scadenze in agenda», con gli stessi passi, e
- * che la segnalazione parte per la stessa rotta con l'id del promemoria:
+ * pagina, le righe delle rate, la finestra della rata (`EventDetailsDialog.vue`) e la finestra del bonifico
+ * (`FinestraDelBonifico.vue`), con il loro `Dialog` della libreria che scrive nel documento, sono quelli veri.
  *
- *   router.post(route('user.eventi.report_payment', <id del promemoria>), {}, …)
- *   router.post(route('user.eventi.report_payment', <id del promemoria>), { intent_usa_credito: true, credito_richiesto: <centesimi> }, …)
+ * Dalla cifra unica (1.13.0-beta.6, Coda 1054, decisione 1611) il bonifico si segnala da una finestra sola, con una rotta
+ * sola, le rate scelte e la cifra che la pagina somma (il server rifà il conto):
  *
- * Le ultime prove sono guardie sui dati di prova (ogni promemoria si apre nella finestra di oggi): sono verdi anche prima
- * del codice del compito, e devono restarlo.
+ *   router.post(route('user.posizione.bonifico'), { condominio, promemoria: [<id dei promemoria>], importo: <centesimi> }, …)
+ *
+ * La finestra della rata non manda più niente: ha il collegamento «Ho fatto il bonifico» a «La mia posizione» con la rata
+ * già spuntata (`?bonifico=<id del promemoria>`), e non offre più il credito, che il server toglie dalle rate della sua
+ * gestione. Con i dati di prima, senza `bonifici`, dalla riga si apre la finestra della rata.
+ *
+ * Le ultime prove sono guardie sui dati di prova (ogni promemoria si apre nella finestra della rata): devono restare verdi.
  *
  * Cosa resta scoperto: l'aspetto (i due temi, 1280 e 390 px), che si guarda a video; ciò che il server risponde, che ha i
- * suoi test (`tests/Feature/Eventi/AgendaEPagamentoRataTest.php`).
- *
- * Compito 1 del portale: la pagina sta nel telaio del portale, e dalla riga si apre la finestra con
- * `[data-azione="ho-fatto-il-bonifico"]` (dove il bonifico si può segnalare) o `[data-azione="dettaglio"]` (altrove).
+ * suoi test (`tests/Feature/PortalePosizione/PortaleBonificoTest.php`, `tests/Feature/Portale/Beta6_113CifraUnicaCorrezioniTest.php`).
  */
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { paginaDelCaso, tuttiIPromemoriaDiProva } from '@/lib/portale/casiDiProva';
+import { bonificoDiRossi, conIBonifici, daPagareAdessoDiRossi, rataDelBonifico } from '@/lib/portale/bonificoDiProva';
 
 const post = vi.fn();
 const get = vi.fn();
@@ -75,6 +76,12 @@ async function monta(caso: string) {
 
     return montato;
 }
+async function montaPagina(pagina: ReturnType<typeof paginaDelCaso>) {
+    montato = mount(Posizione, { props: pagina as never, global: { mocks: { route: rotta } }, attachTo: document.body });
+    await aspetta();
+
+    return montato;
+}
 async function apri(rata: string) {
     const pulsante = document.body.querySelector(`[data-rata="${rata}"] [data-azione="ho-fatto-il-bonifico"], [data-rata="${rata}"] [data-azione="dettaglio"]`) as HTMLButtonElement | null;
     expect(pulsante, `la riga ${rata} non ha il pulsante che apre il promemoria`).not.toBeNull();
@@ -101,8 +108,8 @@ afterEach(() => {
     document.body.innerHTML = '';
 });
 
-describe('dalla riga di una rata alla finestra di oggi', () => {
-    test('si apre la finestra della rata, con il titolo, la cifra e il pulsante di sempre', async () => {
+describe('dalla riga di una rata alla finestra di oggi (i dati di prima, senza `bonifici`)', () => {
+    test('si apre la finestra della rata, con il titolo, la cifra e il collegamento «Ho fatto il bonifico» a «La mia posizione», non più il pulsante di invio', async () => {
         await monta('scaduto');
         expect(testo()).not.toContain('Scadenza rata 4 - Preventivo 2026/2027');
 
@@ -110,75 +117,27 @@ describe('dalla riga di una rata alla finestra di oggi', () => {
 
         expect(testo()).toContain('Scadenza rata 4 - Preventivo 2026/2027');
         expect(testo()).toMatch(/Totale da versare\s*€ 300,00/);
-        expect(pulsante("Ho pagato l'intera rata tramite bonifico")!.disabled).toBe(false);
-    });
-
-    test('il pulsante della finestra manda la segnalazione alla rotta di oggi, con l\'id del promemoria', async () => {
-        await monta('scaduto');
-        await apri('4-21');
-
-        pulsante("Ho pagato l'intera rata tramite bonifico")!.click();
-        await flushPromises();
-
-        expect(post).toHaveBeenCalledTimes(1);
-        expect(ultimaChiamata()[0]).toBe('/user.eventi.report_payment/990204');
-        expect(ultimaChiamata()[1]).toEqual({});
-    });
-
-    test('lo stesso da «Da pagare adesso» (tappa 14): la stessa finestra, la stessa rotta, lo stesso id', async () => {
-        await monta('scaduto');
-        const dalRiquadro = document.body.querySelector('[data-riquadro="da-pagare-adesso"] [data-da-pagare="rata-4"] [data-azione="ho-fatto-il-bonifico"]') as HTMLButtonElement | null;
-        expect(dalRiquadro).not.toBeNull();
-
-        dalRiquadro!.click();
-        await aspetta();
-        expect(testo()).toContain('Scadenza rata 4 - Preventivo 2026/2027');
-
-        pulsante("Ho pagato l'intera rata tramite bonifico")!.click();
-        await flushPromises();
-
-        expect(post).toHaveBeenCalledTimes(1);
-        expect(ultimaChiamata()[0]).toBe('/user.eventi.report_payment/990204');
-    });
-
-    test('riuscita la segnalazione, la finestra si chiude', async () => {
-        await monta('scaduto');
-        await apri('4-21');
-        pulsante("Ho pagato l'intera rata tramite bonifico")!.click();
-        await flushPromises();
-
-        ultimaChiamata()[2].onSuccess();
-        await aspetta();
-
         expect(pulsante("Ho pagato l'intera rata tramite bonifico")).toBeUndefined();
-        expect(testo()).not.toContain('Totale da versare');
+        const collegamento = document.body.querySelector('a[data-azione="ho-fatto-il-bonifico"]');
+        expect(collegamento?.textContent?.trim()).toBe('portale.rate.segnala');
+        expect(collegamento?.getAttribute('href')).toBe('/user.posizione');
     });
 
-    test('se il server rifiuta, il rifiuto si legge nella finestra, che resta aperta', async () => {
-        const rifiuto = 'Su questa rata non resta niente da versare. Non devi fare altro.';
+    test('la finestra della rata non manda niente al server', async () => {
         await monta('scaduto');
         await apri('4-21');
-        pulsante("Ho pagato l'intera rata tramite bonifico")!.click();
-        await flushPromises();
-
-        ultimaChiamata()[2].onError({ evento: rifiuto });
         await aspetta();
 
-        expect(testo()).toContain(rifiuto);
-        expect(pulsante("Ho pagato l'intera rata tramite bonifico")!.disabled).toBe(true);
+        expect(post).not.toHaveBeenCalled();
     });
 
-    test('con un credito a inizio gestione la finestra offre di usarlo, e manda quanto credito si chiede', async () => {
+    test('con un credito a inizio gestione la finestra non offre più di usarlo: lo toglie il server dalle rate della gestione', async () => {
         await monta('in_regola');
         await apri('4-11');
 
-        expect(testo()).toContain('Il tuo Salvadanaio');
+        expect(testo()).not.toContain('Il tuo Salvadanaio');
         expect(testo()).toMatch(/Totale da versare\s*€ 245,00/);
-        pulsante('Ho pagato la differenza')!.click();
-        await flushPromises();
-
-        expect(ultimaChiamata()[0]).toBe('/user.eventi.report_payment/990104');
-        expect(ultimaChiamata()[1]).toEqual({ intent_usa_credito: true, credito_richiesto: 6000 });
+        expect(pulsante('Ho pagato la differenza')).toBeUndefined();
     });
 
     test('la rata comune apre una sola finestra con il totale e il dettaglio per unità', async () => {
@@ -192,18 +151,77 @@ describe('dalla riga di una rata alla finestra di oggi', () => {
     });
 });
 
+describe('dalla cifra e dalla riga alla finestra del bonifico, quella vera', () => {
+    const rata4 = rataDelBonifico({ chiave: 990204, rata_id: 4, titolo: 'Rata 4 · Preventivo 2026/2027', nome: 'Rata 4', gestione: 'Preventivo 2026/2027', residuo: 30000, da_versare: 30000, scaduta: true, unita: [{ nome: 'Int. 8', residuo: 30000 }], interni: ['8'], sigla: '4' });
+    const rata5 = rataDelBonifico({ chiave: 990205, rata_id: 5, titolo: 'Rata 5 · Preventivo 2026/2027', nome: 'Rata 5', gestione: 'Preventivo 2026/2027', scadenza: '2027-03-31', residuo: 10000, da_versare: 10000, unita: [{ nome: 'Int. 8', residuo: 10000 }], interni: ['8'], sigla: '5', nella_finestra: false, di_serie: false });
+    const pagina = () => {
+        const p = paginaDelCaso('scaduto');
+        p.posizione!.da_pagare_adesso = daPagareAdessoDiRossi();
+
+        return conIBonifici(p, [bonificoDiRossi({
+            cifra: 30000, numero_rate: 1, entro: null,
+            causale: { nome: 'Anna Bianchi', interni: ['8'], sigle_di_serie: ['4'], testo: 'Anna Bianchi, int. 8, rata 4' },
+            rate: [rata4, rata5],
+        })]);
+    };
+    const invia = () => document.body.querySelector('[data-azione="invia"]') as HTMLButtonElement;
+
+    test('dalla cifra: la finestra ha la rata di serie spuntata, e «Ho fatto il bonifico» manda `promemoria` e `importo` alla rotta nuova', async () => {
+        await montaPagina(pagina());
+        (document.body.querySelector('[data-riquadro="da-pagare-adesso"] [data-campo="cifra"] [data-azione="ho-fatto-il-bonifico"]') as HTMLButtonElement).click();
+        await aspetta();
+
+        expect(testo()).toContain('Rata 4 · Preventivo 2026/2027');
+        invia().click();
+        await flushPromises();
+
+        expect(post).toHaveBeenCalledTimes(1);
+        expect(ultimaChiamata()[0]).toBe('/user.posizione.bonifico');
+        expect(ultimaChiamata()[1]).toEqual({ condominio: pagina().scelto, promemoria: [990204], importo: 30000 });
+    });
+
+    test('dalla riga della rata 5: la finestra ha quella rata sola, e parte quella sola', async () => {
+        const p = pagina();
+        p.posizione!.unita[0].rate.find((r) => r.id === '5-21')!.promemoria = { ...p.posizione!.unita[0].rate.find((r) => r.id === '4-21')!.promemoria!, id: 990205 } as never;
+        p.posizione!.unita[0].rate.find((r) => r.id === '5-21')!.segnalabile = true;
+        await montaPagina(p);
+        (document.body.querySelector('[data-riga="rate"] [data-rata="5-21"] [data-azione="ho-fatto-il-bonifico"]') as HTMLButtonElement).click();
+        await aspetta();
+        invia().click();
+        await flushPromises();
+
+        expect(ultimaChiamata()[1]).toEqual({ condominio: p.scelto, promemoria: [990205], importo: 10000 });
+    });
+
+    test('riuscita la segnalazione, la finestra si chiude; se il server rifiuta, il rifiuto si legge e la finestra resta aperta', async () => {
+        await montaPagina(pagina());
+        (document.body.querySelector('[data-riquadro="da-pagare-adesso"] [data-campo="cifra"] [data-azione="ho-fatto-il-bonifico"]') as HTMLButtonElement).click();
+        await aspetta();
+        invia().click();
+        await flushPromises();
+
+        ultimaChiamata()[2].onError({ bonifico: 'Su questa rata non resta niente da versare.' });
+        await aspetta();
+        expect(testo()).toContain('Su questa rata non resta niente da versare.');
+        expect(invia()).not.toBeNull();
+
+        invia().click();
+        await flushPromises();
+        ultimaChiamata()[2].onSuccess();
+        await aspetta();
+        expect(document.body.querySelector('[data-azione="invia"]')).toBeNull();
+    });
+});
+
 describe('la rata di Mario, con il promemoria salvato da una versione precedente', () => {
-    test('dalla riga si apre la finestra di oggi, e la segnalazione parte con l\'id del promemoria', async () => {
+    test('dalla riga si apre la finestra di oggi, con il collegamento a «La mia posizione»', async () => {
         await monta('con_assemblea');
         await apri('o4-61');
 
         expect(testo()).toContain('Scadenza rata 4 - Preventivo 2026');
         expect(testo()).toMatch(/Totale da versare\s*€ 312,00/);
-        pulsante("Ho pagato l'intera rata tramite bonifico")!.click();
-        await flushPromises();
-
-        expect(ultimaChiamata()[0]).toBe('/user.eventi.report_payment/990604');
-        expect(ultimaChiamata()[1]).toEqual({});
+        expect(document.body.querySelector('a[data-azione="ho-fatto-il-bonifico"]')?.getAttribute('href')).toBe('/user.posizione');
+        expect(post).not.toHaveBeenCalled();
     });
 
     test('una rata del tetto non ancora richiesta apre il suo dettaglio, senza un pulsante di invio', async () => {
@@ -233,16 +251,14 @@ describe('le rate che non si possono segnalare', () => {
         expect(pulsantiDiInvio()).toHaveLength(0);
     });
 
-    test('una segnalazione non accolta: la finestra dice il motivo e lascia segnalare di nuovo', async () => {
+    test('una segnalazione non accolta: la finestra dice il motivo e porta a segnalare di nuovo', async () => {
         await monta('scaduto');
         await apri('3-21');
 
         expect(testo()).toContain('portale.rate.segnalazione_da_rivedere');
         expect(testo()).toContain("Il bonifico non risulta sul conto del condominio: controlla l'IBAN e la data.");
-        pulsante('portale.rate.invia_di_nuovo')!.click();
-        await flushPromises();
-
-        expect(ultimaChiamata()[0]).toBe('/user.eventi.report_payment/990203');
+        expect(document.body.querySelector('a[data-azione="ho-fatto-il-bonifico"]')?.textContent?.trim()).toBe('portale.rate.invia_di_nuovo');
+        expect(post).not.toHaveBeenCalled();
     });
 
     test('una rata pagata: la finestra dice che è saldata', async () => {

@@ -35,7 +35,8 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 <p class="sotto">{{ $pr['da']['anno'] }} al {{ $daQuando }} · {{ $pr['a']['anno'] }} al {{ $aQuando }} · Stampato il {{ $stampato->format('d/m/Y') }} alle {{ $stampato->format('H:i') }}</p>
 <p class="testo">Il {{ $daQuando }} letto dal {{ $pr['da']['anno'] }}, il {{ $aQuando }} letto dal {{ $pr['a']['anno'] }}. Le cifre di questo momento. Se un numero non torna, l'errore è in una registrazione datata in un anno e scritta nell'altro, o in un conguaglio.</p>
 
-@include('pdf.gestionale._prospetto_chiusura_apertura', ['prospetto' => $pr])
+{{-- Coda 1116: le righe dei condòmini scelte nel menu «Stampa» (`$sceltaDelleRighe`); i totali restano di tutti. Il riepilogo della chiusura non la passa: resta intero. --}}
+@include('pdf.gestionale._prospetto_chiusura_apertura', ['prospetto' => $pr, 'soloRighe' => $sceltaDelleRighe ?? 'tutti'])
 
 </body>
 </html>

@@ -50,7 +50,9 @@ final class EstrattoContoDellaPersona
      *
      * Con `$conLePartiDelloStudio` falso è la stampa che il condòmino scarica dal portale (decisione 1498): le sole righe a suo nome, senza la nota di
      * chi risponde in solido e senza i versamenti fatti per conto di altri, che portano i nomi di altre persone. Le lettere, il rimborso, le casse e gli
-     * accordi di rientro stanno nella pagina dello studio, non in questa stampa.
+     * accordi di rientro stanno nella pagina dello studio, non in questa stampa. Fuori anche le rate emesse «senza avvisi» e non ancora pubblicate, che nel
+     * portale non si vedono (Coda 1218, decisione 1665): contano come non ancora emesse, e un versamento già registrato su di loro resta, con la sua riga
+     * «di cui € 427,25 versati su una rata non ancora emessa».
      */
     public function pdf(Condominio $condominio, Esercizio $esercizio, Anagrafica $anagrafica, bool $conLePartiDelloStudio = true): string
     {
@@ -58,7 +60,8 @@ final class EstrattoContoDellaPersona
             $q->where('condominio_id', $condominio->id);
         }]);
 
-        [$timeline, $stats, $saldoInizialeCents] = $this->ledger($condominio, $esercizio, $anagrafica);
+        $rateNascoste = $conLePartiDelloStudio ? [] : EventiRataCondomino::nascosteA((int) $anagrafica->id, (int) $condominio->id);
+        [$timeline, $stats, $saldoInizialeCents] = $this->calcolo($condominio, $esercizio, $anagrafica, null, $rateNascoste);
 
         $data = [
             'condominio'         => $condominio,
@@ -146,10 +149,7 @@ final class EstrattoContoDellaPersona
     private function saldoIniziale(Condominio $condominio, Esercizio $esercizio, Anagrafica $anagrafica): int
     {
         $piani = $this->pianiDellaPagina($condominio, $esercizio, $anagrafica);
-        $quote = $piani->isEmpty() ? collect() : RataQuote::where('anagrafica_id', $anagrafica->id)
-            ->whereHas('rata', fn ($r) => $r->whereIn('piano_rate_id', $piani->pluck('id')))
-            ->with('rata:id,piano_rate_id,numero_rata')
-            ->get();
+        $quote = $this->quoteDeiPiani($piani, $anagrafica);
 
         $riportoNelleQuote = (int) $quote->sum(function (RataQuote $q) {
             if (! $q->componenti()['dettaglio']) {
@@ -161,19 +161,53 @@ final class EstrattoContoDellaPersona
             return (int) (array_key_exists('saldo_usato', $importi) ? $importi['saldo_usato'] : $q->componenti()['riporto']);
         });
 
+        return (int) $this->liberiFra($condominio, $esercizio, $anagrafica, $piani, $quote)->sum('saldo_iniziale') + $riportoNelleQuote;
+    }
+
+    /**
+     * I saldi della persona in un esercizio che nessun piano rate ha preso (Coda 903): i pregressi non applicati, il riporto di «Approva il …», i conguagli dei
+     * passaggi. È la parte «libera» del saldo iniziale di quell'esercizio, senza quelli della 1.7.x e della 1.8.x che un piano ha preso senza scriverlo. La legge
+     * anche la scheda del credito ({@see CreditoService::saldiNonInUnPiano()}), così la scheda e il saldo contano le stesse righe.
+     *
+     * @return \Illuminate\Support\Collection<int, Saldo>
+     */
+    public function saldiLiberi(Condominio $condominio, Esercizio $esercizio, Anagrafica $anagrafica): \Illuminate\Support\Collection
+    {
+        $piani = $this->pianiDellaPagina($condominio, $esercizio, $anagrafica);
+
+        return $this->liberiFra($condominio, $esercizio, $anagrafica, $piani, $this->quoteDeiPiani($piani, $anagrafica));
+    }
+
+    /**
+     * @param \Illuminate\Support\Collection<int, PianoRate> $piani
+     * @return \Illuminate\Support\Collection<int, RataQuote>
+     */
+    private function quoteDeiPiani(\Illuminate\Support\Collection $piani, Anagrafica $anagrafica): \Illuminate\Support\Collection
+    {
+        return $piani->isEmpty() ? collect() : RataQuote::where('anagrafica_id', $anagrafica->id)
+            ->whereHas('rata', fn ($r) => $r->whereIn('piano_rate_id', $piani->pluck('id')))
+            ->with('rata:id,piano_rate_id,numero_rata')
+            ->get();
+    }
+
+    /**
+     * @param \Illuminate\Support\Collection<int, PianoRate> $piani
+     * @param \Illuminate\Support\Collection<int, RataQuote> $quote
+     * @return \Illuminate\Support\Collection<int, Saldo>
+     */
+    private function liberiFra(Condominio $condominio, Esercizio $esercizio, Anagrafica $anagrafica, \Illuminate\Support\Collection $piani, \Illuminate\Support\Collection $quote): \Illuminate\Support\Collection
+    {
         $nate = $piani->isEmpty() ? collect() : \Illuminate\Support\Facades\DB::table('rate_quote')->join('rate', 'rate.id', '=', 'rate_quote.rata_id')
             ->whereIn('rate.piano_rate_id', $piani->pluck('id'))
             ->groupBy('rate.piano_rate_id')->selectRaw('rate.piano_rate_id, MIN(rate_quote.created_at) as nate')->pluck('nate', 'piano_rate_id');
 
-        $liberi = $anagrafica->saldi()
+        return $anagrafica->saldi()
             ->where('condominio_id', $condominio->id)
             ->where('esercizio_id', $esercizio->id)
             ->where('is_applicato', false)
             ->get()
             ->reject(fn (Saldo $saldo) => $this->saldoGiaNelleQuote($saldo, $piani, $nate, $quote, (int) $esercizio->id))
-            ->sum('saldo_iniziale');
-
-        return (int) $liberi + $riportoNelleQuote;
+            ->values();
     }
 
     /**
@@ -350,12 +384,18 @@ final class EstrattoContoDellaPersona
      * degli esercizi prima di `$esercizio` stanno in testa, prima dei suoi: il saldo dopo l'ultimo di loro è l'apertura del blocco ({@see perEsercizi()}).
      * Ogni riga porta allora il suo esercizio (`esercizio_id`), e le rate di un esercizio chiuso hanno lo stato della sua fine ({@see statiAllaFine()}).
      *
+     * Con `$rateNascoste` è l'estratto del condòmino: le righe d'emissione di quelle rate non ci sono ({@see pdf()}).
+     *
      * @param array<int, int>|null $dentro
+     * @param array<int, true> $rateNascoste
      */
-    private function calcolo(Condominio $condominio, Esercizio $esercizio, Anagrafica $anagrafica, ?array $dentro): array
+    private function calcolo(Condominio $condominio, Esercizio $esercizio, Anagrafica $anagrafica, ?array $dentro, array $rateNascoste = []): array
     {
         // Calcolo Saldo Iniziale (Crediti/Debiti portati dall'anno precedente): vedi saldoIniziale()
         $saldoInizialeCents = $this->saldoIniziale($condominio, $esercizio, $anagrafica);
+        // Nell'estratto del condòmino il conguaglio di un passaggio che paga le rate nascoste esce con loro: altrimenti direbbe un credito che non c'è.
+        $saldoInizialeCents += (int) array_sum(array_column(array_filter(app(CreditoService::class)->conguaglioSulleNascoste((int) $condominio->id, (int) $anagrafica->id, $rateNascoste),
+            fn (array $x) => $x['esercizio_id'] === (int) $esercizio->id), 'importo'));
 
         // I piani le cui righe pesano la sola spesa, con il riporto nel saldo iniziale (rilievi K1 e K5): vedi pianiDellaPagina().
         $pianiPagina = $this->pianiDellaPagina($condominio, $esercizio, $anagrafica)->pluck('id')->map(fn ($id) => (int) $id)->all();
@@ -364,7 +404,8 @@ final class EstrattoContoDellaPersona
             ->with(['scrittura.gestione', 'scrittura.padre:id,tipo_movimento,stato,data_competenza', 'rata.pianoRate.gestione', 'immobile', 'contoContabile:id,ruolo'])
             ->orderBy('created_at', 'asc') 
             ->orderBy('id', 'asc')
-            ->get();
+            ->get()
+            ->reject(fn ($riga) => isset($rateNascoste[(int) $riga->rata_id]) && self::tipoDi($riga) === 'emissione_rata')->values();
 
         // --- STEP 1: PRE-CARICAMENTO QUOTE (singola query per prevenire N+1) ---
         // Anche le righe in AVERE dell'emissione: il credito riportato di una quota a credito (decisione 71), che si riconosce
@@ -524,7 +565,7 @@ final class EstrattoContoDellaPersona
         $runningBalance = $saldoInizialeCents;
         $timeline = $this->righeDelLibro($movimenti, $runningBalance, $dentro !== null);
 
-        return [$timeline, $this->statistiche($condominio, $anagrafica, $timeline, $runningBalance, $saldoInizialeCents, $pianiPagina), $saldoInizialeCents];
+        return [$timeline, $this->statistiche($condominio, $anagrafica, $timeline, $runningBalance, $saldoInizialeCents, $pianiPagina, $rateNascoste), $saldoInizialeCents];
     }
 
     /**
@@ -626,7 +667,7 @@ final class EstrattoContoDellaPersona
             $righe[] = (object) [
                 'id' => 'riporto-' . $q->chiusura_id . '-' . $q->rata_id . '-' . ($q->immobile_id ?? 0),
                 'tipo_riga' => $centesimi > 0 ? 'dare' : 'avere', 'importo' => abs($centesimi), 'rata' => $rata, 'immobile' => $q->immobile_id === null ? null : $unita->get($q->immobile_id),
-                'scrittura_id' => null, 'note' => null, 'delRiporto' => true,
+                'scrittura_id' => null, 'note' => null, 'delRiporto' => true, 'esercizioDelRiporto' => $chiusure->get($q->chiusura_id)?->esercizio_id,
                 'quotaPura' => abs($centesimi), 'saldoUsato' => 0, 'totaleRichiesto' => abs($centesimi), 'quotaRecord' => null, 'importoNelLedger' => null,
                 'scrittura' => (object) [
                     'id' => null, 'tipo_movimento' => 'riporto_chiusura', 'stato' => 'registrata', 'causale' => $causale, 'numero_protocollo' => null, 'padre' => null,
@@ -982,7 +1023,10 @@ final class EstrattoContoDellaPersona
                 'gestione_detta'  => \App\Services\Subentro\FrasiObbligati::gestione($riga->scrittura->gestione?->nome),
                 // La rettifica di uno storno (la scrittura madre è annullata): fuori dai totali, come la madre (decisione 75.5).
                 'storna_annullata' => $tipoMovimento === 'rettifica' && $riga->scrittura->padre?->stato === 'annullata',
-            ];
+            ]
+            // Coda 1115: la riga del riporto dice l'esercizio approvato da cui viene (un numero, non un indirizzo): l'indirizzo lo aggiunge solo la pagina
+            // dello studio (`DaDoveVieneIlRiporto::nelleRighe`), mai il portale né le stampe.
+            + (($riga->delRiporto ?? false) && ($riga->esercizioDelRiporto ?? null) !== null ? ['riporto_esercizio_id' => (int) $riga->esercizioDelRiporto] : []);
         });
     }
 
@@ -991,7 +1035,8 @@ final class EstrattoContoDellaPersona
      *
      * @param list<int> $pianiPagina
      */
-    private function statistiche(Condominio $condominio, Anagrafica $anagrafica, \Illuminate\Support\Collection $timeline, int $runningBalance, int $saldoInizialeCents, array $pianiPagina): array
+    private function statistiche(Condominio $condominio, Anagrafica $anagrafica, \Illuminate\Support\Collection $timeline, int $runningBalance, int $saldoInizialeCents, array $pianiPagina,
+        array $rateNascoste = []): array
     {
         // Credito disponibile (saldo iniziale a credito, entrate dell'anno, strapagamenti), non
         // riusa $quoteMap perché quella contiene solo le quote delle rate che hanno
@@ -1007,8 +1052,8 @@ final class EstrattoContoDellaPersona
         // posizione del condòmino non si interrompe al 31 dicembre — ma va saputo. Vale anche
         // per il PDF: `estratto_conto_anagrafica.blade.php` stampa `credito_disponibile` e
         // `compensabile_frase` (verificato l'11/10/2026; il 06/08 non le stampava ancora).
-        $credito = app(CreditoService::class)->nettoDellaPersona($condominio->id, $anagrafica->id);
-        [$versatoSuBozze, $rateInBozza] = $this->versatoSuRateNonEmesse($condominio, $anagrafica, $pianiPagina);
+        $credito = app(CreditoService::class)->nettoDellaPersona($condominio->id, $anagrafica->id, $rateNascoste);
+        [$versatoSuBozze, $rateInBozza] = $this->versatoSuRateNonEmesse($condominio, $anagrafica, $pianiPagina, $rateNascoste);
 
         // COMPILAZIONE STATISTICHE CENTESIMALI FINALI
         // Decisione 75.5 (1.11.0-beta.49): una scrittura stornata e la sua rettifica restano nell'elenco — spiegano il saldo riga
@@ -1041,11 +1086,15 @@ final class EstrattoContoDellaPersona
             'compensabile_rata_id'    => $credito['compensabile']['rate_coperte'][0]['rata_id'] ?? null,
             // Quante rate quel credito copre: «copre 3 rate» nella riga breve della scheda.
             'compensabile_rate'       => count($credito['compensabile']['rate_coperte']),
-            // Quanto del netto viene dal conguaglio di un passaggio non ancora assorbito da un piano, con il segno dei saldi: la scheda lo dice
-            // in una riga («compreso il conguaglio del passaggio: − € 90,14»).
+            // Quanto del netto viene dai saldi non ancora in un piano rate, con il segno dei saldi: il conguaglio di un passaggio («compreso il conguaglio del
+            // passaggio: − € 90,14») e, dalla Coda 903, il riporto di «Approva il …» e i saldi scritti a mano. `dei_passaggi` è vero se sono tutti di passaggi:
+            // le parole della scheda cambiano.
             'credito_conguaglio_raw'  => (int) $credito['conguaglio_cents'],
             'credito_conguaglio_origine' => $credito['conguaglio_origine'] ?? null,
+            'credito_conguaglio_dei_passaggi' => (bool) $credito['conguaglio_dei_passaggi'],
             'credito_conguaglio'      => $credito['conguaglio_cents'] === 0 ? null : ($credito['conguaglio_cents'] < 0 ? '− ' : '+ ') . MoneyHelper::format(abs((int) $credito['conguaglio_cents'])),
+            // Nell'estratto del condòmino, la parte del conguaglio che paga le rate non ancora pubblicate, già tolta dal credito e dal saldo.
+            'credito_conguaglio_non_emesse' => $credito['conguaglio_sulle_nascoste_cents'] === 0 ? null : MoneyHelper::format($credito['conguaglio_sulle_nascoste_cents']),
             // Il versato su una rata ancora in bozza: il saldo lo conta, la rata no (una bozza non pesa finché non è emessa). Sotto il saldo
             // finale, in pagina e nel PDF, la riga che lo dice.
             'versato_su_bozze_raw'    => $versatoSuBozze,
@@ -1396,7 +1445,7 @@ final class EstrattoContoDellaPersona
         $perPiano = [];
         foreach ($inRata as $r) {
             $perPiano[$r['piano_id']] ??= ['piano' => $r['piano'], 'gestione' => $r['gestione'], 'numeri' => []];
-            $perPiano[$r['piano_id']]['numeri'][] = $r['numero'] === 0 ? '«Saldi Iniziali»' : (string) $r['numero'];
+            $perPiano[$r['piano_id']]['numeri'][] = $r['numero'] === 0 ? '«Saldi iniziali»' : (string) $r['numero'];
         }
         $gestioni = array_map(fn (array $p) => (string) $p['gestione'], $perPiano);
         $perGestione = ! in_array('', $gestioni, true) && count(array_unique($gestioni)) === count($gestioni);
@@ -1475,18 +1524,20 @@ final class EstrattoContoDellaPersona
      * debito della quota è già nel saldo iniziale, e il versamento lo copre prima; per un altro piano conta tutto, fino all'importo della quota.
      *
      * @param list<int> $pianiPagina
+     * @param array<int, true> $rateNascoste nell'estratto del condòmino contano come non ancora emesse
      * @return array{0: int, 1: int} [centesimi, numero delle rate]
      */
-    private function versatoSuRateNonEmesse(Condominio $condominio, Anagrafica $anagrafica, array $pianiPagina): array
+    private function versatoSuRateNonEmesse(Condominio $condominio, Anagrafica $anagrafica, array $pianiPagina, array $rateNascoste = []): array
     {
         $perRata = [];
         RataQuote::where('anagrafica_id', $anagrafica->id)
-            ->whereNull('scrittura_contabile_id')
+            ->where(fn ($q) => $q->where(fn ($b) => $b->whereNull('scrittura_contabile_id')->whereHas('rata', fn ($r) => $r->where('stato', 'bozza')))
+                ->orWhereIn('rata_id', array_keys($rateNascoste)))
             ->where('importo', '>', 0)
             ->where('importo_pagato', '>', 0)
             // Una quota portata nel nuovo esercizio non è «versata su una rata non emessa»: ciò che resta è nel saldo del nuovo (1.13.0-beta.3).
             ->whereNull('chiusura_id')
-            ->whereHas('rata', fn ($r) => $r->where('stato', 'bozza')->whereHas('pianoRate', fn ($p) => $p->where('condominio_id', $condominio->id)))
+            ->whereHas('rata.pianoRate', fn ($p) => $p->where('condominio_id', $condominio->id))
             ->with('rata:id,piano_rate_id')
             ->get()
             ->each(function (RataQuote $q) use (&$perRata, $pianiPagina) {

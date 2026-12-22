@@ -166,9 +166,12 @@ test('la pagina ha le prop di PaginaAgenda: gennaio e febbraio, marzo dietro «M
         'id' => 'ev-' . $pulizia->id, 'tipo' => 'condominio', 'giorno' => '2027-01-14', 'mese' => '2027-01', 'giorno_numero' => '14', 'mese_corto' => 'GEN',
         'settimana' => 'gio', 'titolo' => 'Pulizia delle scale',
         'dettaglio' => 'dalle 9 alle 12 · Si puliscono le scale e il cortile: si prega di non lasciare…',
-        'importo' => null, 'stato_rata' => null, 'href' => null, 'azione' => null, 'promemoria' => null, 'segnalabile' => false,
+        // Tappa 5, rilievo V1: `richiesta_del_credito` (la segnalazione era la richiesta «Usa il credito»), falso per una data.
+        'importo' => null, 'stato_rata' => null, 'richiesta_del_credito' => false, 'href' => null, 'azione' => null, 'promemoria' => null, 'segnalabile' => false,
         // Decisione 1538: `coperta` (la rata coperta dal credito) c'è in ogni voce della pagina, falso per una data.
         'coperta' => false,
+        // Tappa 5, rilievo V3: `paga_il_credito` (il credito paga tutta la rata adesso), falso per una data.
+        'paga_il_credito' => false,
         // Tappa 14: l'orario per il piede, la descrizione intera (la scheda la taglia), il `.ics` della sola voce.
         'orario' => 'dalle 9 alle 12',
         'descrizione' => 'Si puliscono le scale e il cortile: si prega di non lasciare le biciclette sui pianerottoli.',

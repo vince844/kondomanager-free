@@ -69,7 +69,7 @@ it('S02 — nel 2026 terminato il saldo preso dal piano «Preventivo 2026» si c
 it('S02 — nel 2026 bloccato o approvato il saldo non si corregge e non si elimina', function (string $stato) {
     [$s, , $saldo] = b2scScenario($this, $stato);
     $frase = fn (string $verbo) => 'Il saldo è nell\'esercizio «Esercizio 2026», ' . $stato . ', che non cambia più: non si ' . $verbo
-        . '. Una differenza si registra dal Wallet dell\'esercizio in corso.';
+        . '. Una differenza si registra in «Saldi iniziali», nell\'esercizio in corso.';
 
     b2scCorreggi($this, $s, $saldo, 23000)->assertSessionHasErrors(['saldo' => $frase('modifica')]);
     $this->actingAs($s->admin)->from('/saldi')->delete(route('admin.gestionale.saldi.destroy', [$s->c, $saldo]))->assertSessionHasErrors(['saldo' => $frase('elimina')]);

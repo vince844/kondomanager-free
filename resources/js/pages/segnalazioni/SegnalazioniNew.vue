@@ -41,6 +41,8 @@ const props = defineProps<{
     };
     /** Da «Azioni» della dashboard dello studio (decisione 1469): il condominio scelto in alto, già controllato dal server. */
     condominio_gia_scelto?: number | null;
+    /** «Dove» (Coda 1179): le otto parti del palazzo con le parole dello studio, dal server. */
+    dove_opzioni?: OpzioneFiltroSelect[];
 }>();
 
 const { generateRoute, hasPermission } = usePermission();
@@ -56,6 +58,8 @@ const form = useForm({
     stato: 'aperta',
     assigned_to: null as number | null,
     condominio_id: (props.condominio_gia_scelto ?? '') as string | number,
+    dove: null as string | null,
+    dove_altro: '',
     can_comment: true as boolean,
     commenti_moderati: Boolean(props.commenti_segnalazioni_moderati_di_serie),
     is_featured: false as boolean,
@@ -125,6 +129,14 @@ const erroreAllegati = computed(() => {
     }
     return undefined;
 });
+
+function cambiaDove(valore: string | null): void {
+    form.dove = valore;
+    if (valore !== 'altro') {
+        form.dove_altro = '';
+    }
+    form.clearErrors('dove');
+}
 
 function cambiaCondominio(valore: string | null): void {
     form.condominio_id = valore ? Number(valore) : '';
@@ -312,6 +324,49 @@ const submit = () => {
                                         @update:model-value="cambiaCondominio"
                                     />
                                     <InputError :message="form.errors.condominio_id" />
+                                </div>
+
+                                <div class="space-y-1.5">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <label for="dove" class="text-xs font-semibold text-foreground">
+                                            Dove
+                                        </label>
+                                        <span class="text-xs text-muted-foreground">Facoltativo</span>
+                                    </div>
+                                    <MenuFiltroSelect
+                                        id="dove"
+                                        :model-value="form.dove"
+                                        :options="props.dove_opzioni ?? []"
+                                        placeholder="Nessuna parte del palazzo"
+                                        :searchable="false"
+                                        clearable
+                                        :errore="Boolean(form.errors.dove)"
+                                        @update:model-value="cambiaDove"
+                                    />
+                                    <p class="text-xs leading-relaxed text-muted-foreground">
+                                        La parte del palazzo dove si vede il problema. Nel portale la sceglie chi la manda.
+                                    </p>
+                                    <InputError :message="form.errors.dove" />
+
+                                    <!-- Solo con «Altro» (decisione 1601): il posto a parole, facoltativo, al massimo 60 caratteri -->
+                                    <div v-if="form.dove === 'altro'" data-dove-altro class="space-y-1.5 pt-1">
+                                        <div class="flex items-center justify-between gap-2">
+                                            <label for="dove_altro" class="text-xs font-semibold text-foreground">
+                                                Dove, a parole
+                                            </label>
+                                            <span class="text-xs text-muted-foreground">Facoltativo</span>
+                                        </div>
+                                        <input
+                                            id="dove_altro"
+                                            v-model="form.dove_altro"
+                                            type="text"
+                                            maxlength="60"
+                                            placeholder="Per esempio: locale caldaia"
+                                            class="h-9 w-full rounded-lg border border-border bg-card px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground focus:border-foreground focus:outline-none"
+                                            @input="form.clearErrors('dove_altro')"
+                                        />
+                                        <InputError :message="form.errors.dove_altro" />
+                                    </div>
                                 </div>
 
                                 <div class="space-y-1.5">

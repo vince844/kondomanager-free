@@ -229,15 +229,15 @@ it('Coda 354 (avviso di «Annulla il conguaglio») — la rivendita con due voci
         ->and(sl53Errori(sl53Posta($this, $s, 'Carlo', 1529, (int) $rivendita->id)))->toBe([]);
 
     $avvisi = fds50Storico($s, $s['fine'])['conguaglio']['avvisi'];
-    $fatti = 'I saldi del Wallet legati alla vendita del 1 dicembre 2026 sommano oggi € 15,29 a credito di Bruno e € 15,29 a debito di Carlo; la parte della sua fermata è € 0,00. '
-        . 'L\'annullamento del conguaglio non li cambia: correggi dal Wallet i saldi che si modificano.';
+    $fatti = 'I saldi legati alla vendita del 1 dicembre 2026 sommano oggi € 15,29 a credito di Bruno e € 15,29 a debito di Carlo; la parte della sua fermata è € 0,00. '
+        . 'L\'annullamento del conguaglio non li cambia: correggi in «Saldi iniziali» i saldi che si modificano.';
     // Era: gli stessi fatti sotto tutte e due le voci, anche sotto quella di Zeno, che il Wallet non ce l'ha.
     expect($avvisi)->toHaveCount(3)
         ->and($avvisi[1])->toBe('La vendita del 1 dicembre 2026 si è fermata su questo conguaglio: € 15,29 dei giorni dal 1 dicembre 2026 sono rimasti a carico di Bruno sulla gestione Ordinaria 2026, da regolare a mano con Carlo. '
             . 'Annullato il conguaglio, quella fermata non vale più. ' . $fatti)
         ->and($avvisi[2])->toBe('La vendita del 1 dicembre 2026 si è fermata su questo conguaglio: € 15,29 dei giorni dal 1 dicembre 2026 sono rimasti a carico di Zeno, o di Bruno se la fermata dell\'estinzione dell\'usufrutto '
             . 'del 1 ottobre 2026 era già stata regolata, sulla gestione Ordinaria 2026, da regolare a mano con Carlo. Annullato il conguaglio, quella fermata non vale più: se le parti l\'hanno regolata fra loro, quell\'accordo va rivisto.')
-        ->and(substr_count(implode(' ', $avvisi), 'I saldi del Wallet legati alla vendita del 1 dicembre 2026 sommano'))->toBe(1);
+        ->and(substr_count(implode(' ', $avvisi), 'I saldi legati alla vendita del 1 dicembre 2026 sommano'))->toBe(1);
 });
 
 it('Coda 245 (storico) — la successione con «Non scriverlo» non dichiara un accordo fra le parti (decisione 72): lo storico non dice nessuna cifra fra le parti', function () {

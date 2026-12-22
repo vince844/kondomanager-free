@@ -858,13 +858,13 @@ final class DefuntoNelPiano
         $frasi = [];
         if (($fuori['terminati'] ?? []) !== []) {
             $una = ($fuori['righe_terminati'] ?? 0) === 1;
-            $frasi[] = sprintf('%s %s si %s nel Wallet scegliendo %s: il piano %s assorbe, perché prende i saldi della gestione di ogni esercizio.', $una ? 'Il saldo' : 'I saldi',
+            $frasi[] = sprintf('%s %s si %s in «Saldi iniziali» scegliendo %s: il piano %s assorbe, perché prende i saldi della gestione di ogni esercizio.', $una ? 'Il saldo' : 'I saldi',
                 $quali($fuori['terminati']), $una ? 'vede' : 'vedono', implode(' o ', array_map(fn (string $n) => '«' . $n . ', terminato»', $fuori['terminati'])), $una ? 'lo' : 'li');
         }
         if ($fuori['esercizi'] !== []) {
             $frasi[] = $fuori['righe'] === 1
-                ? sprintf('Il saldo %s non compare nel Wallet, che mostra l\'esercizio in corso e, a scelta, i terminati: il piano lo assorbe lo stesso, perché prende i saldi della gestione di ogni esercizio.', $quali($fuori['esercizi']))
-                : sprintf('I saldi %s non compaiono nel Wallet, che mostra l\'esercizio in corso e, a scelta, i terminati: il piano li assorbe lo stesso, perché prende i saldi della gestione di ogni esercizio.', $quali($fuori['esercizi']));
+                ? sprintf('Il saldo %s non compare in «Saldi iniziali», che mostra l\'esercizio in corso e, a scelta, i terminati: il piano lo assorbe lo stesso, perché prende i saldi della gestione di ogni esercizio.', $quali($fuori['esercizi']))
+                : sprintf('I saldi %s non compaiono in «Saldi iniziali», che mostra l\'esercizio in corso e, a scelta, i terminati: il piano li assorbe lo stesso, perché prende i saldi della gestione di ogni esercizio.', $quali($fuori['esercizi']));
         }
 
         return implode(' ', $frasi);
@@ -946,7 +946,7 @@ final class DefuntoNelPiano
         // La strada, per chi ne ha almeno una nel Wallet: tutti, se il Wallet ne mostra almeno una di ognuno.
         $daTogliere = array_values(array_diff($doppie, $nessuna));
         if ($daTogliere !== []) {
-            $frasi[] = sprintf('%s una%s dal Wallet: il piano assorbe quella che resta alla prossima generazione.',
+            $frasi[] = sprintf('%s una%s in «Saldi iniziali»: il piano assorbe quella che resta alla prossima generazione.',
                 $nessuna === [] ? 'Togline' : 'Per ' . $nomi($daTogliere) . ' togline', count($daTogliere) > 1 ? ' per ognuno' : '');
         }
         $nelWallet = array_filter([
@@ -954,7 +954,7 @@ final class DefuntoNelPiano
             $nessuna === [] ? '' : sprintf('per %s non ce n\'è nessuna', $nomi($nessuna)),
         ], fn (string $x) => $x !== '');
         if ($nelWallet !== []) {
-            $frasi[] = 'Dal Wallet si tolgono i saldi dell\'esercizio in corso e quelli di un terminato che nessun piano ha preso: ' . implode('; ', $nelWallet) . '.';
+            $frasi[] = 'In «Saldi iniziali» si tolgono i saldi dell\'esercizio in corso e quelli di un terminato che nessun piano ha preso: ' . implode('; ', $nelWallet) . '.';
         }
 
         return ['frase' => implode(' ', $frasi), 'righe' => $righe];
@@ -1118,7 +1118,7 @@ final class DefuntoNelPiano
      */
     private function fraseDaDecidere(string $defunto, array $decessi, string $unita, int $cifra, array $successioni, array $nomiPersone): string
     {
-        return self::apertura($defunto, $decessi, $unita, $cifra, count($successioni) > 1) . sprintf(' %s ha su quest\'unità più di una successione (%s) e il programma non sa quale parte della cifra spetti a ciascuna: la divisione fra gli eredi la decide l\'amministratore, e il programma non ne propone le parti né le righe del Wallet.',
+        return self::apertura($defunto, $decessi, $unita, $cifra, count($successioni) > 1) . sprintf(' %s ha su quest\'unità più di una successione (%s) e il programma non sa quale parte della cifra spetti a ciascuna: la divisione fra gli eredi la decide l\'amministratore, e il programma non ne propone le parti né i saldi da scrivere in «Saldi iniziali».',
             $defunto, self::quali($successioni, $nomiPersone));
     }
 
@@ -1177,7 +1177,7 @@ final class DefuntoNelPiano
                 ($x['dove'] ?? []) === [] ? 'su quest\'unità' : self::elenco(array_map(fn (string $u) => 'su ' . $u, $x['dove'])), $quando($x['decessi']), $laParte($x['parte']),
                 self::elenco(array_map($nome, $x['eredi'])), $perQuota);
         }
-        $frasi[] = 'La divisione fra gli eredi la decide l\'amministratore: il programma non ne propone le parti né le righe del Wallet, e nessuna riga del Wallet chiude questa voce, che torna a ogni generazione.';
+        $frasi[] = 'La divisione fra gli eredi la decide l\'amministratore: il programma non ne propone le parti né i saldi da scrivere in «Saldi iniziali», e nessun saldo scritto lì chiude questa voce, che torna a ogni generazione.';
         if ($dueSerie !== '') {
             $frasi[] = $dueSerie;
         }
@@ -1243,15 +1243,15 @@ final class DefuntoNelPiano
         $partiDaDecidere = true;
         $prima = $aperta ? self::finoAlDecesso($righeDettaglio, $defuntoId, $immobileId, $decesso, $cifra) : $cifra;
         if ($prima === null) {
-            $frase = sprintf('Il piano calcola ancora per %s %s su %s, anche per i giorni dopo il decesso: la riga di %s su %s è ancora aperta. %s e %s, non su %s. Registra la successione anche su %s, poi genera di nuovo il piano; le righe del Wallet non chiudono questa voce.',
+            $frase = sprintf('Il piano calcola ancora per %s %s su %s, anche per i giorni dopo il decesso: la riga di %s su %s è ancora aperta. %s e %s, non su %s. Registra la successione anche su %s, poi genera di nuovo il piano; i saldi scritti in «Saldi iniziali» non chiudono questa voce.',
                 $defunto, $quanto($cifra), $unita, $defunto, $unita, $quando, $registrata, $unita, $unita);
         } elseif ($prima === 0) {
             // Fase 1-bis della beta.14: la riga è ancora aperta e tutti i giorni calcolati sono dopo il decesso: non c'è niente da dividere, la voce dice solo la strada.
-            $frase = sprintf('La riga di %s su %s è ancora aperta dopo il decesso del %s: il piano calcola a suo nome %s per i giorni dopo, che non sono suoi. Registra la successione anche su %s, poi genera di nuovo il piano; le righe del Wallet non chiudono questa voce.',
+            $frase = sprintf('La riga di %s su %s è ancora aperta dopo il decesso del %s: il piano calcola a suo nome %s per i giorni dopo, che non sono suoi. Registra la successione anche su %s, poi genera di nuovo il piano; i saldi scritti in «Saldi iniziali» non chiudono questa voce.',
                 $defunto, $unita, CarbonImmutable::parse(min($decessi))->locale('it')->translatedFormat('j F Y'), $quanto($cifra), $unita);
             $partiDaDecidere = false;
         } else {
-            $frase = sprintf('Il piano calcola ancora per %s %s su %s, per i giorni in cui ne era titolare. %s e %s: %s. Decidi tu come dividerli; le righe del Wallet non chiudono questa voce.',
+            $frase = sprintf('Il piano calcola ancora per %s %s su %s, per i giorni in cui ne era titolare. %s e %s: %s. Decidi tu come dividerli; i saldi scritti in «Saldi iniziali» non chiudono questa voce.',
                 $defunto, $quanto($prima), $unita, $quando, $registrata,
                 $una ? 'quella successione non li passa ai suoi eredi' : 'quelle successioni non li passano ai suoi eredi');
             if ($aperta) {
@@ -1395,10 +1395,10 @@ final class DefuntoNelPiano
         $cheMancano = sprintf('%s %s che %s', $piuMancanti ? 'i saldi legati' : 'il saldo legato', $allaSuccessione, $piuMancanti ? 'mancano' : 'manca');
         // Una riga legata che non è la parte si corregge, non si registra di nuovo: la porta la rifiuterebbe come doppione.
         $daCorreggere = implode(' ', array_map(fn (int $id, array $x) => $x['righe'] > 1
-            ? sprintf('Per %s i saldi legati %s sommano %s invece di %s: correggili dal Wallet.', $nomeDi[$id] ?? '', $senzaData, self::inVerso($x['cents']), self::inVerso($x['atteso']))
-            : sprintf('Per %s il saldo legato %s è di %s invece di %s: correggilo dal Wallet.', $nomeDi[$id] ?? '', $senzaData, self::inVerso($x['cents']), self::inVerso($x['atteso'])),
+            ? sprintf('Per %s i saldi legati %s sommano %s invece di %s: correggili in «Saldi iniziali».', $nomeDi[$id] ?? '', $senzaData, self::inVerso($x['cents']), self::inVerso($x['atteso']))
+            : sprintf('Per %s il saldo legato %s è di %s invece di %s: correggilo in «Saldi iniziali».', $nomeDi[$id] ?? '', $senzaData, self::inVerso($x['cents']), self::inVerso($x['atteso'])),
             array_keys($strada['da_correggere']), array_values($strada['da_correggere'])));
-        $nonApplica = 'Questo piano non applica i saldi del Wallet: quelli già registrati non entrano nelle sue quote.';
+        $nonApplica = 'Questo piano non applica i saldi: quelli già registrati non entrano nelle sue quote.';
         // Con il piano che non applica i saldi le righe legate alla successione già registrate non entrano qui, ma il piano creato di nuovo le
         // assorbe: di chi le ha, la parte c'è già, e non si chiede di nuovo (la porta rifiuterebbe il doppione); una che non è la parte si corregge.
         $conLegate = $strada['ok_legati'] !== [] || $strada['da_correggere'] !== [];
@@ -1410,19 +1410,19 @@ final class DefuntoNelPiano
         $unite = fn (string ...$pezzi): string => implode(' ', array_filter($pezzi, fn (string $x) => $x !== ''));
         // «La parte si regola fra le parti» con righe legate già registrate e libere nel Wallet: restano lì, e il prossimo piano della gestione che
         // applica i saldi le assorbirebbe, regolando la parte una seconda volta. Si tolgono.
-        $coda = $conLegate ? ', e allora i saldi legati alla successione ancora liberi nel Wallet si tolgono: altrimenti li assorbe il prossimo piano della stessa gestione che applica i saldi' : '';
+        $coda = $conLegate ? ', e allora i saldi legati alla successione ancora liberi si tolgono in «Saldi iniziali»: altrimenti li assorbe il prossimo piano della stessa gestione che applica i saldi' : '';
         $senzaPianoNuovo = 'Senza un piano nuovo la parte si regola fra le parti' . $coda . '.';
         $oppure = ', oppure la parte si regola fra le parti' . $coda . '.';
         // V2: il piano non applica i saldi. Alla creazione il piano non esiste ancora (il cancello annulla la richiesta): registrare i saldi legati e
         // rimandare il modulo li fa entrare; altrimenti si crea di nuovo il piano. Con righe legate già registrate, solo quelle che mancano.
         $v2 = match (true) {
-            ! $conLegate && $allaCreazione => sprintf('Con il Wallet com\'è adesso il piano non applica i saldi, e non è ancora stato creato: se registri adesso dal Wallet i saldi legati %s (%s) e rimandi il modulo, il piano li assorbe; altrimenti la parte si regola fra le parti.', $senzaData, $righe),
-            ! $conLegate => sprintf('Questo piano non applica i saldi del Wallet: un saldo registrato adesso non entra qui. Per passare la parte agli eredi registra dal Wallet i saldi legati %s (%s) e crea di nuovo il piano; altrimenti la parte si regola fra le parti.', $senzaData, $righe),
-            $allaCreazione && $mancanti !== [] => $unite($nonApplica, $primaDelPiano, sprintf('Il piano non è ancora stato creato: registra adesso dal Wallet %s (%s) e rimanda il modulo (il piano li assorbe con quelli già registrati)%s',
+            ! $conLegate && $allaCreazione => sprintf('Nella gestione adesso non ci sono saldi liberi, e il piano non li applica; non è ancora stato creato: se registri adesso in «Saldi iniziali» i saldi legati %s (%s) e rimandi il modulo, il piano li assorbe; altrimenti la parte si regola fra le parti.', $senzaData, $righe),
+            ! $conLegate => sprintf('Questo piano non applica i saldi: un saldo registrato adesso non entra qui. Per passare la parte agli eredi registra in «Saldi iniziali» i saldi legati %s (%s) e crea di nuovo il piano; altrimenti la parte si regola fra le parti.', $senzaData, $righe),
+            $allaCreazione && $mancanti !== [] => $unite($nonApplica, $primaDelPiano, sprintf('Il piano non è ancora stato creato: registra adesso in «Saldi iniziali» %s (%s) e rimanda il modulo (il piano li assorbe con quelli già registrati)%s',
                 $cheMancano, $righeDi($mancanti), $oppure)),
             $allaCreazione => $unite($nonApplica, $primaDelPiano, sprintf('Il piano non è ancora stato creato: %srimanda il modulo (il piano assorbe i saldi legati %s) e non registrare altro%s',
                 $daCorreggere !== '' ? 'poi ' : '', $senzaData, $oppure)),
-            $mancanti !== [] => $unite($nonApplica, $primaDelPiano, sprintf('Per passare la parte agli eredi registra dal Wallet %s (%s) e crea di nuovo il piano, che assorbe anche i saldi legati già registrati. %s',
+            $mancanti !== [] => $unite($nonApplica, $primaDelPiano, sprintf('Per passare la parte agli eredi registra in «Saldi iniziali» %s (%s) e crea di nuovo il piano, che assorbe anche i saldi legati già registrati. %s',
                 $cheMancano, $righeDi($mancanti), $senzaPianoNuovo)),
             default => $unite($nonApplica, $primaDelPiano, sprintf('%s il piano, che assorbe i saldi legati %s, e non registrare altro. %s',
                 $daCorreggere !== '' ? 'Poi crea di nuovo' : 'Crea di nuovo', $senzaData, $senzaPianoNuovo)),
@@ -1434,13 +1434,13 @@ final class DefuntoNelPiano
         // assorbiti): chiedere anche le righe legate farebbe entrare la parte due volte.
         $incertiAlSingolare = count($incerti) === 1 ? 'il saldo legato' : 'i saldi legati';
         $v2DopoV5 = match (true) {
-            $allaCreazione && $mancanti === [] => sprintf('Il piano non è ancora stato creato: se quelli non legati comprendono la parte non serve registrare altro; se non la comprendono, registra adesso dal Wallet %s %s (%s) e rimanda il modulo (il piano li assorbe)%s',
+            $allaCreazione && $mancanti === [] => sprintf('Il piano non è ancora stato creato: se quelli non legati comprendono la parte non serve registrare altro; se non la comprendono, registra adesso in «Saldi iniziali» %s %s (%s) e rimanda il modulo (il piano li assorbe)%s',
                 $incertiAlSingolare, $senzaData, $righeDi($incerti), $oppure),
-            $allaCreazione => sprintf('Il piano non è ancora stato creato: registra adesso dal Wallet %s (%s) e, se quelli non legati non la comprendono, anche %s; poi rimanda il modulo (il piano li assorbe)%s',
+            $allaCreazione => sprintf('Il piano non è ancora stato creato: registra adesso in «Saldi iniziali» %s (%s) e, se quelli non legati non la comprendono, anche %s; poi rimanda il modulo (il piano li assorbe)%s',
                 $cheMancano, $righeDi($mancanti), $righeDi($incerti), $oppure),
-            $mancanti === [] => sprintf('Se quelli non legati comprendono la parte, crea di nuovo il piano, che assorbe quelli ancora liberi nel Wallet, e non registrare altro; se non la comprendono, registra dal Wallet %s %s (%s) e crea di nuovo il piano. %s',
+            $mancanti === [] => sprintf('Se quelli non legati comprendono la parte, crea di nuovo il piano, che assorbe quelli ancora liberi, e non registrare altro; se non la comprendono, registra in «Saldi iniziali» %s %s (%s) e crea di nuovo il piano. %s',
                 $incertiAlSingolare, $senzaData, $righeDi($incerti), $senzaPianoNuovo),
-            default => sprintf('Per passare la parte agli eredi registra dal Wallet %s (%s) e, se quelli non legati non la comprendono, anche %s; poi crea di nuovo il piano. %s',
+            default => sprintf('Per passare la parte agli eredi registra in «Saldi iniziali» %s (%s) e, se quelli non legati non la comprendono, anche %s; poi crea di nuovo il piano. %s',
                 $cheMancano, $righeDi($mancanti), $righeDi($incerti), $senzaPianoNuovo),
         };
         $ok = $nomiDi($strada['ok']);
@@ -1474,15 +1474,15 @@ final class DefuntoNelPiano
                 . (! $pianoApplicaSaldi
                     ? '. ' . $unite($nonApplica, $primaDelPiano, $v2DopoV5)
                     : $poi($mancanti === []
-                        ? sprintf(': se la comprendono non serve registrare altro; altrimenti registra dal Wallet %s %s (%s), che il piano assorbe alla prossima generazione.',
+                        ? sprintf(': se la comprendono non serve registrare altro; altrimenti registra in «Saldi iniziali» %s %s (%s), che il piano assorbe alla prossima generazione.',
                             count($incerti) > 1 ? 'i saldi legati' : 'il saldo legato', $allaSuccessione, $righeDi($incerti))
-                        : sprintf(': registra dal Wallet %s (%s) e, se quelli non legati non la comprendono, anche %s; il piano li assorbe alla prossima generazione.',
+                        : sprintf(': registra in «Saldi iniziali» %s (%s) e, se quelli non legati non la comprendono, anche %s; il piano li assorbe alla prossima generazione.',
                             $cheMancano, $righeDi($mancanti), $righeDi($incerti)))),
             ! $pianoApplicaSaldi => $v2,
             // V1: il piano applica i saldi, e nessuno ha la sua parte: tutte le righe.
-            $mancanti !== [] && count($mancanti) === count($tutti) => sprintf('Per passare la parte agli eredi registra dal Wallet i saldi legati %s, sulla stessa gestione: %s; il piano li assorbe alla prossima generazione.', $allaSuccessione, $righe),
+            $mancanti !== [] && count($mancanti) === count($tutti) => sprintf('Per passare la parte agli eredi registra in «Saldi iniziali» i saldi legati %s, sulla stessa gestione: %s; il piano li assorbe alla prossima generazione.', $allaSuccessione, $righe),
             // V1 con qualcuno che ha già la sua parte: solo le righe che mancano.
-            $mancanti !== [] => $poi(sprintf('Per passare la parte agli eredi registra dal Wallet %s, sulla stessa gestione: %s; il piano %s assorbe alla prossima generazione.',
+            $mancanti !== [] => $poi(sprintf('Per passare la parte agli eredi registra in «Saldi iniziali» %s, sulla stessa gestione: %s; il piano %s assorbe alla prossima generazione.',
                 $cheMancano, $righeDi($mancanti), $piuMancanti ? 'li' : 'lo')),
             // Non manca niente, e qualcuno ha la parte due volte.
             $soloDueSerie => $unite($dueSerie, $unaVoltaSola, $daCorreggere),
@@ -1537,9 +1537,9 @@ final class DefuntoNelPiano
     private static function legatiDaTogliere(array $legati, array $nomiPersone, string $allaSuccessione): string
     {
         return implode(' ', array_map(fn ($id, array $x) => $x['righe'] > 1
-            ? sprintf('%s ha già dei saldi legati %s su quest\'unità (%s in tutto): la sua parte da erede passa ai suoi eredi, e quei saldi si tolgono dal Wallet.',
+            ? sprintf('%s ha già dei saldi legati %s su quest\'unità (%s in tutto): la sua parte da erede passa ai suoi eredi, e quei saldi si tolgono in «Saldi iniziali».',
                 (string) ($nomiPersone[(int) $id] ?? ''), $allaSuccessione, self::inVerso($x['cents']))
-            : sprintf('%s ha già un saldo legato %s su quest\'unità (%s): la sua parte da erede passa ai suoi eredi, e quel saldo si toglie dal Wallet.',
+            : sprintf('%s ha già un saldo legato %s su quest\'unità (%s): la sua parte da erede passa ai suoi eredi, e quel saldo si toglie in «Saldi iniziali».',
                 (string) ($nomiPersone[(int) $id] ?? ''), $allaSuccessione, self::inVerso($x['cents'])), array_keys($legati), array_values($legati)));
     }
 
@@ -1650,7 +1650,7 @@ final class DefuntoNelPiano
         $approvato = fn (PianoRate $p): bool => $p->stato === \App\Enums\StatoPianoRate::APPROVATO;
         $piu = $strada['righe_altrove'] > 1;
         $chi = $strada['altrove'];
-        $dove = sprintf('%s %s di %s %s già %s %s, che non %s ancora %s: finché %s lì, il Wallet non ne accetta %s per %s.',
+        $dove = sprintf('%s %s di %s %s già %s %s, che non %s ancora %s: finché %s lì, la pagina «Saldi iniziali» non ne accetta %s per %s.',
             $piu ? 'I saldi legati' : 'Il saldo legato', $senzaData, self::elenco($nomiDi($chi)), $piu ? 'sono' : 'è', $uno ? 'nel piano' : 'nei piani', self::elenco($nomi),
             $uno ? 'è' : 'sono', $uno ? 'emesso' : 'emessi', $piu ? 'sono' : 'è', $piu ? 'altri' : 'un altro', count($chi) > 1 ? 'le stesse persone' : 'la stessa persona');
         $elimina = match (true) {
@@ -1664,15 +1664,15 @@ final class DefuntoNelPiano
             $uno => 'dopo aver approvato ed emesso ' . $nomi[0],
             default => 'dopo aver emesso quei piani' . ($piani->contains(fn (PianoRate $p) => ! $approvato($p)) ? ' (approvando prima quelli in bozza)' : ''),
         };
-        [$sono, $tornano, $li, $quelli] = $piu ? ['sono', 'tornano liberi', 'li', 'quelli'] : ['è', 'torna libero', 'lo', 'quello'];
+        [$sono, $tornano, $li, $quelli] = $piu ? ['sono', 'tornano fra i saldi liberi', 'li', 'quelli'] : ['è', 'torna fra i saldi liberi', 'lo', 'quello'];
         $diQuello = $uno ? $nomi[0] : 'quei piani';
         $nuove = $righeDi($chi);
         $strade = match (true) {
-            $allaCreazione => sprintf('Il piano non è ancora stato creato. Se %s di questo piano, %s, così %s nel Wallet, e rimanda il modulo (il piano %s assorbe). Se %s di %s, registra dal Wallet %s di questo piano (%s) %s, e rimanda il modulo.',
+            $allaCreazione => sprintf('Il piano non è ancora stato creato. Se %s di questo piano, %s, così %s, e rimanda il modulo (il piano %s assorbe). Se %s di %s, registra in «Saldi iniziali» %s di questo piano (%s) %s, e rimanda il modulo.',
                 $sono, $elimina, $tornano, $li, $sono, $diQuello, $quelli, $nuove, $dopoAver),
-            $pianoApplicaSaldi => sprintf('Se %s di questo piano, %s: %s nel Wallet, e questo piano %s assorbe alla prossima generazione. Se %s di %s, registra dal Wallet %s di questo piano (%s) %s: questo piano %s assorbe alla prossima generazione.',
+            $pianoApplicaSaldi => sprintf('Se %s di questo piano, %s: %s, e questo piano %s assorbe alla prossima generazione. Se %s di %s, registra in «Saldi iniziali» %s di questo piano (%s) %s: questo piano %s assorbe alla prossima generazione.',
                 $sono, $elimina, $tornano, $li, $sono, $diQuello, $quelli, $nuove, $dopoAver, $li),
-            default => sprintf('Se %s di questo piano, %s, così %s nel Wallet, e crea di nuovo questo piano, che %s assorbe. Se %s di %s, registra dal Wallet %s di questo piano (%s) %s, e crea di nuovo questo piano.',
+            default => sprintf('Se %s di questo piano, %s, così %s, e crea di nuovo questo piano, che %s assorbe. Se %s di %s, registra in «Saldi iniziali» %s di questo piano (%s) %s, e crea di nuovo questo piano.',
                 $sono, $elimina, $tornano, $li, $sono, $diQuello, $quelli, $nuove, $dopoAver),
         };
         $incerti = $strada['incerti'];
@@ -1682,8 +1682,8 @@ final class DefuntoNelPiano
             $prima,
             $conINonLegati === [] ? '' : sprintf('%s di %s %s già.', count($conINonLegati) > 1 ? 'Quelli' : 'Quello', self::elenco($nomiDi($conINonLegati)), count($conINonLegati) > 1 ? 'ci sono' : 'c\'è'),
             $dove,
-            $strada['mancanti'] !== [] ? sprintf('Registra dal Wallet %s (%s).', $cheMancano, $righeDi($strada['mancanti'])) : '',
-            $incerti !== [] ? sprintf('%s %s su quella gestione e quell\'unità saldi non legati %s, e il programma non sa se comprendono la parte: se non la comprendono, registra dal Wallet anche %s.',
+            $strada['mancanti'] !== [] ? sprintf('Registra in «Saldi iniziali» %s (%s).', $cheMancano, $righeDi($strada['mancanti'])) : '',
+            $incerti !== [] ? sprintf('%s %s su quella gestione e quell\'unità saldi non legati %s, e il programma non sa se comprendono la parte: se non la comprendono, registra in «Saldi iniziali» anche %s.',
                 self::elenco($nomiDi($incerti)), count($incerti) > 1 ? 'hanno' : 'ha', $senzaData, $righeDi($incerti)) : '',
             $strade,
             match (true) {

@@ -243,9 +243,11 @@ class EmissioneRateController extends Controller
                 // registrazione blocca quota e rata insieme, e l'ordine inverso incrocerebbe le due operazioni.
                 DB::table('rate_quote')->whereIn('rata_id', (array) $request->rate_ids)->lockForUpdate()->pluck('id');
 
+                // Nell'ordine del numero: lo scalo dell'acconto prende le rate scelte insieme dalla più bassa, come dice «Solo quanto resta» (Coda 1126).
                 $rateSelezionate = Rata::with(['rateQuote.anagrafica:id,nome', 'rateQuote.chiusura.nuovoEsercizio'])
                     ->where('piano_rate_id', $pianoRate->id)
                     ->whereIn('id', $request->rate_ids)
+                    ->orderBy('numero_rata')
                     ->get();
 
                 // Decisione 75.2 (W1): sui dati della .41 un passaggio registrato allora può aver preso nel conguaglio una rata segnata
@@ -629,6 +631,12 @@ class EmissioneRateController extends Controller
                 $una ? 'l\'ha presa' : 'le ha prese',
                 $una ? 'Portata' : 'Portate',
                 $una ? 'emetterla' : 'emetterle');
+        }
+
+        // Coda 1228, l'altro verso: ogni rata trovata ha la sua frase, quindi senza frasi le rate scelte non c'erano più. Le ha tolte chi ha ricalcolato il
+        // piano mentre questa emissione aspettava, e al loro posto ce ne sono di nuove.
+        if ($frasi === []) {
+            $frasi[] = 'Il piano è appena stato ricalcolato da un\'altra parte, e le rate scelte non ci sono più. Ricarica la pagina, guarda le cifre nuove ed emetti da lì.';
         }
 
         $fuori = $senzaQuote === [] && $creditoUsato === [] && $rateFerme === [] && $restanoEmesse === [] && $rateRiportate === [];
@@ -1081,7 +1089,9 @@ class EmissioneRateController extends Controller
                             $eventiRata = app(EventiRataCondomino::class);
                             $quotePersona = RataQuote::with('immobile')->where('rata_id', $rataId)->where('anagrafica_id', $pagante->id)->get();
                             $evt->meta = $meta;
-                            $eventiRata->applica($evt, $eventiRata->stato($quotePersona), $pagante, Rata::findOrFail($rataId));
+                            // Il bonifico già segnalato dal condòmino resta in verifica (Coda 1158): prima «Pubblica» lo riportava a «da pagare», e il
+                            // portale chiedeva di nuovo i € 1.281,75 che lo studio non aveva ancora registrato.
+                            $eventiRata->applica($evt, $eventiRata->stato($quotePersona), $pagante, Rata::findOrFail($rataId), preservaSegnalazione: true);
                             $meta = $evt->meta;
                         }
                     }

@@ -110,6 +110,8 @@ class PianoRateGenerationController extends Controller
             // passaggio o il suo annullamento che committasse nel frattempo lascerebbe quote calcolate su righe e saldi che
             // non esistono più (giro di verifica della 1.11.0-beta.37, C-R3; `Immobile::bloccaPerScrivere`).
             Immobile::bloccaDelCondominio((int) $condominio->id);
+            // I controlli qui sopra leggono prima della transazione: un'emissione arrivata nel frattempo si vede adesso, con le quote bloccate (Coda 1228).
+            RigeneraRateTenendoILegami::fermaSeIntantoSonoCambiate($pianoRate);
             // Il pregresso dell'unità com'è adesso nelle quote: l'esito dice se il ricalcolo lo dà ad altre persone (rilievi 2, 4 e 7 del secondo scettico
             // della tappa 1 della 1.12.0-beta.14, `GenerateSaldiAction::fraseDelPregressoCambiato`).
             $saldiAction = app(\App\Actions\PianoRate\GenerateSaldiAction::class);
@@ -207,6 +209,9 @@ class PianoRateGenerationController extends Controller
             // con la sua frase sola, senza «Errore durante il ricalcolo» e senza una riga nel registro degli errori.
             if ($e instanceof \DomainException && \App\Support\Errori\MessaggioPerLaPagina::eUnaRegola($e)) {
                 return back()->with($this->flashError(\App\Support\Errori\MessaggioPerLaPagina::di($e, 'PianoRateGenerationController@__invoke')));
+            }
+            if (($incrocio = RigeneraRateTenendoILegami::fraseDellIncrocio($e)) !== null) {
+                return back()->with($this->flashError($incrocio));
             }
             Log::error("Errore rigenerazione piano rate", ['error' => $e->getMessage()]);
             return back()->with($this->flashError("Errore durante il ricalcolo: " . \App\Support\Errori\MessaggioPerLaPagina::di($e, 'PianoRateGenerationController@__invoke')));

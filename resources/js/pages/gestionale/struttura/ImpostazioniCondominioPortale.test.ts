@@ -7,6 +7,9 @@
  * La sezione «Il portale dei condòmini» delle impostazioni del condominio (1.13.0-beta.5, tappa 13; decisione 1505): «I condòmini vedono la loro
  * posizione», spento di serie, con la riga «Adesso: …» che manda il server per le due posizioni; «Il conto per i bonifici» con `MenuFiltroSelect` (mai un
  * `<select>`), «Nessuno» e i conti del condominio, grigio a interruttore spento. «Salva» manda le due scelte alla sua rotta.
+ *
+ * Dalla 1.13.0-beta.6 (decisioni 1614 e 1615) «Salva» manda anche «I condòmini possono usare il loro credito» e «I condòmini possono segnalare i
+ * bonifici», accesi di serie e grigi a portale spento, ciascuno con il suo esempio nella «i».
  */
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { mount, type VueWrapper } from '@vue/test-utils';
@@ -71,7 +74,8 @@ describe('la sezione «Il portale dei condòmini» delle impostazioni del condom
         expect(p.get('[role="listbox"]').attributes('data-disabled')).toBe('no');
         await p.get('[role="option"][data-value="7"]').trigger('click');
         await p.get('[data-testid="salva-portale"]').trigger('click');
-        expect(inertia.patch).toHaveBeenCalledWith('/admin.gestionale.impostazioni.portale/16', { portale_mostra_situazione: true, portale_conto_corrente_id: 7 },
+        expect(inertia.patch).toHaveBeenCalledWith('/admin.gestionale.impostazioni.portale/16', { portale_mostra_situazione: true, portale_conto_corrente_id: 7,
+            portale_usa_credito: true, portale_segnalazioni: true },
             expect.objectContaining({ preserveScroll: true }));
     });
 
@@ -79,9 +83,45 @@ describe('la sezione «Il portale dei condòmini» delle impostazioni del condom
         const p = monta({ ...PORTALE, mostra_situazione: true, conto_corrente_id: 7 });
         await p.get('[role="option"][data-value="nessuno"]').trigger('click');
         await p.get('[data-testid="salva-portale"]').trigger('click');
-        expect(inertia.patch).toHaveBeenCalledWith('/admin.gestionale.impostazioni.portale/16', { portale_mostra_situazione: true, portale_conto_corrente_id: null }, expect.anything());
+        expect(inertia.patch).toHaveBeenCalledWith('/admin.gestionale.impostazioni.portale/16', { portale_mostra_situazione: true, portale_conto_corrente_id: null,
+            portale_usa_credito: true, portale_segnalazioni: true }, expect.anything());
         p.unmount();
         w = null;
         expect(monta(PORTALE, false).find('[data-testid="salva-portale"]').exists()).toBe(false);
+    });
+
+    test('il credito e le segnalazioni: accesi di serie, grigi a portale spento, e «Salva» manda le scelte spente', async () => {
+        const p = monta();
+        const credito = p.get('[data-testid="riga-portale-credito"]');
+        const segnalazioni = p.get('[data-testid="riga-portale-segnalazioni"]');
+        expect(pulito(credito.get('label').text())).toBe('I condòmini possono usare il loro credito');
+        expect(pulito(segnalazioni.get('label').text())).toBe('I condòmini possono segnalare i bonifici');
+        expect(credito.get('[data-testid="interruttore-credito"]').attributes('aria-checked')).toBe('true');
+        expect(segnalazioni.get('[data-testid="interruttore-segnalazioni"]').attributes('aria-checked')).toBe('true');
+        // Il caso nella «i»: Anna, € 150,00 di credito e la rata 1 da € 100,00; lo studio che registra dall'estratto conto.
+        expect(credito.get('[data-testid="info-credito"]').attributes('aria-label')).toContain('Anna ha € 150,00 di credito sull\'ordinaria e la rata 1 da € 100,00');
+        expect(segnalazioni.get('[data-testid="info-segnalazioni"]').attributes('aria-label')).toContain('registra gli incassi dall\'estratto conto');
+        // A portale spento non si cambiano.
+        expect(credito.get('[data-testid="interruttore-credito"]').attributes('disabled')).toBeDefined();
+        expect(segnalazioni.get('[data-testid="interruttore-segnalazioni"]').attributes('disabled')).toBeDefined();
+
+        await p.get('[data-testid="interruttore-portale"]').trigger('click');
+        await p.get('[data-testid="interruttore-credito"]').trigger('click');
+        await p.get('[data-testid="interruttore-segnalazioni"]').trigger('click');
+        await p.get('[data-testid="salva-portale"]').trigger('click');
+        expect(inertia.patch).toHaveBeenCalledWith('/admin.gestionale.impostazioni.portale/16', { portale_mostra_situazione: true, portale_conto_corrente_id: null,
+            portale_usa_credito: false, portale_segnalazioni: false }, expect.anything());
+    });
+
+    test('spenti dallo studio, la pagina li mostra spenti; riaccenderne uno basta per «Salva»', async () => {
+        const p = monta({ ...PORTALE, mostra_situazione: true, usa_credito: false, segnalazioni: false });
+        expect(p.get('[data-testid="interruttore-credito"]').attributes('aria-checked')).toBe('false');
+        expect(p.get('[data-testid="interruttore-segnalazioni"]').attributes('aria-checked')).toBe('false');
+        expect(p.get('[data-testid="salva-portale"]').attributes('disabled')).toBeDefined();
+        await p.get('[data-testid="interruttore-segnalazioni"]').trigger('click');
+        expect(p.get('[data-testid="salva-portale"]').attributes('disabled')).toBeUndefined();
+        await p.get('[data-testid="salva-portale"]').trigger('click');
+        expect(inertia.patch).toHaveBeenCalledWith('/admin.gestionale.impostazioni.portale/16', expect.objectContaining({ portale_usa_credito: false, portale_segnalazioni: true }),
+            expect.anything());
     });
 });

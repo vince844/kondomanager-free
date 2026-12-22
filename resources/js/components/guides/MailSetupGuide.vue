@@ -191,7 +191,7 @@ defineEmits(['update:open']);
                 <b class="block text-slate-900 dark:text-white mb-0.5">A che cosa serve</b>
                 Le convocazioni delle assemblee e le lettere a chi è in ritardo che scegli di mandare per PEC: sollecito, diffida, messa in mora.
                 <!-- prova: resources/js/components/assemblee/convocazione/SchedaConvocazione.vue:252 «Manda le PEC» -->
-                <!-- prova: resources/js/components/gestionale/lettere/LettereDialog.vue:888 «Manda {{ conteggi.pec }} PEC» -->
+                <!-- prova: resources/js/components/gestionale/lettere/LettereDialog.vue:893 «Manda {{ conteggi.pec }} PEC» -->
                 Le convocazioni partono con «Manda le PEC», nel passo «Convocazione» dell'assemblea; le lettere con «Manda N PEC», nella finestra delle lettere.
                 Una PEC per condòmino, ognuna segnata nel registro degli invii.
               </div>

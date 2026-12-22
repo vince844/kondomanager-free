@@ -36,8 +36,6 @@ return [
         'da_pagare_adesso' => [
             'titolo'           => 'Por pagar ahora',
             'descrizione'      => 'Las cuotas vencidas y la próxima, con lo que queda de cada una.',
-            'scadute'          => '{1} :count vencida · :importo|[2,*] :count vencidas · :importo',
-            'nessuna_scaduta'  => 'Ninguna vencida',
             'scaduta_il'       => '{1} vencida el :giorno, desde hace un día|[2,*] vencida el :giorno, desde hace :count días',
             'scaduta_il_solo'  => 'vencida el :giorno',
             'entro_il'         => 'por pagar antes del :giorno',
@@ -49,12 +47,23 @@ return [
             'in_tutto'         => 'En total',
             'vuoto_titolo'     => 'Nada por pagar ahora',
             'vuoto_testo'      => 'Ninguna cuota vencida ni próxima.',
-            'mostra_altre' => '{1} Mostrar la otra cuota|[2,*] Mostrar las otras :count cuotas',
-            'mostra_meno' => 'Mostrar menos',
+            'vuoto_senza_giorno' => 'Quedan :importo sin día de vencimiento: están más abajo, entre las cuotas. Cuándo y cómo pagarlos te lo dice la administración.',
+            // Il bollettino (1.13.0-beta.6, decisione 1630): «Che cosa paghi» sotto il modulo, divisa per interno, e il cassetto con tutte le rate.
+            'che_cosa_paghi' => 'Qué pagas',
+            'una_riga_per_rata' => 'Una línea por cuota',
+            'da_giorni' => '{1} desde hace un día|[2,*] desde hace :count días',
+            'vedi_tutte' => '{1} Ver la cuota|[2,*] Ver las :count cuotas',
+            'ne_mancano' => '{1} falta una, :importo|[2,*] faltan :count, :importo',
+            'totale_del_gruppo' => 'En total para :unita: :importo',
+            'senza_unita' => 'Sin unidad',
+            'cassetto_titolo' => '{1} La cuota por pagar ahora|[2,*] Las :count cuotas por pagar ahora',
+            'cassetto_descrizione' => 'De todos los ejercicios, por unidad.',
+            'iban_se_serve' => 'El IBAN de la comunidad, si lo necesitas',
         ],
         'scadenze' => [
             'titolo'      => 'Los vencimientos del año',
-            'descrizione' => 'Para cada día, cuánto vence en total: todos los ejercicios y planes juntos.',
+            'descrizione' => 'Para cada día, cuánto vence: todos los ejercicios y planes juntos.',
+            'descrizione_a_parte' => 'Para cada día, cuánto vence. Las cuotas de los ejercicios que se pagan aparte están en el detalle del día, fuera del total del edificio.',
             'nessuna'     => 'Ningún vencimiento en el año',
         ],
     ],
@@ -78,6 +87,10 @@ return [
         'credito'                  => 'Crédito',
         'ritardo'                  => '{1} Vencida hace 1 día|[2,*] Vencida hace :giorni días',
         'segnala'                  => 'He hecho la transferencia',
+        'pagata_col_credito_il'    => 'Pagada con el saldo a favor el :giorno',
+        'pagata_anche_col_credito' => 'Pagada el :giorno, :importo de tu crédito',
+        'credito_gia_tolto' => 'Tu crédito ya está descontado del importe a pagar de «Mi situación».',
+        'credito_lo_usa_lo_studio' => 'Cómo usarlo lo decide la administración.',
         'dettaglio'                => 'Detalle',
         'titolo_unita'             => 'Las cuotas · :unita',
         'titolo_accorpate'         => 'Las cuotas del edificio',
@@ -98,9 +111,17 @@ return [
         'segnalazione_da_rivedere'=> 'Aviso de pago pendiente de revisión',
         'istruzioni_reinvio'      => 'Si ya hiciste la transferencia, comprueba los datos antes de volver a enviar el aviso.',
         'invia_di_nuovo'          => 'Volver a enviar el aviso',
+        'credito_chiesto_il'      => 'crédito pedido el :giorno, la administración lo está verificando',
+        'credito_chiesto'         => 'crédito pedido, la administración lo está verificando',
+        'credito_in_verifica'     => 'Solicitud del crédito en verificación',
+        'credito_in_verifica_testo' => 'Has pedido a la administración que use tu crédito para esta cuota: la registra ella. El resultado lo ves aquí, abriendo de nuevo este vencimiento.',
+        'credito_non_usato'       => 'La administración no ha usado tu crédito',
+        'istruzioni_credito'      => 'Puedes pedirlo de nuevo desde «Mi posición».',
         'coperta'                 => 'Cubierta por tu saldo a favor',
         'coperta_testo'           => 'Tu saldo a favor de :importo la cubre: la administración la compensa, no tienes que hacer nada más.',
         'coperta_testo_gestione'  => 'Tu saldo a favor de :importo en el ejercicio «:gestione» la cubre: la administración la compensa, no tienes que hacer nada más.',
+        // La parte della rata già pagata dal credito degli anni prima (decisione 1537 (2)): «€ 17,00 già scalati dal tuo credito».
+        'dal_credito'             => ':importo ya descontados de tu saldo a favor',
         'mostra_altre'             => '{1} Mostrar la otra|[2,*] Mostrar las otras :count',
         'tutte_titolo'             => 'Todas las cuotas',
         'tutte_descrizione'        => 'Un plan por fila: ábrelo para ver sus cuotas, unidad por unidad.',
@@ -124,21 +145,99 @@ return [
     'segnalazione' => [
         'in_verifica' => 'Transferencia en verificación',
         'rifiutata'   => 'Por revisar',
+        'credito_in_verifica' => 'Solicitud del crédito en verificación',
     ],
     'come_pagare' => [
-        'titolo'         => 'Cómo pagar',
-        'spiegazione'    => 'Haz la transferencia y notifícala desde la cuota.',
         'intestatario'   => 'Titular',
         'iban'           => 'IBAN',
-        'banca'          => 'Banco',
         'copia'          => 'Copiar IBAN',
         'copiato'        => 'IBAN copiado',
         'non_copiato'    => 'Error al copiar: selecciona el IBAN y cópialo manualmente.',
+        'solo_a_parte' => 'Las cuotas de ahora se pagan en la cuenta de su ejercicio, aquí debajo.',
         'conto_mancante' => 'El administrador aún no ha indicado la cuenta bancaria para los pagos.',
         'causale'        => 'Concepto',
         'causale_aiuto'  => 'El concepto es una propuesta: cópialo tal cual.',
     ],
+    'bonifico' => [
+        'descrizione'        => 'Las cuotas vencidas y las del próximo día de vencimiento, en una sola transferencia.',
+        'in_verifica'        => 'Tu transferencia de :importo del :giorno está en verificación: la administración la registra.',
+        'in_verifica_badge'  => 'En verificación',
+        'da_rivedere'        => 'Por revisar',
+        'poi_entro'          => 'Luego, antes del :giorno: :rata, :importo.',
+        'poi_entro_piu'      => 'Luego, antes del :giorno: :count cuotas, :importo.',
+        'poi_la_puoi_aggiungere' => '{1} Puedes añadirla a la transferencia.|[2,*] Puedes añadirlas a la transferencia.',
+        'coperta'            => 'Cubierta por tu crédito',
+        'titolo'             => 'He hecho la transferencia',
+        'spiegazione'        => 'Marca las cuotas que paga tu transferencia. La administración la verifica en el extracto bancario y la registra.',
+        'entro'              => 'Antes del :giorno',
+        'scadute'            => 'Vencidas',
+        'puoi_aggiungere'    => 'Puedes añadir',
+        'hai_versato'        => 'Has pagado',
+        'invia'              => 'Enviar el aviso · :importo',
+        'invia_senza_cifra'  => 'Enviar el aviso',
+        'annulla'            => 'Cancelar',
+        'nessuna_scelta'     => 'Marca al menos una cuota.',
+        'a_parte'            => 'Aparte',
+        'a_parte_testo'      => 'Esta gestión se paga aparte, con su propia transferencia.',
+        'cifre_cambiate'     => 'Los importes han cambiado mientras tanto: recarga la página.',
+        'copia'              => 'Copiar',
+        'entro_il_minuscolo' => 'hasta el :giorno',
+        'importo'            => 'Importe',
+        'dal_credito_da_versare' => ':credito de tu saldo a favor: por pagar :importo',
+        'gia_segnalati_da_versare' => ':segnalato ya comunicados: por pagar :importo',
+        'dal_credito_e_segnalati_da_versare' => ':credito de tu saldo a favor, :segnalato ya comunicados: por pagar :importo',
+        'credito_dalla_posizione' => 'Tu crédito ya está descontado del importe de «Mi situación»: comunica la transferencia desde allí.',
+        'credito_paga' => '{1} No tienes que pagar nada: tu crédito paga la cuota :rate.|[2,*] No tienes que pagar nada: tu crédito paga las cuotas :rate.',
+        'credito_paga_senza_richiesta' => '{1} Tu crédito paga la cuota :rate: no tienes que pagar nada ahora.|[2,*] Tu crédito paga las cuotas :rate: no tienes que pagar nada ahora.',
+        'chiedi_il_credito' => 'Pide a la administración que use tu crédito',
+        'credito_in_verifica' => '{1} Has pedido a la administración que use tu crédito para la cuota :rate: la registra ella.|[2,*] Has pedido a la administración que use tu crédito para las cuotas :rate: las registra ella.',
+        'titolo_credito' => 'Usa tu crédito',
+        'spiegazione_credito' => 'La administración usa tu crédito y cierra las cuotas que marques.',
+        'segnalazioni_spente' => 'En esta comunidad las transferencias no se comunican desde el portal: la administración las registra desde el extracto bancario.',
+        'credito_a_parte' => 'Tu crédito: :importo en «:gestione». Cómo usarlo lo decide la administración.',
+        'credito_a_parte_semplice' => 'Tu crédito: :importo. Cómo usarlo lo decide la administración.',
+        'importo_copiato' => 'Importe copiado',
+        'causale_copiata' => 'Concepto copiado',
+        'importo_non_copiato' => 'No se ha podido copiar: selecciona el importe y cópialo a mano.',
+        'causale_non_copiata' => 'No se ha podido copiar: selecciona el concepto y cópialo a mano.',
+        'spiegazione_del_link' => 'Se abre «Mi situación» con esta cuota ya marcada.',
+        // Il bollettino del bonifico (1.13.0-beta.6, decisione 1630): la matrice con la cifra, i dati da copiare nell'ordine della banca, il fondo.
+        'etichetta_da_versare' => 'Por transferir',
+        'etichetta_entro' => 'Por transferir antes del :giorno',
+        'matrice_rate' => '{1} :count cuota|[2,*] :count cuotas',
+        'matrice_scadute' => '{1} vencida el :giorno|[2,*] vencidas desde el :giorno',
+        'matrice_alcune_scadute' => '{1} una vencida el :giorno|[2,*] :count vencidas desde el :giorno',
+        'matrice_fra' => '{0} antes de hoy|{1} antes de mañana|[2,*] dentro de :count días',
+        'matrice_credito_paga' => '{1} tu crédito paga la cuota|[2,*] tu crédito paga las :count cuotas',
+        'matrice_segnalate' => 'las cuotas ya están comunicadas a la administración',
+        'matrice_in_verifica_del' => 'En verificación, del :giorno',
+        'le_rate' => 'Las cuotas',
+        'conto_dal_credito' => 'De tu crédito',
+        'conto_gia_segnalati' => 'Ya comunicados',
+        'interni' => '{1} unidad :interni|[2,*] unidades :interni',
+        'modulo' => 'Transferencia',
+        'modulo_palazzo' => 'Transferencia · la comunidad',
+        'modulo_gestione' => 'Transferencia · :gestione',
+        'niente_bonifico' => 'Ninguna transferencia',
+        'beneficiario' => 'Beneficiario',
+        'conto_presso' => 'Cuenta en :banca',
+        'beneficiario_copiato' => 'Beneficiario copiado',
+        'beneficiario_non_copiato' => 'No se ha podido copiar: selecciona el beneficiario y cópialo a mano.',
+        'dopo_la_registrazione' => 'Cuando la administración la registra, las cuotas figuran pagadas.',
+        'dopo_la_richiesta' => 'Después de la solicitud, en la página lees «:stato».',
+        'aggiungile' => '{1} Añádela|[2,*] Añádelas',
+        'non_si_segnala' => 'No se avisa desde el portal',
+        'fuori_dalla_cifra' => '{1} :rata, :importo, no está en el importe a pagar: no se puede avisar desde el portal. Para pagarla, pregunta a la administración.|[2,*] :count cuotas, :importo, no están en el importe a pagar: no se pueden avisar desde el portal. Para pagarlas, pregunta a la administración.',
+        'solo_fuori' => '{1} De esta cuota no se puede avisar desde el portal: para pagarla, pregunta a la administración.|[2,*] De estas cuotas no se puede avisar desde el portal: para pagarlas, pregunta a la administración.',
+        // Il credito paga le rate che si segnalano, e ne resta una fuori dalla cifra.
+        'credito_paga_e_fuori' => '{1} Tu crédito paga la cuota :rate.|[2,*] Tu crédito paga las cuotas :rate.',
+        // Una gestione a parte già segnalata insieme alle rate del palazzo: il giorno e la cifra li dice il bonifico del palazzo.
+        'gia_segnalate' => '{1} Ya has avisado de la cuota :rate: la administración registra la transferencia.|[2,*] Ya has avisado de las cuotas :rate: la administración registra la transferencia.',
+        'credito_copre_a_parte' => '{1} Tu crédito cubre la cuota :rate: la administración la compensa, no tienes que hacer nada más.|[2,*] Tu crédito cubre las cuotas :rate: la administración las compensa, no tienes que hacer nada más.',
+        'copia_il_campo' => 'Copiar: :campo',
+    ],
     'non_disponibile' => [
+        'titoli' => ['spenta' => 'Situación no activa', 'senza_piano' => 'Todavía no hay cuotas'],
         'spenta'      => 'El administrador no ha habilitado la consulta del estado de cuentas para este edificio.',
         'senza_piano' => 'Aún no hay cuotas a tu nombre para este edificio.',
     ],
@@ -188,6 +287,10 @@ return [
         'ricevuta'    => 'Recibo',
         'nessuno'     => 'La administración aún no ha registrado pagos a tu nombre.',
         'nessuno_titolo' => 'Ningún pago todavía',
+        'compensazione'       => 'Compensación',
+        'compensazione_aiuto' => 'La administración ha pagado estas cuotas con tu crédito: no es un pago nuevo.',
+        'avviso'              => 'Aviso',
+        'dal_credito'         => 'más :importo de tu crédito',
     ],
     'mesi' => [
         'titolo'      => 'Mes a mes',
@@ -262,12 +365,14 @@ return [
             'quante'       => '{0} nada|{1} :count cosa|[2,*] :count cosas',
             'altre'        => '{1} Mostrar la otra|[2,*] Mostrar las otras :count',
             'niente'       => 'Nada pendiente para ti',
-            'niente_adesso' => 'Nada que hacer ahora',
-            'niente_testo' => 'Aquí aparecen las cuotas vencidas y los avisos por confirmar.',
+            'niente_adesso' => 'No tienes acciones pendientes',
+            'niente_testo' => 'Aquí aparecen las cuotas por pagar y los avisos por confirmar.',
             'niente_testo_spenta' => 'No hay asambleas próximas.',
             'niente_testo_spenta_assemblea' => 'Te avisaremos cuando haga falta.',
             'nei_palazzi'  => '{2} en tus dos edificios|[3,*] en tus :count edificios',
             'mostra_meno'  => 'Mostrar menos',
+            'da_versare'   => 'A pagar',
+            'spaccato'     => ':scaduto ya vencidos, :resto antes del :giorno',
         ],
         'azioni' => [
             'come_pagare'      => 'Cómo pagar',
@@ -381,6 +486,7 @@ return [
             'saldo_parziale' => ":versato pagados · :residuo por pagar",
             'oggi'      => 'hoy, :giorno',
             'pagata_il' => 'pagada el :giorno',
+            'pagata_col_credito_il' => 'pagada con tu crédito el :giorno',
             'stati'     => [
                 'pagata'     => 'pagada',
                 'parziale'   => 'pagada en parte',
@@ -398,6 +504,11 @@ return [
             'scaduta_da' => '{1} vencida hace un día|[2,*] vencida hace :count días',
             'versati' => ':importo pagados',
             'da_pagare' => ':importo por pagar',
+            // Il credito degli anni prima già nella rata (decisione 1537 (2)).
+            'coperta' => 'cubierta por tu saldo a favor',
+            'dal_credito' => ':importo ya descontados de tu saldo a favor',
+            'a_parte' => 'se paga aparte, no está en el total del día',
+            'fuori_dal_totale' => 'no está en el total del día',
             'nota_segno' => 'En la línea el punto toma la marca de la cuota que requiere más atención, aquí «:rata».',
             'nota_credito' => 'Tu crédito de :importo las cubre: la administración las compensa con las próximas cuotas.',
             'nota_non_emesse' => 'Las cuotas aún no solicitadas se pagan cuando la administración las emite.',
@@ -479,7 +590,7 @@ return [
             'descrizione' => 'Lo que necesitas saber hoy sobre tu comunidad, en una sola página.',
             'da_fare'     => [
                 'titolo' => 'Pendiente para ti',
-                'testo'  => 'Solo lo que espera una acción tuya, de la más urgente, con su estado. Ejemplo: «Vencida · 15/08».',
+                'testo'  => 'Solo lo que espera una acción tuya, empezando por lo más urgente. La parte oscura es la transferencia por hacer, con su cifra; lo demás está en filas al lado. «He hecho la transferencia» abre la ventana con las cuotas ya marcadas. Ejemplo: «A pagar antes del 31/01 · 200,00 €».',
             ],
             'situazione' => [
                 'titolo' => 'Tu situación',
@@ -502,52 +613,409 @@ return [
                 'testo'  => 'Una cuota que no reconoces o un documento que no encuentras: escribe a la administración con «Nueva incidencia».',
             ],
         ],
+        // La guida della pagina a schede (1.13.0-beta.6, decisione 1630): una scheda per argomento, ogni voce a che cosa serve, una riga per caso con
+        // l'esempio di Tobia Cecchino, e quando conta. Gli importi (:totale, :scaduto, …) li scrive la pagina con euro(), da centesimi interi.
         'posizione' => [
-            'titolo'      => 'Mi situación',
-            'descrizione' => 'Tus cuotas en este edificio: cuánto has pagado, cuánto queda y cómo pagar.',
-            'cifre'       => [
-                'titolo' => 'Las cuatro cifras',
-                'testo'  => 'Cuánto queda por pagar, lo vencido, el saldo a favor y lo pagado en el año, según la administración. Ejemplo: «€ 312,00, antes del 31/12».',
+            'titolo' => 'Mi situación',
+            'descrizione' => 'Qué dice cada parte de la página y qué puedes hacer, un tema por pestaña.',
+            'esempio' => 'En los ejemplos está Tobia Cecchino, unidades 1B y 1C: :totale por pagar, de los cuales :scaduto vencidos en 5 cuotas.',
+            'schede' => [
+                'etichetta' => 'Temas de la guía',
+                'cifre' => 'Las cifras',
+                'pagare' => 'Pagar',
+                'credito' => 'El crédito',
+                'a_parte' => 'Aparte',
+                'rate' => 'Las cuotas',
+                'versamenti' => 'Pagos',
             ],
-            'rate_anno' => [
-                'titolo' => 'Las cuotas del año',
-                'testo'  => 'Una barra por cuota: en verde lo pagado, en naranja lo pendiente, en gris las cuotas aún no solicitadas.',
+            'cifre' => [
+                'schema_versato' => 'la suma de los pagos que la administración ha registrado',
+                'resta' => [
+                    'serve' => 'Lo que la administración ya te ha pedido y que no figura pagado, de todas tus unidades y de todos los ejercicios de la comunidad.',
+                    'casi' => [
+                        'scaduto' => [
+                            'caso' => 'Con cuotas vencidas',
+                            'esempio' => ':totale, y debajo «de los cuales :scaduto vencido» con los días de retraso.',
+                        ],
+                        'prossima' => [
+                            'caso' => 'Nada vencido',
+                            'esempio' => 'Debajo de la cifra aparece la próxima cuota, con el día en que vence.',
+                        ],
+                        'conguaglio' => [
+                            'caso' => 'Una regularización por pagar',
+                            'esempio' => 'De los :totale de Tobia, :conguaglio son la regularización de un traspaso, por ejemplo una venta. No tiene día de vencimiento y no está en «Por pagar ahora»: la encuentras en «Todas las cuotas», y cómo pagarla te lo dice la administración. Lo mismo vale para «Saldo del 2026», lo que queda de un año ya aprobado y que ninguna cuota pide todavía.',
+                        ],
+                        'niente' => [
+                            'caso' => 'Todo pagado',
+                            'esempio' => ':zero y «No hay cuotas pendientes».',
+                        ],
+                    ],
+                    'conta' => 'El saldo a favor no se resta de esta cifra: tiene su propia casilla al lado. Después de «He hecho la transferencia» la cifra no cambia hasta que la administración registra el pago.',
+                ],
+                'credito' => [
+                    'serve' => 'Lo que has pagado de más, por ejemplo una transferencia mayor que la cuota. Debajo, cuánto queda después de lo vencido.',
+                    'casi' => [
+                        'netto' => [
+                            'caso' => 'Cubre lo vencido',
+                            'esempio' => 'Con :credito en el ordinario: «:netto a tu favor, descontado lo vencido».',
+                        ],
+                        'in_parte' => [
+                            'caso' => 'Cubre una parte',
+                            'esempio' => 'Con :poco en el ordinario: «cubre solo una parte de los :scaduto vencidos».',
+                        ],
+                        'da_usare' => [
+                            'caso' => 'Nada vencido',
+                            'esempio' => '«se compensa con las próximas cuotas»; donde lo decide la administración, «Cómo usarlo lo decide la administración.»',
+                        ],
+                        'niente' => [
+                            'caso' => 'Sin saldo a favor',
+                            'esempio' => ':zero y «nada que compensar».',
+                        ],
+                    ],
+                    'conta' => 'El saldo a favor es de un ejercicio y solo cubre lo vencido de ese ejercicio. Con :credito en el ordinario, Tobia cubre los :scaduto vencidos, que son todos del ordinario. Con una cuota vencida también en otro ejercicio leería «descontado lo vencido de cada ejercicio».',
+                ],
+                'versato' => [
+                    'serve' => 'La suma de los pagos que la administración ha registrado en el año. Debajo, cuántos son y la fecha del último.',
+                    'casi' => [
+                        'segnalato' => [
+                            'caso' => 'Una transferencia que has avisado',
+                            'esempio' => 'Cuenta aquí cuando la administración la registra, no cuando pulsas «He hecho la transferencia».',
+                        ],
+                        'compensazione' => [
+                            'caso' => 'Cuotas pagadas con el crédito',
+                            'esempio' => 'No cuentan: es tu crédito, no dinero nuevo.',
+                        ],
+                    ],
+                ],
+                'palazzi' => [
+                    'titolo' => 'Varias comunidades',
+                    'serve' => 'Arriba está el menú con el nombre de la comunidad: elige ahí cuál ver.',
+                    'casi' => [
+                        'cifre' => [
+                            'caso' => 'Las cifras',
+                            'esempio' => 'Son de la comunidad elegida: cada comunidad tiene sus cuentas, y las cifras no se suman.',
+                        ],
+                        'credito' => [
+                            'caso' => 'El crédito',
+                            'esempio' => 'Solo vale en su comunidad.',
+                        ],
+                    ],
+                ],
             ],
-            'come_pagare' => [
-                'titolo' => 'Cómo pagar',
-                'testo'  => 'El IBAN de la comunidad, para copiar con un toque, y el concepto propuesto por la administración: cópialo tal cual.',
+            // La causale e le descrizioni dei versamenti le scrive il server in italiano, in ogni lingua: negli esempi restano in italiano.
+            'pagare' => [
+                'esempio_beneficiario' => 'Condominio via roma',
+                'esempio_causale' => 'Tobia Cecchino, int. 1B e 1C, rate situazione a inizio gestione, 1, A1, A2 e A5',
+                'bollettino' => [
+                    'serve' => 'Las cuotas vencidas y las del próximo día de vencimiento, de todos los ejercicios de la comunidad, en una sola transferencia: la cifra y los datos para copiar en tu banco.',
+                    'casi' => [
+                        'cifra' => [
+                            'caso' => 'La cifra',
+                            'esempio' => '«Por transferir» :scaduto, «5 cuotas, vencidas desde el 05/01/2026».',
+                        ],
+                        'entro' => [
+                            'caso' => 'Nada vencido',
+                            'esempio' => 'Arriba, «Por transferir antes del» con el día del próximo vencimiento, y cuántos días faltan.',
+                        ],
+                        'dati' => [
+                            'caso' => 'Los datos',
+                            'esempio' => 'Beneficiario, IBAN, importe y concepto, cada uno con su «Copiar».',
+                        ],
+                        'causale' => [
+                            'caso' => 'El concepto',
+                            'esempio' => 'Es una propuesta de la administración, con tu nombre, tus unidades y las cuotas: cópialo tal cual. Siempre está en italiano.',
+                        ],
+                        'vuoto' => [
+                            'caso' => 'Nada que pagar',
+                            'esempio' => '«Nada por pagar ahora», y debajo el IBAN de la comunidad, si lo necesitas.',
+                        ],
+                    ],
+                    'conta' => 'Los ejercicios que se pagan aparte no están en esta transferencia: tienen la suya, en la pestaña «Aparte».',
+                ],
+                'righe' => [
+                    'serve' => 'Debajo del impreso, una fila por cuota: el nombre, el ejercicio, cuántos días lleva vencida y cuánto queda.',
+                    'casi' => [
+                        'unita' => [
+                            'caso' => 'Varias unidades',
+                            'esempio' => 'Las filas se dividen por unidad, cada una con su total: :interno_c del 1C, :interno_b del 1B.',
+                        ],
+                        'tante' => [
+                            'caso' => 'Más de 6 cuotas',
+                            'esempio' => 'Con 8 cuotas ves 6, con «faltan 2» y su suma; «Ver las 8 cuotas» las abre todas.',
+                        ],
+                        'conto' => [
+                            'caso' => 'Al final',
+                            'esempio' => '«En total», luego el crédito y las transferencias en verificación, hasta «Por transferir».',
+                        ],
+                        'poi' => [
+                            'caso' => 'El vencimiento siguiente',
+                            'esempio' => 'Debajo de la tabla, «Luego, antes del» con las cuotas del vencimiento siguiente: «Añádelas» abre la ventana, donde las marcas entre las que puedes añadir.',
+                        ],
+                    ],
+                ],
+                'segnala' => [
+                    'serve' => 'Hecha la transferencia en tu banco, se lo dices a la administración desde aquí: la comprueba en el extracto bancario y la registra.',
+                    'passo_banca' => 'La transferencia en tu banco',
+                    'casi' => [
+                        'finestra' => [
+                            'caso' => 'La ventana',
+                            'esempio' => 'Tres grupos: «Vencidas», las cuotas del próximo día de vencimiento y «Puedes añadir». Las de la cifra ya están marcadas.',
+                        ],
+                        'spunte' => [
+                            'caso' => 'Quita o añade',
+                            'esempio' => '«Has pagado», el importe y el concepto cambian con las marcas.',
+                        ],
+                        'una' => [
+                            'caso' => 'Una sola cuota',
+                            'esempio' => 'Desde su fila en «Todas las cuotas» la ventana se abre con esa cuota sola marcada.',
+                        ],
+                        'dopo' => [
+                            'caso' => 'Después del envío',
+                            'esempio' => 'Tobia avisa de :verifica por las dos cuotas del 05/01/2026: pasan a «En verificación», en la cuenta aparece «En verificación, del 20/12» y quedan por transferir :addebiti de 3 cuotas.',
+                        ],
+                        'tutte' => [
+                            'caso' => 'Todo avisado',
+                            'esempio' => ':zero, «En verificación» arriba y ningún botón: «Cuando la administración la registra, las cuotas figuran pagadas.»',
+                        ],
+                        'rivedere' => [
+                            'caso' => 'Por revisar',
+                            'esempio' => 'La administración no ha aceptado el aviso. La cuota vuelve a la cifra; en «Todas las cuotas» encuentras el motivo, si lo ha escrito, y «Revisa el aviso».',
+                        ],
+                    ],
+                    'conta' => 'En algunas comunidades las transferencias no se avisan desde el portal: no hay botón, y la administración las registra desde el extracto bancario.',
+                ],
+            ],
+            'credito' => [
+                'gestione' => [
+                    'titolo' => 'El crédito es de un ejercicio',
+                    'serve' => 'Solo paga las cuotas de su ejercicio, de la más antigua, y se salta las que ya están en verificación.',
+                    'casi' => [
+                        'poco' => [
+                            'caso' => ':poco en el ordinario',
+                            'esempio' => 'Paga una parte de «Situazione a inizio gestione», el saldo inicial: «:poco de tu saldo a favor: por pagar :resto».',
+                        ],
+                        'tanto' => [
+                            'caso' => ':credito en el ordinario',
+                            'esempio' => 'Cubre las cinco cuotas, :scaduto: también la A1, la A2 y la A5, cargos individuales del mismo ejercicio. La T1 del tejado no: es de otro ejercicio.',
+                        ],
+                    ],
+                ],
+                'conto' => [
+                    'titolo' => 'En el impreso',
+                    'serve' => 'El crédito que se usa ahora se resta de la cifra por transferir.',
+                    'casi' => [
+                        'parte' => [
+                            'caso' => 'Paga una parte',
+                            'esempio' => 'Con :poco en el ordinario Tobia transfiere :versare en lugar de :scaduto.',
+                        ],
+                        'tutte' => [
+                            'caso' => 'Paga todas las cuotas',
+                            'esempio' => '«No tienes que pagar nada»: en lugar de los datos de la transferencia está «Pide a la administración que use tu crédito».',
+                        ],
+                        'coperta' => [
+                            'caso' => 'Cubre todas las cuotas ya pedidas de su ejercicio',
+                            'esempio' => '«Cubierta por tu saldo a favor» y sin botón: la administración la compensa, no tienes que hacer nada más.',
+                        ],
+                    ],
+                ],
+                'richiesta' => [
+                    'serve' => 'Cuando el crédito paga las cuotas no hay transferencia que hacer: se lo pides a la administración, que usa el crédito y cierra las cuotas.',
+                    'casi' => [
+                        'finestra' => [
+                            'caso' => 'La ventana',
+                            'esempio' => '«Usa tu crédito»: marcas las cuotas y envías la solicitud.',
+                        ],
+                        'attesa' => [
+                            'caso' => 'Después de la solicitud',
+                            'esempio' => 'Las cuotas dicen «Solicitud del crédito en verificación».',
+                        ],
+                        'fatto' => [
+                            'caso' => 'Cuando la administración la registra',
+                            'esempio' => 'La cuota dice «Pagada con el saldo a favor el» y la fecha; en los pagos aparece una compensación.',
+                        ],
+                        'no' => [
+                            'caso' => 'Si la administración no lo usa',
+                            'esempio' => 'En la ventana de la cuota lees «La administración no ha usado tu crédito»: puedes pedirlo de nuevo.',
+                        ],
+                    ],
+                ],
+                'studio' => [
+                    'titolo' => 'Cuando decide la administración',
+                    'serve' => 'En algunas comunidades el crédito no se usa desde el portal: cómo usarlo lo decide la administración.',
+                    'casi' => [
+                        'cifra' => [
+                            'caso' => 'La cifra',
+                            'esempio' => 'Queda entera: :scaduto aunque tengas :poco de crédito.',
+                        ],
+                        'frase' => [
+                            'caso' => 'Debajo del impreso',
+                            'esempio' => 'Tu crédito con su ejercicio, y «Cómo usarlo lo decide la administración.»',
+                        ],
+                    ],
+                ],
+                'prima' => [
+                    'titolo' => 'El crédito de años anteriores',
+                    'serve' => 'Cuando la administración ya lo ha puesto en las cuotas, la cuota es más baja y lo dice.',
+                    'casi' => [
+                        'parte' => [
+                            'caso' => 'Paga una parte',
+                            'esempio' => '«:diciassette ya descontados de tu saldo a favor».',
+                        ],
+                        'tutta' => [
+                            'caso' => 'La paga entera',
+                            'esempio' => ':zero y «Cubierta por tu saldo a favor».',
+                        ],
+                    ],
+                ],
+            ],
+            'a_parte' => [
+                'gestione' => 'Obras del tejado',
+                'modulo' => [
+                    'titolo' => 'Un ejercicio con su propia transferencia',
+                    'serve' => 'La administración puede decidir que un ejercicio, como unas obras, se pague con una transferencia aparte.',
+                    'casi' => [
+                        'dove' => [
+                            'caso' => 'Dónde está',
+                            'esempio' => 'Debajo de «Por pagar ahora», en un impreso más pequeño con la etiqueta «Aparte»: «Transferencia · Obras del tejado».',
+                        ],
+                        'conto' => [
+                            'caso' => 'Su cuenta',
+                            'esempio' => 'El IBAN del ejercicio, :iban; si el ejercicio no tiene, el de la comunidad.',
+                        ],
+                        'causale' => [
+                            'caso' => 'Su concepto',
+                            'esempio' => 'Solo con sus cuotas: «Tobia Cecchino, int. 1C, rata T1».',
+                        ],
+                        'cifra' => [
+                            'caso' => 'Fuera de la cifra de la comunidad',
+                            'esempio' => 'La cuota T1, :tetto antes del 05/01/2027, no está en los :scaduto: son dos transferencias.',
+                        ],
+                    ],
+                    'conta' => 'Cada impreso tiene su «He hecho la transferencia»: las cuotas de la comunidad y las de aparte se avisan cada una con su transferencia.',
+                ],
+                'scadenze' => [
+                    'titolo' => 'En los vencimientos del año',
+                    'serve' => 'La cuota aparte está en la línea, pero no se suma a las cuotas de la comunidad.',
+                    'casi' => [
+                        'insieme' => [
+                            'caso' => 'El mismo día que una cuota de la comunidad',
+                            'esempio' => 'El total del día cuenta solo la comunidad; en el detalle, la cuota aparte dice «se paga aparte, no está en el total del día».',
+                        ],
+                        'sola' => [
+                            'caso' => 'Un día con solo cuotas aparte',
+                            'esempio' => 'Tiene su propio punto: el 05/01/2027, la T1 de :tetto.',
+                        ],
+                    ],
+                ],
             ],
             'rate' => [
-                'titolo' => 'Las cuotas',
-                'testo'  => 'Divididas por ejercicio. Hecha la transferencia, pulsa «He hecho la transferencia» en la fila de la cuota para que la verifiquen.',
+                'linea' => [
+                    'serve' => 'Un punto por cada día de vencimiento, con cuánto vence ese día de todos los ejercicios y planes, salvo los que se pagan aparte. En un día con algo que pagar, la cifra cuenta solo las cuotas ya solicitadas: las demás están en el detalle del día. En el teléfono es una lista.',
+                    // Le righe della linea prendono il nome dagli stati della rata (portale.stati): qui c'è solo l'esempio.
+                    'casi' => [
+                        'pagata' => 'Las cuotas del día están pagadas.',
+                        'parziale' => 'Has pagado una parte: el arco verde muestra cuánto.',
+                        'scaduta' => 'Para Tobia, el 05/01/2026 con la cuota 1, y el 18/11/2026 con la A1, la A2 y la A5.',
+                        'da_pagare' => 'Ya pedida, y el día aún no ha pasado.',
+                        'non_emessa' => 'La administración aún no la ha emitido: la pagas cuando la pida.',
+                    ],
+                    'conta' => 'El punto toma el color de la cuota que pide más atención: un día con una cuota vencida y una pagada es rojo. El saldo inicial no tiene punto: lo encuentras en «Por pagar ahora».',
+                ],
+                'giorno' => [
+                    'titolo' => 'El detalle del día',
+                    'serve' => 'Toca un punto: se abre el día, con el total, cuánto has pagado, cuánto queda y una fila por cuota.',
+                    'casi' => [
+                        'testa' => [
+                            'caso' => 'Arriba',
+                            'esempio' => 'El 18/11/2026 de Tobia: 3 cuotas, :addebiti en total, con la barra de lo pagado.',
+                        ],
+                        'righe' => [
+                            'caso' => 'Las filas',
+                            'esempio' => 'Para cada cuota el nombre, la unidad, el importe, el plan y el estado.',
+                        ],
+                        'frecce' => [
+                            'caso' => 'Las flechas',
+                            'esempio' => '«Día anterior» y «Día siguiente» pasan de un vencimiento a otro.',
+                        ],
+                    ],
+                ],
+                'tutte' => [
+                    'serve' => 'Un plan por fila, todos cerrados: abre uno para ver sus cuotas, con vencimiento, importe, pagado, pendiente y estado. Con varias unidades puede haber una lista para cada una, como para Tobia: «Las cuotas · Interno 1B».',
+                    'casi' => [
+                        'segnala' => [
+                            'caso' => 'Una cuota por pagar',
+                            'esempio' => '«He hecho la transferencia» en su fila abre la ventana con esa cuota sola marcada.',
+                        ],
+                        'credito' => [
+                            'caso' => 'Una cuota que paga tu crédito',
+                            'esempio' => '«Pide a la administración que use tu crédito».',
+                        ],
+                        'rivedi' => [
+                            'caso' => 'Un aviso no aceptado',
+                            'esempio' => '«Revisa el aviso».',
+                        ],
+                        'dettaglio' => [
+                            'caso' => 'Las demás',
+                            'esempio' => '«Detalle» abre la ventana de la cuota.',
+                        ],
+                        'quote' => [
+                            'caso' => 'Varias unidades con las mismas cuotas',
+                            'esempio' => 'Las partes de la misma cuota están juntas, para pagarlas con una sola transferencia.',
+                        ],
+                    ],
+                    'conta' => 'Un pago sobre una cuota aún no emitida no es crédito: queda en los pagos, y debajo de las cuotas lees cuánto has pagado en cuotas que aquí aún no están.',
+                ],
             ],
             'versamenti' => [
-                'titolo' => 'Los pagos',
-                'testo'  => 'Los registrados por la administración, con su recibo cuando está disponible; «Mes a mes» muestra los últimos doce meses.',
-            ],
-            'tre_cifre' => [
-                'titolo' => 'Las tres cifras',
-                'testo'  => 'Lo que queda por pagar, con la parte vencida; tu saldo a favor, descontado lo vencido; lo pagado en el año. Ejemplo: «€ 1,09, de los cuales € 1,09 vencido, desde hace 30 días».',
-            ],
-            'da_pagare_adesso' => [
-                'titolo' => 'Por pagar ahora',
-                'testo'  => 'Las cuotas vencidas y la próxima, con lo que queda de cada una. Hecha la transferencia, pulsa «He hecho la transferencia»: la administración la verifica. Si tu saldo a favor las cubre, la administración lo compensa.',
-            ],
-            'scadenze' => [
-                'titolo' => 'Los vencimientos del año',
-                'testo'  => 'Un punto por cada día de vencimiento: lleno si está pagada, naranja por pagar, rojo vencida, discontinuo si todavía no se ha pedido.',
-            ],
-            'tutte_le_rate' => [
-                'titolo' => 'Todas las cuotas',
-                'testo'  => 'Un plan por fila: ábrelo para ver sus cuotas, unidad por unidad. El plan con una cuota vencida ya está abierto.',
-            ],
-            'palazzi' => [
-                'titolo' => 'Más edificios',
-                'testo'  => 'Arriba, junto a «Guía», el menú con el nombre del edificio: elige ahí cuál ver. Las cifras son del edificio elegido; el saldo a favor se queda en el edificio donde lo pagaste.',
-            ],
-            'manca' => [
-                'titolo' => '¿Falta algo?',
-                'testo'  => 'Un pago que no ves o una cuota que no reconoces: escribe a la administración abriendo una nueva incidencia.',
+                'elenco' => [
+                    'serve' => 'Los que la administración ha registrado, del más reciente: cómo has pagado y qué cuotas. Las descripciones están siempre en italiano.',
+                    'casi' => [
+                        'bonifico' => [
+                            'caso' => 'Una transferencia',
+                            'esempio' => '«Bonifico · rata 3».',
+                        ],
+                        'acconto' => [
+                            'caso' => 'Un pago a cuenta',
+                            'esempio' => '«Contanti · acconto sulla rata 2».',
+                        ],
+                        'misto' => [
+                            'caso' => 'Dinero y crédito',
+                            'esempio' => '«Bonifico · rate 2 e 3 · più :cinquanta dal tuo credito».',
+                        ],
+                        'compensazione' => [
+                            'caso' => 'Solo crédito',
+                            'esempio' => 'Una compensación: la administración ha pagado las cuotas con tu crédito, no es un pago nuevo.',
+                        ],
+                        'ricevuta' => [
+                            'caso' => 'El recibo',
+                            'esempio' => '«Recibo» aparece cuando la administración lo ha emitido; para una compensación, «Aviso».',
+                        ],
+                    ],
+                ],
+                'mesi' => [
+                    'serve' => 'Los últimos doce meses, uno por uno: solo el dinero pagado, sin las compensaciones.',
+                ],
+                'estratto' => [
+                    'serve' => 'El PDF del año solo con tus filas: se abre en una pestaña nueva.',
+                ],
+                'manca' => [
+                    'titolo' => '¿Falta algo?',
+                    'serve' => 'Un pago que no encuentras, caso por caso.',
+                    'casi' => [
+                        'segnalato' => [
+                            'caso' => 'Una transferencia que has avisado',
+                            'esempio' => 'Hasta que la administración la registra, las cuotas siguen «En verificación» y aquí no está.',
+                        ],
+                        'non_segnalato' => [
+                            'caso' => 'Una transferencia que no has avisado',
+                            'esempio' => 'Pulsa «He hecho la transferencia» en «Por pagar ahora».',
+                        ],
+                        'altro' => [
+                            'caso' => 'Un pago que no cuadra o una cuota que no reconoces',
+                            'esempio' => 'Escribe a la administración con «Nueva incidencia».',
+                        ],
+                    ],
+                ],
             ],
         ],
         'assemblee' => [
@@ -653,7 +1121,7 @@ return [
             'solo_per_te' => ['titolo' => 'Solo para ti', 'testo' => 'Una comunicación enviada solo a ti: la leéis tú y la administración.'],
             'commenti'    => ['titolo' => 'Los comentarios', 'testo' => 'Los ven los propietarios del edificio, después de la administración. La administración los abre o los cierra.'],
             'allegati'    => ['titolo' => 'Los adjuntos', 'testo' => 'PDF y fotos, hasta cinco. «Descargar» los guarda en el teléfono o en el ordenador.'],
-            'email'       => ['titolo' => 'Los correos', 'testo' => 'Te llega un correo por cada comunicación nueva. Los eliges en «Avisos por correo».'],
+            'email'       => ['titolo' => 'Los correos', 'testo' => 'Cuando la administración te pide confirmar la lectura, te llega un correo. Para recibirlo con todas las comunicaciones, activa «Nueva comunicación» en «Avisos por correo».'],
             'aperture'    => ['titolo' => 'Las aperturas', 'testo' => 'Si la administración las registra, ve el día y la hora en que abres una comunicación. No es una confirmación: para eso está «La he leído».'],
         ],
         'agenda'       => [
@@ -662,7 +1130,7 @@ return [
             'date'        => ['titolo' => 'Las próximas fechas', 'testo' => 'Agrupadas por mes, desde la más próxima. Cada cita ofrece la acción adecuada para ese caso.'],
             'filtri'      => ['titolo' => 'Filtros y calendario del mes', 'testo' => 'Elige entre todo, tus cuotas o las fechas de la comunidad. En el ordenador, haz clic en un día con punto para filtrarlo.'],
             'caselle'     => ['titolo' => 'Las casillas y la búsqueda', 'testo' => '«Próximas» muestra las fechas desde hoy; «Mis cuotas» también las vencidas, con su estado. La búsqueda mira el título y la descripción. Ejemplo: «limpieza».'],
-            'rate'        => ['titolo' => 'Tus cuotas', 'testo' => 'Abre la ventana de la cuota directamente desde aquí para ver el detalle y comunicar una transferencia.'],
+            'rate'        => ['titolo' => 'Tus cuotas', 'testo' => 'Abre la ventana de la cuota desde aquí para ver el detalle: «He hecho la transferencia» te lleva a «Mi posición», con la ventana ya abierta sobre esa cuota.'],
             'calendario'  => ['titolo' => 'En mi calendario', 'testo' => 'Descarga un archivo .ics con las próximas fechas para añadirlo a Apple Calendar, Google Calendar u Outlook.'],
         ],
     ],
@@ -1064,7 +1532,7 @@ return [
             'lavori_ordinati'      => 'Trabajos encargados',
             'chiusa'               => 'Cerrada por la administración',
         ],
-        'foto'            => '{1} Con una foto|[2,*] Con :count fotos',
+        'foto'            => '{1} Con un adjunto|[2,*] Con :count adjuntos',
         'apri_assemblea'  => 'Abrir la asamblea',
         'sottotitoli'     => [
             'segnalata'       => 'Enviada a la administración',
@@ -1111,7 +1579,7 @@ return [
         'apri'         => 'Abrir',
         'dal'          => 'Desde el :giorno',
         'dal_di'       => 'Desde el :giorno, de :nome',
-        'foto'         => '{1} :count foto|[2,*] :count fotos',
+        'foto'         => '{1} :count adjunto|[2,*] :count adjuntos',
         'commenti'     => '{1} :count comentario|[2,*] :count comentarios',
         'oggi'         => 'hoy',
         'nota_risolte' => '{1} La resuelta está en el filtro «Resueltas».|[2,*] Las resueltas (:count) están en el filtro «Resueltas».',
@@ -1228,6 +1696,8 @@ return [
             'nessun_file' => 'Todavía no hay fotos ni documentos.',
             'scatta'                        => 'Hacer una foto',
             'aggiungi_file'                 => 'Añadir fotos o documentos',
+            'file_troppo_grande'            => '«:nome» no se ha añadido: pesa :peso y el límite es :limite.',
+            'file_di_un_altro_tipo'         => '«:nome» no se ha añadido: puedes añadir fotos JPG, PNG o WebP, y PDF.',
             'ancora'                        => 'Quedan :rimaste · fotos o PDF, hasta :limite',
             'documento_tuo'                 => 'PDF · lo añadiste el :giorno',
             'documento'                     => 'PDF · añadido el :giorno',
@@ -1428,7 +1898,7 @@ return [
             'comunicazione_da_confermare' => ['titolo' => 'Comunicación por confirmar', 'testo' => 'Recibe una notificación cuando la administración solicita confirmar la lectura de una comunicación'],
             'commento_comunicazione'      => ['titolo' => 'Nuevo comentario (comunicaciones)', 'testo' => 'Recibe una notificación cuando se añade un comentario a una comunicación en la que participaste'],
             'studio_risponde'             => ['titolo' => 'Respuesta de la administración', 'testo' => 'Recibe una notificación cuando la administración añade un comentario a una de tus incidencias'],
-            'a_che_punto'                 => ['titolo' => 'Actualización de incidencia', 'testo' => 'Recibe una notificación cuando cambia el estado de una de tus incidencias (en curso, en asamblea o resuelta)'],
+            'a_che_punto'                 => ['titolo' => 'Actualización de incidencia', 'testo' => 'Recibe una notificación cuando la administración aprueba una de tus incidencias, o cuando la actualiza y decide avisarte'],
             'commento_vicino'             => ['titolo' => 'Comentario de un vecino', 'testo' => 'Recibe una notificación cuando otro vecino comenta una de tus incidencias públicas'],
             'assemblea_nel_portale'       => ['titolo' => 'Nueva asamblea en el portal', 'testo' => 'Recibe una notificación cuando la administración pone en el portal una asamblea a la que estás convocado, con las fechas y el orden del día'],
             // Che cosa la voce governa (decisione 1554 (2)): l'email al delegato, quando la delega nasce e quando non vale più. A chi delega non parte un'email.
@@ -1651,7 +2121,7 @@ return [
         ],
         'vuoti'         => [
             'nessuna_titolo'       => 'Todavía ninguna comunicación',
-            'nessuna_testo'        => 'Cuando la administración publique un aviso para tu edificio, lo encontrarás aquí y también te llegará por correo electrónico.',
+            'nessuna_testo'        => 'Cuando la administración publique un aviso para tu edificio, lo encontrarás aquí. Si te pide confirmar la lectura, también te llegará un correo.',
             'avvisi'               => 'Elige los avisos por correo',
             'altro_palazzo'        => '{1} En :palazzo hay :count comunicación.|[2,*] En :palazzo hay :count comunicaciones.',
             'vai_a'                => 'Ir a :palazzo',
@@ -1697,6 +2167,8 @@ return [
             'scaduta'     => 'Vencida',
             'in_verifica' => 'Transferencia en revisión',
             'rifiutata'   => 'Transferencia por revisar',
+            'credito_in_verifica' => 'Solicitud del crédito en verificación',
+            'credito_rifiutato'   => 'Solicitud del crédito por revisar',
             'non_emessa'  => 'Aún no solicitada',
             'parziale'    => 'Pagada en parte',
             'pagata'      => 'Pagada',

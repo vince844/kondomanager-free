@@ -412,6 +412,17 @@ describe('La conferma dice solo ciò che è scelto', () => {
         expect(w!.get('[data-testid="stagione-in-corso"]').text()).toContain('La gestione «Stagione» è in corso');
         expect(w!.get('[data-testid="senza-piano"] a').text()).toBe('Rendi incassabili questi saldi');
         expect(w!.get('[data-testid="blocco"]').text()).toContain('Il blocco');
+        expect(w!.find('[data-testid="saldo-dell-unita"]').exists()).toBe(false);
+    });
+
+    test('«E poi»: il saldo scritto a mano per tutta l\'unità è un avviso con la strada per guardarlo, e il pulsante resta acceso', async () => {
+        const frase = 'Nel 2027 c\'è già un saldo di € 98,03 scritto a mano per tutta l\'unità Int. 1.';
+        await allaConferma({ dell_unita: [{ saldo_id: 7, frase, href: '/saldi' }] });
+
+        const avviso = w!.get('[data-testid="saldo-dell-unita"]');
+        expect(avviso.text()).toContain(frase);
+        expect(avviso.get('a').attributes('href')).toBe('/saldi');
+        expect(avviso.get('a').text()).toBe('Apri «Saldi iniziali»');
     });
 
     test('«E poi» dice che cosa fa il clic dell\'accordo di rientro e del saldo scritto a mano, con la loro frase', async () => {

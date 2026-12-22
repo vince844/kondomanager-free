@@ -46,9 +46,9 @@ require_once __DIR__ . '/Beta51PianoRateScenario.php';
 uses(RefreshDatabase::class);
 
 const SL53Q_RIGHE = '€ 394,52 a credito di Ugo, € 236,71 a debito di Anna e € 157,81 a debito di Bruno';
-const SL53Q_NON_APPLICA = 'Questo piano non applica i saldi del Wallet: quelli già registrati non entrano nelle sue quote.';
+const SL53Q_NON_APPLICA = 'Questo piano non applica i saldi: quelli già registrati non entrano nelle sue quote.';
 /** La forma senza condizione, che chiede le righe legate a tutti. */
-const SL53Q_SENZA_CONDIZIONE = 'Per passare la parte agli eredi registra dal Wallet i saldi legati alla successione (' . SL53Q_RIGHE . ') e crea di nuovo il piano';
+const SL53Q_SENZA_CONDIZIONE = 'Per passare la parte agli eredi registra in «Saldi iniziali» i saldi legati alla successione (' . SL53Q_RIGHE . ') e crea di nuovo il piano';
 
 /** La creazione del piano dalla rotta vera, con o senza la presa d'atto del cancello. */
 function sl53qCrea($test, Beta51Scenario $s, bool $accetta): TestResponse
@@ -111,7 +111,7 @@ it('i saldi non legati che sono la parte: la frase chiede le righe legate solo s
     [$s, $succ, $frase] = sl53qFinoAlCancello($this, ['ugo' => -39452, 'anna' => 23671, 'bruno' => 15781]);
 
     expect($frase)->toContain('Ugo, Anna e Bruno hanno su quella gestione e quell\'unità saldi non legati alla successione, e il programma non sa se comprendono la parte. ' . SL53Q_NON_APPLICA)
-        ->toContain(SL53Q_NON_APPLICA . ' Se quelli non legati comprendono la parte, crea di nuovo il piano, che assorbe quelli ancora liberi nel Wallet, e non registrare altro; se non la comprendono, registra dal Wallet i saldi legati alla successione (' . SL53Q_RIGHE . ') e crea di nuovo il piano. Senza un piano nuovo la parte si regola fra le parti.')
+        ->toContain(SL53Q_NON_APPLICA . ' Se quelli non legati comprendono la parte, crea di nuovo il piano, che assorbe quelli ancora liberi, e non registrare altro; se non la comprendono, registra in «Saldi iniziali» i saldi legati alla successione (' . SL53Q_RIGHE . ') e crea di nuovo il piano. Senza un piano nuovo la parte si regola fra le parti.')
         ->not->toContain(SL53Q_SENZA_CONDIZIONE);
 
     // La frase seguita: se chiede le righe legate senza condizione si registrano (la porta le accetta); qui i saldi non legati sono la parte, e
@@ -131,7 +131,7 @@ it('un riporto di Ugo (€ 50,00) e Anna e Bruno senza niente: la frase chiede s
     [$s, $succ, $frase] = sl53qFinoAlCancello($this, ['ugo' => 5000]);
 
     expect($frase)->toContain('Ugo ha su quella gestione e quell\'unità saldi non legati alla successione, e il programma non sa se comprendono la parte. ' . SL53Q_NON_APPLICA
-        . ' Per passare la parte agli eredi registra dal Wallet i saldi legati alla successione del 1 maggio 2026 che mancano (€ 236,71 a debito di Anna e € 157,81 a debito di Bruno) e, se quelli non legati non la comprendono, anche € 394,52 a credito di Ugo; poi crea di nuovo il piano. Senza un piano nuovo la parte si regola fra le parti.')
+        . ' Per passare la parte agli eredi registra in «Saldi iniziali» i saldi legati alla successione del 1 maggio 2026 che mancano (€ 236,71 a debito di Anna e € 157,81 a debito di Bruno) e, se quelli non legati non la comprendono, anche € 394,52 a credito di Ugo; poi crea di nuovo il piano. Senza un piano nuovo la parte si regola fra le parti.')
         ->not->toContain(SL53Q_SENZA_CONDIZIONE);
 
     // Il riporto non è la parte: si registrano le tre righe, poi il piano creato di nuovo. Conto a mano: Ugo 39452 + 5000 − 39452 = 5000 (il
@@ -160,8 +160,8 @@ it('alla creazione, con i saldi non legati già assorbiti da un altro piano: la 
     }
     $frase = (string) (Beta51Scenario::voceDelDefunto($voci)['frase'] ?? '');
 
-    expect($frase)->toContain(SL53Q_NON_APPLICA . ' Il piano non è ancora stato creato: se quelli non legati comprendono la parte non serve registrare altro; se non la comprendono, registra adesso dal Wallet i saldi legati alla successione (' . SL53Q_RIGHE . ') e rimanda il modulo (il piano li assorbe), oppure la parte si regola fra le parti.')
-        ->not->toContain('se registri adesso dal Wallet i saldi legati alla successione (' . SL53Q_RIGHE . ') e rimandi il modulo');
+    expect($frase)->toContain(SL53Q_NON_APPLICA . ' Il piano non è ancora stato creato: se quelli non legati comprendono la parte non serve registrare altro; se non la comprendono, registra adesso in «Saldi iniziali» i saldi legati alla successione (' . SL53Q_RIGHE . ') e rimanda il modulo (il piano li assorbe), oppure la parte si regola fra le parti.')
+        ->not->toContain('se registri adesso in «Saldi iniziali» i saldi legati alla successione (' . SL53Q_RIGHE . ') e rimandi il modulo');
 });
 
 it('alla creazione, con il riporto di Ugo già assorbito da un altro piano e Anna e Bruno senza niente: la frase chiede senza condizione le righe di Anna e Bruno e, al condizionale, quella di Ugo', function () {
@@ -180,7 +180,7 @@ it('alla creazione, con il riporto di Ugo già assorbito da un altro piano e Ann
     }
 
     expect((string) (Beta51Scenario::voceDelDefunto($voci)['frase'] ?? ''))->toContain('Ugo ha su quella gestione e quell\'unità saldi non legati alla successione, e il programma non sa se comprendono la parte. ' . SL53Q_NON_APPLICA
-        . ' Il piano non è ancora stato creato: registra adesso dal Wallet i saldi legati alla successione del 1 maggio 2026 che mancano (€ 236,71 a debito di Anna e € 157,81 a debito di Bruno) e, se quelli non legati non la comprendono, anche € 394,52 a credito di Ugo; poi rimanda il modulo (il piano li assorbe), oppure la parte si regola fra le parti.');
+        . ' Il piano non è ancora stato creato: registra adesso in «Saldi iniziali» i saldi legati alla successione del 1 maggio 2026 che mancano (€ 236,71 a debito di Anna e € 157,81 a debito di Bruno) e, se quelli non legati non la comprendono, anche € 394,52 a credito di Ugo; poi rimanda il modulo (il piano li assorbe), oppure la parte si regola fra le parti.');
 });
 
 // --- Le righe legate alla successione già registrate, con il piano che non applica i saldi ----------------------------------------
@@ -214,8 +214,8 @@ it('le righe legate alla successione già registrate, seguendo la frase: il canc
 
     // Registrate le righe, il «Ricalcola» ripete il cancello: il piano non applica ancora i saldi.
     $frase = sl53qFrase($s);
-    expect($frase)->toContain(SL53Q_NON_APPLICA . ' Le parti di Ugo, Anna e Bruno ci sono già, nei saldi legati alla successione. Crea di nuovo il piano, che assorbe i saldi legati alla successione, e non registrare altro. Senza un piano nuovo la parte si regola fra le parti, e allora i saldi legati alla successione ancora liberi nel Wallet si tolgono: altrimenti li assorbe il prossimo piano della stessa gestione che applica i saldi.')
-        ->not->toContain('registra dal Wallet');
+    expect($frase)->toContain(SL53Q_NON_APPLICA . ' Le parti di Ugo, Anna e Bruno ci sono già, nei saldi legati alla successione. Crea di nuovo il piano, che assorbe i saldi legati alla successione, e non registrare altro. Senza un piano nuovo la parte si regola fra le parti, e allora i saldi legati alla successione ancora liberi si tolgono in «Saldi iniziali»: altrimenti li assorbe il prossimo piano della stessa gestione che applica i saldi.')
+        ->not->toContain('registra in «Saldi iniziali»');
 
     // La frase seguita fino in fondo: se chiede ancora le righe, la porta deve accettarle.
     if (str_contains($frase, SL53Q_SENZA_CONDIZIONE)) {
@@ -235,7 +235,7 @@ it('una riga legata sola già registrata (Anna): la frase chiede solo quelle che
     expect(sl53qSaldo($this, $s, 'anna', 23671, $succ))->toBe([]);
 
     $frase = sl53qFrase($s);
-    expect($frase)->toContain(SL53Q_NON_APPLICA . ' La parte di Anna c\'è già, nei saldi legati alla successione. Per passare la parte agli eredi registra dal Wallet i saldi legati alla successione del 1 maggio 2026 che mancano (€ 394,52 a credito di Ugo e € 157,81 a debito di Bruno) e crea di nuovo il piano, che assorbe anche i saldi legati già registrati. Senza un piano nuovo la parte si regola fra le parti, e allora i saldi legati alla successione ancora liberi nel Wallet si tolgono: altrimenti li assorbe il prossimo piano della stessa gestione che applica i saldi.')
+    expect($frase)->toContain(SL53Q_NON_APPLICA . ' La parte di Anna c\'è già, nei saldi legati alla successione. Per passare la parte agli eredi registra in «Saldi iniziali» i saldi legati alla successione del 1 maggio 2026 che mancano (€ 394,52 a credito di Ugo e € 157,81 a debito di Bruno) e crea di nuovo il piano, che assorbe anche i saldi legati già registrati. Senza un piano nuovo la parte si regola fra le parti, e allora i saldi legati alla successione ancora liberi si tolgono in «Saldi iniziali»: altrimenti li assorbe il prossimo piano della stessa gestione che applica i saldi.')
         ->not->toContain('€ 236,71 a debito di Anna');
 
     // La frase seguita: le due righe che mancano.
@@ -252,7 +252,7 @@ it('un riporto di Ugo (€ 50,00), la riga legata di Anna e Bruno senza niente: 
 
     $frase = sl53qFrase($s);
     expect($frase)->toContain('Ugo ha su quella gestione e quell\'unità saldi non legati alla successione, e il programma non sa se comprendono la parte. ' . SL53Q_NON_APPLICA
-        . ' La parte di Anna c\'è già, nei saldi legati alla successione. Per passare la parte agli eredi registra dal Wallet il saldo legato alla successione del 1 maggio 2026 che manca (€ 157,81 a debito di Bruno) e, se quelli non legati non la comprendono, anche € 394,52 a credito di Ugo; poi crea di nuovo il piano. Senza un piano nuovo la parte si regola fra le parti, e allora i saldi legati alla successione ancora liberi nel Wallet si tolgono: altrimenti li assorbe il prossimo piano della stessa gestione che applica i saldi.')
+        . ' La parte di Anna c\'è già, nei saldi legati alla successione. Per passare la parte agli eredi registra in «Saldi iniziali» il saldo legato alla successione del 1 maggio 2026 che manca (€ 157,81 a debito di Bruno) e, se quelli non legati non la comprendono, anche € 394,52 a credito di Ugo; poi crea di nuovo il piano. Senza un piano nuovo la parte si regola fra le parti, e allora i saldi legati alla successione ancora liberi si tolgono in «Saldi iniziali»: altrimenti li assorbe il prossimo piano della stessa gestione che applica i saldi.')
         ->not->toContain('€ 236,71 a debito di Anna');
 
     // Il riporto non è la parte: si registrano le righe di Bruno e di Ugo. Conto a mano: Ugo 39452 + 5000 − 39452 = 5000, Anna 48329 + 23671, Bruno 32219 + 15781.
@@ -269,8 +269,8 @@ it('una riga legata che non è la parte (Anna € 100,00 invece di € 236,71): 
     }
 
     $frase = sl53qFrase($s);
-    expect($frase)->toContain(SL53Q_NON_APPLICA . ' Le parti di Ugo e Bruno ci sono già, nei saldi legati alla successione. Per Anna il saldo legato alla successione è di € 100,00 a debito invece di € 236,71 a debito: correggilo dal Wallet. Poi crea di nuovo il piano, che assorbe i saldi legati alla successione, e non registrare altro. Senza un piano nuovo la parte si regola fra le parti, e allora i saldi legati alla successione ancora liberi nel Wallet si tolgono: altrimenti li assorbe il prossimo piano della stessa gestione che applica i saldi.')
-        ->not->toContain('registra dal Wallet');
+    expect($frase)->toContain(SL53Q_NON_APPLICA . ' Le parti di Ugo e Bruno ci sono già, nei saldi legati alla successione. Per Anna il saldo legato alla successione è di € 100,00 a debito invece di € 236,71 a debito: correggilo in «Saldi iniziali». Poi crea di nuovo il piano, che assorbe i saldi legati alla successione, e non registrare altro. Senza un piano nuovo la parte si regola fra le parti, e allora i saldi legati alla successione ancora liberi si tolgono in «Saldi iniziali»: altrimenti li assorbe il prossimo piano della stessa gestione che applica i saldi.')
+        ->not->toContain('registra in «Saldi iniziali»');
 
     // La correzione dalla porta della modifica, poi il piano creato di nuovo.
     $riga = Saldo::where('passaggio_id', $succ->id)->where('anagrafica_id', $s->persona('anna')->id)->firstOrFail();
@@ -296,12 +296,12 @@ it('alla creazione, con le righe legate di Ugo e Anna già nel Wallet e il piano
         $voci = $ex->getCambiamenti();
     }
 
-    expect((string) (Beta51Scenario::voceDelDefunto($voci)['frase'] ?? ''))->toContain(SL53Q_NON_APPLICA . ' Le parti di Ugo e Anna ci sono già, nei saldi legati alla successione. Il piano non è ancora stato creato: registra adesso dal Wallet il saldo legato alla successione del 1 maggio 2026 che manca (€ 157,81 a debito di Bruno) e rimanda il modulo (il piano li assorbe con quelli già registrati), oppure la parte si regola fra le parti, e allora i saldi legati alla successione ancora liberi nel Wallet si tolgono: altrimenti li assorbe il prossimo piano della stessa gestione che applica i saldi.');
+    expect((string) (Beta51Scenario::voceDelDefunto($voci)['frase'] ?? ''))->toContain(SL53Q_NON_APPLICA . ' Le parti di Ugo e Anna ci sono già, nei saldi legati alla successione. Il piano non è ancora stato creato: registra adesso in «Saldi iniziali» il saldo legato alla successione del 1 maggio 2026 che manca (€ 157,81 a debito di Bruno) e rimanda il modulo (il piano li assorbe con quelli già registrati), oppure la parte si regola fra le parti, e allora i saldi legati alla successione ancora liberi si tolgono in «Saldi iniziali»: altrimenti li assorbe il prossimo piano della stessa gestione che applica i saldi.');
 });
 
 // --- Le righe legate alla successione già in un altro piano della stessa gestione, non ancora emesso ------------------------------------
 
-const SL53Q_ALTRO = 'I saldi legati alla successione di Ugo, Anna e Bruno sono già nel piano «Conguaglio 2026», che non è ancora emesso: finché sono lì, il Wallet non ne accetta altri per le stesse persone.';
+const SL53Q_ALTRO = 'I saldi legati alla successione di Ugo, Anna e Bruno sono già nel piano «Conguaglio 2026», che non è ancora emesso: finché sono lì, la pagina «Saldi iniziali» non ne accetta altri per le stesse persone.';
 
 /**
  * Un altro piano della stessa gestione, «Conguaglio 2026», in bozza e con i saldi applicati, con una voce sua («Pulizie», € 1.200,00 sulla stessa
@@ -339,7 +339,7 @@ it('le righe legate alla successione già nel piano in bozza «Conguaglio 2026»
     $altro = sl53qAltroPiano($this, $s, $succ);
 
     $frase = sl53qFrase($s);
-    expect($frase)->toContain(SL53Q_NON_APPLICA . ' ' . SL53Q_ALTRO . ' Se sono di questo piano, elimina «Conguaglio 2026» dalla sua pagina, così tornano liberi nel Wallet, e crea di nuovo questo piano, che li assorbe. Se sono di «Conguaglio 2026», registra dal Wallet quelli di questo piano (' . SL53Q_RIGHE . ') dopo aver approvato ed emesso «Conguaglio 2026», e crea di nuovo questo piano. Senza un piano nuovo la parte si regola fra le parti.')
+    expect($frase)->toContain(SL53Q_NON_APPLICA . ' ' . SL53Q_ALTRO . ' Se sono di questo piano, elimina «Conguaglio 2026» dalla sua pagina, così tornano fra i saldi liberi, e crea di nuovo questo piano, che li assorbe. Se sono di «Conguaglio 2026», registra in «Saldi iniziali» quelli di questo piano (' . SL53Q_RIGHE . ') dopo aver approvato ed emesso «Conguaglio 2026», e crea di nuovo questo piano. Senza un piano nuovo la parte si regola fra le parti.')
         ->not->toContain(SL53Q_SENZA_CONDIZIONE);
     // La strada di prima, dalla porta: le righe che la frase chiedeva si rifiutano come doppione.
     expect(sl53qLeTre($this, $s, $succ)['ugo']['anagrafica_id'][0] ?? '')->toStartWith('Questa persona ha già un saldo legato a questo passaggio');
@@ -386,13 +386,13 @@ it('con il piano che applica i saldi e le righe legate già nel piano in bozza �
     $s->pianoOrdinario('Preventivo 2026', 'Ordinaria 2026', capitoli: true, bozza: true, applicaSaldi: true);
     $s->titolare('A', 'ugo');
     $succ = $s->passaggio('successione', 'A', 'ugo', null, '2026-05-01', ['eredi' => ['anna' => 60, 'bruno' => 40], 'arretrato' => 'eredi', 'riferimento' => 'anna']);
-    expect((string) (Beta51Scenario::voceDelDefunto($s->cancello('Preventivo 2026'))['frase'] ?? ''))->toContain('Per passare la parte agli eredi registra dal Wallet i saldi legati alla successione');
+    expect((string) (Beta51Scenario::voceDelDefunto($s->cancello('Preventivo 2026'))['frase'] ?? ''))->toContain('Per passare la parte agli eredi registra in «Saldi iniziali» i saldi legati alla successione');
     sl53qLeTre($this, $s, $succ);
     $altro = sl53qAltroPiano($this, $s, $succ);
 
     $frase = (string) (Beta51Scenario::voceDelDefunto($s->cancello('Preventivo 2026'))['frase'] ?? '');
-    expect($frase)->toContain(SL53Q_ALTRO . ' Se sono di questo piano, elimina «Conguaglio 2026» dalla sua pagina: tornano liberi nel Wallet, e questo piano li assorbe alla prossima generazione. Se sono di «Conguaglio 2026», registra dal Wallet quelli di questo piano (' . SL53Q_RIGHE . ') dopo aver approvato ed emesso «Conguaglio 2026»: questo piano li assorbe alla prossima generazione.')
-        ->not->toContain('Per passare la parte agli eredi registra dal Wallet');
+    expect($frase)->toContain(SL53Q_ALTRO . ' Se sono di questo piano, elimina «Conguaglio 2026» dalla sua pagina: tornano fra i saldi liberi, e questo piano li assorbe alla prossima generazione. Se sono di «Conguaglio 2026», registra in «Saldi iniziali» quelli di questo piano (' . SL53Q_RIGHE . ') dopo aver approvato ed emesso «Conguaglio 2026»: questo piano li assorbe alla prossima generazione.')
+        ->not->toContain('Per passare la parte agli eredi registra in «Saldi iniziali»');
 
     // La prima strada, dalle rotte: «Conguaglio 2026» si elimina; il cancello dice che i saldi ci sono già, e la generazione li assorbe.
     $this->actingAs($s->admin)->from('/piano')->delete(route('admin.gestionale.esercizi.piani-rate.destroy', [$s->c, $s->e, $altro]));
@@ -415,7 +415,7 @@ it('alla creazione, con le righe legate già nel piano in bozza «Conguaglio 202
         $voci = $ex->getCambiamenti();
     }
 
-    expect((string) (Beta51Scenario::voceDelDefunto($voci)['frase'] ?? ''))->toContain(SL53Q_NON_APPLICA . ' ' . SL53Q_ALTRO . ' Il piano non è ancora stato creato. Se sono di questo piano, elimina «Conguaglio 2026» dalla sua pagina, così tornano liberi nel Wallet, e rimanda il modulo (il piano li assorbe). Se sono di «Conguaglio 2026», registra dal Wallet quelli di questo piano (' . SL53Q_RIGHE . ') dopo aver approvato ed emesso «Conguaglio 2026», e rimanda il modulo. Senza il piano la parte si regola fra le parti.');
+    expect((string) (Beta51Scenario::voceDelDefunto($voci)['frase'] ?? ''))->toContain(SL53Q_NON_APPLICA . ' ' . SL53Q_ALTRO . ' Il piano non è ancora stato creato. Se sono di questo piano, elimina «Conguaglio 2026» dalla sua pagina, così tornano fra i saldi liberi, e rimanda il modulo (il piano li assorbe). Se sono di «Conguaglio 2026», registra in «Saldi iniziali» quelli di questo piano (' . SL53Q_RIGHE . ') dopo aver approvato ed emesso «Conguaglio 2026», e rimanda il modulo. Senza il piano la parte si regola fra le parti.');
 });
 
 /** Un altro piano della stessa gestione con una voce sua (€ 1.200,00 sulla stessa tabella), nello stato dato, generato: assorbe le righe libere. */
@@ -438,7 +438,7 @@ it('le righe legate alla successione già nel piano approvato «Conguaglio 2026�
     $altro = sl53qUnAltroPiano($s, 'Conguaglio 2026', 'Pulizie', 'approvato');
     expect(collect(sl53qLegate($s, $succ))->every(fn (array $x) => $x[2] === (int) $altro->id))->toBeTrue();
 
-    expect(sl53qFrase($s))->toContain(SL53Q_NON_APPLICA . ' ' . SL53Q_ALTRO . ' Se sono di questo piano, riporta «Conguaglio 2026» in bozza ed eliminalo dalla sua pagina, così tornano liberi nel Wallet, e crea di nuovo questo piano, che li assorbe. Se sono di «Conguaglio 2026», registra dal Wallet quelli di questo piano (' . SL53Q_RIGHE . ') dopo aver emesso «Conguaglio 2026», e crea di nuovo questo piano.');
+    expect(sl53qFrase($s))->toContain(SL53Q_NON_APPLICA . ' ' . SL53Q_ALTRO . ' Se sono di questo piano, riporta «Conguaglio 2026» in bozza ed eliminalo dalla sua pagina, così tornano fra i saldi liberi, e crea di nuovo questo piano, che li assorbe. Se sono di «Conguaglio 2026», registra in «Saldi iniziali» quelli di questo piano (' . SL53Q_RIGHE . ') dopo aver emesso «Conguaglio 2026», e crea di nuovo questo piano.');
 
     // La strada detta, dalle rotte: «Conguaglio 2026» si emette, la porta accetta le tre righe, il piano creato di nuovo le assorbe.
     $s->emetti('Conguaglio 2026', '2026-12-31')->assertSessionHasNoErrors();
@@ -457,7 +457,7 @@ it('le righe legate alla successione in due altri piani, uno in bozza e uno appr
     $extra = sl53qUnAltroPiano($s, 'Rate extra', 'Ascensore', 'approvato');
     expect(sl53qLegate($s, $succ))->toBe(['ugo' => [-39452, true, (int) $conguaglio->id], 'anna' => [23671, true, (int) $extra->id], 'bruno' => [15781, true, (int) $extra->id]]);
 
-    expect(sl53qFrase($s))->toContain('Se sono di quei piani, registra dal Wallet quelli di questo piano (' . SL53Q_RIGHE . ') dopo aver emesso quei piani (approvando prima quelli in bozza), e crea di nuovo questo piano.');
+    expect(sl53qFrase($s))->toContain('Se sono di quei piani, registra in «Saldi iniziali» quelli di questo piano (' . SL53Q_RIGHE . ') dopo aver emesso quei piani (approvando prima quelli in bozza), e crea di nuovo questo piano.');
 
     // La strada detta, dalle rotte: «Conguaglio 2026» si approva, poi i due piani si emettono; la porta accetta le tre righe, il piano creato di nuovo le assorbe.
     $this->actingAs($s->admin)->from('/piano')->put(route('admin.gestionale.piani-rate.update-stato', [$s->c, $s->e, $conguaglio]), ['approvato' => true, 'data_delibera_assemblea' => '2026-10-15'])
@@ -472,7 +472,7 @@ it('le righe legate alla successione in due altri piani, uno in bozza e uno appr
 it('le righe legate registrate e la scelta «la parte si regola fra le parti»: la frase dice di togliere quelle ancora libere; senza toglierle, il piano dopo della stessa gestione le assorbe', function () {
     [$s, $succ] = sl53qFinoAlCancello($this, []);
     sl53qLeTre($this, $s, $succ);
-    expect(sl53qFrase($s))->toEndWith('Senza un piano nuovo la parte si regola fra le parti, e allora i saldi legati alla successione ancora liberi nel Wallet si tolgono: altrimenti li assorbe il prossimo piano della stessa gestione che applica i saldi.');
+    expect(sl53qFrase($s))->toEndWith('Senza un piano nuovo la parte si regola fra le parti, e allora i saldi legati alla successione ancora liberi si tolgono in «Saldi iniziali»: altrimenti li assorbe il prossimo piano della stessa gestione che applica i saldi.');
     // La presa d'atto sul piano che non applica i saldi: la parte si regola fra le parti.
     expect(sl53Errori($s->ricalcola('Preventivo 2026', accetta: true)))->toBe([]);
 
@@ -494,7 +494,7 @@ it('controprova — le righe legate tolte dal Wallet dopo la scelta «fra le par
     $s->pianoOrdinario('Conguaglio 2026', 'Ordinaria 2026', numeroRate: 2, primaScadenza: '2026-11-05', bozza: true, applicaSaldi: true);
     $s->piani['Conguaglio 2026']['p']->capitoli()->attach($s->voci['Pulizie']['conto']->id, ['importo' => 120000, 'note' => 'La voce del conguaglio']);
     expect((string) (Beta51Scenario::voceDelDefunto($s->cancello('Conguaglio 2026'))['frase'] ?? ''))
-        ->toContain('Per passare la parte agli eredi registra dal Wallet i saldi legati alla successione del 1 maggio 2026, sulla stessa gestione: ' . SL53Q_RIGHE);
+        ->toContain('Per passare la parte agli eredi registra in «Saldi iniziali» i saldi legati alla successione del 1 maggio 2026, sulla stessa gestione: ' . SL53Q_RIGHE);
 });
 
 it('con il piano che applica i saldi, la riga legata di Ugo già nel piano in bozza «Conguaglio 2026» e i saldi non legati di Anna e Bruno che sono la loro parte: la frase dice che quelli ci sono già e chiede solo la strada per Ugo; eliminato quel piano, la generazione assorbe tutto', function () {
@@ -516,7 +516,7 @@ it('con il piano che applica i saldi, la riga legata di Ugo già nel piano in bo
     }
 
     $frase = (string) (Beta51Scenario::voceDelDefunto($s->cancello('Preventivo 2026'))['frase'] ?? '');
-    expect($frase)->toContain('Quelli di Anna e Bruno ci sono già. Il saldo legato alla successione di Ugo è già nel piano «Conguaglio 2026», che non è ancora emesso: finché è lì, il Wallet non ne accetta un altro per la stessa persona. Se è di questo piano, elimina «Conguaglio 2026» dalla sua pagina: torna libero nel Wallet, e questo piano lo assorbe alla prossima generazione. Se è di «Conguaglio 2026», registra dal Wallet quello di questo piano (€ 394,52 a credito di Ugo) dopo aver approvato ed emesso «Conguaglio 2026»: questo piano lo assorbe alla prossima generazione.')
+    expect($frase)->toContain('Quelli di Anna e Bruno ci sono già. Il saldo legato alla successione di Ugo è già nel piano «Conguaglio 2026», che non è ancora emesso: finché è lì, la pagina «Saldi iniziali» non ne accetta un altro per la stessa persona. Se è di questo piano, elimina «Conguaglio 2026» dalla sua pagina: torna fra i saldi liberi, e questo piano lo assorbe alla prossima generazione. Se è di «Conguaglio 2026», registra in «Saldi iniziali» quello di questo piano (€ 394,52 a credito di Ugo) dopo aver approvato ed emesso «Conguaglio 2026»: questo piano lo assorbe alla prossima generazione.')
         ->not->toContain('€ 236,71 a debito di Anna');
 
     // La prima strada, dalle rotte; poi la generazione con la presa d'atto. Conto a mano: Ugo 39452 − 39452, Anna 48329 + 23671, Bruno 32219 + 15781.

@@ -43,9 +43,9 @@ beforeEach(function () {
     sl53Amministratore($this);
 });
 
-const SL53A_TOLTE_PRIMA = 'I saldi del Wallet legati a questo passaggio si tolgono: € 60,16 a credito di Ugo e € 60,16 a debito di Elsa (gestione Ordinaria 2026).';
-const SL53A_TOLTE_DOPO = 'I saldi del Wallet legati a questo passaggio sono stati tolti: € 60,16 a credito di Ugo e € 60,16 a debito di Elsa (gestione Ordinaria 2026).';
-const SL53A_APERTURA = 'Un saldo del Wallet legato a questo passaggio è già stato assorbito da un piano rate, e il passaggio non si annulla così com\'è.';
+const SL53A_TOLTE_PRIMA = 'I saldi legati a questo passaggio si tolgono: € 60,16 a credito di Ugo e € 60,16 a debito di Elsa (gestione Ordinaria 2026).';
+const SL53A_TOLTE_DOPO = 'I saldi legati a questo passaggio sono stati tolti: € 60,16 a credito di Ugo e € 60,16 a debito di Elsa (gestione Ordinaria 2026).';
+const SL53A_APERTURA = 'Un saldo legato a questo passaggio è già stato assorbito da un piano rate, e il passaggio non si annulla così com\'è.';
 
 /** Lo scenario con le due righe legate alla vendita; con `$riporto` Ugo ha anche il suo riporto di € 123,45, scritto prima di tutto. */
 function sl53aConLeRighe($test, array $vendita = [], bool $riporto = false): array
@@ -196,7 +196,7 @@ it('«Annulla il conguaglio» della fine: le righe legate alla vendita restano, 
 
     $avvisi = fds50Storico($s, $s['fine'])['conguaglio']['avvisi'] ?? [];
     $avviso = (string) collect($avvisi)->first(fn (string $t) => str_starts_with($t, 'La vendita del 1 novembre 2026 si è fermata'));
-    expect($avviso)->toBe('La vendita del 1 novembre 2026 si è fermata su questo conguaglio: € 60,16 dei giorni dal 1 novembre 2026 sono rimasti a carico di Ugo sulla gestione Ordinaria 2026, da regolare a mano con Elsa. Annullato il conguaglio, quella fermata non vale più. I saldi del Wallet legati alla vendita del 1 novembre 2026 sommano oggi € 60,16 a credito di Ugo e € 60,16 a debito di Elsa; la parte della sua fermata è € 0,00. L\'annullamento del conguaglio non li cambia: correggi dal Wallet i saldi che si modificano.');
+    expect($avviso)->toBe('La vendita del 1 novembre 2026 si è fermata su questo conguaglio: € 60,16 dei giorni dal 1 novembre 2026 sono rimasti a carico di Ugo sulla gestione Ordinaria 2026, da regolare a mano con Elsa. Annullato il conguaglio, quella fermata non vale più. I saldi legati alla vendita del 1 novembre 2026 sommano oggi € 60,16 a credito di Ugo e € 60,16 a debito di Elsa; la parte della sua fermata è € 0,00. L\'annullamento del conguaglio non li cambia: correggi in «Saldi iniziali» i saldi che si modificano.');
 
     sl53AnnullaConguaglio($this, $s, $s['fine']);
 
@@ -218,7 +218,7 @@ it('annullare la fine del conduttore che fa risalire la parte di una fermata dic
 
     $avviso = (string) collect(fds50Storico($s, $fine)['annullabile']['avvisi'] ?? [])->first(fn ($t) => str_contains($t, 'è risalita da'));
 
-    expect($avviso)->toEndWith(' Se le parti hanno regolato la differenza fra loro, quell\'accordo va rivisto. I saldi del Wallet legati alla vendita del 1 ottobre 2026 sommano oggi € 90,74 a credito di Ugo e € 90,74 a debito di Elsa; la parte che torna è € 30,58 a credito di Ugo e € 30,58 a debito di Elsa. Annullare il passaggio non li cambia: correggi dal Wallet i saldi che si modificano.');
+    expect($avviso)->toEndWith(' Se le parti hanno regolato la differenza fra loro, quell\'accordo va rivisto. I saldi legati alla vendita del 1 ottobre 2026 sommano oggi € 90,74 a credito di Ugo e € 90,74 a debito di Elsa; la parte che torna è € 30,58 a credito di Ugo e € 30,58 a debito di Elsa. Annullare il passaggio non li cambia: correggi in «Saldi iniziali» i saldi che si modificano.');
     expect(sl53Errori(sl53Annulla($this, $s, $fine, 'Registrata per sbaglio, la locazione continua')))->toBe([]);
     expect(sl53SeguiIFatti($this, $s, $s['vendita'], ['Ugo' => -3058, 'Elsa' => 3058], $avviso))->toBe([]);
     expect(sl53Legate($s, $s['vendita']))->toBe(['Elsa' => 3058, 'Ugo' => -3058]);
@@ -263,7 +263,7 @@ function sl53aDuePassi($test, array $righe): array
 it('annullare l\'inizio che aveva azzerato la fermata: le righe legate alla fine sono già la parte che torna, e l\'avviso lo dice', function () {
     [, $avviso] = sl53aDuePassi($this, [['Ugo', -26820], ['Elsa', 26820]]);
 
-    expect($avviso)->toBe('Con questo inizio la parte verso Elsa della fermata della fine della locazione di Luca del 18 aprile 2026 è scesa da € 268,20 a € 0,00: annullandolo torna da € 0,00 a € 268,20. Se le parti hanno già regolato la differenza fra loro, quell\'accordo va rivisto. I saldi del Wallet legati alla fine della locazione di Luca del 18 aprile 2026 sommano oggi € 268,20 a credito di Ugo e € 268,20 a debito di Elsa: sono già la parte che torna.');
+    expect($avviso)->toBe('Con questo inizio la parte verso Elsa della fermata della fine della locazione di Luca del 18 aprile 2026 è scesa da € 268,20 a € 0,00: annullandolo torna da € 0,00 a € 268,20. Se le parti hanno già regolato la differenza fra loro, quell\'accordo va rivisto. I saldi legati alla fine della locazione di Luca del 18 aprile 2026 sommano oggi € 268,20 a credito di Ugo e € 268,20 a debito di Elsa: sono già la parte che torna.');
 });
 
 it('controprova — righe legate alla fine di altra cifra, con il verso rovesciato o con una gamba sola: non sono la parte che torna, e l\'avviso dice quanto sommano e il passo dopo; seguito, le righe sono la parte che torna', function (array $righe, string $coda) {
@@ -275,9 +275,9 @@ it('controprova — righe legate alla fine di altra cifra, con il verso rovescia
     expect(sl53SeguiIFatti($this, $s, $fine, ['Ugo' => -26820, 'Elsa' => 26820], $avviso))->toBe([]);
     expect(sl53Legate($s, $fine))->toBe(['Elsa' => 26820, 'Ugo' => -26820]);
 })->with([
-    'altra cifra' => [[['Ugo', -10000], ['Elsa', 10000]], ' I saldi del Wallet legati alla fine della locazione di Luca del 18 aprile 2026 sommano oggi € 100,00 a credito di Ugo e € 100,00 a debito di Elsa; la parte che torna è € 268,20 a credito di Ugo e € 268,20 a debito di Elsa. Annullare il passaggio non li cambia: correggi dal Wallet i saldi che si modificano.'],
-    'verso rovesciato' => [[['Ugo', 26820], ['Elsa', -26820]], ' I saldi del Wallet legati alla fine della locazione di Luca del 18 aprile 2026 sommano oggi € 268,20 a debito di Ugo e € 268,20 a credito di Elsa; la parte che torna è € 268,20 a credito di Ugo e € 268,20 a debito di Elsa. Annullare il passaggio non li cambia: correggi dal Wallet i saldi che si modificano.'],
-    'una gamba sola' => [[['Elsa', 26820]], ' Il saldo del Wallet legato alla fine della locazione di Luca del 18 aprile 2026 è oggi di € 268,20 a debito di Elsa, e Ugo non ne ha; la parte che torna è € 268,20 a debito di Elsa e € 268,20 a credito di Ugo. Annullare il passaggio non lo cambia: registra dal Wallet la differenza con un saldo legato alla fine della locazione di Luca del 18 aprile 2026.'],
+    'altra cifra' => [[['Ugo', -10000], ['Elsa', 10000]], ' I saldi legati alla fine della locazione di Luca del 18 aprile 2026 sommano oggi € 100,00 a credito di Ugo e € 100,00 a debito di Elsa; la parte che torna è € 268,20 a credito di Ugo e € 268,20 a debito di Elsa. Annullare il passaggio non li cambia: correggi in «Saldi iniziali» i saldi che si modificano.'],
+    'verso rovesciato' => [[['Ugo', 26820], ['Elsa', -26820]], ' I saldi legati alla fine della locazione di Luca del 18 aprile 2026 sommano oggi € 268,20 a debito di Ugo e € 268,20 a credito di Elsa; la parte che torna è € 268,20 a credito di Ugo e € 268,20 a debito di Elsa. Annullare il passaggio non li cambia: correggi in «Saldi iniziali» i saldi che si modificano.'],
+    'una gamba sola' => [[['Elsa', 26820]], ' Il saldo legato alla fine della locazione di Luca del 18 aprile 2026 è oggi di € 268,20 a debito di Elsa, e Ugo non ne ha; la parte che torna è € 268,20 a debito di Elsa e € 268,20 a credito di Ugo. Annullare il passaggio non lo cambia: registra in «Saldi iniziali» la differenza con un saldo legato alla fine della locazione di Luca del 18 aprile 2026.'],
 ]);
 
 it('annullare la fine del conduttore che fa risalire la parte, con le righe legate alla vendita già sulla parte di prima (€ 30,58): sono già la parte che torna', function () {
@@ -292,8 +292,8 @@ it('annullare la fine del conduttore che fa risalire la parte, con le righe lega
 
     $avviso = (string) collect(fds50Storico($s, $fine)['annullabile']['avvisi'] ?? [])->first(fn ($t) => str_contains($t, 'è risalita da'));
 
-    expect(str_contains($avviso, 'annullandolo torna da € 61,15 a € 30,58. Se le parti hanno regolato la differenza fra loro, quell\'accordo va rivisto. I saldi del Wallet legati alla vendita del 1 ottobre 2026 sommano oggi € 30,58 a credito di Ugo e € 30,58 a debito di Elsa: sono già la parte che torna.'))->toBeTrue($avviso)
-        ->and(str_contains($avviso, 'dal Wallet i saldi'))->toBeFalse($avviso);
+    expect(str_contains($avviso, 'annullandolo torna da € 61,15 a € 30,58. Se le parti hanno regolato la differenza fra loro, quell\'accordo va rivisto. I saldi legati alla vendita del 1 ottobre 2026 sommano oggi € 30,58 a credito di Ugo e € 30,58 a debito di Elsa: sono già la parte che torna.'))->toBeTrue($avviso)
+        ->and(str_contains($avviso, 'in «Saldi iniziali» i saldi'))->toBeFalse($avviso);
 });
 
 it('il passaggio a parole mette «ad» davanti a un nome che comincia per «a», e «a» davanti agli altri', function () {

@@ -623,11 +623,11 @@ it('l\'accordo di rientro e il saldo scritto a mano hanno il titolo e la riga de
     expect($carte['accordo']['titolo'])->toBe('Bianchi ha un accordo di rientro')
         ->and($carte['accordo']['caso'])->toBe('L\'accordo è del 20/01/2027, fino al 30/09/2027, e ha € 200,00 su rate da portare: restano sull\'accordo, o vanno nel saldo e l\'accordo si chiude.')
         ->and($carte['saldo']['titolo'])->toBe('Un saldo scritto a mano per Bianchi')
-        ->and($carte['saldo']['caso'])->toBe('Sul 2027 c\'è già un saldo scritto a mano per ' . $unita . ', − € 50,00 («Saldo di prova»): lo tieni, o lo sostituisci con il riporto.');
+        ->and($carte['saldo']['caso'])->toBe('Sul 2027 c\'è già un saldo scritto a mano per ' . $unita . ', − € 50,00 («Saldo di prova»). Il conguaglio del 2026 è € 100,00: è lo stesso, o un\'altra cosa?');
 
     $mancano = collect($p['conferma']['mancano'])->keyBy('chiave');
     expect($mancano['accordi']['breve'])->toBe('L\'accordo di rientro di Bianchi: restano sull\'accordo o vanno nel saldo')->and($mancano['accordi']['passo'])->toBe('rate')
-        ->and($mancano['saldi']['breve'])->toBe('Il saldo scritto a mano per Bianchi: tenerlo o sostituirlo')->and($accordo)->toBeInt()->and($mano->id)->toBeInt();
+        ->and($mancano['saldi']['breve'])->toBe('Il saldo scritto a mano per Bianchi: è già questo conguaglio, si tiene o si sostituisce')->and($accordo)->toBeInt()->and($mano->id)->toBeInt();
 });
 
 it('D6: nel cassetto dei controlli «Vincoli e casse fondo» di un anno finito è un «Per sapere», come nella pagina, e non conta fra quelli da guardare', function () {

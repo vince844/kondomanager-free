@@ -44,16 +44,18 @@ export function giornoEMese(giorno: string): { giorno: string; mese: string } {
     };
 }
 
-export function pesoDelFile(byte: number): string {
+/** `perEccesso`: accanto a un limite superato di poco, «10,1 MB» e non «pesa 10 MB, e il limite è 10 MB» (Coda 1238). */
+export function pesoDelFile(byte: number, perEccesso = false): string {
     if (byte < 1024) {
         return `${Math.max(0, Math.round(byte))} B`;
     }
 
     if (byte < 1024 * 1024) {
-        return `${Math.round(byte / 1024)} KB`;
+        return `${perEccesso ? Math.ceil(byte / 1024) : Math.round(byte / 1024)} KB`;
     }
 
-    const mega = (byte / (1024 * 1024)).toFixed(1).replace('.', ',').replace(/,0$/, '');
+    const esatto = byte / (1024 * 1024);
+    const mega = (perEccesso ? Math.ceil(esatto * 10) / 10 : esatto).toFixed(1).replace('.', ',').replace(/,0$/, '');
 
     return `${mega} MB`;
 }

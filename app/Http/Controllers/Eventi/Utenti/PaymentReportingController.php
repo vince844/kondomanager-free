@@ -8,8 +8,6 @@ namespace App\Http\Controllers\Eventi\Utenti;
 use App\Http\Controllers\Controller;
 use App\Models\Evento;
 use App\Enums\EventoTipo;
-use App\Models\Gestionale\RataQuote;
-use App\Services\Gestionale\CreditoService;
 use App\Services\Gestionale\InboxService;
 use App\Support\Portale\BonificoSegnalabile;
 use App\Helpers\MoneyHelper; 
@@ -28,12 +26,26 @@ class PaymentReportingController extends Controller
         // Con «I condòmini vedono la loro posizione» spento il bonifico non si segnala (1505), nemmeno con una richiesta scritta a mano: niente compito
         // per lo studio. Come la ricevuta e l'estratto conto del portale, 404.
         abort_if(BonificoSegnalabile::spento($evento), 404);
+        // «I condòmini possono segnalare i bonifici» spento (decisione 1615): nemmeno da qui, con una richiesta scritta a mano. Le segnalazioni già in
+        // verifica restano, e lo studio le chiude come sempre.
+        if (BonificoSegnalabile::segnalazioniSpente($evento)) {
+            return back()->withErrors(['evento' => __('portale.bonifico.segnalazioni_spente')]);
+        }
+        // Dalla cifra unica (1.13.0-beta.6, decisione 1611 (2)) il credito lo calcola solo il server, già tolto gestione per gestione dalla cifra di «La
+        // mia posizione» ({@see \App\Http\Controllers\Portale\BonificoDelPortaleController}): questa rotta non lo prende più, né come scelta né come
+        // cifra. Prima le due regole non si vedevano: Anna Rossi segnalava dalla cifra unica la rata A1 con € 50,00 del suo credito, poi da qui la rata 1
+        // con gli stessi € 50,00, e lo studio riceveva due compiti per lo stesso credito. Il rifiuto viene prima di scrivere qualsiasi cosa.
+        if ($this->chiedeIlCredito($request)) {
+            return back()->withErrors(['evento' => __('portale.bonifico.credito_dalla_posizione')]);
+        }
 
         $currentStatus = $evento->meta['status'] ?? 'pending';
 
         // Blocchi di sicurezza
         if ($currentStatus === 'paid') return back()->with('error', $this->giaAPosto($evento->meta ?? []));
-        if ($currentStatus === 'reported') return back()->with('info', 'Già segnalato.');
+        // Già segnalata, a meno che il suo bonifico non la paghi più (Coda 1244). Sotto lock si ricontrolla che la segnalazione sia ancora quella.
+        $diNuovo = $currentStatus === 'reported' && BonificoSegnalabile::daSegnalareDiNuovo($request, $evento) ? ($evento->meta['segnalazione_id'] ?? 0) : null;
+        if ($currentStatus === 'reported' && $diNuovo === null) return back()->with('info', 'Già segnalato.');
 
         // Su una rata senza niente da versare, o che lo studio non ha ancora emesso, la segnalazione non ha oggetto: si rifiuta prima di scrivere
         // qualsiasi cosa. «Niente da versare» viene prima: quella rata non si segnala nemmeno dopo l'emissione.
@@ -46,10 +58,17 @@ class PaymentReportingController extends Controller
             return back()->withErrors(['evento' => 'Il credito che hai su questa gestione copre già questa rata: la compensa lo studio, non devi fare altro.']);
         }
 
+        // Un bonifico già segnalato e non ancora registrato copre la rata, anche se il suo promemoria non lo dice (1.13.0-beta.6, Coda 1219): non se ne
+        // segnala un altro. Se ne copre una parte, questo è del resto.
+        $giaSegnalato = BonificoSegnalabile::giaSegnalato($request, $evento);
+        if ($giaSegnalato === null) {
+            return back()->with('info', 'Già segnalato.');
+        }
+
         $persona = $evento->anagrafiche->first()?->id;
         $rifiuto = null;
 
-        $esito = DB::transaction(function () use ($request, $evento, $persona, &$rifiuto) {
+        $esito = DB::transaction(function () use ($evento, $persona, $giaSegnalato, $diNuovo, &$rifiuto) {
             // Il promemoria riletto sotto lock (giro di verifica della 1.11.0-beta.37, C-R5): la registrazione di un
             // passaggio o il suo annullamento possono averne appena riscritto importi e stato, o averlo tolto. La
             // segnalazione parte da quelli, non dalla copia letta all'apertura della richiesta. Prima le righe ponte della
@@ -63,7 +82,7 @@ class PaymentReportingController extends Controller
                 return 'sparito';
             }
             $statoAdesso = $evento->meta['status'] ?? 'pending';
-            if ($statoAdesso === 'paid' || $statoAdesso === 'reported') {
+            if ($statoAdesso === 'paid' || ($statoAdesso === 'reported' && ($diNuovo === null || (int) ($evento->meta['segnalazione_id'] ?? 0) !== (int) $diNuovo))) {
                 return $statoAdesso;
             }
             // Fra l'apertura della richiesta e il lock l'emissione può essere stata annullata, o un incasso può aver già portato il restante a zero.
@@ -71,24 +90,12 @@ class PaymentReportingController extends Controller
                 return 'non_segnalabile';
             }
 
-            // 1. Rileva intento credito dal frontend
-            $intentUsaCredito = $request->boolean('intent_usa_credito');
-            // Nota: I valori dal frontend arrivano in centesimi
-            $creditoRichiestoCentesimi = $intentUsaCredito ? (int) $request->input('credito_richiesto', 0) : 0;
-            // Il credito dichiarato ha un tetto: il credito della Rata 0 ancora spendibile, riletto sotto lock, e il restante della rata.
-            if ($intentUsaCredito && ($rifiuto = $this->creditoFuoriMisura($evento, $persona, $creditoRichiestoCentesimi)) !== null) {
-                return 'credito_fuori_misura';
-            }
-
-            // 2. Aggiorna stato evento utente (RESETTA RIFIUTO)
+            // 1. Aggiorna stato evento utente (RESETTA RIFIUTO)
             $meta = $evento->meta;
             $meta['status'] = 'reported'; 
             $meta['reported_at'] = now()->toIso8601String();
             
-            if ($intentUsaCredito) {
-                $meta['intent_usa_credito'] = true;
-                $meta['credito_richiesto'] = $creditoRichiestoCentesimi;
-            } elseif (isset($meta['intent_usa_credito'])) {
+            if (isset($meta['intent_usa_credito'])) {
                 // Questa segnalazione non chiede credito: quella di prima non tiene più impegnato niente (la cifra resta, dice che cosa era stato chiesto).
                 $meta['intent_usa_credito'] = false;
             }
@@ -98,40 +105,26 @@ class PaymentReportingController extends Controller
                 unset($meta['rejection_reason']);
                 unset($meta['rejected_at']);
             }
-            // E la frase della segnalazione di prima (dove era andato il versamento): questa è una segnalazione nuova.
+            // E la frase della segnalazione di prima (dove era andato il versamento): questa è una segnalazione nuova. Se quella era la richiesta «Usa il
+            // credito», questa è un bonifico, e il segno va via.
             unset($meta['esito_segnalazione'], $meta['segnalazione_chiusa_il']);
+            $meta = BonificoSegnalabile::conLaRichiesta($meta, false);
 
             $evento->update(['meta' => $meta]);
 
-            // 3. Prepara dati e calcoli per il Task Admin
+            // 2. Prepara dati e calcoli per il Task Admin
             $anagrafica = $evento->anagrafiche->first();
             $nomeAnagrafica = $anagrafica ? $anagrafica->nome : 'Condòmino';
             $condominioId = $evento->condomini->first()?->id;
             
-            $totaleRataCentesimi = $meta['importo_restante'] ?? 0;
-            
-            // La matematica pura: Bonifico atteso = Totale Rata - Credito prelevato
-            $importoBancaCentesimi = max(0, $totaleRataCentesimi - $creditoRichiestoCentesimi);
-            
-            // REFACTOR: Utilizzo del MoneyHelper per la formattazione testuale
+            // Il bonifico atteso è il restante della rata, senza la parte già segnalata: il credito, da qui, non si chiede più.
+            $importoBancaCentesimi = max(0, (int) ($meta['importo_restante'] ?? 0) - $giaSegnalato);
             $importoFormat = MoneyHelper::format($importoBancaCentesimi);
-            $creditoFormat = MoneyHelper::format($creditoRichiestoCentesimi);
 
-            // 4. Costruisci il messaggio perfetto per la Inbox
-            if ($intentUsaCredito) {
-                if ($importoBancaCentesimi > 0) {
-                    // Scenario A: Credito parziale + Bonifico differenza
-                    $descrizioneTask = "Il condòmino {$nomeAnagrafica} ha richiesto di usare {$creditoFormat} del suo salvadanaio e ha segnalato di aver pagato la differenza di {$importoFormat} in banca.\n\nVerifica l'estratto conto e registra l'incasso compensando il credito.";
-                } else {
-                    // Scenario B: Credito capiente (Nessun bonifico)
-                    $descrizioneTask = "Il condòmino {$nomeAnagrafica} ha richiesto di usare {$creditoFormat} del suo salvadanaio per saldare interamente questa rata.\n\nNessun incasso bancario previsto (" . MoneyHelper::format(0) . "). Clicca per confermare la compensazione.";
-                }
-            } else {
-                // Scenario C: Pagamento standard
-                $descrizioneTask = "Il condòmino {$nomeAnagrafica} ha segnalato di aver pagato l'intero importo di {$importoFormat}.\n\nVerifica l'estratto conto bancario e registra l'incasso.";
-            }
+            // 3. Il messaggio per la Inbox
+            $descrizioneTask = "Il condòmino {$nomeAnagrafica} ha segnalato di aver pagato l'intero importo di {$importoFormat}.\n\nVerifica l'estratto conto bancario e registra l'incasso.";
 
-            // 5. Crea Task Admin tramite Builder
+            // 4. Crea Task Admin tramite Builder
             $adminEvent = InboxService::createTask(
                 tipo: EventoTipo::VERIFICA_PAGAMENTO,
                 title: "Verifica Incasso: {$evento->title}",
@@ -148,7 +141,7 @@ class PaymentReportingController extends Controller
                 ],
                 actionUrl: null, // Assegnato dopo
                 extraMeta: [
-                    'intent_usa_credito' => $intentUsaCredito,
+                    'intent_usa_credito' => false,
                     'condominio_nome'    => $meta['condominio_nome'] ?? '',
                     'importo_dichiarato' => $importoBancaCentesimi, // Quello atteso in banca
                 ],
@@ -158,7 +151,14 @@ class PaymentReportingController extends Controller
 
             if ($anagrafica) $adminEvent->anagrafiche()->attach($anagrafica->id);
 
-            // 6. Genera Link Operativo per aprire IncassoRateNew.vue
+            // La segnalazione di questa rata è il compito nuovo, con la cifra di questo bonifico (come la cifra unica): senza, la rata teneva la
+            // `segnalazione_id` e l'`importo_segnalato` di una segnalazione di prima, e «La mia posizione» diceva «Il bonifico di € 200,00 è in verifica»
+            // per un bonifico di € 100,00, appeso a un compito già chiuso.
+            $meta['segnalazione_id'] = (int) $adminEvent->id;
+            $meta['importo_segnalato'] = $importoBancaCentesimi;
+            $evento->update(['meta' => $meta]);
+
+            // 5. Genera Link Operativo per aprire IncassoRateNew.vue
             if ($condominioId) {
                 $actionUrlParams = [
                     'condominio'            => $condominioId,
@@ -166,14 +166,9 @@ class PaymentReportingController extends Controller
                     'prefill_anagrafica_id' => $anagrafica?->id,
                     // REFACTOR: Utilizzo del MoneyHelper per convertire in float (es. 124.57) per l'URL
                     'prefill_importo'       => MoneyHelper::fromCents($importoBancaCentesimi),
-                    'prefill_descrizione'   => $intentUsaCredito ? "Compensazione rata e saldo" : "Saldo rata condominiale",
+                    'prefill_descrizione'   => "Saldo rata condominiale",
                     'related_task_id'       => $adminEvent->id 
                 ];
-
-                // Passiamo l'intento via URL così Vue sa cosa fare!
-                if ($intentUsaCredito) {
-                    $actionUrlParams['intent_usa_credito'] = 'true';
-                }
 
                 $adminMeta = $adminEvent->meta;
                 // Il percorso, non l'indirizzo intero: il collegamento non dipende dall'indirizzo del sito.
@@ -185,7 +180,7 @@ class PaymentReportingController extends Controller
         });
 
         return match ($esito) {
-            'non_segnalabile', 'credito_fuori_misura' => back()->withErrors(['evento' => $rifiuto]),
+            'non_segnalabile' => back()->withErrors(['evento' => $rifiuto]),
             'paid' => back()->with('error', $this->giaAPosto($evento->fresh()?->meta ?? [])),
             'reported' => back()->with('info', 'Già segnalato.'),
             'sparito' => back()->with('error', 'Questa rata è cambiata nel frattempo: ricarica la pagina.'),
@@ -204,33 +199,16 @@ class PaymentReportingController extends Controller
     }
 
     /**
-     * Il rifiuto del credito dichiarato, o `null` se sta nel tetto. Il tetto è il credito della Rata 0 del piano della rata ancora spendibile
-     * ({@see CreditoService::nettoSpendibile()}, sulle quote rilette con il lock), meno quello che la stessa persona ha già chiesto in segnalazioni ancora in
-     * verifica sullo stesso piano ({@see CreditoService::creditoGiaDichiarato()}), e il restante della rata. Si rifiuta con la cifra, non si taglia:
-     * il condòmino deve sapere che cosa ha segnalato.
+     * La richiesta chiede di usare il credito: la scelta («usa il credito») o una cifra di credito diversa da zero, anche scritta a mano.
      */
-    private function creditoFuoriMisura(Evento $evento, ?int $persona, int $credito): ?string
+    private function chiedeIlCredito(Request $request): bool
     {
-        if ($credito < 1) {
-            return 'Il credito da usare deve essere più di zero.';
+        if ($request->boolean('intent_usa_credito')) {
+            return true;
         }
-        $pianoId = $evento->meta['context']['piano_rate_id'] ?? null;
-        $spendibile = 0;
-        $dichiarato = 0;
-        if ($pianoId !== null && $persona !== null) {
-            $quote = RataQuote::whereHas('rata', fn ($r) => $r->where('piano_rate_id', (int) $pianoId)->where('numero_rata', 0))
-                ->where('anagrafica_id', $persona)->lockForUpdate()->get();
-            $spendibile = CreditoService::nettoSpendibile($quote);
-            $dichiarato = app(CreditoService::class)->creditoGiaDichiarato((int) $pianoId, $persona, (int) $evento->id, conBlocco: true);
-        }
-        $tetto = min(max(0, $spendibile - $dichiarato), max(0, (int) ($evento->meta['importo_restante'] ?? 0)));
-        if ($tetto < 1) {
-            return $spendibile > 0 && $dichiarato >= $spendibile
-                ? "Il tuo credito è già dichiarato su un'altra rata. Ricarica la pagina."
-                : 'Su questa rata il credito non si può usare.';
-        }
+        $cifra = $request->input('credito_richiesto');
 
-        return $credito > $tetto ? 'Puoi usare al massimo ' . MoneyHelper::format($tetto) . ' di credito su questa rata. Ricarica la pagina.' : null;
+        return $cifra !== null && $cifra !== '' && ! (is_numeric($cifra) && (float) $cifra == 0.0);
     }
 
     /**

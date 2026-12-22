@@ -463,8 +463,8 @@ function invFormeRisolutore(): array
 
 /**
  * Rilievo L19 della Fase 1-bis della .44: con l'arretrato agli eredi la posizione del defunto sulle unità del passaggio si chiude a
- * zero — le sue quote dei piani che non si ricalcolano più (quelli del conguaglio), importo meno pagato, e i suoi saldi non applicati,
- * comprese le righe del passaggio. Questo oracolo avrebbe preso il rilievo X2.
+ * zero — le sue quote dei piani che non si ricalcolano più (quelli del conguaglio), importo meno pagato, e i suoi saldi non applicati o
+ * presi da un piano che si ricalcola ancora (1.13.0-beta.6), comprese le righe del passaggio. Questo oracolo avrebbe preso il rilievo X2.
  */
 function invArretratoChiude(array $caso, Subentro $padre, ?array $cong, array $foto1): array
 {
@@ -476,8 +476,9 @@ function invArretratoChiude(array $caso, Subentro $padre, ?array $cong, array $f
     $fermi = collect($cong['quote'] ?? [])->pluck('piano_rate_id')->map(fn ($id) => (int) $id)->unique()->all();
     $quote = (int) collect($foto1['quote'])->filter(fn (array $q) => $q['anagrafica_id'] === $defunto && $q['stato'] !== 'annullata' && in_array($q['immobile_id'], $caso['unita'], true)
         && in_array((int) ($foto1['rate'][$q['rata_id']]['piano_rate_id'] ?? 0), $fermi, true))->sum(fn (array $q) => $q['importo'] - $q['importo_pagato']);
-    $saldi = (int) collect($foto1['saldi'])->filter(fn (array $x) => $x['anagrafica_id'] === $defunto && in_array($x['immobile_id'], $caso['unita'], true) && ! $x['is_applicato'])
-        ->sum('saldo_iniziale');
+    $presi = DB::table('saldi')->whereIn('id', array_keys($foto1['saldi']))->whereNotNull('piano_rate_id')->pluck('piano_rate_id', 'id');
+    $saldi = (int) collect($foto1['saldi'])->filter(fn (array $x, int $id) => $x['anagrafica_id'] === $defunto && in_array($x['immobile_id'], $caso['unita'], true)
+        && (! $x['is_applicato'] || (isset($presi[$id]) && ! in_array((int) $presi[$id], $fermi, true))))->sum('saldo_iniziale');
 
     return $quote + $saldi === 0 ? [] : [sprintf('I-L19 arretrato agli eredi: la posizione del defunto resta %d (quote %d, saldi %d)', $quote + $saldi, $quote, $saldi)];
 }
@@ -632,7 +633,8 @@ function invAnteprimaScrittura(array $anteprima, array $foto0, array $foto1, Sub
 {
     $v = [];
     $cong = $anteprima['rate']['conguaglio'] ?? null;
-    $uscenteId = (int) ($cong['anagrafica_uscente_id'] ?? 0);
+    // Senza un conguaglio (nessuna rata emessa) chi esce lo dice il passaggio: l'arretrato agli eredi ha le sue righe anche lì.
+    $uscenteId = (int) ($cong['anagrafica_uscente_id'] ?? $padre->anagrafica_uscente_id);
     $entranteId = (int) ($cong['anagrafica_entrante_id'] ?? 0);
     $ordina = function (array $x): array {
         usort($x, fn ($a, $b) => json_encode($a) <=> json_encode($b));

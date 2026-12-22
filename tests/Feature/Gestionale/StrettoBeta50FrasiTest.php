@@ -326,7 +326,7 @@ it('G8, la guardia — «Annulla il conguaglio» di una fine senza nessuna ferma
     [$tipo, $testo] = sbfMessaggio(sbfAnnullaConguaglio($this, $s, $fine)->assertSessionHasNoErrors());
 
     expect($testo)->toStartWith('Conguaglio annullato')
-        ->and($testo)->not->toContain('Wallet')
+        ->and($testo)->not->toContain('Saldi iniziali')
         ->and($tipo)->toBe('success');
 });
 
@@ -341,7 +341,7 @@ it('G11 — annullato il conguaglio della fine, l\'annullamento della vendita de
     $s = sbfCasoH($this);
 
     // Controllo: prima dell'annullamento del conguaglio nessun avviso della vendita parla del Wallet.
-    expect(implode(' | ', app(AnnullaPassaggioAction::class)->avvisi($s['vendita']->fresh())))->not->toContain('Toglilo dal Wallet');
+    expect(implode(' | ', app(AnnullaPassaggioAction::class)->avvisi($s['vendita']->fresh())))->not->toContain('Toglilo dal Wallet')->not->toContain('rivedilo, perché l\'annullamento non lo toglie');
 
     sbfAnnullaConguaglio($this, $s, $s['fine'])->assertSessionHasNoErrors();
     $avvisi = app(AnnullaPassaggioAction::class)->avvisi($s['vendita']->fresh());
@@ -437,7 +437,7 @@ it('G12 (2) — Ugo ha già un saldo sulla gestione, la fine «Scrivi» e la ven
 
     // Controlli: la fermata è di € 90,74 con il Wallet, e il pannello della vendita l'ha detto.
     expect([(int) ($f['cifra'] ?? 0), $f['wallet'] ?? null])->toBe([9074, true])
-        ->and(implode(' ', $registrata['anteprima']['rate']['frasi']))->toContain('registra dal Wallet i saldi legati a questo passaggio');
+        ->and(implode(' ', $registrata['anteprima']['rate']['frasi']))->toContain('registra in «Saldi iniziali» i saldi legati a questo passaggio');
 
     $avvisi = array_values(array_filter([...$prima, ...sbfPezzi($messaggio)], fn (string $a) => str_contains($a, '€ 90,74')));
     expect($avvisi)->not->toBe([])
@@ -553,12 +553,12 @@ it('G14 — dopo la fine di Ines con «Scrivi», la fine di Dora, nessuno ha un 
     $storico = collect(fds50Con(sbfStoricoSenzaAnnullabile($s, $fine), '€ 11,99'))->first(fn (string $t) => str_contains($t, 'Ines')) ?? '';
 
     // Controlli: il pannello indica il Wallet, il registro lo conserva.
-    expect(implode(' ', $a['rate']['frasi']))->toContain('registra dal Wallet i saldi legati a questo passaggio')
+    expect(implode(' ', $a['rate']['frasi']))->toContain('registra in «Saldi iniziali» i saldi legati a questo passaggio')
         ->and([(int) ($r['cifra'] ?? 0), $r['wallet'] ?? null, $r['strada'] ?? null])->toBe([1199, true, 'legata'])
-        ->and(implode(' | ', app(AnnullaPassaggioAction::class)->avvisi($fine->fresh())))->not->toContain('Toglilo dal Wallet')
+        ->and(implode(' | ', app(AnnullaPassaggioAction::class)->avvisi($fine->fresh())))->not->toContain('Toglilo dal Wallet')->not->toContain('rivedilo, perché l\'annullamento non lo toglie')
         ->and($storico)->not->toBe('');
 
-    expect(str_contains($storico, 'Wallet'))->toBeTrue('Lo storico del resto non dice la strada che il pannello aveva indicato (il Wallet): ' . $storico)
+    expect(str_contains($storico, 'Saldi iniziali'))->toBeTrue('Lo storico del resto non dice la strada che il pannello aveva indicato (il Wallet): ' . $storico)
         ->and($storico)->not->toContain('fra le parti');
 });
 
@@ -578,7 +578,7 @@ it('G14, con i saldi — Ugo e Dora hanno già un saldo: lo storico di una fine 
     $fine->save();
     $storico = implode(' ', fds50Con(sbfStoricoSenzaAnnullabile($s, $fine->fresh()), '€ 90,74'));
 
-    expect($storico)->toContain('la strada indicata erano i saldi dal Wallet legati a questo passaggio')
+    expect($storico)->toContain('la strada indicata erano i saldi legati a questo passaggio, in «Saldi iniziali», sulla stessa gestione')
         ->and($storico)->not->toContain('fra le parti');
 });
 
@@ -596,7 +596,7 @@ it('G15 (A) — dopo la fine di Ines, la fine di Dora quando Ugo e Dora hanno gi
     // Controlli: il resto c'è, € 11,99, con il Wallet legato.
     expect(collect($a['rate']['resto_del_piano'])->sum('cifra'))->toBe(1199)
         ->and($a['rate']['resto_del_piano'][0]['wallet'] ?? null)->toBeTrue()
-        ->and($frase)->toContain('registra dal Wallet i saldi legati a questo passaggio, sulla gestione Ordinaria 2026: € 11,99 a credito di Ines e € 11,99 a debito di Ugo.')
+        ->and($frase)->toContain('registra in «Saldi iniziali» i saldi legati a questo passaggio, sulla gestione Ordinaria 2026: € 11,99 a credito di Ines e € 11,99 a debito di Ugo.')
         ->and($frase)->not->toContain('fra le parti');
 
     expect(str_contains($frase, 'Dora, o Ugo'))->toBeFalse('La frase dice ancora due alternative: ' . $frase);
@@ -616,7 +616,7 @@ it('G15 (B) — Ugo e Rita comproprietari (Rita con un saldo), Ines esce e poi D
 
     expect(collect($a['rate']['resto_del_piano'][0]['parti'] ?? [])->pluck('cifra', 'nome')->all())->toBe(['Ines' => 936, 'Pia' => -936])
         ->and($frase)->not->toContain('la parte si regola fra le parti')
-        ->and($frase)->toContain('registra dal Wallet i saldi legati a questo passaggio, sulla gestione Ordinaria 2026: € 9,36 a debito di Ines e € 9,36 a credito di Pia.');
+        ->and($frase)->toContain('registra in «Saldi iniziali» i saldi legati a questo passaggio, sulla gestione Ordinaria 2026: € 9,36 a debito di Ines e € 9,36 a credito di Pia.');
 });
 
 it('G15 (B), chi sta al posto in due — Ugo e Rita comproprietari senza un saldo, Ines e Dora inquiline al 50 %: dopo la fine di Ines la fine di Dora divide la sua coppia fra Ugo e Rita, e la coda del Wallet dice la riga di ciascuno, con la sua cifra', function () {
@@ -635,7 +635,7 @@ it('G15 (B), chi sta al posto in due — Ugo e Rita comproprietari senza un sald
     expect(fclCoppie($a))->toBe([[(int) $s['unita']->id, 'Rita', 3937], [(int) $s['unita']->id, 'Ugo', 3938]])
         ->and(collect($r['parti'] ?? [])->pluck('cifra', 'nome')->all())->toBe(['Ines' => -1199, 'Ugo' => 599, 'Rita' => 600])
         ->and([$r['wallet'] ?? null, $r['strada'] ?? null])->toBe([true, 'legata'])
-        ->and($frase)->toContain('registra dal Wallet i saldi legati a questo passaggio, sulla gestione Ordinaria 2026: € 11,99 a credito di Ines, € 5,99 a debito di Ugo e € 6,00 a debito di Rita.');
+        ->and($frase)->toContain('registra in «Saldi iniziali» i saldi legati a questo passaggio, sulla gestione Ordinaria 2026: € 11,99 a credito di Ines, € 5,99 a debito di Ugo e € 6,00 a debito di Rita.');
 });
 
 // ---------------------------------------------------------------------------------------------------------------------

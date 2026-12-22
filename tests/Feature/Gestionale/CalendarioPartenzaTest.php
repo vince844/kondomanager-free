@@ -13,8 +13,8 @@
  *
  * ## La regola
  *
- * `data_prima_scadenza` se l'amministratore l'ha scelta, altrimenti l'inizio della gestione.
- * `NULL` in colonna **non è un dato mancante**: è la scelta di seguire la gestione. Un piano
+ * `data_prima_scadenza` se l'amministratore l'ha scelta, altrimenti l'inizio della gestione, o quello dell'esercizio del piano se viene dopo (Coda 1235:
+ * `Beta6_113DateDelPianoNuovoAnnoTest`). `NULL` in colonna **non è un dato mancante**: è la scelta di seguire la gestione. Un piano
  * senza data propria si sposta se l'inizio della gestione si sposta; chi lo vuole fermo mette
  * una data. È la ragione per cui la migrazione non ha riempito la colonna all'indietro.
  */
@@ -222,13 +222,19 @@ test('le quote muoiono con la loro rata, quindi un ricalcolo non lascia scadenze
  * `calendario.test.ts` fissa in TypeScript: se un domani cambia questo, è questo test ad
  * accendersi e a ricordare che esiste anche l'altro.
  */
-test('i due lati rispondono allo stesso modo', function (?string $scelta, string $gestione, string $atteso) {
+test('i due lati rispondono allo stesso modo', function (?string $scelta, string $gestione, string $atteso, ?string $esercizio = null) {
     $piano = new PianoRate(['data_prima_scadenza' => $scelta]);
     $piano->setRelation('gestione', new \App\Models\Gestione(['data_inizio' => $gestione]));
+    if ($esercizio !== null) {
+        $piano->esercizio_id = \App\Models\Esercizio::factory()->create(['data_inizio' => $esercizio, 'data_fine' => substr($esercizio, 0, 4) . '-12-31'])->id;
+    }
 
     expect($piano->dataPartenzaCalendario()->toDateString())->toEqual($atteso);
 })->with([
     ['2026-09-30', '2026-01-01', '2026-09-30'],
     [null, '2026-01-01', '2026-01-01'],
     ['2026-12-31', '2026-01-01', '2026-12-31'],
+    [null, '2026-01-01', '2027-01-01', '2027-01-01'],
+    [null, '2027-10-01', '2027-10-01', '2027-01-01'],
+    ['2026-11-20', '2026-01-01', '2026-11-20', '2027-01-01'],
 ]);

@@ -63,13 +63,17 @@ describe('PianoRateGuide — la distribuzione delle rate', () => {
         expect(richiesta).toMatch(/'pesi_rate\.\*'\s*=>\s*\[[^\]]*'min:1'/);
     });
 
-    test('i saldi pregressi seguono «Metodo di distribuzione», e la pagina del piano mostra la distribuzione', () => {
+    test('i saldi pregressi seguono «Debiti pregressi» e «Crediti pregressi», e la pagina del piano mostra la distribuzione', () => {
         const testo = sezione();
         const quote = sorgente('app/Actions/PianoRate/GenerateRateQuotesAction.php');
+        const ripartizione = sorgente('app/Actions/PianoRate/RipartizionePregresso.php');
 
-        expect(testo).toContain('I saldi pregressi non seguono questa scelta: seguono «Metodo di distribuzione».');
+        expect(testo).toContain('I saldi pregressi non seguono questa scelta: seguono «Debiti pregressi» e «Crediti pregressi». Con «A esaurimento» il credito scala ogni rata fino al suo importo.');
         expect(quote).toContain("'tutte_rate' => $calcolaFettina(");
-        expect(sorgente('resources/js/pages/gestionale/pianiRate/PianiRateNew.vue')).toContain('>Metodo di distribuzione</Label>');
+        // PR 86: le parti uguali con la fettina, e «A esaurimento» con la capienza della rata (la sua quota della spesa).
+        expect(ripartizione).toContain("'tutte_rate' => $rata > 0 ? GenerateRateQuotesAction::fettina($importo, $numeroRate, $rata) : 0,");
+        expect(ripartizione).toContain('$capienza = $rata > 0 ? max(0, $quotaOrdinaria($totale, $rata) + $partiDebito[$rata]) : 0;');
+        expect(sorgente('resources/js/pages/gestionale/pianiRate/PianiRateNew.vue')).toContain("const etichettePregresso = { debiti: 'Debiti pregressi', crediti: 'Crediti pregressi' };");
 
         expect(testo).toContain('Con «Percentuali» o «Importi in euro» la pagina del piano mostra i valori scelti.');
         const pagina = sorgente('resources/js/pages/gestionale/pianiRate/PianiRateShow.vue');

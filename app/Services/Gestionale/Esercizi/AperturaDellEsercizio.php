@@ -148,9 +148,9 @@ final class AperturaDellEsercizio
     /**
      * La prop `apertura` dell'elenco degli esercizi: l'etichetta del pulsante «Apri il 2027», il giorno da cui si apre, se oggi si apre, l'indirizzo della
      * pagina. Senza un esercizio in corso parte dall'ultimo (1219); null senza nessun esercizio. Con più esercizi in corso conta il più recente: la pagina
-     * dice perché non si apre.
+     * dice perché non si apre. `finisce` è l'esercizio che finisce, come lo scrive il pulsante «Approva il …»: «il 2026», «l'«Esercizio 2025/2026»».
      *
-     * @return array{etichetta: string, si_apre_dal: string, attiva: bool, href: string}|null
+     * @return array{etichetta: string, si_apre_dal: string, attiva: bool, href: string, finisce: string}|null
      */
     public static function pulsante(Condominio $condominio): ?array
     {
@@ -162,7 +162,7 @@ final class AperturaDellEsercizio
         $dal = self::siApreDal($uscente);
 
         return ['etichetta' => $prossimo['etichetta'], 'si_apre_dal' => $dal, 'attiva' => DateHelper::oggiUtente() >= $dal,
-            'href' => route('admin.gestionale.esercizi.apertura', ['condominio' => $condominio->id], false)];
+            'href' => route('admin.gestionale.esercizi.apertura', ['condominio' => $condominio->id], false), 'finisce' => self::detto($uscente, 'il')];
     }
 
     /**
@@ -1497,12 +1497,12 @@ final class AperturaDellEsercizio
 
     /**
      * Il nome di un esercizio nelle frasi, con l'articolo: un nome che comincia con «Esercizio» non ripete la parola, «l'«Esercizio 2025/2026»»,
-     * «dell'«Esercizio 2025/2026»»; un altro la dice, «l'esercizio «2024/2025»». `$come`: `il`, `del`, `nel`, `al`, `dal`, `un`, o `''` senza articolo
+     * «dell'«Esercizio 2025/2026»»; un altro la dice, «l'esercizio «2024/2025»». `$come`: `il`, `del`, `nel`, `al`, `dal`, `sul`, `un`, o `''` senza articolo
      * (l'etichetta del rimando nel registro). Lo usano tutte le frasi dell'apertura: i controlli, la proposta, le regole del clic, i rifiuti e il flash.
      */
     public static function nominato(string $nome, string $come = 'il'): string
     {
-        $articolo = ['il' => 'l\'', 'del' => 'dell\'', 'nel' => 'nell\'', 'al' => 'all\'', 'dal' => 'dall\'', 'un' => 'un ', '' => ''][$come];
+        $articolo = ['il' => 'l\'', 'del' => 'dell\'', 'nel' => 'nell\'', 'al' => 'all\'', 'dal' => 'dall\'', 'sul' => 'sull\'', 'un' => 'un ', '' => ''][$come];
 
         return preg_match('/^esercizio(\s|$)/iu', trim($nome)) === 1 ? $articolo . '«' . $nome . '»' : $articolo . 'esercizio «' . $nome . '»';
     }
@@ -1528,7 +1528,10 @@ final class AperturaDellEsercizio
         return self::solare($e) ? $come . ' ' . $e->data_inizio->format('Y') : self::nominato((string) $e->nome, $come);
     }
 
-    /** «2026» per un periodo dentro un anno, «dell'«Esercizio 2025/2026»» per gli altri: «il rendiconto 2026». */
+    /**
+     * «2026» per un periodo dentro un anno, «dell'«Esercizio 2025/2026»» per gli altri: «il rendiconto 2026». Va solo dopo un nome («il rendiconto»,
+     * «il preventivo»): dopo «nel», «del» o «il» si usa `detto`, altrimenti la frase dice «nel dell'«Esercizio 2025/2026»» (Coda 1243).
+     */
     public static function anno(Esercizio $e): string
     {
         return self::solare($e) ? $e->data_inizio->format('Y') : self::nominato((string) $e->nome, 'del');

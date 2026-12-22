@@ -47,9 +47,24 @@ export function percentoVersato(punto: RataNelGrafico): number {
     return Math.min(100, Math.max(0, Math.round(((punto.versato ?? 0) / punto.importo) * 100)));
 }
 
-/** Quanto resta da pagare del giorno: la somma dei resti delle sue rate, che manda il server. */
+/**
+ * La rata di una gestione che si paga a parte (decisione 1611 (3)) non è nel totale del giorno, se quel giorno scade anche una rata del palazzo:
+ * il server la lascia fuori dalla somma del punto. Il giorno con le sole rate a parte (`a_parte` sul punto) le conta tutte.
+ *
+ * Fuori anche la rata non ancora richiesta, se quel giorno c'è qualcosa da pagare (decisione 1672): il 05/01 di Cecilia il punto dice € 60,00, la P2
+ * delle pulizie, e la rata 3 da € 120,00 è nel cassetto. Il giorno grigio conta tutto. Il motivo decide la frase del cassetto.
+ */
+export function fuoriDalTotale(punto: RataNelGrafico, parte: ParteDelPunto): 'a_parte' | 'non_richiesta' | null {
+    if (!punto.a_parte && (parte.a_parte ?? false)) {
+        return 'a_parte';
+    }
+
+    return parte.stato === 'non_emessa' && ['scaduta', 'parziale', 'da_pagare'].includes(punto.stato) ? 'non_richiesta' : null;
+}
+
+/** Quanto resta da pagare del giorno: la somma dei resti delle sue rate, che manda il server, senza quelle fuori dal totale. */
 export function residuoDelPunto(punto: RataNelGrafico): number {
-    return (punto.parti ?? []).reduce((somma, parte) => somma + parte.residuo, 0);
+    return (punto.parti ?? []).filter((parte) => fuoriDalTotale(punto, parte) === null).reduce((somma, parte) => somma + parte.residuo, 0);
 }
 
 /** Il segno del punto sulla linea: quattro disegni per sei stati (il verde pieno, l'ambra, il rosso, il grigio tratteggiato). */
@@ -118,14 +133,27 @@ export type PezzoDelloStato =
     | { chiave: 'scaduta_da'; giorni: number }
     | { chiave: 'stato'; stato: StatoRata }
     | { chiave: 'versati'; importo: number }
-    | { chiave: 'da_pagare'; importo: number };
+    | { chiave: 'da_pagare'; importo: number }
+    | { chiave: 'coperta' }
+    | { chiave: 'dal_credito'; importo: number };
 
 /**
  * La riga dello stato di una rata, a pezzi: «pagata il 28/06/2026»; «non ancora richiesta · € 6,62 versati»; «scaduta da 30 giorni»;
  * «pagata in parte · € 40,00 versati · € 60,00 da pagare». I versati e il resto solo quando ci sono e la rata non è pagata.
+ *
+ * Il credito degli anni prima già nella rata (decisione 1537 (2)): la rata che ha pagato tutta, a € 0,00, dice «coperta dal tuo credito» al posto di
+ * «pagata» (non ancora richiesta: «non ancora richiesta · coperta dal tuo credito»; con il credito che avanza: «a credito · coperta dal tuo
+ * credito»); quella che ne ha pagato una parte aggiunge «€ 17,00 già scalati dal tuo credito».
  */
 export function pezziDelloStato(parte: ParteDelPunto): PezzoDelloStato[] {
     const pezzi: PezzoDelloStato[] = [];
+    const dalCredito = parte.dal_credito ?? 0;
+    const coperta = dalCredito > 0 && parte.importo === 0;
+    if (coperta && parte.stato === 'pagata') {
+        pezzi.push({ chiave: 'coperta' });
+
+        return pezzi;
+    }
     if (parte.stato === 'pagata' && parte.pagata_il) {
         pezzi.push({ chiave: 'pagata_il', giorno: parte.pagata_il });
     } else if (parte.stato === 'scaduta' && parte.giorni_ritardo !== null && parte.giorni_ritardo > 0) {
@@ -139,6 +167,11 @@ export function pezziDelloStato(parte: ParteDelPunto): PezzoDelloStato[] {
         if (parte.stato !== 'non_emessa' && parte.residuo > 0) {
             pezzi.push({ chiave: 'da_pagare', importo: parte.residuo });
         }
+    }
+    if (coperta) {
+        pezzi.push({ chiave: 'coperta' });
+    } else if (dalCredito > 0) {
+        pezzi.push({ chiave: 'dal_credito', importo: dalCredito });
     }
 
     return pezzi;

@@ -81,7 +81,7 @@ class GenerateSaldiAction
 
                 // Il verso lo detta la FONTE, non quello che è arrivato dal form. La casella
                 // del riparto manuale ha `disableNegative: true` e mostra il totale da
-                // distribuire in valore assoluto (`PianiRateNew.vue:191` e `:2480`): il meno
+                // distribuire in valore assoluto (`PianiRateNew.vue:191` e `:2605`): il meno
                 // l'utente non può digitarlo, ed è giusto così. Ma nessuno lo rimetteva —
                 // `CreatePianoRateRequest` valida l'importo come stringa senza vincoli di
                 // segno, `MoneyHelper::toCents()` di una stringa positiva fa un intero
@@ -351,6 +351,69 @@ class GenerateSaldiAction
         ksort($perSaldo);
 
         return $perSaldo;
+    }
+
+    /**
+     * Di chi è il saldo di un'unità senza persona: chi lo ha nelle quote del piano che l'ha preso ({@see personeDelSaldoNelPiano()}), o, se nessun piano l'ha
+     * preso, chi lo avrebbe con la regola della issue 58 (decisione 674). Coda 1246: la riga «Dagli anni prima» dell'estratto conto lo diceva a chiunque
+     * avesse una riga sull'unità, anche a chi l'ha comprata dopo e all'inquilino. Nullo quando non si sa: la regola non trova nessun titolare, o il saldo
+     * non ha una gestione. **Sola lettura.**
+     *
+     * @return list<int>|null gli `anagrafica_id`
+     */
+    public function personeDelSaldoDellUnita(Saldo $saldo): ?array
+    {
+        $piano = $saldo->piano_rate_id !== null ? PianoRate::find($saldo->piano_rate_id) : null;
+        $conf = $piano !== null ? (array) collect((array) ($piano->saldi_config ?? []))->first(fn ($c) => is_array($c) && (int) ($c['saldo_id'] ?? 0) === (int) $saldo->id) : [];
+        $aMano = (array) ($conf['ripartizioni'] ?? []);
+        $nelPiano = $piano !== null ? $this->personeDelSaldoNelPiano($piano, (int) $saldo->id, $aMano) : [];
+        // Annullato un passaggio, le quote del piano restano con i titolari di prima dell'annullamento finché non si ricalcola: chi aveva comprato l'unità non ce
+        // l'ha più, e la riga non la leggerebbe chi è tornato titolare. Il caso: Marco (60 %) vende a Elsa, il piano divide il saldo fra Sofia (40 %) ed Elsa, la
+        // vendita si annulla: lo leggono Marco e Sofia. Vale ciò che darà il ricalcolo; il riparto a mano il ricalcolo lo rifà uguale, e resta.
+        if ($nelPiano !== [] && DB::table('anagrafica_immobile')->where('immobile_id', $saldo->immobile_id)->whereIn('anagrafica_id', $nelPiano)->exists()
+            && ($aMano !== [] || $piano->passaggiAnnullatiDaSeguire([(int) $saldo->immobile_id]) === [])) {
+            return $nelPiano;
+        }
+        $gestione = $saldo->gestione_id !== null ? Gestione::find($saldo->gestione_id) : null;
+        if ($gestione === null) {
+            return null;
+        }
+        // Il giorno scelto dall'amministratore, se vale ancora: il ricalcolo lo rifà.
+        if ($aMano === [] && ! empty($conf['alla_data']) && $this->percheLaSceltaNonVale($saldo, $gestione, $conf) === null) {
+            return $this->titolariDellaScelta($saldo, (string) $conf['alla_data']);
+        }
+        $regola = $this->anteprimaSolidale($saldo, $gestione);
+
+        return $regola['risolvibile'] ? array_values(array_unique(array_map(fn (array $q) => (int) $q['anagrafica_id'], $regola['quote']))) : null;
+    }
+
+    /**
+     * Le persone che hanno quel saldo dell'unità nelle quote del piano, anche quando la quota ne porta più d'uno insieme (il saldo dell'unità con quello suo, o
+     * due saldi dell'unità): lì {@see pregressoDelleUnita()} non sa dire quanto è di ciascun saldo e tace, ma di chi è lo dice lo storico della quota.
+     *
+     * Due casi in cui lo storico è nella quota di chi quel saldo non ce l'ha:
+     * - **La bozza passata intera a chi entra** (`riassegnazione`): quando nella rata il debito e il credito di prima di chi vende si compensano, la quota passa
+     *   con i suoi `dettagli_saldo` (`RegistraSubentroAction`). Il saldo resta di chi li aveva, `righe_di`, che non cambia nemmeno se l'unità si rivende.
+     * - **Zero nel riparto a mano** (`$aMano`, le `ripartizioni` salvate nel piano): la riga a € 0,00 sta nello storico di chi ha anche un saldo suo.
+     *
+     * @param  array<int, array{anagrafica_id: int|string, importo: int|string}>  $aMano
+     * @return list<int>
+     */
+    private function personeDelSaldoNelPiano(PianoRate $piano, int $saldoId, array $aMano = []): array
+    {
+        $aZero = collect($aMano)->groupBy(fn (array $r) => (int) $r['anagrafica_id'])->filter(fn (Collection $r) => (int) $r->sum(fn (array $x) => (int) $x['importo']) === 0)->keys()->all();
+
+        return DB::table('rate_quote')->join('rate', 'rate.id', '=', 'rate_quote.rata_id')->where('rate.piano_rate_id', $piano->id)
+            ->whereNotNull('rate_quote.anagrafica_id')->whereNotNull('rate_quote.regole_calcolo')->orderBy('rate_quote.anagrafica_id')
+            ->get(['rate_quote.anagrafica_id', 'rate_quote.regole_calcolo'])
+            ->map(function (object $q) use ($saldoId) {
+                $regole = is_string($q->regole_calcolo) ? (json_decode($q->regole_calcolo, true) ?: []) : (array) $q->regole_calcolo;
+                $dettagli = (array) ($regole['dettagli_saldo'] ?? []);
+                $sua = collect(isset($dettagli['saldo_origine_id']) ? [$dettagli] : $dettagli)->contains(fn ($d) => is_array($d)
+                    && (int) ($d['saldo_origine_id'] ?? 0) === $saldoId && str_starts_with((string) ($d['tipo_riparto'] ?? ''), 'solidale') && ($d['quota_nella_rata'] ?? 1) != 0);
+
+                return $sua ? (int) ($regole['riassegnazione']['righe_di'] ?? $q->anagrafica_id) : null;
+            })->filter()->unique()->reject(fn (int $id) => in_array($id, $aZero, true))->values()->all();
     }
 
     /**

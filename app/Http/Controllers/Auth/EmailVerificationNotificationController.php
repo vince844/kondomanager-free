@@ -18,7 +18,7 @@ class EmailVerificationNotificationController extends Controller
     public function store(Request $request): RedirectResponse
     {
         if ($request->user()->hasVerifiedEmail()) {
-            return redirect()->intended(RedirectHelper::userHomeRoute());
+            return RedirectHelper::versoLaPaginaChiesta(RedirectHelper::userHomeRoute());
         }
 
         $request->user()->sendEmailVerificationNotification();

@@ -93,7 +93,15 @@ defineEmits<{
                                 </li>
                                 <li class="flex gap-2">
                                     <ChevronRight class="mt-0.5 h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400" />
-                                    <span>Dopo l’attivazione ricevi <strong>8 codici di recupero</strong> monouso da conservare fuori dal telefono (puoi copiarli, scaricarli in formato testo o rigenerarli).</span>
+                                    <span>Dopo l’attivazione ricevi <strong>8 codici di recupero</strong>: ognuno vale una volta, e servono per entrare se perdi il telefono. Tienili fuori dal telefono.</span>
+                                </li>
+                                <li class="flex gap-2">
+                                    <ChevronRight class="mt-0.5 h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400" />
+                                    <span>I codici si vedono <strong>una volta sola</strong>: all’attivazione e quando premi <strong>Nuovi codici di recupero</strong>. Copiali o scaricali in formato testo prima di lasciare la pagina: dopo, la pagina dice solo quanti ne restano.</span>
+                                </li>
+                                <li class="flex gap-2">
+                                    <ChevronRight class="mt-0.5 h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400" />
+                                    <span>Con <strong>Nuovi codici di recupero</strong> ne ricevi otto: quelli di prima smettono di valere e ti mandiamo un’email.</span>
                                 </li>
                             </ul>
                         </div>

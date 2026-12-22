@@ -8,9 +8,9 @@
 
 | Versione | Correzioni di sicurezza |
 | :--- | :--- |
-| 1.11.x (ultima stabile) | ✅ |
+| 1.12.x (ultima stabile) | ✅ |
 | Beta della versione successiva | ✅ nella beta seguente |
-| 1.10.x e precedenti | ❌ aggiornare all'ultima stabile |
+| 1.11.x e precedenti | ❌ aggiornare all'ultima stabile |
 
 Le correzioni di sicurezza escono in una nuova versione e sono annunciate con un avviso di sicurezza del repository (GitHub Security Advisory).
 
@@ -45,9 +45,9 @@ Se vuoi scrivere tu la correzione, ti aggiungiamo a un avviso di sicurezza priva
 
 | Version | Security fixes |
 | :--- | :--- |
-| 1.11.x (latest stable) | ✅ |
+| 1.12.x (latest stable) | ✅ |
 | Beta of the next version | ✅ in the following beta |
-| 1.10.x and earlier | ❌ upgrade to the latest stable |
+| 1.11.x and earlier | ❌ upgrade to the latest stable |
 
 Security fixes are released in a new version and announced with a GitHub Security Advisory.
 

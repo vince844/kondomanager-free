@@ -133,6 +133,8 @@ class SegnalazioneController extends Controller
             // «Commenti in moderazione» la sceglie solo chi modera: per gli altri vale il di serie.
             'puo_scegliere_moderazione' => RegoleCommenti::puoScegliereModerazione(request()->user(), 'segnalazioni'),
             'assegnazione'     => AssegnazioneSegnalazioni::perLaPagina(Auth::user()),
+            // «Dove» (Coda 1179): le otto parti del palazzo, con le parole dello studio.
+            'dove_opzioni'     => \App\Support\Segnalazioni\DoveDellaSegnalazione::opzioni(),
             // Da «Azioni» della dashboard dello studio (decisione 1469): il condominio scelto in alto, se chi scrive lo vede; altrimenti null.
             'condominio_gia_scelto' => \App\Support\CondominioGiaScelto::dallaRichiesta(request()),
         ]); 
@@ -156,7 +158,8 @@ class SegnalazioneController extends Controller
     {
         Gate::authorize('create', $segnalazione);
         
-        $validated = $request->validated(); 
+        // «Dove, a parole» (Coda 1179, decisione 1601) si salva solo con «Altro».
+        $validated = \App\Support\Segnalazioni\DoveDellaSegnalazione::conIlTestoDiAltro($request->validated());
 
         // «Commenti in moderazione» la sceglie solo chi modera: per gli altri il campo si ignora e vale il di serie (`Segnalazione::creating`).
         if (! RegoleCommenti::puoScegliereModerazione($request->user(), 'segnalazioni')) {
@@ -301,6 +304,7 @@ class SegnalazioneController extends Controller
             'assegnazione'  => AssegnazioneSegnalazioni::perLaPagina($user),
             'condomini'     => CondominioOptionsResource::collection(Condominio::all()),
             'anagrafiche'   => AnagraficaNomeResource::collection(Anagrafica::get(['id', 'nome'])),
+            'dove_opzioni'  => \App\Support\Segnalazioni\DoveDellaSegnalazione::opzioni(),
             // «Commenti in moderazione» la cambia solo chi modera: per gli altri la pagina non mostra la casella e il server ignora il campo.
             'puo_scegliere_moderazione' => RegoleCommenti::puoImpostareModerazione(request()->user(), $segnalazione),
             // Decisione 1555 (1): a portale spento il modulo dice, prima di salvare, che approvare o «Pubblicata» non pubblica.
@@ -320,7 +324,8 @@ class SegnalazioneController extends Controller
     {
         Gate::authorize('update', $segnalazione);
 
-        $validated = $request->validated(); 
+        // «Dove, a parole» (Coda 1179, decisione 1601) si salva solo con «Altro».
+        $validated = \App\Support\Segnalazioni\DoveDellaSegnalazione::conIlTestoDiAltro($request->validated());
         $eraApprovata = (bool) $segnalazione->is_approved;
         $haApprovatoAdesso = ! $eraApprovata && array_key_exists('is_approved', $validated) && (bool) $validated['is_approved'];
 

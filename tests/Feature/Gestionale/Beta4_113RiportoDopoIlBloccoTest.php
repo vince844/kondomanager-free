@@ -51,7 +51,7 @@ it('approvato, la frase dice «Annulla l\'approvazione» e «Rifai le scelte»; 
     expect($s['e26']->fresh()->stato)->toBe(Esercizio::BLOCCATO);
 
     $frase = $s['saldo']->fresh()->fraseDelRiporto();
-    expect($frase)->toBe('Questa riga viene dalla chiusura del 2026, che è bloccato: non si toglie più, e una correzione si fa con un saldo scritto a mano nell\'esercizio in corso.')
+    expect($frase)->toBe('Questa riga viene dalla chiusura del 2026, che è bloccato: non si toglie più, e una correzione si fa con un saldo scritto a mano nell\'esercizio in corso. ' . \App\Models\Saldo::FRASE_DOVE_VA_IL_SALDO)
         ->not->toContain('Annulla')->not->toContain('Rifai');
 
     // La frase non indica un gesto che si rifiuta: «Annulla l'approvazione» e «Rifai le scelte» con l'anno bloccato.
@@ -105,7 +105,7 @@ it('il 2026 approvato e il 2027, dove sta la riga, bloccato: la frase non manda 
     Esercizio::whereKey($s['e27']->id)->update(['stato' => Esercizio::BLOCCATO]);
 
     expect($s['saldo']->fresh()->fraseDelRiporto())
-        ->toBe('Questa riga viene dalla chiusura del 2026 ed è nel 2027, che è bloccato: non si toglie più, e una correzione si fa con un saldo scritto a mano nell\'esercizio in corso.');
+        ->toBe('Questa riga viene dalla chiusura del 2026 ed è nel 2027, che è bloccato: non si toglie più, e una correzione si fa con un saldo scritto a mano nell\'esercizio in corso. ' . \App\Models\Saldo::FRASE_DOVE_VA_IL_SALDO);
 
     try {
         ChiusuraDellEsercizio::annulla($s['c'], $s['e26']->fresh(), \App\Models\Gestionale\ChiusuraEsercizio::FATTO_SOPRAVVENUTO, null, $this->user);
@@ -138,5 +138,5 @@ it('un piano che prova a dividere a mano la riga del riporto: il rifiuto dice la
     expect($errore())->toBe('Il piano prende com\'è la riga del riporto, senza dividerla a mano. Questa riga viene dalla chiusura del 2026: si toglie con «Annulla l\'approvazione» o «Rifai le scelte».');
 
     ChiusuraDellEsercizio::blocca($s['c'], $s['e26'], $this->user);
-    expect($errore())->toBe('Il piano prende com\'è la riga del riporto, senza dividerla a mano. Questa riga viene dalla chiusura del 2026, che è bloccato: non si toglie più, e una correzione si fa con un saldo scritto a mano nell\'esercizio in corso.');
+    expect($errore())->toBe('Il piano prende com\'è la riga del riporto, senza dividerla a mano. Questa riga viene dalla chiusura del 2026, che è bloccato: non si toglie più, e una correzione si fa con un saldo scritto a mano nell\'esercizio in corso. ' . \App\Models\Saldo::FRASE_DOVE_VA_IL_SALDO);
 });

@@ -60,12 +60,11 @@ test('Anna: € 500,00 di credito sull\'ordinaria non coprono € 300,00 scaduti
         ->and(array_map(fn ($r) => [$r['gestione'], $r['residuo'], $r['segnalabile']], $p['adesso']['rate']))
         ->toBe(array_fill(0, 3, ['Lavori facciata · straordinaria', 10000, true]));
 
-    // La Casa: le tre rate sono in «Da fare per te», con «Ho fatto il bonifico» (prima ne uscivano: il credito «copriva» lo scaduto).
+    // La Casa: le tre rate sono in «Da fare per te», con «Ho fatto il bonifico» (prima ne uscivano: il credito «copriva» lo scaduto). Dalla
+    // 1.13.0-beta.6 (cifra unica, Coda 1054) una voce sola per il palazzo, con la cifra di serie: € 300,00, dalla scadenza più vecchia.
     $casa = pcgCasa($this, $s);
     expect(array_map(fn ($v) => [$v['giorno'], $v['importo'], collect($v['azioni'])->pluck('etichetta')->all()], $casa['da_fare']))->toBe([
-        ['2026-09-05', 10000, ['portale.casa.azioni.come_pagare', 'portale.rate.segnala']],
-        ['2026-10-05', 10000, ['portale.casa.azioni.come_pagare', 'portale.rate.segnala']],
-        ['2026-11-05', 10000, ['portale.casa.azioni.come_pagare', 'portale.rate.segnala']],
+        ['2026-09-05', 30000, ['portale.casa.azioni.come_pagare', 'portale.rate.segnala']],
     ]);
 
     // Il server accetta la segnalazione: è un bonifico vero, che il credito dell'ordinaria non paga.
@@ -120,9 +119,11 @@ test('il credito dell\'ordinaria copre metà delle sue rate: «ne copre una part
         // Il credito copre solo una parte delle rate della sua gestione: i pulsanti restano (decisione 1536).
         ->and(array_column($p['adesso']['rate'], 'segnalabile'))->toBe([true, true, true, true]);
 
-    // La Casa: il credito dell'ordinaria non copre il suo scaduto, e le quattro rate restano in «Da fare per te» (1525 (2), per gestione).
-    expect(array_map(fn ($v) => [$v['giorno'], $v['stato']], pcgCasa($this, $s)['da_fare']))
-        ->toBe([['2026-01-05', 'scaduta'], ['2026-02-05', 'scaduta'], ['2026-03-05', 'scaduta'], ['2026-04-05', 'scaduta']]);
+    // La Casa: il credito dell'ordinaria non copre il suo scaduto, e le quattro rate restano in «Da fare per te» (1525 (2), per gestione). Dalla
+    // 1.13.0-beta.6 (cifra unica) in una voce sola per il palazzo: € 400,00 meno € 200,00 del credito dell'ordinaria, che paga le due rate più
+    // vecchie; il badge dice la più vecchia che chiede un versamento, quella del 05/03.
+    expect(array_map(fn ($v) => [$v['giorno'], $v['stato'], $v['importo']], pcgCasa($this, $s)['da_fare']))
+        ->toBe([['2026-03-05', 'scaduta', 20000]]);
 
     // Il server accetta la segnalazione di una delle quattro.
     $this->actingAs($s['condomino'])->post(route('user.eventi.report_payment', pcgPromemoria($s['piano'], 1)))->assertSessionHasNoErrors();
@@ -159,15 +160,18 @@ test('per gestione: la rata dell\'ordinaria coperta dal suo credito è «coperta
     $agenda = collect(pcgAgenda($this, $s))->keyBy('giorno');
     $casa = pcgCasa($this, $s);
 
-    expect([$p['adesso']['totale'], $p['adesso']['copre'], $p['adesso']['credito'], $p['adesso']['gestione']])->toBe([90000, 'parte', 70000, 'Ordinaria 2026'])
+    // Dalla 1.13.0-beta.6 (cifra unica, 1611 (1)) «Da pagare adesso» sono le scadute e il prossimo giorno con qualcosa da versare: la rata coperta
+    // del 05/01 non è il «prossimo giorno» (non c'è niente da versare) e resta in «Tutte le rate» e nell'agenda, «coperta dal tuo credito». Prima
+    // era nell'elenco con € 600,00 e la frase del credito «ne copre una parte».
+    expect([$p['adesso']['totale'], $p['adesso']['copre'], $p['adesso']['credito'], $p['adesso']['gestione']])->toBe([30000, null, 0, null])
         ->and(array_map(fn ($r) => [$r['scadenza'], $r['segnalabile']], $p['adesso']['rate']))
-        ->toBe([['2026-09-05', true], ['2026-10-05', true], ['2026-11-05', true], ['2027-01-05', false]])
+        ->toBe([['2026-09-05', true], ['2026-10-05', true], ['2026-11-05', true]])
         ->and($agenda->map(fn ($v) => [$v['coperta'], $v['segnalabile']])->all())->toBe([
             '2026-09-05' => [false, true], '2026-10-05' => [false, true], '2026-11-05' => [false, true], '2027-01-05' => [true, false],
         ])
         ->and(collect($casa['agenda'])->keyBy('data')['2027-01-05']['dettaglio'])->toBe('€ 600,00 · coperta dal tuo credito')
-        // In «Da fare per te» le tre rate dei lavori, non quella coperta.
-        ->and(array_column($casa['da_fare'], 'giorno'))->toBe(['2026-09-05', '2026-10-05', '2026-11-05']);
+        // In «Da fare per te» le tre rate dei lavori, non quella coperta: una voce sola per il palazzo, € 300,00 (cifra unica).
+        ->and(array_map(fn ($v) => [$v['giorno'], $v['importo']], $casa['da_fare']))->toBe([['2026-09-05', 30000]]);
 
     // Il server: rifiuta la rata coperta, accetta quella dei lavori.
     $this->actingAs($s['condomino'])->post(route('user.eventi.report_payment', pcgPromemoria($s['piano'], 2)))->assertSessionHasErrors('evento');

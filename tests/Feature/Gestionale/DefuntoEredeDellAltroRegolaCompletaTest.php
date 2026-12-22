@@ -116,7 +116,7 @@ it('Coda 481 — la voce di Ugo nomina al posto di Ada i suoi eredi, con le cifr
         ->and(drcParti($voci['Ugo']))->toBe(['Anna' => 23600, 'Bruno' => 5900])
         ->and($voci['Ugo']['parti_da_decidere'])->toBeFalse()
         ->and($voci['Ugo']['frase'])->toStartWith(DRC_APERTURA_UGO . ' Ne rispondono gli eredi, ciascuno per la sua quota (art. 754 c.c.): Anna € 236,00 e Bruno € 59,00. ' . DRC_ADA_PASSA)
-        ->toContain('registra dal Wallet i saldi legati alla successione del 1 marzo 2026, sulla stessa gestione: € 295,00 a credito di Ugo, € 236,00 a debito di Anna e € 59,00 a debito di Bruno');
+        ->toContain('registra in «Saldi iniziali» i saldi legati alla successione del 1 marzo 2026, sulla stessa gestione: € 295,00 a credito di Ugo, € 236,00 a debito di Anna e € 59,00 a debito di Bruno');
     expect(drcParti($voci['Ada']))->toBe(['Anna' => 45150, 'Bruno' => 30100])
         ->and($voci['Ada']['parti_da_decidere'])->toBeFalse()
         ->and($voci['Ada']['frase'])->toContain('Ada è anche erede di Ugo su quest\'unità (decesso del 1 marzo 2026): la sua parte da erede, € 147,50, passa ai suoi eredi con la voce di Ugo.');
@@ -152,7 +152,7 @@ it('Coda 481 — con le righe di prima (la parte da erede legata ad Ada) la voce
 
     $voci = drcVoci(drcGenera($this, $s));
 
-    expect($voci['Ugo']['frase'])->toContain('Ada ha già un saldo legato alla successione del 1 marzo 2026 su quest\'unità (€ 147,50 a debito): la sua parte da erede passa ai suoi eredi, e quel saldo si toglie dal Wallet.')
+    expect($voci['Ugo']['frase'])->toContain('Ada ha già un saldo legato alla successione del 1 marzo 2026 su quest\'unità (€ 147,50 a debito): la sua parte da erede passa ai suoi eredi, e quel saldo si toglie in «Saldi iniziali».')
         ->not->toContain('Non serve registrare altro');
 });
 

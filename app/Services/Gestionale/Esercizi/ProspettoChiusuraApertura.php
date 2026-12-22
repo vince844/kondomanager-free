@@ -52,7 +52,9 @@ use Illuminate\Support\Facades\DB;
  *   'condomini' => ?[                  // null senza una versione approvata
  *       'totale' => int, 'non_tornano' => int, 'frase' => ?string,      // frase: perché la colonna «Nel nuovo anno» non c'è (riporto rinviato)
  *       'righe' => list<['anagrafica_id' => int, 'nome' => string, 'unita' => string, 'immobile_id' => ?int, 'ruolo' => ?string, 'approvato' => int, 'portato' => ?int,
- *                        'oggi' => int, 'torna' => bool, 'causa' => ?string]>,   // ruolo: «proprietario», «inquilino» (più ruoli, separati da una virgola)
+ *                        'oggi' => int, 'attesa' => int, 'torna' => bool, 'causa' => ?string,   // ruolo: «proprietario», «inquilino» (più ruoli, separati da una virgola)
+ *                        'verso' => 'deve'|'credito'|null]>,   // Coda 1116: chi deve e chi è a credito, con la regola di verso()
+ *       'chi_deve' => int, 'a_credito' => int,   // quante righe in ognuno: i numeri del menu «Stampa», delle righe stampate e dei totali
  *   ],
  *   'fornitori' => list<['fornitore' => string, 'fatture' => int, 'prima' => int, 'dopo' => int]>,   // i saldi aperti al 31/12, per fornitore, con le due strade
  * ]
@@ -85,8 +87,9 @@ final class ProspettoChiusuraApertura
             + ($condomini !== null && $condomini['non_tornano'] > 0 ? 1 : 0);
 
         return [
-            'da' => ['id' => (int) $chiuso->id, 'nome' => (string) $chiuso->nome, 'anno' => AperturaDellEsercizio::anno($chiuso), 'al' => $fine],
-            'a' => ['id' => (int) $nuovo->id, 'nome' => (string) $nuovo->nome, 'anno' => AperturaDellEsercizio::anno($nuovo), 'dal' => $nuovo->data_inizio->format('Y-m-d')],
+            // «2026», o «2025/2026» per un esercizio a cavallo: si legge dopo «Nel», «letto dal», «il conto del» (con `AperturaDellEsercizio::anno` era «Nel dell'«Esercizio …»»).
+            'da' => ['id' => (int) $chiuso->id, 'nome' => (string) $chiuso->nome, 'anno' => AggancioDellaGestione::anni($chiuso), 'al' => $fine],
+            'a' => ['id' => (int) $nuovo->id, 'nome' => (string) $nuovo->nome, 'anno' => AggancioDellaGestione::anni($nuovo), 'dal' => $nuovo->data_inizio->format('Y-m-d')],
             'portato' => $portato, 'da_guardare' => $daGuardare, 'voci' => $voci, 'condomini' => $condomini,
             'fornitori' => self::fornitori($condominio, $chiuso),
         ];
@@ -190,7 +193,7 @@ final class ProspettoChiusuraApertura
                 return ['protocollo' => $r->numero_protocollo, 'data' => substr((string) $r->data_competenza, 0, 10), 'importo' => $peso,
                     'nel' => (string) ($esercizi[(int) $r->esercizio_id]?->nome ?? ''), 'verso' => in_array((int) $r->esercizio_id, $fino, true) ? 'A' : 'B',
                     'fattura_id' => $r->fattura_id === null ? null : (int) $r->fattura_id, 'fattura' => $r->numero_documento, 'fornitore' => $r->fornitore,
-                    'anno_della_data' => substr((string) $r->data_competenza, 0, 4), 'anno_scritto' => isset($esercizi[(int) $r->esercizio_id]) ? AperturaDellEsercizio::anno($esercizi[(int) $r->esercizio_id]) : ''];
+                    'anno_della_data' => substr((string) $r->data_competenza, 0, 4), 'anno_scritto' => isset($esercizi[(int) $r->esercizio_id]) ? AggancioDellaGestione::anni($esercizi[(int) $r->esercizio_id]) : ''];
             })->filter(fn (array $c) => $c['importo'] !== 0)->values()->all();
     }
 
@@ -223,8 +226,18 @@ final class ProspettoChiusuraApertura
 
     // --- I condòmini, per persona: approvata, portata, oggi -----------------------------------------------------------------------------------
 
-    /** @return array<string,mixed>|null */
-    private static function condomini(Condominio $condominio, Esercizio $chiuso, Esercizio $nuovo, ?ChiusuraEsercizio $chiusura): ?array
+    /**
+     * Le cifre dei condòmini, persona per persona: la tabella del prospetto, senza il giornale e i fornitori che costano. La legge anche la testa della scheda
+     * «Conguaglio» filtrata su una persona ({@see testaDelRiporto()}), così le sue cifre sono quelle delle colonne «Approvato», «Nel 2027» e «Oggi», e il
+     * suo perché è quello della riga. `$letto` è la lettura del conguaglio dell'esercizio (`ConguaglioDelRendiconto::leggi`), quando chi chiama l'ha già fatta.
+     *
+     * Ogni riga ha anche `verso` («deve», «credito» o null), e la tabella quante persone ci sono in ognuno (`chi_deve`, `a_credito`): la regola è
+     * {@see verso()}, la stessa del parziale della stampa, del menu «Stampa» e della stampa filtrata (Coda 1116).
+     *
+     * @param  array<string,mixed>|null  $letto
+     * @return array<string,mixed>|null null senza una versione approvata
+     */
+    public static function condomini(Condominio $condominio, Esercizio $chiuso, Esercizio $nuovo, ?ChiusuraEsercizio $chiusura, ?array $letto = null): ?array
     {
         $versione = VersioniDelRendiconto::perLaChiusura($chiuso);
         if ($versione === null) {
@@ -249,7 +262,7 @@ final class ProspettoChiusuraApertura
         foreach ([...$versione['conguaglio']['righe'], ...$versione['conguaglio']['da_altre_gestioni']] as $r) {
             $registra($r, 'approvato');
         }
-        $cifreDiOggi = app(CifreDelRendiconto::class)->delConguaglio($chiuso, app(ConguaglioDelRendiconto::class)->leggi($chiuso));
+        $cifreDiOggi = app(CifreDelRendiconto::class)->delConguaglio($chiuso, $letto ?? app(ConguaglioDelRendiconto::class)->leggi($chiuso));
         $diOggi = VersioniDelRendiconto::conguaglioPerLaChiusura($cifreDiOggi);
         foreach ([...$diOggi['righe'], ...$diOggi['da_altre_gestioni']] as $r) {
             $registra($r, 'oggi');
@@ -258,23 +271,26 @@ final class ProspettoChiusuraApertura
         // La portata: dopo il clic ciò che ha scritto, prima ciò che scriverebbe. Con il riporto rinviato non c'è.
         $frase = null;
         $portata = null;
+        $righeDelRiporto = (array) ($chiusura?->righe['persone'] ?? []);
         if ($chiusura !== null && $chiusura->riportata()) {
             $portata = self::portataScritta($chiusura);
         } elseif ($chiusura !== null) {
-            $frase = 'Il conguaglio non è riportato: il riparto aspetta. La colonna «Nel ' . AperturaDellEsercizio::anno($nuovo) . '» si legge dopo che lo si riporta.';
+            $frase = 'Il conguaglio non è riportato: il riparto aspetta. La colonna «Nel ' . AggancioDellaGestione::anni($nuovo) . '» si legge dopo che lo si riporta.';
         } else {
             try {
                 $anteprima = ChiusuraDellEsercizio::anteprima($condominio, $chiuso, []);
                 $portata = $anteprima === null ? null : self::portataPrevista($anteprima->righe);
-                $frase = $anteprima === null ? 'Il conguaglio non si riporta con l\'approvazione: la colonna «Nel ' . AperturaDellEsercizio::anno($nuovo) . '» si legge dopo che lo si riporta.' : null;
+                $righeDelRiporto = $anteprima === null ? [] : $anteprima->righe;
+                $frase = $anteprima === null ? 'Il conguaglio non si riporta con l\'approvazione: la colonna «Nel ' . AggancioDellaGestione::anni($nuovo) . '» si legge dopo che lo si riporta.' : null;
             } catch (ChiusuraRifiutataException) {
-                $frase = 'Il conguaglio non si può ancora riportare: la colonna «Nel ' . AperturaDellEsercizio::anno($nuovo) . '» si legge dopo.';
+                $frase = 'Il conguaglio non si può ancora riportare: la colonna «Nel ' . AggancioDellaGestione::anni($nuovo) . '» si legge dopo.';
             }
         }
 
         // Le scelte del clic per l'inquilino senza rate spostano una parte dell'approvata da una persona all'altra della stessa unità: è voluto, non un errore.
         // Il conguaglio di oggi la sposta anche lui, perché legge la scelta salvata.
-        $spostamenti = $chiusura !== null && $chiusura->riportata() ? self::spostamentiDelClic($chiusura, $versione) : ['per' => [], 'frasi' => []];
+        $spostamenti = $chiusura !== null && $chiusura->riportata() ? self::spostamentiDelClic($chiusura, $versione) : ['per' => [], 'nomi' => [], 'frasi' => []];
+        $spostamenti = self::conGliEredi($spostamenti, $righeDelRiporto);
 
         $ruoli = self::ruoli($persone);
         $righe = [];
@@ -285,15 +301,174 @@ final class ProspettoChiusuraApertura
             $attesa = $p['approvato'] + ($spostamenti['per'][$id] ?? 0);
             $torna = ($portato === null || $portato === $attesa) && $p['oggi'] === $attesa;
             $nota = $spostamenti['frasi'][$id] ?? null;
+            $perche = $torna ? null : self::causaDelCondomino($p, $portato, $dato, $chiuso, $nuovo, $attesa);
             $righe[] = ['anagrafica_id' => $id, 'nome' => $p['nome'], 'unita' => implode(', ', array_keys($p['unita'])), 'approvato' => $p['approvato'], 'portato' => $portato,
                 // L'unità e il ruolo, per la stampa che li ordina e li dice accanto al nome: la prima unità (per numero) della persona e il ruolo che ha su quelle.
                 'immobile_id' => $p['immobili'] === [] ? null : min(array_keys($p['immobili'])), 'ruolo' => $ruoli[$id] ?? null,
                 'oggi' => $p['oggi'], 'attesa' => $attesa, 'torna' => $torna,
-                'causa' => $torna ? $nota : trim(($nota === null ? '' : $nota . ' ') . self::causaDelCondomino($p, $portato, $dato, $chiuso, $nuovo, $attesa))];
+                // La causa in due parti, per la testa della scheda «Conguaglio» che le dice in un altro ordine: la frase della scelta del clic e il perché.
+                'spostamento' => $nota, 'perche' => $perche, 'causa' => $perche === null ? $nota : trim(($nota === null ? '' : $nota . ' ') . $perche)];
         }
         usort($righe, fn (array $a, array $b) => [$a['torna'] ? 1 : 0, mb_strtolower($a['nome'])] <=> [$b['torna'] ? 1 : 0, mb_strtolower($b['nome'])]);
+        $righe = array_map(fn (array $r) => $r + ['verso' => self::verso($r, $frase !== null)], $righe);
 
-        return ['totale' => count($righe), 'non_tornano' => count(array_filter($righe, fn (array $r) => ! $r['torna'])), 'frase' => $frase, 'righe' => $righe];
+        return ['totale' => count($righe), 'non_tornano' => count(array_filter($righe, fn (array $r) => ! $r['torna'])), 'frase' => $frase, 'righe' => $righe,
+            'chi_deve' => count(array_filter($righe, fn (array $r) => $r['verso'] === self::DEVE)),
+            'a_credito' => count(array_filter($righe, fn (array $r) => $r['verso'] === self::CREDITO))];
+    }
+
+    public const DEVE = 'deve';
+
+    public const CREDITO = 'credito';
+
+    /**
+     * Chi deve e chi è a credito (Coda 1116): la cifra che passa nel nuovo anno, o l'approvata quando non passa niente o il riporto non c'è (`$senzaPortato`:
+     * la tabella ha la frase che dice perché la colonna «Nel …» manca). È la regola con cui il parziale della stampa conta le persone di «Chi deve» e «Chi è a
+     * credito»; una persona a zero non è in nessuna delle due. Rossi con € 100,00 approvati e € 112,40 di oggi deve; Bianchi con − € 78,00 portati è a credito.
+     *
+     * @param  array<string,mixed>  $riga
+     */
+    public static function verso(array $riga, bool $senzaPortato): ?string
+    {
+        $cifra = (int) ($senzaPortato || $riga['portato'] === null ? $riga['approvato'] : $riga['portato']);
+
+        return $cifra > 0 ? self::DEVE : ($cifra < 0 ? self::CREDITO : null);
+    }
+
+    // --- La stampa da sola con la scelta delle righe (Coda 1116) --------------------------------------------------------------------------------
+
+    /** Le scelte della stampa da sola, nell'indirizzo (`righe=…`); senza, o con un valore che non si riconosce, tutti. */
+    public const RIGHE_DELLA_STAMPA = ['non_tornano', 'tutti', 'chi_deve', 'a_credito'];
+
+    public const TUTTI = 'tutti';
+
+    /** La scelta dell'indirizzo, o «tutti». */
+    public static function sceltaDelleRighe(mixed $valore): string
+    {
+        return is_string($valore) && in_array($valore, self::RIGHE_DELLA_STAMPA, true) ? $valore : self::TUTTI;
+    }
+
+    /**
+     * Le righe dei condòmini che la stampa mostra con la scelta: chi non torna, chi deve, chi è a credito, o tutti. I totali della stampa restano di tutte.
+     *
+     * @param  array<string,mixed>  $condomini  da {@see condomini()}
+     * @return list<array<string,mixed>>
+     */
+    public static function righeScelte(array $condomini, string $scelta): array
+    {
+        $senzaPortato = ($condomini['frase'] ?? null) !== null;
+
+        return array_values(array_filter($condomini['righe'], fn (array $r) => match ($scelta) {
+            'non_tornano' => ! $r['torna'],
+            'chi_deve' => self::verso($r, $senzaPortato) === self::DEVE,
+            'a_credito' => self::verso($r, $senzaPortato) === self::CREDITO,
+            default => true,
+        }));
+    }
+
+    /**
+     * La frase sopra la tabella dei condòmini della stampa filtrata: che cosa si vede, e che i totali sono di tutti. «Solo chi non torna: 2 dei 40 condòmini. I
+     * totali sono di tutti i 40.» Null per «tutti».
+     *
+     * @param  array<string,mixed>  $condomini
+     */
+    public static function fraseDelleRighe(array $condomini, string $scelta): ?string
+    {
+        $etichetta = ['non_tornano' => 'Solo chi non torna', 'chi_deve' => 'Solo chi deve', 'a_credito' => 'Solo chi è a credito'][$scelta] ?? null;
+        if ($etichetta === null) {
+            return null;
+        }
+        $totale = (int) $condomini['totale'];
+        $quante = count(self::righeScelte($condomini, $scelta));
+
+        return $totale === 1
+            ? $etichetta . ': ' . ($quante === 1 ? 'l\'unico condòmino.' : 'nessuno.')
+            : $etichetta . ': ' . $quante . ' dei ' . $totale . ' condòmini. I totali sono di tutti i ' . $totale . '.';
+    }
+
+    // --- La testa della scheda «Conguaglio» su una persona (Coda 1115, decisione 1530, rivista dopo lo scettico della tappa 3) ------------------------
+
+    /**
+     * La riga sopra la scheda «Conguaglio» filtrata su una persona sola, quando l'esercizio ha il conguaglio riportato. Segue la riga della persona nel
+     * prospetto «chiusura e apertura» ({@see condomini()}), e il colore è il suo `torna`:
+     *
+     * - la cifra riportata è la colonna «Nel 2027» (`portato`), non l'approvata;
+     * - tutte uguali: «Riportato nel 2027: € 100,00, l'approvato.»; se cambia solo il conto di oggi, la differenza con la riportata;
+     * - una scelta del clic per l'inquilino senza rate: al posto di «, l'approvato» la sua frase («Con la scelta «Due importi» del clic, € 30,00 passano …»);
+     * - la riportata diversa da quella attesa: l'approvata e il perché della riga, in una frase sola («L'approvato è € 220,00: dopo la versione approvata
+     *   sono stati chiesti € 50,00 …; nel 2027 si porta il resto.»);
+     * - una riga della persona rimasta fuori dal riporto: nessuna cifra riportata, la frase della riga fuori e «Riporta il conguaglio». Se fuori è rimasta
+     *   la sola rata (il proprietario a cui andrebbe è fuori), il conguaglio è riportato: la cifra resta, con la frase della rata.
+     *
+     * L'anno è quello dei saldi della persona scritti dalla chiusura: le righe rimaste fuori e portate quando il 2027 non era più in corso sono nel 2028.
+     * Null senza una chiusura con il riporto scritto (il riporto rinviato, nessuna approvazione) o quando la persona non ha una riga nel prospetto.
+     *
+     * @param  array<string,mixed>|null  $letto  la lettura del conguaglio dell'esercizio, se chi chiama l'ha già fatta
+     * @return array{frase: string, torna: bool}|null
+     */
+    public static function testaDelRiporto(Esercizio $chiuso, int $anagraficaId, ?array $letto = null): ?array
+    {
+        $chiusura = ChiusuraEsercizio::dellEsercizio((int) $chiuso->id);
+        if ($chiusura === null || ! $chiusura->riportata()) {
+            return null;
+        }
+        $nuovo = $chiusura->nuovoEsercizio;
+        if ($nuovo === null) {
+            return null;
+        }
+        $condomini = self::condomini(Condominio::findOrFail($chiuso->condominio_id), $chiuso, $nuovo, $chiusura, $letto);
+        $riga = collect($condomini['righe'] ?? [])->firstWhere('anagrafica_id', $anagraficaId);
+        if ($riga === null) {
+            return null;
+        }
+        $fuori = array_values(array_filter((array) ($chiusura->righe['fuori'] ?? []), fn (array $f) => (int) ($f['anagrafica_id'] ?? 0) === $anagraficaId));
+        $frasiFuori = implode(' ', array_unique(array_map(fn (array $f) => (string) $f['frase'], $fuori)));
+        $conguagliFuori = array_values(array_filter($fuori, fn (array $f) => $f['perche'] !== RiportoDellaChiusura::PROPRIETARIO_FUORI));
+        if ($conguagliFuori !== []) {
+            $gestioni = array_values(array_unique(array_map(fn (array $f) => '«' . $f['gestione'] . '»', $conguagliFuori)));
+            $una = count($conguagliFuori) === 1;
+            $quali = count($gestioni) === 1 ? $gestioni[0] : implode(', ', array_slice($gestioni, 0, -1)) . ' e di ' . end($gestioni);
+
+            return ['frase' => 'Non riportato: ' . ($una ? 'la riga di ' . $quali . ' è rimasta fuori dal riporto. ' : 'le righe di ' . $quali . ' sono rimaste fuori dal riporto. ')
+                . $frasiFuori . ($una ? ' Si porta' : ' Si portano') . ' con «Riporta il conguaglio».', 'torna' => false];
+        }
+        $frase = self::fraseDellaTesta(self::anniDelRiporto($chiusura, $anagraficaId, $nuovo), $riga);
+
+        return $fuori === [] ? ['frase' => $frase, 'torna' => (bool) $riga['torna']]
+            : ['frase' => $frase . ' ' . $frasiFuori . ' Si porta con «Riporta il conguaglio».', 'torna' => false];
+    }
+
+    /**
+     * La frase della testa dalla riga del prospetto. La differenza del conto di oggi è oggi meno la riportata, con il segno dei saldi: per un credito che
+     * cresce (− € 100,00 riportati, − € 112,40 oggi) è «€ 12,40 in meno».
+     *
+     * @param  array<string,mixed>  $riga
+     */
+    private static function fraseDellaTesta(string $anni, array $riga): string
+    {
+        $portato = (int) $riga['portato'];
+        $frase = 'Riportato nel ' . $anni . ': ' . ApprovazioneDellEsercizio::euroConMeno($portato);
+        if ($portato !== (int) $riga['attesa']) {
+            // Il perché della riga dice già da dove viene la differenza: in una frase sola, dopo l'approvata.
+            $perche = (string) $riga['perche'];
+            $frase .= '. L\'approvato è ' . ApprovazioneDellEsercizio::euroConMeno((int) $riga['approvato']) . ': ' . lcfirst(str_replace(': ', '; ', $perche))
+                . ($riga['spostamento'] === null ? '' : ' ' . $riga['spostamento']);
+        } else {
+            $frase .= $riga['spostamento'] === null ? ', l\'approvato.' : '. ' . $riga['spostamento'];
+        }
+        $differenza = (int) $riga['oggi'] - $portato;
+
+        return $differenza === 0 ? $frase
+            : $frase . ' Il conto di oggi dà ' . ApprovazioneDellEsercizio::euroConMeno((int) $riga['oggi']) . ', ' . MoneyHelper::format(abs($differenza)) . ($differenza > 0 ? ' in più.' : ' in meno.');
+    }
+
+    /** «2027», o «2027 e nel 2028» quando una parte è andata nell'esercizio dopo: gli esercizi dei saldi della persona scritti dalla chiusura. */
+    private static function anniDelRiporto(ChiusuraEsercizio $chiusura, int $anagraficaId, Esercizio $nuovo): string
+    {
+        $esercizi = Esercizio::query()->whereIn('id', Saldo::query()->where('chiusura_id', $chiusura->id)->where('anagrafica_id', $anagraficaId)->select('esercizio_id'))
+            ->orderBy('data_inizio')->get();
+
+        return implode(' e nel ', array_map(fn (Esercizio $e) => AggancioDellaGestione::anni($e), $esercizi->isEmpty() ? [$nuovo] : $esercizi->all()));
     }
 
     /**
@@ -323,13 +498,25 @@ final class ProspettoChiusuraApertura
      * L'elenco si fa anche dalle righe della chiusura, non solo dai saldi: chi ha le righe a zero non ha un saldo, ma ha un portato (Coda 1057, prova B). Rossi con
      * il conguaglio a − € 100,00 e la rata non pagata a € 100,00 «nel saldo» non ha nessun saldo nel nuovo anno, e prima risultava «non torna».
      *
-     * @return array<int, array{portato:int, chiesto_dopo:int, gia_portate:int}>
+     * `nel` c'è solo per chi ha i saldi in un esercizio che non è il nuovo della chiusura: le righe rimaste fuori portate con «Riporta il conguaglio» quando
+     * il 2027 non era più in corso sono nel 2028, e il perché della riga lo dice («nel 2028», non «nel 2027»).
+     *
+     * @return array<int, array{portato:int, chiesto_dopo:int, gia_portate:int, nel?:string}>
      */
     private static function portataScritta(ChiusuraEsercizio $chiusura): array
     {
         $per = [];
-        foreach (Saldo::where('chiusura_id', $chiusura->id)->whereNotNull('anagrafica_id')->get(['anagrafica_id', 'saldo_iniziale']) as $s) {
+        $dove = [];
+        foreach (Saldo::where('chiusura_id', $chiusura->id)->whereNotNull('anagrafica_id')->get(['anagrafica_id', 'saldo_iniziale', 'esercizio_id']) as $s) {
             $per[(int) $s->anagrafica_id]['portato'] = ($per[(int) $s->anagrafica_id]['portato'] ?? 0) + (int) $s->saldo_iniziale;
+            $dove[(int) $s->anagrafica_id][(int) $s->esercizio_id] = true;
+        }
+        $altrove = array_filter($dove, fn (array $e) => array_keys($e) !== [(int) $chiusura->nuovo_esercizio_id]);
+        if ($altrove !== []) {
+            $esercizi = Esercizio::query()->whereIn('id', array_merge(...array_map('array_keys', array_values($altrove))))->orderBy('data_inizio')->get();
+            foreach ($altrove as $id => $e) {
+                $per[$id]['nel'] = implode(' e ', $esercizi->filter(fn (Esercizio $x) => isset($e[(int) $x->id]))->map(fn (Esercizio $x) => AperturaDellEsercizio::detto($x, 'nel'))->all());
+            }
         }
         foreach ((array) ($chiusura->righe['persone'] ?? []) as $r) {
             $id = (int) ($r['anagrafica_id'] ?? 0);
@@ -338,7 +525,8 @@ final class ProspettoChiusuraApertura
             }
             $per[$id]['portato'] ??= 0;
             // L'acconto che entra nel saldo (Coda 1078) non è un conguaglio: è un credito di un'altra cosa, e il confronto con la cifra approvata non lo conta.
-            $per[$id]['portato'] -= (int) ($r['mai_emesse'] ?? 0) + (int) ($r['non_pagate'] ?? 0) + (int) ($r['acconto'] ?? 0);
+            // Il conguaglio già scritto a mano nel nuovo esercizio (Coda 1227) è portato: è nel suo saldo, e la chiusura ha aggiunto la sola differenza.
+            $per[$id]['portato'] -= (int) ($r['mai_emesse'] ?? 0) + (int) ($r['non_pagate'] ?? 0) + (int) ($r['acconto'] ?? 0) - (int) ($r['gia_scritto'] ?? 0);
             $per[$id]['chiesto_dopo'] = ($per[$id]['chiesto_dopo'] ?? 0) + (int) ($r['chiesto_dopo'] ?? 0);
             $per[$id]['gia_portate'] = ($per[$id]['gia_portate'] ?? 0) + (int) ($r['gia_portate'] ?? 0);
         }
@@ -378,15 +566,18 @@ final class ProspettoChiusuraApertura
     }
 
     /**
-     * Le scelte del clic per l'inquilino senza rate che spostano una parte del conguaglio approvato fra le persone della stessa unità e gestione («All'inquilino»,
-     * «Due importi»): per persona quanto (il riporto meno la versione), il nome di chi nella versione non c'era, e la frase che lo dice a tutte e due.
+     * Le scelte del clic per l'inquilino senza rate che spostano una parte del conguaglio approvato fra le persone della stessa unità e gestione: per persona
+     * quanto (il riporto meno la versione), il nome di chi nella versione non c'era, e la frase che lo dice a tutte e due. Tutte e quattro: la versione fatta
+     * con «All'inquilino» e il clic con «Al proprietario, che si fa rimborsare» spostano la parte dell'inquilino al proprietario, ed è voluto come l'inverso.
+     * Le parole delle scelte sono quelle del riepilogo della chiusura (`StampeDellaChiusura`).
      *
      * @param  array<string,mixed>  $versione
      * @return array{per: array<int,int>, nomi: array<int,string>, frasi: array<int,string>}
      */
     private static function spostamentiDelClic(ChiusuraEsercizio $chiusura, array $versione): array
     {
-        $dette = [SceltaInquilinoSenzaRate::AL_CONDOMINIO => '«All\'inquilino»', SceltaInquilinoSenzaRate::DUE_IMPORTI => '«Due importi»'];
+        $dette = [SceltaInquilinoSenzaRate::RIMBORSA => '«Al proprietario, che si fa rimborsare»', SceltaInquilinoSenzaRate::AL_CONDOMINIO => '«All\'inquilino»',
+            SceltaInquilinoSenzaRate::FRA_LORO => '«Se la vedono fra loro»', SceltaInquilinoSenzaRate::DUE_IMPORTI => '«Due importi»'];
         $unita = [];
         foreach ((array) ($chiusura->scelte['inquilini'] ?? []) as $i) {
             if (isset($dette[$i['scelta'] ?? ''])) {
@@ -431,25 +622,55 @@ final class ProspettoChiusuraApertura
         return ['per' => $per, 'nomi' => $nomi, 'frasi' => $frasi];
     }
 
+    /**
+     * Agli spostamenti del clic si aggiungono quelli di una successione registrata dopo la versione approvata, con l'arretrato agli eredi: il conguaglio
+     * approvato del defunto è passato agli eredi, ed è voluto (decisione 1664).
+     *
+     * @param  array{per: array<int,int>, nomi: array<int,string>, frasi: array<int,string>}  $spostamenti
+     * @param  list<array<string,mixed>>  $righe  le righe del riporto, scritte o previste
+     * @return array{per: array<int,int>, nomi: array<int,string>, frasi: array<int,string>}
+     */
+    private static function conGliEredi(array $spostamenti, array $righe): array
+    {
+        $aggiungi = function (int $id, string $nome, int $importo, string $frase) use (&$spostamenti) {
+            $spostamenti['per'][$id] = ($spostamenti['per'][$id] ?? 0) + $importo;
+            $spostamenti['nomi'][$id] ??= $nome;
+            $spostamenti['frasi'][$id] = isset($spostamenti['frasi'][$id]) ? $spostamenti['frasi'][$id] . ' ' . $frase : $frase;
+        };
+        foreach ($righe as $r) {
+            if ((int) ($r['agli_eredi'] ?? 0) !== 0) {
+                $aggiungi((int) $r['anagrafica_id'], (string) $r['nome'], -(int) $r['agli_eredi'], 'Con la successione registrata dopo la versione approvata il suo conguaglio, '
+                    . ApprovazioneDellEsercizio::euroConMeno((int) $r['agli_eredi']) . ', passa agli eredi.');
+            }
+            foreach ((array) ($r['di_defunti'] ?? []) as $x) {
+                $aggiungi((int) $r['anagrafica_id'], (string) $r['nome'], (int) $x['importo'], 'Con la successione registrata dopo la versione approvata prende ' . ApprovazioneDellEsercizio::euroConMeno((int) $x['importo'])
+                    . ' del conguaglio di ' . $x['nome'] . '.');
+            }
+        }
+
+        return $spostamenti;
+    }
+
     private static function causaDelCondomino(array $p, ?int $portato, ?array $dato, Esercizio $chiuso, Esercizio $nuovo, ?int $attesa = null): string
     {
-        $vecchio = AperturaDellEsercizio::anno($chiuso);
-        $nuovoAnno = AperturaDellEsercizio::anno($nuovo);
+        // «nel 2027», o «nell'«Esercizio 2026/2027»» per un esercizio a cavallo.
+        $nelVecchio = AperturaDellEsercizio::detto($chiuso, 'nel');
+        $nelNuovo = $dato['nel'] ?? AperturaDellEsercizio::detto($nuovo, 'nel');
         $attesa ??= $p['approvato'];
         if ($portato !== null && $portato !== $attesa) {
             if (($dato['chiesto_dopo'] ?? 0) !== 0) {
-                return 'Dopo la versione approvata sono stati chiesti ' . MoneyHelper::format(abs($dato['chiesto_dopo'])) . ' con un piano o un addebito: nel ' . $nuovoAnno . ' si porta il resto.';
+                return 'Dopo la versione approvata sono stati chiesti ' . MoneyHelper::format(abs($dato['chiesto_dopo'])) . ' con un piano o un addebito: ' . $nelNuovo . ' si porta il resto.';
             }
             if (($dato['gia_portate'] ?? 0) !== 0) {
                 return 'Una chiusura di prima ne ha già portati ' . MoneyHelper::format(abs($dato['gia_portate'])) . '.';
             }
 
-            return 'Nel ' . $nuovoAnno . ' c\'è una cifra diversa da quella approvata: il riporto non è quello della versione.';
+            return ucfirst($nelNuovo) . ' c\'è una cifra diversa da quella approvata: il riporto non è quello della versione.';
         }
         $differenza = $p['oggi'] - $attesa;
 
-        return 'Nel ' . $nuovoAnno . ' passa la cifra approvata. I ' . MoneyHelper::format(abs($differenza)) . ' ' . ($differenza > 0 ? 'in più' : 'in meno')
-            . ' di oggi restano nel ' . $vecchio . ': sono registrazioni fatte dopo la versione approvata.';
+        return ucfirst($nelNuovo) . ' passa la cifra approvata. I ' . MoneyHelper::format(abs($differenza)) . ' ' . ($differenza > 0 ? 'in più' : 'in meno')
+            . ' di oggi restano ' . $nelVecchio . ': sono registrazioni fatte dopo la versione approvata.';
     }
 
     /**

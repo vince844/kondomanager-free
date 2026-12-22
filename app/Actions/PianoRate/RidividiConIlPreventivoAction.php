@@ -55,6 +55,8 @@ final class RidividiConIlPreventivoAction
             if ($dove['motivo'] !== null) {
                 throw new \DomainException($dove['motivo']);
             }
+            // E le quote bloccate: un'emissione arrivata in questo istante, che la lettura qui sopra non vede ancora, ferma il gesto (Coda 1228).
+            RigeneraRateTenendoILegami::fermaSeIntantoSonoCambiate($piano);
             $lettura = $this->ridivisione->lettura($piano);
             if ($lettura === null) {
                 throw new \DomainException('Con il preventivo del nuovo anno il piano si divide come adesso: non c\'è niente da ridividere.');

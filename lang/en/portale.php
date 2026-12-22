@@ -36,8 +36,6 @@ return [
         'da_pagare_adesso' => [
             'titolo'           => 'To pay now',
             'descrizione'      => 'The overdue installments and the next one, with what is left on each.',
-            'scadute'          => '{1} :count overdue · :importo|[2,*] :count overdue · :importo',
-            'nessuna_scaduta'  => 'None overdue',
             'scaduta_il'       => '{1} overdue since :giorno, for 1 day|[2,*] overdue since :giorno, for :count days',
             'scaduta_il_solo'  => 'overdue since :giorno',
             'entro_il'         => 'to pay by :giorno',
@@ -49,12 +47,23 @@ return [
             'in_tutto'         => 'In total',
             'vuoto_titolo'     => 'Nothing to pay now',
             'vuoto_testo'      => 'No overdue installments and none coming up.',
-            'mostra_altre' => '{1} Show the other instalment|[2,*] Show the other :count instalments',
-            'mostra_meno' => 'Show less',
+            'vuoto_senza_giorno' => ':importo is left without a due date: you find it further down, among the instalments. The office tells you when and how to pay it.',
+            // Il bollettino (1.13.0-beta.6, decisione 1630): «Che cosa paghi» sotto il modulo, divisa per interno, e il cassetto con tutte le rate.
+            'che_cosa_paghi' => 'What you are paying for',
+            'una_riga_per_rata' => 'One line per instalment',
+            'da_giorni' => '{1} 1 day overdue|[2,*] :count days overdue',
+            'vedi_tutte' => '{1} See the instalment|[2,*] See all :count instalments',
+            'ne_mancano' => '{1} one more, :importo|[2,*] :count more, :importo',
+            'totale_del_gruppo' => 'In total for :unita: :importo',
+            'senza_unita' => 'No unit',
+            'cassetto_titolo' => '{1} The instalment to pay now|[2,*] The :count instalments to pay now',
+            'cassetto_descrizione' => 'From every budget, by unit.',
+            'iban_se_serve' => 'The building\'s IBAN, if you need it',
         ],
         'scadenze' => [
             'titolo'      => 'This year\'s due dates',
-            'descrizione' => 'For each day, how much falls due in total: all budgets and plans together.',
+            'descrizione' => 'For each day, how much falls due: all budgets and plans together.',
+            'descrizione_a_parte' => 'For each day, how much falls due. Instalments of budgets paid separately are in the day\'s detail, outside the building\'s total.',
             'nessuna'     => 'No due dates this year',
         ],
     ],
@@ -78,6 +87,10 @@ return [
         'credito'                  => 'Credit',
         'ritardo'                  => '{1} Overdue by 1 day|[2,*] Overdue by :giorni days',
         'segnala'                  => 'I made the bank transfer',
+        'pagata_col_credito_il'    => 'Paid with credit on :giorno',
+        'pagata_anche_col_credito' => 'Paid on :giorno, :importo from your credit',
+        'credito_gia_tolto' => 'Your credit is already taken off the amount to pay in «My balance».',
+        'credito_lo_usa_lo_studio' => 'The office decides how to use it.',
         'dettaglio'                => 'Details',
         'titolo_unita'             => 'Installments · :unita',
         'titolo_accorpate'         => 'Building installments',
@@ -98,9 +111,17 @@ return [
         'segnalazione_da_rivedere'=> 'Payment report needs review',
         'istruzioni_reinvio'      => 'If you have already made the bank transfer, check the details before sending the report again.',
         'invia_di_nuovo'          => 'Send the report again',
+        'credito_chiesto_il'      => 'credit requested on :giorno, the office is reviewing it',
+        'credito_chiesto'         => 'credit requested, the office is reviewing it',
+        'credito_in_verifica'     => 'Credit request under review',
+        'credito_in_verifica_testo' => 'You asked the office to use your credit for this instalment: the office records it. You will see the outcome here when you open this due date again.',
+        'credito_non_usato'       => 'The office has not used your credit',
+        'istruzioni_credito'      => 'You can ask again from «My position».',
         'coperta'                 => 'Covered by your credit',
         'coperta_testo'           => 'Your credit of :importo covers it: the office will offset it, there is nothing else you need to do.',
         'coperta_testo_gestione'  => 'Your credit of :importo on the «:gestione» budget covers it: the office will offset it, there is nothing else you need to do.',
+        // La parte della rata già pagata dal credito degli anni prima (decisione 1537 (2)): «€ 17,00 già scalati dal tuo credito».
+        'dal_credito'             => ':importo already taken from your credit',
         'mostra_altre'             => '{1} Show the other|[2,*] Show the other :count',
         'tutte_titolo'             => 'All installments',
         'tutte_descrizione'        => 'One plan per row: open it to see its installments, unit by unit.',
@@ -124,21 +145,99 @@ return [
     'segnalazione' => [
         'in_verifica' => 'Bank transfer under review',
         'rifiutata'   => 'To review',
+        'credito_in_verifica' => 'Credit request under review',
     ],
     'come_pagare' => [
-        'titolo'         => 'How to pay',
-        'spiegazione'    => 'Make the transfer, then report it on the installment.',
         'intestatario'   => 'Account holder',
         'iban'           => 'IBAN',
-        'banca'          => 'Bank',
         'copia'          => 'Copy IBAN',
         'copiato'        => 'IBAN copied',
         'non_copiato'    => 'Copy failed: please select the IBAN and copy it manually.',
+        'solo_a_parte' => 'The instalments due now are paid into the account of their own budget, below.',
         'conto_mancante' => 'The administrator has not yet specified the bank account for payments.',
         'causale'        => 'Payment reference',
         'causale_aiuto'  => 'The reference is a suggestion: copy it as shown.',
     ],
+    'bonifico' => [
+        'descrizione'        => 'Overdue instalments and those of the next due date, in a single transfer.',
+        'in_verifica'        => 'Your transfer of :importo on :giorno is being checked: the office will record it.',
+        'in_verifica_badge'  => 'Being checked',
+        'da_rivedere'        => 'To review',
+        'poi_entro'          => 'Then, by :giorno: :rata, :importo.',
+        'poi_entro_piu'      => 'Then, by :giorno: :count instalments, :importo.',
+        'poi_la_puoi_aggiungere' => '{1} You can add it to the transfer.|[2,*] You can add them to the transfer.',
+        'coperta'            => 'Covered by your credit',
+        'titolo'             => 'I made the transfer',
+        'spiegazione'        => 'Tick the instalments your transfer pays. The office checks it on the bank statement and records it.',
+        'entro'              => 'By :giorno',
+        'scadute'            => 'Overdue',
+        'puoi_aggiungere'    => 'You can add',
+        'hai_versato'        => 'You paid',
+        'invia'              => 'Send the report · :importo',
+        'invia_senza_cifra'  => 'Send the report',
+        'annulla'            => 'Cancel',
+        'nessuna_scelta'     => 'Tick at least one instalment.',
+        'a_parte'            => 'Separate',
+        'a_parte_testo'      => 'This budget is paid separately, with its own transfer.',
+        'cifre_cambiate'     => 'The amounts have changed in the meantime: reload the page.',
+        'copia'              => 'Copy',
+        'entro_il_minuscolo' => 'by :giorno',
+        'importo'            => 'Amount',
+        'dal_credito_da_versare' => ':credito from your credit: to pay :importo',
+        'gia_segnalati_da_versare' => ':segnalato already reported: to pay :importo',
+        'dal_credito_e_segnalati_da_versare' => ':credito from your credit, :segnalato already reported: to pay :importo',
+        'credito_dalla_posizione' => 'Your credit is already taken off the amount in «My balance»: report the transfer from there.',
+        'credito_paga' => '{1} You have nothing to pay: your credit pays instalment :rate.|[2,*] You have nothing to pay: your credit pays instalments :rate.',
+        'credito_paga_senza_richiesta' => '{1} Your credit pays instalment :rate: you have nothing to pay now.|[2,*] Your credit pays instalments :rate: you have nothing to pay now.',
+        'chiedi_il_credito' => 'Ask the office to use your credit',
+        'credito_in_verifica' => '{1} You asked the office to use your credit for instalment :rate: the office records it.|[2,*] You asked the office to use your credit for instalments :rate: the office records them.',
+        'titolo_credito' => 'Use your credit',
+        'spiegazione_credito' => 'The office uses your credit and closes the instalments you tick.',
+        'segnalazioni_spente' => 'In this building transfers are not reported from the portal: the office records them from the bank statement.',
+        'credito_a_parte' => 'Your credit: :importo on «:gestione». The office decides how to use it.',
+        'credito_a_parte_semplice' => 'Your credit: :importo. The office decides how to use it.',
+        'importo_copiato' => 'Amount copied',
+        'causale_copiata' => 'Reference copied',
+        'importo_non_copiato' => 'Copy failed: please select the amount and copy it by hand.',
+        'causale_non_copiata' => 'Copy failed: please select the reference and copy it by hand.',
+        'spiegazione_del_link' => 'This opens «My balance» with this instalment already ticked.',
+        // Il bollettino del bonifico (1.13.0-beta.6, decisione 1630): la matrice con la cifra, i dati da copiare nell'ordine della banca, il fondo.
+        'etichetta_da_versare' => 'To pay',
+        'etichetta_entro' => 'To pay by :giorno',
+        'matrice_rate' => '{1} :count instalment|[2,*] :count instalments',
+        'matrice_scadute' => '{1} overdue since :giorno|[2,*] overdue since :giorno',
+        'matrice_alcune_scadute' => '{1} one overdue since :giorno|[2,*] :count overdue since :giorno',
+        'matrice_fra' => '{0} by today|{1} by tomorrow|[2,*] in :count days',
+        'matrice_credito_paga' => '{1} your credit pays the instalment|[2,*] your credit pays the :count instalments',
+        'matrice_segnalate' => 'the instalments have already been reported to the office',
+        'matrice_in_verifica_del' => 'Being checked, from :giorno',
+        'le_rate' => 'The instalments',
+        'conto_dal_credito' => 'From your credit',
+        'conto_gia_segnalati' => 'Already reported',
+        'interni' => '{1} unit :interni|[2,*] units :interni',
+        'modulo' => 'Bank transfer',
+        'modulo_palazzo' => 'Bank transfer · the building',
+        'modulo_gestione' => 'Bank transfer · :gestione',
+        'niente_bonifico' => 'No transfer needed',
+        'beneficiario' => 'Beneficiary',
+        'conto_presso' => 'Account at :banca',
+        'beneficiario_copiato' => 'Beneficiary copied',
+        'beneficiario_non_copiato' => 'Copy failed: select the beneficiary and copy it by hand.',
+        'dopo_la_registrazione' => 'Once the office records it, the instalments show as paid.',
+        'dopo_la_richiesta' => 'After the request, the page shows «:stato».',
+        'aggiungile' => '{1} Add it|[2,*] Add them',
+        'non_si_segnala' => 'Cannot be reported here',
+        'fuori_dalla_cifra' => '{1} :rata, :importo, is not in the amount to pay: it cannot be reported from the portal. Ask the office how to pay it.|[2,*] :count instalments, :importo, are not in the amount to pay: they cannot be reported from the portal. Ask the office how to pay them.',
+        'solo_fuori' => '{1} This instalment cannot be reported from the portal: ask the office how to pay it.|[2,*] These instalments cannot be reported from the portal: ask the office how to pay them.',
+        // Il credito paga le rate che si segnalano, e ne resta una fuori dalla cifra.
+        'credito_paga_e_fuori' => '{1} Your credit pays instalment :rate.|[2,*] Your credit pays instalments :rate.',
+        // Una gestione a parte già segnalata insieme alle rate del palazzo: il giorno e la cifra li dice il bonifico del palazzo.
+        'gia_segnalate' => '{1} You have already reported instalment :rate: the office will record the transfer.|[2,*] You have already reported instalments :rate: the office will record the transfer.',
+        'credito_copre_a_parte' => '{1} Your credit covers instalment :rate: the office offsets it, there is nothing else to do.|[2,*] Your credit covers instalments :rate: the office offsets them, there is nothing else to do.',
+        'copia_il_campo' => 'Copy: :campo',
+    ],
     'non_disponibile' => [
+        'titoli' => ['spenta' => 'Statement not enabled', 'senza_piano' => 'No installments yet'],
         'spenta'      => 'The administrator has not enabled access to the accounting statement for this building.',
         'senza_piano' => 'There are no installments under your name for this building yet.',
     ],
@@ -188,6 +287,10 @@ return [
         'ricevuta'    => 'Receipt',
         'nessuno'     => 'The office has not recorded any payments in your name yet.',
         'nessuno_titolo' => 'No payments yet',
+        'compensazione'       => 'Offset',
+        'compensazione_aiuto' => 'The office paid these instalments with your credit: it is not a new payment.',
+        'avviso'              => 'Notice',
+        'dal_credito'         => 'plus :importo from your credit',
     ],
     'mesi' => [
         'titolo'      => 'Month by month',
@@ -262,12 +365,14 @@ return [
             'quante'       => '{0} nothing|{1} :count item|[2,*] :count items',
             'altre'        => '{1} Show the other|[2,*] Show the other :count',
             'niente'       => 'Nothing for you to do',
-            'niente_adesso' => 'Nothing to do right now',
-            'niente_testo' => 'Overdue installments and notices to confirm appear here.',
+            'niente_adesso' => 'You have no pending actions',
+            'niente_testo' => 'Installments to pay and notices to confirm appear here.',
             'niente_testo_spenta' => 'There are no upcoming meetings.',
             'niente_testo_spenta_assemblea' => 'We will let you know when needed.',
             'nei_palazzi'  => '{2} in your two buildings|[3,*] in your :count buildings',
             'mostra_meno'  => 'Show less',
+            'da_versare'   => 'To pay',
+            'spaccato'     => ':scaduto already overdue, :resto by :giorno',
         ],
         'azioni' => [
             'come_pagare'      => 'How to pay',
@@ -381,6 +486,7 @@ return [
             'saldo_parziale' => ":versato paid · :residuo to pay",
             'oggi'      => 'today, :giorno',
             'pagata_il' => 'paid on :giorno',
+            'pagata_col_credito_il' => 'paid with your credit on :giorno',
             'stati'     => [
                 'pagata'     => 'paid',
                 'parziale'   => 'partially paid',
@@ -398,6 +504,11 @@ return [
             'scaduta_da' => '{1} overdue by one day|[2,*] overdue by :count days',
             'versati' => ':importo paid',
             'da_pagare' => ':importo to pay',
+            // Il credito degli anni prima già nella rata (decisione 1537 (2)).
+            'coperta' => 'covered by your credit',
+            'dal_credito' => ':importo already taken from your credit',
+            'a_parte' => 'paid separately, not in the day\'s total',
+            'fuori_dal_totale' => 'not in the day\'s total',
             'nota_segno' => 'On the timeline the dot takes the mark of the instalment that needs the most attention, here «:rata».',
             'nota_credito' => 'Your credit of :importo covers them: the office offsets them against the next instalments.',
             'nota_non_emesse' => 'Instalments not yet requested are paid when the office issues them.',
@@ -479,7 +590,7 @@ return [
             'descrizione' => 'Everything you need to know today about your building, on one page.',
             'da_fare'     => [
                 'titolo' => 'For you to do',
-                'testo'  => 'Only items awaiting your action, from most urgent, with their status. Example: «Overdue · 15/08».',
+                'testo'  => 'Only items awaiting your action, from most urgent. The dark part is the bank transfer to make, with its amount; everything else is listed beside it. «I made the bank transfer» opens the window with the installments already ticked. Example: «To pay by 31/01 · € 200.00».',
             ],
             'situazione' => [
                 'titolo' => 'Your overview',
@@ -502,52 +613,409 @@ return [
                 'testo'  => 'An installment you do not recognize or a document you cannot find: write to the office using «New report».',
             ],
         ],
+        // La guida della pagina a schede (1.13.0-beta.6, decisione 1630): una scheda per argomento, ogni voce a che cosa serve, una riga per caso con
+        // l'esempio di Tobia Cecchino, e quando conta. Gli importi (:totale, :scaduto, …) li scrive la pagina con euro(), da centesimi interi.
         'posizione' => [
-            'titolo'      => 'My balance',
-            'descrizione' => 'Your installments in this building: how much you paid, what remains, and how to pay.',
-            'cifre'       => [
-                'titolo' => 'The four figures',
-                'testo'  => 'Remaining balance, overdue amount, credit, and payments for the year, as recorded by the office. Example: «€ 312,00, due by 31/12».',
+            'titolo' => 'My balance',
+            'descrizione' => 'What each part of the page says and what you can do, one topic per tab.',
+            'esempio' => 'The examples follow Tobia Cecchino, units 1B and 1C: :totale to pay, of which :scaduto overdue in 5 instalments.',
+            'schede' => [
+                'etichetta' => 'Guide topics',
+                'cifre' => 'Figures',
+                'pagare' => 'Paying',
+                'credito' => 'Credit',
+                'a_parte' => 'Separate',
+                'rate' => 'Instalments',
+                'versamenti' => 'Payments',
             ],
-            'rate_anno' => [
-                'titolo' => 'Installments of the year',
-                'testo'  => 'One bar per installment: green for paid, amber for remaining, gray for installments not yet requested.',
+            'cifre' => [
+                'schema_versato' => 'the total of the payments the office has recorded',
+                'resta' => [
+                    'serve' => 'What the office has already requested and is not shown as paid, for all your units and all the building\'s budgets.',
+                    'casi' => [
+                        'scaduto' => [
+                            'caso' => 'With overdue instalments',
+                            'esempio' => ':totale, and below it «of which :scaduto overdue» with the days of delay.',
+                        ],
+                        'prossima' => [
+                            'caso' => 'Nothing overdue',
+                            'esempio' => 'Below the figure you see the next instalment and the day it is due.',
+                        ],
+                        'conguaglio' => [
+                            'caso' => 'A settlement to pay',
+                            'esempio' => 'Of Tobia\'s :totale, :conguaglio is the settlement of a handover, for example a sale. It has no due date and is not in «To pay now»: you find it in «All installments», and the office tells you how to pay it. The same goes for «Saldo del 2026», what is left from a year already approved and that no installment asks for yet.',
+                        ],
+                        'niente' => [
+                            'caso' => 'Everything paid',
+                            'esempio' => ':zero and «No installments due».',
+                        ],
+                    ],
+                    'conta' => 'Your credit is not subtracted from this figure: it has its own box next to it. After «I made the transfer» the figure stays the same until the office records the payment.',
+                ],
+                'credito' => [
+                    'serve' => 'What you have paid in excess, for example a transfer larger than the instalment. Below it, how much is left after the overdue amount.',
+                    'casi' => [
+                        'netto' => [
+                            'caso' => 'It covers the overdue amount',
+                            'esempio' => 'With :credito on the ordinary budget: «:netto in your favor, net of the overdue amount».',
+                        ],
+                        'in_parte' => [
+                            'caso' => 'It covers part of it',
+                            'esempio' => 'With :poco on the ordinary budget: «covers only part of the :scaduto overdue».',
+                        ],
+                        'da_usare' => [
+                            'caso' => 'Nothing overdue',
+                            'esempio' => '«will be offset against upcoming installments»; where the office decides, «The office decides how to use it.»',
+                        ],
+                        'niente' => [
+                            'caso' => 'No credit',
+                            'esempio' => ':zero and «nothing to offset».',
+                        ],
+                    ],
+                    'conta' => 'Credit belongs to one budget and only covers that budget\'s overdue amount. With :credito on the ordinary budget, Tobia covers the :scaduto overdue, all of it on the ordinary budget. If another budget also had an overdue instalment, he would read «net of the overdue amount of each budget».',
+                ],
+                'versato' => [
+                    'serve' => 'The total of the payments the office has recorded in the year. Below it, how many there are and the date of the last one.',
+                    'casi' => [
+                        'segnalato' => [
+                            'caso' => 'A transfer you reported',
+                            'esempio' => 'It counts here once the office records it, not when you press «I made the transfer».',
+                        ],
+                        'compensazione' => [
+                            'caso' => 'Instalments paid with credit',
+                            'esempio' => 'They do not count: it is your credit, not new money.',
+                        ],
+                    ],
+                ],
+                'palazzi' => [
+                    'titolo' => 'More than one building',
+                    'serve' => 'At the top there is the menu with the building\'s name: choose there which one to see.',
+                    'casi' => [
+                        'cifre' => [
+                            'caso' => 'The figures',
+                            'esempio' => 'They belong to the chosen building: each building has its own accounts, and the figures are not added together.',
+                        ],
+                        'credito' => [
+                            'caso' => 'Credit',
+                            'esempio' => 'It only applies in its own building.',
+                        ],
+                    ],
+                ],
             ],
-            'come_pagare' => [
-                'titolo' => 'How to pay',
-                'testo'  => 'The building IBAN, ready to copy with one tap, and the suggested payment reference: copy it as shown.',
+            // La causale e le descrizioni dei versamenti le scrive il server in italiano, in ogni lingua: negli esempi restano in italiano.
+            'pagare' => [
+                'esempio_beneficiario' => 'Condominio via roma',
+                'esempio_causale' => 'Tobia Cecchino, int. 1B e 1C, rate situazione a inizio gestione, 1, A1, A2 e A5',
+                'bollettino' => [
+                    'serve' => 'The overdue instalments and those of the next due date, for all the building\'s budgets, in a single transfer: the figure and the details to copy into your bank.',
+                    'casi' => [
+                        'cifra' => [
+                            'caso' => 'The figure',
+                            'esempio' => '«To pay» :scaduto, «5 instalments, overdue since 05/01/2026».',
+                        ],
+                        'entro' => [
+                            'caso' => 'Nothing overdue',
+                            'esempio' => 'At the top, «To pay by» with the next due date, and in how many days.',
+                        ],
+                        'dati' => [
+                            'caso' => 'The details',
+                            'esempio' => 'Beneficiary, IBAN, amount and payment reference, each with its own «Copy».',
+                        ],
+                        'causale' => [
+                            'caso' => 'The payment reference',
+                            'esempio' => 'It is a suggestion from the office, with your name, your units and the instalments: copy it as it is. It is always in Italian.',
+                        ],
+                        'vuoto' => [
+                            'caso' => 'Nothing to pay',
+                            'esempio' => '«Nothing to pay now», and below it the building\'s IBAN, if you need it.',
+                        ],
+                    ],
+                    'conta' => 'Budgets paid separately are not in this transfer: they have their own, in the «Separate» tab.',
+                ],
+                'righe' => [
+                    'serve' => 'Under the payment slip, one row per instalment: the name, the budget, how many days overdue and how much is left.',
+                    'casi' => [
+                        'unita' => [
+                            'caso' => 'More than one unit',
+                            'esempio' => 'The rows are split by unit, each with its total: :interno_c for 1C, :interno_b for 1B.',
+                        ],
+                        'tante' => [
+                            'caso' => 'More than 6 instalments',
+                            'esempio' => 'With 8 instalments you see 6, with «2 more» and their total; «See all 8 instalments» opens them all.',
+                        ],
+                        'conto' => [
+                            'caso' => 'At the bottom',
+                            'esempio' => '«In total», then your credit and the transfers being checked, down to «To pay».',
+                        ],
+                        'poi' => [
+                            'caso' => 'The next due date',
+                            'esempio' => 'Under the table, «Then, by» with the instalments of the following due date: «Add them» opens the window, where you tick them among those you can add.',
+                        ],
+                    ],
+                ],
+                'segnala' => [
+                    'serve' => 'Once you have made the transfer at your bank, tell the office from here: the office checks it on the bank statement and records it.',
+                    'passo_banca' => 'The transfer at your bank',
+                    'casi' => [
+                        'finestra' => [
+                            'caso' => 'The window',
+                            'esempio' => 'Three groups: «Overdue», the instalments of the next due date and «You can add». Those in the figure are already ticked.',
+                        ],
+                        'spunte' => [
+                            'caso' => 'Untick or add',
+                            'esempio' => '«You paid», the amount and the payment reference change with the ticks.',
+                        ],
+                        'una' => [
+                            'caso' => 'A single instalment',
+                            'esempio' => 'From its row in «All installments» the window opens with only that instalment ticked.',
+                        ],
+                        'dopo' => [
+                            'caso' => 'After sending',
+                            'esempio' => 'Tobia reports :verifica for the two instalments of 05/01/2026: they become «Being checked», the summary shows «Being checked, from 20/12» and :addebiti is left to pay for 3 instalments.',
+                        ],
+                        'tutte' => [
+                            'caso' => 'All reported',
+                            'esempio' => ':zero, «Being checked» at the top and no button: «Once the office records it, the instalments show as paid.»',
+                        ],
+                        'rivedere' => [
+                            'caso' => 'To review',
+                            'esempio' => 'The office did not accept the report. The instalment goes back into the figure; in «All installments» you find the reason, if it gave one, and «Review the report».',
+                        ],
+                    ],
+                    'conta' => 'In some buildings transfers are not reported from the portal: there is no button, and the office records them from the bank statement.',
+                ],
+            ],
+            'credito' => [
+                'gestione' => [
+                    'titolo' => 'Credit belongs to one budget',
+                    'serve' => 'It only pays the instalments of its own budget, oldest first, and skips those already being checked.',
+                    'casi' => [
+                        'poco' => [
+                            'caso' => ':poco on the ordinary budget',
+                            'esempio' => 'It pays part of «Situazione a inizio gestione», the opening balance: «:poco from your credit: to pay :resto».',
+                        ],
+                        'tanto' => [
+                            'caso' => ':credito on the ordinary budget',
+                            'esempio' => 'It covers all five instalments, :scaduto: A1, A2 and A5 too, individual charges on the same budget. Not T1 for the roof: that is another budget.',
+                        ],
+                    ],
+                ],
+                'conto' => [
+                    'titolo' => 'On the payment slip',
+                    'serve' => 'The credit used now is subtracted from the figure to pay.',
+                    'casi' => [
+                        'parte' => [
+                            'caso' => 'It pays part',
+                            'esempio' => 'With :poco on the ordinary budget Tobia pays :versare instead of :scaduto.',
+                        ],
+                        'tutte' => [
+                            'caso' => 'It pays all the instalments',
+                            'esempio' => '«You have nothing to pay»: instead of the transfer details there is «Ask the office to use your credit».',
+                        ],
+                        'coperta' => [
+                            'caso' => 'It covers every instalment already requested in its budget',
+                            'esempio' => '«Covered by your credit» and no button: the office offsets it, you have nothing else to do.',
+                        ],
+                    ],
+                ],
+                'richiesta' => [
+                    'serve' => 'When your credit pays the instalments there is no transfer to make: you ask the office, which uses the credit and closes the instalments.',
+                    'casi' => [
+                        'finestra' => [
+                            'caso' => 'The window',
+                            'esempio' => '«Use your credit»: tick the instalments and send the request.',
+                        ],
+                        'attesa' => [
+                            'caso' => 'After the request',
+                            'esempio' => 'The instalments show «Credit request under review».',
+                        ],
+                        'fatto' => [
+                            'caso' => 'When the office records it',
+                            'esempio' => 'The instalment shows «Paid with credit on» and the date; the payments list has an offset.',
+                        ],
+                        'no' => [
+                            'caso' => 'If the office does not use it',
+                            'esempio' => 'In the instalment\'s window you read «The office has not used your credit»: you can ask again.',
+                        ],
+                    ],
+                ],
+                'studio' => [
+                    'titolo' => 'When the office decides',
+                    'serve' => 'In some buildings credit is not used from the portal: the office decides how to use it.',
+                    'casi' => [
+                        'cifra' => [
+                            'caso' => 'The figure',
+                            'esempio' => 'It stays whole: :scaduto even with :poco of credit.',
+                        ],
+                        'frase' => [
+                            'caso' => 'Under the payment slip',
+                            'esempio' => 'Your credit with its budget, and «The office decides how to use it.»',
+                        ],
+                    ],
+                ],
+                'prima' => [
+                    'titolo' => 'Credit from previous years',
+                    'serve' => 'When the office has already put it into the instalments, the instalment is lower and says so.',
+                    'casi' => [
+                        'parte' => [
+                            'caso' => 'It pays part',
+                            'esempio' => '«:diciassette already taken from your credit».',
+                        ],
+                        'tutta' => [
+                            'caso' => 'It pays all of it',
+                            'esempio' => ':zero and «Covered by your credit».',
+                        ],
+                    ],
+                ],
+            ],
+            'a_parte' => [
+                'gestione' => 'Roof works',
+                'modulo' => [
+                    'titolo' => 'A budget with its own transfer',
+                    'serve' => 'The office can decide that a budget, such as building works, is paid with a separate transfer.',
+                    'casi' => [
+                        'dove' => [
+                            'caso' => 'Where to find it',
+                            'esempio' => 'Under «To pay now», in a smaller payment slip with the «Separate» badge: «Bank transfer · Roof works».',
+                        ],
+                        'conto' => [
+                            'caso' => 'Its account',
+                            'esempio' => 'The budget\'s IBAN, :iban; if the budget has none, the building\'s.',
+                        ],
+                        'causale' => [
+                            'caso' => 'Its payment reference',
+                            'esempio' => 'With its own instalments only: «Tobia Cecchino, int. 1C, rata T1».',
+                        ],
+                        'cifra' => [
+                            'caso' => 'Outside the building\'s figure',
+                            'esempio' => 'Instalment T1, :tetto by 05/01/2027, is not in the :scaduto: they are two transfers.',
+                        ],
+                    ],
+                    'conta' => 'Each payment slip has its own «I made the transfer»: the building\'s instalments and the separate ones are each reported with their own transfer.',
+                ],
+                'scadenze' => [
+                    'titolo' => 'In this year\'s due dates',
+                    'serve' => 'The separate instalment is on the line, but it is not added to the building\'s instalments.',
+                    'casi' => [
+                        'insieme' => [
+                            'caso' => 'On the same day as a building instalment',
+                            'esempio' => 'The day\'s total counts only the building; in the day\'s detail the separate instalment says «paid separately, not in the day\'s total».',
+                        ],
+                        'sola' => [
+                            'caso' => 'A day with only separate instalments',
+                            'esempio' => 'It has its own point: 05/01/2027, instalment T1 of :tetto.',
+                        ],
+                    ],
+                ],
             ],
             'rate' => [
-                'titolo' => 'Installments',
-                'testo'  => 'Grouped by fiscal period. Once you make the transfer, click «I made the bank transfer» on the installment row for office review.',
+                'linea' => [
+                    'serve' => 'One point for each due date, with how much falls due that day across all budgets and plans, except those paid separately. On a day with something to pay, the figure counts only the instalments already requested: the others are in the day\'s detail. On a phone it is a list.',
+                    // Le righe della linea prendono il nome dagli stati della rata (portale.stati): qui c'è solo l'esempio.
+                    'casi' => [
+                        'pagata' => 'The day\'s instalments are paid.',
+                        'parziale' => 'You paid part of it: the green arc shows how much.',
+                        'scaduta' => 'For Tobia, 05/01/2026 with instalment 1, and 18/11/2026 with A1, A2 and A5.',
+                        'da_pagare' => 'Already requested, and the day has not passed yet.',
+                        'non_emessa' => 'The office has not issued it yet: you pay it when it is requested.',
+                    ],
+                    'conta' => 'The point takes the colour of the instalment that needs the most attention: a day with one overdue and one paid instalment is red. The opening balance has no point: you find it in «To pay now».',
+                ],
+                'giorno' => [
+                    'titolo' => 'The day\'s detail',
+                    'serve' => 'Tap a point: the day opens, with the total, how much you paid, how much is left and one row per instalment.',
+                    'casi' => [
+                        'testa' => [
+                            'caso' => 'At the top',
+                            'esempio' => 'Tobia\'s 18/11/2026: 3 instalments, :addebiti in total, with the bar of how much is paid.',
+                        ],
+                        'righe' => [
+                            'caso' => 'The rows',
+                            'esempio' => 'For each instalment the name, the unit, the amount, the plan and the status.',
+                        ],
+                        'frecce' => [
+                            'caso' => 'The arrows',
+                            'esempio' => '«Previous day» and «Next day» move from one due date to another.',
+                        ],
+                    ],
+                ],
+                'tutte' => [
+                    'serve' => 'One plan per row, all closed: open one to see its instalments, with due date, amount, paid, left and status. With several units there may be one list each, as for Tobia: «Installments · Interno 1B».',
+                    'casi' => [
+                        'segnala' => [
+                            'caso' => 'An instalment to pay',
+                            'esempio' => '«I made the transfer» on its row opens the window with only that instalment ticked.',
+                        ],
+                        'credito' => [
+                            'caso' => 'An instalment your credit pays',
+                            'esempio' => '«Ask the office to use your credit».',
+                        ],
+                        'rivedi' => [
+                            'caso' => 'A report not accepted',
+                            'esempio' => '«Review the report».',
+                        ],
+                        'dettaglio' => [
+                            'caso' => 'The others',
+                            'esempio' => '«Details» opens the instalment\'s window.',
+                        ],
+                        'quote' => [
+                            'caso' => 'More than one unit with the same instalments',
+                            'esempio' => 'The shares of the same instalment are grouped, so you pay them with one transfer.',
+                        ],
+                    ],
+                    'conta' => 'A payment on an instalment not yet issued is not credit: it stays in the payments, and under the instalments you read how much you paid on instalments that are not here yet.',
+                ],
             ],
             'versamenti' => [
-                'titolo' => 'Payments',
-                'testo'  => 'Payments recorded by the office, with receipt when available; «Month by month» shows the last twelve months.',
-            ],
-            'tre_cifre' => [
-                'titolo' => 'The three figures',
-                'testo'  => 'What is left to pay, with the overdue part; your credit, net of the overdue amount; what you paid this year. Example: «€ 1.09, of which € 1.09 overdue, for 30 days».',
-            ],
-            'da_pagare_adesso' => [
-                'titolo' => 'To pay now',
-                'testo'  => 'The overdue installments and the next one, with what is left on each. Once you have made the transfer, press «I made the bank transfer»: the office checks it. If your credit covers them, the office offsets it.',
-            ],
-            'scadenze' => [
-                'titolo' => 'This year\'s due dates',
-                'testo'  => 'One dot for each due date: filled when paid, orange to pay, red overdue, dashed when not yet requested.',
-            ],
-            'tutte_le_rate' => [
-                'titolo' => 'All installments',
-                'testo'  => 'One plan per row: open it to see its installments, unit by unit. A plan with an overdue installment is already open.',
-            ],
-            'palazzi' => [
-                'titolo' => 'More buildings',
-                'testo'  => 'At the top, next to «Guide», the menu with the building\'s name: choose there which one to see. The figures are for the chosen building; credit stays in the building where you paid it.',
-            ],
-            'manca' => [
-                'titolo' => 'Missing something?',
-                'testo'  => 'A payment you do not see or an installment you do not recognize: write to the office by opening a new report.',
+                'elenco' => [
+                    'serve' => 'The ones the office has recorded, most recent first: how you paid and which instalments. The descriptions are always in Italian.',
+                    'casi' => [
+                        'bonifico' => [
+                            'caso' => 'A transfer',
+                            'esempio' => '«Bonifico · rata 3».',
+                        ],
+                        'acconto' => [
+                            'caso' => 'A part payment',
+                            'esempio' => '«Contanti · acconto sulla rata 2».',
+                        ],
+                        'misto' => [
+                            'caso' => 'Money and credit',
+                            'esempio' => '«Bonifico · rate 2 e 3 · più :cinquanta dal tuo credito».',
+                        ],
+                        'compensazione' => [
+                            'caso' => 'Credit only',
+                            'esempio' => 'An offset: the office paid the instalments with your credit, it is not a new payment.',
+                        ],
+                        'ricevuta' => [
+                            'caso' => 'The receipt',
+                            'esempio' => '«Receipt» appears once the office has issued it; for an offset, «Notice».',
+                        ],
+                    ],
+                ],
+                'mesi' => [
+                    'serve' => 'The last twelve months, one by one: only the money paid, without offsets.',
+                ],
+                'estratto' => [
+                    'serve' => 'The PDF of the year with only your rows: it opens in a new tab.',
+                ],
+                'manca' => [
+                    'titolo' => 'Something missing?',
+                    'serve' => 'A payment you cannot find, case by case.',
+                    'casi' => [
+                        'segnalato' => [
+                            'caso' => 'A transfer you reported',
+                            'esempio' => 'Until the office records it the instalments stay «Being checked», and it is not here.',
+                        ],
+                        'non_segnalato' => [
+                            'caso' => 'A transfer you did not report',
+                            'esempio' => 'Press «I made the transfer» in «To pay now».',
+                        ],
+                        'altro' => [
+                            'caso' => 'A payment that does not add up or an instalment you do not recognise',
+                            'esempio' => 'Write to the office using «New report».',
+                        ],
+                    ],
+                ],
             ],
         ],
         'assemblee' => [
@@ -653,7 +1121,7 @@ return [
             'solo_per_te' => ['titolo' => 'Just for you', 'testo' => 'A notice sent only to you: only you and the office can read it.'],
             'commenti'    => ['titolo' => 'Comments', 'testo' => 'Visible to owners in the building, after the office reviews them. The office opens or closes them.'],
             'allegati'    => ['titolo' => 'Attachments', 'testo' => 'PDFs and photos, up to five. «Download» saves them to your phone or computer.'],
-            'email'       => ['titolo' => 'Emails', 'testo' => 'You receive an email for each new notice. You choose them in «Email notifications».'],
+            'email'       => ['titolo' => 'Emails', 'testo' => 'When the office asks you to confirm that you have read a notice, you receive an email. To receive one for every notice, turn on «New notice» in «Email notifications».'],
             'aperture'    => ['titolo' => 'Notice opens', 'testo' => 'If the office records opens, it sees the date and time you open a notice. It is not a confirmation: use «I have read it» for that.'],
         ],
         'agenda'       => [
@@ -662,7 +1130,7 @@ return [
             'date'        => ['titolo' => 'Upcoming dates', 'testo' => 'Grouped by month, from the closest date. Every item shows the right action, without dead buttons.'],
             'filtri'      => ['titolo' => 'Filters and mini calendar', 'testo' => 'Switch between everything, your installments, or building dates. On desktop, click a day with a dot to focus on it.'],
             'caselle'     => ['titolo' => 'Boxes and search', 'testo' => '"Upcoming" shows the dates from today; "My instalments" also the overdue ones, with their status. Search looks at the title and the description. Example: "cleaning".'],
-            'rate'        => ['titolo' => 'Your installments', 'testo' => 'Open the installment window directly from here to check the breakdown and report a bank transfer.'],
+            'rate'        => ['titolo' => 'Your installments', 'testo' => 'Open the installment window from here to see the details: «I made the bank transfer» takes you to «My position», with the window already open on that installment.'],
             'calendario'  => ['titolo' => 'Add to your calendar', 'testo' => 'Download an .ics file with upcoming dates to import into Apple Calendar, Google Calendar, or Outlook.'],
         ],
     ],
@@ -1064,7 +1532,7 @@ return [
             'lavori_ordinati'      => 'Works ordered',
             'chiusa'               => 'Closed by the office',
         ],
-        'foto'            => '{1} With 1 photo|[2,*] With :count photos',
+        'foto'            => '{1} With 1 attachment|[2,*] With :count attachments',
         'apri_assemblea'  => 'Open meeting',
         'sottotitoli'     => [
             'segnalata'       => 'Sent to the office',
@@ -1111,7 +1579,7 @@ return [
         'apri'         => 'Open',
         'dal'          => 'Since :giorno',
         'dal_di'       => 'Since :giorno, by :nome',
-        'foto'         => '{1} :count photo|[2,*] :count photos',
+        'foto'         => '{1} :count attachment|[2,*] :count attachments',
         'commenti'     => '{1} :count comment|[2,*] :count comments',
         'oggi'         => 'today',
         'nota_risolte' => '{1} The resolved one is in the «Resolved» filter.|[2,*] The resolved ones (:count) are in the «Resolved» filter.',
@@ -1228,6 +1696,8 @@ return [
             'nessun_file' => 'No photos or documents yet.',
             'scatta'                        => 'Take a photo',
             'aggiungi_file'                 => 'Add photos or documents',
+            'file_troppo_grande'            => '“:nome” was not added: it is :peso, and the limit is :limite.',
+            'file_di_un_altro_tipo'         => '“:nome” was not added: you can add JPG, PNG or WebP photos, and PDFs.',
             'ancora'                        => ':rimaste left · photos or PDF, up to :limite',
             'documento_tuo'                 => 'PDF · added by you on :giorno',
             'documento'                     => 'PDF · added on :giorno',
@@ -1428,7 +1898,7 @@ return [
             'comunicazione_da_confermare' => ['titolo' => 'Notice to confirm', 'testo' => 'Receive a notification when the office requests read confirmation for a notice'],
             'commento_comunicazione'      => ['titolo' => 'New comment (notices)', 'testo' => 'Receive a notification when a comment is added to a notice you participated in'],
             'studio_risponde'             => ['titolo' => 'Reply from the office', 'testo' => 'Receive a notification when the office adds a comment to one of your reports'],
-            'a_che_punto'                 => ['titolo' => 'Report status update', 'testo' => 'Receive a notification when the status of one of your reports changes (in progress, scheduled for meeting, or resolved)'],
+            'a_che_punto'                 => ['titolo' => 'Report status update', 'testo' => 'Receive a notification when the office approves one of your reports, or when it updates one and chooses to notify you'],
             'commento_vicino'             => ['titolo' => 'Neighbor comment', 'testo' => 'Receive a notification when another resident comments on one of your public reports'],
             'assemblea_nel_portale'       => ['titolo' => 'New meeting on the portal', 'testo' => 'Receive a notification when the office puts on the portal a meeting you are convened to, with its dates and agenda'],
             // Che cosa la voce governa (decisione 1554 (2)): l'email al delegato, quando la delega nasce e quando non vale più. A chi delega non parte un'email.
@@ -1651,7 +2121,7 @@ return [
         ],
         'vuoti'         => [
             'nessuna_titolo'       => 'No notices yet',
-            'nessuna_testo'        => 'When the office publishes a notice for your building, you will find it here and also receive it by email.',
+            'nessuna_testo'        => 'When the office publishes a notice for your building, you will find it here. If it asks you to confirm that you have read it, you also receive an email.',
             'avvisi'               => 'Choose email notifications',
             'altro_palazzo'        => '{1} In :palazzo there is :count notice.|[2,*] In :palazzo there are :count notices.',
             'vai_a'                => 'Go to :palazzo',
@@ -1697,6 +2167,8 @@ return [
             'scaduta'     => 'Overdue',
             'in_verifica' => 'Transfer under review',
             'rifiutata'   => 'Transfer to review',
+            'credito_in_verifica' => 'Credit request under review',
+            'credito_rifiutato'   => 'Credit request to review',
             'non_emessa'  => 'Not requested yet',
             'parziale'    => 'Partially paid',
             'pagata'      => 'Paid',

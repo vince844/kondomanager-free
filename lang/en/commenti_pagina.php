@@ -88,13 +88,13 @@ return [
     ],
     'confirm_delete' => [
         'title' => 'Delete comment',
-        'description' => 'Do you want to delete :autore\'s comment? The author receives an email saying the comment was deleted, unless they turned off the «Comment deleted» notice. This cannot be undone.',
+        'description' => 'Do you want to delete :autore\'s comment? The author receives an email saying the comment was deleted, if they turned on the «Comment deleted» notice. This cannot be undone.',
         'bulk_title' => 'Delete selected comments',
-        'bulk_description' => 'Do you want to delete the selected comments? Those the page does not allow you to delete stay where they are. Their authors receive an email for each deleted comment, except those who turned off the «Comment deleted» notice. This cannot be undone.',
+        'bulk_description' => 'Do you want to delete the selected comments? Those the page does not allow you to delete stay where they are. Their authors receive an email for each deleted comment, if they turned on the «Comment deleted» notice. This cannot be undone.',
     ],
     'confirm_hide' => [
         'title' => 'Hide comment',
-        'description' => 'Do you want to hide :autore\'s comment? The author receives the notice you set for hidden comments.',
+        'description' => 'Do you want to hide :autore\'s comment? The author receives an email, if they turned on the «Comment hidden» notice.',
         'bulk_title' => 'Hide selected comments',
         'bulk_description' => 'Do you want to hide the selected comments? Those the page does not allow you to hide stay where they are.',
     ],

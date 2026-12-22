@@ -35,9 +35,10 @@ import { nominato } from '@/lib/gestionale/esercizi/nomeDellEsercizio';
 import type { MomentoDellEsercizio } from '@/types/gestionale/esercizi';
 import { gestisceLeAssemblee } from '@/lib/assemblee/permessi';
 import type { DeliberaDelMenu } from '@/types/assemblee';
+import { casseDiverse, movimentiDelSalvataggio, type CassaDellaVoce } from '@/lib/gestionale/contributi/giaVersatoInCassa';
 import {
   Wallet, Scale, ArrowRight, Sparkles, CheckCircle2,
-  AlertTriangle, Info, LoaderCircle, Building2,
+  AlertTriangle, Info, Landmark, LoaderCircle, Building2,
 } from 'lucide-vue-next';
 
 interface Riga {
@@ -108,6 +109,8 @@ const props = defineProps<{
   liquidita_stato: 'registrata_in_cassa' | 'gia_speso_acconto' | null;
   cassa_id: number | null;
   casse: CassaOpzione[];
+  /** Coda 1234: quanto della voce è entrato in ogni cassa e quanto ne dichiarano le righe salvate. */
+  in_cassa?: CassaDellaVoce[];
   /** Coda 438: gli esercizi della gestione della voce, in ordine di data. */
   esercizi: EsercizioOpzione[];
   /**
@@ -499,10 +502,16 @@ const haScarto = computed(() => cents(totaleRaccolto.value) > 0 && scarto.value 
 // La domanda "dove sono questi soldi?" va posta una volta sola, alla prima
 // dichiarazione di un già versato > 0 per questa voce: né prima (non c'è
 // ancora nulla da localizzare), né sui resave successivi (il backend la
-// ignorerebbe comunque — vedi ContributoVersatoController::update()).
+// tiene la risposta di prima — vedi ContributoVersatoController::update()). Se
+// poi gli importi cambiano la cassa segue da sola (Coda 1234).
 const richiedeDichiarazioneLiquidita = computed(() =>
   liquiditaStato.value === null && totali.value.versato > 0
 );
+
+/** Coda 1234: una cassa già diversa dal già versato salvato (versioni di prima), e che cosa farà «Salva» alle casse con gli importi scritti adesso. */
+const diverse = computed(() => casseDiverse(props.in_cassa ?? []));
+const movimentiDellaCassa = computed(() => richiedeDichiarazioneLiquidita.value ? [] : movimentiDelSalvataggio(props.in_cassa ?? [], props.casse,
+  liquiditaStato.value === 'registrata_in_cassa' ? cassaIdSelezionata.value : null, totali.value.versato));
 
 const salva = () => {
   if (valePer.value === null) {
@@ -549,12 +558,14 @@ const eseguiSalvataggio = () => {
     },
     {
       preserveScroll: true,
-      onSuccess: () => {
+      onSuccess: (pagina) => {
         // Consumata: non deve essere rimandata su un eventuale prossimo resave.
         notaAccontoTransiente.value = '';
         // Le righe a video sono quelle salvate: cambiare «Vale per» non chiede più.
         improntaSalvata.value = JSON.stringify(righeDaMandare());
-        toast({ title: 'Salvato', description: 'Contributi già versati aggiornati.', variant: 'default' });
+        // La frase del server: dice anche se una cassa è salita o scesa, e di quanto.
+        const messaggio = (pagina?.props as { flash?: { message?: { text?: string } | null } } | undefined)?.flash?.message?.text;
+        toast({ title: 'Salvato', description: messaggio ?? 'Contributi già versati aggiornati.', variant: 'default' });
       },
       // Senza questo handler un 422 (validazione fallita, es. un immobile non
       // di questo condominio) non dava alcun segnale: il pulsante si
@@ -634,6 +645,22 @@ const guide = [
       <div class="w-full">
         <StrutturaLayout>
           <div class="container mx-auto p-0 mt-4 space-y-6">
+
+      <!-- Coda 1234 (decisione 1705): una cassa che le versioni di prima hanno lasciato diversa dal già versato. Decide l'amministratore, con «Salva». -->
+      <div v-if="diverse.length" data-testid="cassa-diversa"
+        class="flex gap-2.5 p-4 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 rounded-2xl text-sm text-amber-900 dark:text-amber-200">
+        <AlertTriangle class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+        <div class="space-y-1.5">
+          <p v-for="c in diverse" :key="c.cassa_id">
+            <strong>«{{ c.nome }}» ha {{ euro(Math.abs(c.di_piu)) }} in {{ c.di_piu > 0 ? 'più' : 'meno' }} del già versato di questa voce:</strong>
+            ne sono entrati {{ euro(c.accreditato) }}, e il già versato è {{ euro(c.dichiarato) }}.
+          </p>
+          <p class="text-xs">
+            Con «Salva» si scrive la differenza, e la cassa torna giusta. Se hai già rimediato in un altro modo, per esempio con un'uscita, annulla prima
+            quella registrazione: altrimenti la cassa si corregge due volte.
+          </p>
+        </div>
+      </div>
 
       <!-- ═══ 1. NATURA — è una qualificazione giuridica, non un'etichetta ═══ -->
       <div class="bg-white dark:bg-slate-900 border rounded-2xl p-6 dark:border-slate-800">
@@ -973,7 +1000,14 @@ const guide = [
       </div>
 
       <!-- ═══ 5. NOTA + SALVA ═══ -->
-      <div class="bg-white dark:bg-slate-900 border rounded-2xl p-6 flex flex-col sm:flex-row gap-4 sm:items-end dark:border-slate-800">
+      <div class="bg-white dark:bg-slate-900 border rounded-2xl p-6 dark:border-slate-800">
+      <ul v-if="movimentiDellaCassa.length" class="mb-4 space-y-1 text-xs text-slate-600 dark:text-slate-300" data-testid="movimenti-della-cassa">
+        <li v-for="m in movimentiDellaCassa" :key="m.cassa_id" class="flex items-start gap-2">
+          <Landmark class="w-3.5 h-3.5 shrink-0 mt-px text-slate-400" />
+          <span>Con «Salva» la cassa «{{ m.nome }}» {{ m.movimento > 0 ? 'sale' : 'scende' }} di <strong>{{ euro(Math.abs(m.movimento)) }}</strong>: da {{ euro(m.da) }} a {{ euro(m.a) }}.</span>
+        </li>
+      </ul>
+      <div class="flex flex-col sm:flex-row gap-4 sm:items-end">
         <div v-if="conLaDelibera" class="flex-1 max-w-xl" data-testid="gia-versato-con-la-delibera">
           <ScegliLaDelibera v-model="delibera" :condominio-id="condominio.id" :condominio-nome="condominio.nome" ruolo="nota" etichetta="La delibera (facoltativa)"
             per-questo="questa voce" :con-memo="false" />
@@ -992,6 +1026,7 @@ const guide = [
           <CheckCircle2 v-else class="w-4 h-4" />
           Salva
         </Button>
+      </div>
       </div>
       <RifiutoEsercizioDaAprire solo-rifiuto :errore="rifiutoDaAprire" :condominio-id="condominio.id" />
 

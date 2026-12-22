@@ -107,8 +107,8 @@ const finestre = PIANI.flatMap((y, piano) =>
             </nav>
         </div>
 
-        <div class="relative z-10 mx-auto grid w-full max-w-6xl items-end gap-2 px-4 pt-3 sm:px-8 lg:grid-cols-[minmax(0,1fr)_470px] lg:gap-6 lg:pt-8">
-            <div class="pb-4 lg:pb-14">
+        <div class="relative z-10 mx-auto grid w-full max-w-6xl items-end gap-2 px-4 pt-3 sm:px-8 lg:grid-cols-[minmax(0,1fr)_470px] lg:items-center lg:gap-6 lg:pt-8">
+            <div class="pb-4 lg:pb-0">
                 <span class="inline-flex items-center gap-1.5 rounded-md border border-white/15 bg-white/[0.06] px-2 py-0.5 text-[11px] font-semibold text-zinc-200">
                     <Lock class="size-3.5" aria-hidden="true" />
                     Area riservata dei condòmini

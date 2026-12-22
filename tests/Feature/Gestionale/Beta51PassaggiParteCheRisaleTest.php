@@ -184,5 +184,5 @@ it('O-INT-AVVISI — «Annulla il conguaglio» di Ines, con la fine di Luca regi
     expect($salita)->toHaveCount(1, 'Gli avvisi di «Annulla il conguaglio» non dicono la salita (€ 30,58 → € 61,15): ' . implode(' | ', $avvisi));
     expect(str_contains($salita[0], 'Elsa'))->toBeTrue('L\'avviso non nomina Elsa: ' . $salita[0]);
     // Il Wallet della fermata della vendita resta fra gli avvisi, con i saldi legati a lei.
-    expect(collect($avvisi)->contains(fn ($t) => str_contains($t, 'La vendita del 1 ottobre 2026') && str_contains($t, 'Wallet')))->toBeTrue('Manca l\'avviso della vendita con il Wallet: ' . implode(' | ', $avvisi));
+    expect(collect($avvisi)->contains(fn ($t) => str_contains($t, 'La vendita del 1 ottobre 2026') && str_contains($t, 'Saldi iniziali')))->toBeTrue('Manca l\'avviso della vendita con il Wallet: ' . implode(' | ', $avvisi));
 });

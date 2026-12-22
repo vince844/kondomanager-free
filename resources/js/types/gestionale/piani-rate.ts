@@ -14,6 +14,8 @@ export interface PianoRate {
   stato: string // o 'bozza' | 'approvato' se preferisci string literal types
   giorno_scadenza?: number
   metodo_distribuzione?: string
+  // Le due regole dei saldi degli anni prima in parole (PR 86), null per un piano con il solo metodo.
+  regole_pregresso?: string | null
   data_inizio: string
   // In centesimi. Le entrate si sottraggono: da ripartire = spese − entrate.
   totale_spese?: number

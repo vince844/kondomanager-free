@@ -90,19 +90,22 @@ describe('la rata coperta dal credito della sua gestione', () => {
 });
 
 describe('la rata non coperta, e lo studio', () => {
-    test('la rata 1 dei lavori, senza `coperta`: il totale e «Ho pagato l\'intera rata tramite bonifico», come sempre', async () => {
+    test('la rata 1 dei lavori, senza `coperta`, nel portale: il totale e il collegamento «Ho fatto il bonifico» (cifra unica), non più il pulsante dell\'invio', async () => {
         const t = await apri(rataDiAnna(1, {}, { gestione: 'Lavori facciata' }));
 
         expect(document.body.querySelector('[data-coperta]')).toBeNull();
         expect(t).toContain('Totale rata corrente');
-        expect(pulsanti()).toContain(BONIFICO);
+        expect(document.body.querySelector('a[data-azione="ho-fatto-il-bonifico"]')?.textContent?.trim()).toBe('portale.rate.segnala');
+        expect(pulsanti()).not.toContain(BONIFICO);
     });
 
-    test('con il credito della rata 0 che la copre ma senza `coperta` del server, il pulsante del credito resta: la finestra non calcola la copertura', async () => {
+    test('con il credito della rata 0 ma senza `coperta` del server, nel portale: nessun pulsante del credito, il credito lo toglie il server dalle rate della gestione', async () => {
         const t = await apri(rataDiAnna(2, { coperta: null }, { credito_rata_zero: 20000 }));
 
         expect(document.body.querySelector('[data-coperta]')).toBeNull();
-        expect(t).toContain('Sì, salda la rata con il credito');
+        expect(t).not.toContain('Sì, salda la rata con il credito');
+        expect(t).not.toContain('Il tuo Salvadanaio');
+        expect(document.body.querySelector('a[data-azione="ho-fatto-il-bonifico"]')).not.toBeNull();
     });
 
     test('lo studio, dalla sua agenda (senza `portale`): anche con un `coperta` nel dato la finestra non cambia', async () => {

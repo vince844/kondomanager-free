@@ -33,6 +33,8 @@ import type { Flash } from '@/types/flash';
 const props = defineProps<{
     lotto: {
         uuid: string; stato: string; condominio: string | null;
+        /** L'indirizzo di «Riprendi», lo stesso dell'elenco delle importazioni ferme. */
+        riprendi: string;
         condominio_id: number | null; url_condominio: string | null;
         url_controlli: string | null; url_rapporto: string | null;
         /** Dove si crea il preventivo che l'importazione non porta. Null se non c'è un esercizio aperto. */
@@ -192,7 +194,7 @@ const azioni = computed<Azione[]>(() => [
     props.lotto.url_controlli && restano.value > 0
         && { chiave: 'controlla', nome: 'Controlla', intero: `Da controllare (${restano.value})`, icona: ListChecks, href: props.lotto.url_controlli, fuori: 'qui', numero: restano.value },
     props.lotto.url_condominio && { chiave: 'condominio', nome: 'Condominio', intero: 'Vai al condominio', icona: Building2, href: props.lotto.url_condominio, nera: finita.value },
-    !finita.value && !annullata.value && { chiave: 'riprendi', nome: 'Riprendi', intero: 'Riprendi', icona: RotateCcw, href: route('import.riconoscimento', props.lotto.uuid), nera: true },
+    !finita.value && !annullata.value && { chiave: 'riprendi', nome: 'Riprendi', intero: 'Riprendi', icona: RotateCcw, href: props.lotto.riprendi, nera: true },
 ].filter((a) => !!a) as Azione[]);
 
 // ── Annullare ──

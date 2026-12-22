@@ -133,3 +133,44 @@ it('ricorda tutte le importazioni a metà, non solo l\'ultima', function () {
     $this->actingAs($utente)->get(route('import.index'))
         ->assertInertia(fn ($p) => $p->has('interrotte', 2));
 });
+
+// ─── Coda 1203: due importazioni ferme con gli stessi file, e dove porta «Riprendi» ─────────────────────────────────────────────────────────
+
+it('riprende dal riconoscimento un\'importazione senza scelte, e dalla conferma quella dove si era già scelto', function () {
+    $utente = utenteScarto();
+    $this->actingAs($utente);
+    $senza = lottoDaScartare();
+    $con = lottoDaScartare();
+
+    // Il condominio scelto a mano si sceglie nella verifica: non è una scelta della conferma, e non lo sono le due decisioni che ne vengono da sole
+    // (`decisioniImplicite()`: il condominio e il suo esercizio, tutti e due «salta»). Da soli non portano lì.
+    $senza->update(['decisioni' => [App\Services\Import\ImportVerificaService::DESTINAZIONE_CONDOMINIO => 7, 'condominio:#7' => 'salta', 'esercizi:Esercizio 2026' => 'salta']]);
+    // «Unisci» su quelle stesse chiavi l'ha scelto l'amministratore, quando un file dopo ha dichiarato il condominio: porta alla conferma.
+    $unito = lottoDaScartare();
+    $unito->update(['decisioni' => [App\Services\Import\ImportVerificaService::DESTINAZIONE_CONDOMINIO => 7, 'condominio:#7' => 'salta', 'condominio:91234560123' => 'unisci']]);
+    $con->update(['decisioni' => ['soggetto:rossi' => 'dividi', 'soggetti:ABC' => 'unisci', App\Services\Import\ImportVerificaService::DESTINAZIONE_CONDOMINIO => 7]]);
+
+    $righe = collect($this->get(route('import.index'))->viewData('page')['props']['interrotte'])->keyBy('uuid');
+    expect($righe[$senza->uuid])->toMatchArray(['con_scelte' => false, 'riprendi' => route('import.riconoscimento', $senza->uuid)])
+        ->and($righe[$unito->uuid])->toMatchArray(['con_scelte' => true, 'riprendi' => route('import.anteprima', $unito->uuid)])
+        ->and($righe[$con->uuid])->toMatchArray(['con_scelte' => true, 'riprendi' => route('import.anteprima', $con->uuid)]);
+
+    // L'esito di un'importazione interrotta dice la stessa pagina.
+    $con->update(['stato' => ImportBatch::STATO_PARZIALE]);
+    $this->get(route('import.esito', $con->uuid))->assertInertia(fn ($p) => $p->where('lotto.riprendi', route('import.anteprima', $con->uuid)));
+});
+
+it('dice il nome del file dei saldi, che distingue due importazioni con gli stessi primi file', function () {
+    $utente = utenteScarto();
+    $this->actingAs($utente);
+    $danea = fn (string $vero, string $nome) => new UploadedFile(base_path('tests/Fixtures/import/danea/' . $vero), $nome, 'application/vnd.ms-excel', test: true);
+    $servizio = app(App\Services\Import\ImportUploadService::class);
+    $primo = $servizio->creaLotto([$danea('elenco_unita.xls', 'elenco_unita.xls'), $danea('riparto_consuntivo.xls', 'riparto.xls')]);
+    $secondo = $servizio->creaLotto([$danea('elenco_unita.xls', 'elenco_unita.xls'), $danea('riparto_consuntivo.xls', 'riparto_ritoccato.xls')]);
+    $senzaSaldi = lottoDaScartare();
+
+    $righe = collect($this->get(route('import.index'))->viewData('page')['props']['interrotte'])->keyBy('uuid');
+    expect($righe[$primo->uuid]['file_dei_saldi'])->toBe('riparto.xls')
+        ->and($righe[$secondo->uuid]['file_dei_saldi'])->toBe('riparto_ritoccato.xls')
+        ->and($righe[$senzaSaldi->uuid]['file_dei_saldi'])->toBeNull();
+});

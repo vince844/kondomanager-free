@@ -53,8 +53,8 @@ trait ScaricaEApprovaDocumento
     }
 
     /**
-     * Approvato diventa non approvato e viceversa; la pubblicazione segue l'approvazione, e chi ha caricato il documento
-     * riceve l'avviso dell'approvazione.
+     * Approvato diventa non approvato e viceversa, e chi ha caricato il documento riceve l'avviso dell'approvazione. Nell'archivio
+     * la pubblicazione segue l'approvazione; nel documento di un'unità, di una persona o di un fornitore no (Coda 1204).
      *
      * Con il portale dei condòmini spento (decisione 1438, la regola delle comunicazioni dalla 1.12.0-beta.16):
      * l'approvazione vale, ma il documento non si pubblica e non parte nessun avviso; la frase lo dice. Lo stesso in blocco
@@ -67,7 +67,14 @@ trait ScaricaEApprovaDocumento
             $portaleSpento = PortaleCondomini::spento();
 
             $documento->is_approved = ! $documento->is_approved;
-            $documento->is_published = $documento->is_approved && ! $portaleSpento;
+
+            // Coda 1204: nell'archivio approvare vuol dire pubblicare. Il documento di un soggetto (un'unità, una persona,
+            // un fornitore) tiene invece ciò che lo studio ha scelto caricandolo: rimettere un'approvazione tolta non deve
+            // rendere «pubblicato» ciò che era ad uso interno.
+            if ($documento->documentable_type === null) {
+                $documento->is_published = $documento->is_approved && ! $portaleSpento;
+            }
+
             $documento->save();
 
             if ($documento->is_approved && $portaleSpento) {

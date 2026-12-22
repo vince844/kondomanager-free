@@ -41,7 +41,7 @@ let w: VueWrapper | null = null;
 afterEach(() => { w?.unmount(); w = null; chiamate.post = []; chiamate.flash = {}; document.body.innerHTML = ''; });
 
 async function monta(rate = RATE) {
-    w = mount(Finestra, { props: { open: true, anno: '2025', condominioId: 12, rate }, attachTo: document.body, global: { stubs: { AccontiDaScalare: Acconti, RifiutoEsercizioDaAprire: Rifiuto, CampoGiorno: Giorno } } });
+    w = mount(Finestra, { props: { open: true, anno: '2025', nuovo: '2026', condominioId: 12, rate }, attachTo: document.body, global: { stubs: { AccontiDaScalare: Acconti, RifiutoEsercizioDaAprire: Rifiuto, CampoGiorno: Giorno } } });
     await nextTick();
     await nextTick();
 

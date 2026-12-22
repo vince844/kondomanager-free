@@ -80,7 +80,6 @@ const SPAZIO_FISSO = String.fromCharCode(160);
 const normalizza = (t: string | null | undefined) => (t ?? '').split(SPAZIO_FISSO).join(' ').replace(/\s+/g, ' ').trim();
 const testo = () => normalizza(document.body.textContent);
 const pulsante = (frammento: string) => [...document.body.querySelectorAll('button')].find((b) => normalizza(b.textContent).includes(frammento));
-const ultimaChiamata = () => post.mock.calls.at(-1) as [string, Record<string, unknown>, { onSuccess: () => void }];
 
 afterEach(() => {
     montato?.unmount();
@@ -90,8 +89,10 @@ afterEach(() => {
     get.mockClear();
 });
 
-describe('dalla Casa alla finestra della rata di oggi', () => {
-    test('la rata di Mario: si apre la finestra con il titolo e la cifra, e la segnalazione parte con l\'id del promemoria', async () => {
+describe('dalla Casa alla finestra della rata di oggi (le voci di prima, con un promemoria)', () => {
+    const collegamento = () => document.body.querySelector('a[data-azione="ho-fatto-il-bonifico"]');
+
+    test('la rata di Mario: si apre la finestra con il titolo e la cifra, e il collegamento «Ho fatto il bonifico» porta a «La mia posizione»; niente parte per il server', async () => {
         await monta('con_assemblea');
         expect(testo()).not.toContain('Scadenza rata 4 - Preventivo 2026');
 
@@ -99,47 +100,42 @@ describe('dalla Casa alla finestra della rata di oggi', () => {
 
         expect(testo()).toContain('Scadenza rata 4 - Preventivo 2026');
         expect(testo()).toMatch(/Totale da versare\s*€ 312,00/);
-        pulsante("Ho pagato l'intera rata tramite bonifico")!.click();
-        await flushPromises();
-
-        expect(post).toHaveBeenCalledTimes(1);
-        expect(ultimaChiamata()[0]).toBe('/user.eventi.report_payment/990604');
-        expect(ultimaChiamata()[1]).toEqual({});
+        expect(collegamento()?.textContent?.trim()).toBe('portale.rate.segnala');
+        expect(pulsante("Ho pagato l'intera rata tramite bonifico")).toBeUndefined();
+        expect(post).not.toHaveBeenCalled();
     });
 
-    test('riuscita la segnalazione, la finestra si chiude', async () => {
-        await monta('con_assemblea');
-        await premi('rata-990604');
-        pulsante("Ho pagato l'intera rata tramite bonifico")!.click();
-        await flushPromises();
-
-        ultimaChiamata()[2].onSuccess();
-        await aspetta();
-
-        expect(testo()).not.toContain('Totale da versare');
-    });
-
-    test('con un credito a inizio gestione la finestra offre di usarlo, come nell\'agenda', async () => {
+    test('con un credito a inizio gestione la finestra non offre più di usarlo: lo toglie il server', async () => {
         await monta('in_regola');
         await premi('rata-990104');
 
-        expect(testo()).toContain('Il tuo Salvadanaio');
-        pulsante('Ho pagato la differenza')!.click();
-        await flushPromises();
-
-        expect(ultimaChiamata()[0]).toBe('/user.eventi.report_payment/990104');
-        expect(ultimaChiamata()[1]).toEqual({ intent_usa_credito: true, credito_richiesto: 6000 });
+        expect(testo()).not.toContain('Il tuo Salvadanaio');
+        expect(pulsante('Ho pagato la differenza')).toBeUndefined();
+        expect(collegamento()).not.toBeNull();
     });
 
-    test('una segnalazione non accolta si rifà dalla finestra', async () => {
+    test('una segnalazione non accolta si rifà dal collegamento «Segnala di nuovo»', async () => {
         await monta('scaduto');
         await premi('rata-990203');
 
         expect(testo()).toContain('portale.rate.segnalazione_da_rivedere');
-        pulsante('portale.rate.invia_di_nuovo')!.click();
-        await flushPromises();
+        expect(collegamento()?.textContent?.trim()).toBe('portale.rate.invia_di_nuovo');
+        expect(post).not.toHaveBeenCalled();
+    });
+});
 
-        expect(ultimaChiamata()[0]).toBe('/user.eventi.report_payment/990203');
+describe('dalla Casa alla finestra del bonifico: una voce con il suo collegamento', () => {
+    test('«Ho fatto il bonifico» di una voce del server è un collegamento a «La mia posizione» con `?bonifico=<chiave>`, non un pulsante che apre una finestra', async () => {
+        const casa = casaDelCaso('con_assemblea');
+        const cosa = casa.da_fare[0];
+        expect(cosa).toBeDefined();
+        cosa.azioni = [{ etichetta: 'portale.rate.segnala', principale: true, href: '/user.posizione?condominio=6&bonifico=palazzo', promemoria: null } as never];
+        montato = mount(await laCasa(), { props: casa as never, global: { mocks: { route: rotta } }, attachTo: document.body });
+        await aspetta();
+
+        const link = document.body.querySelector(`[data-da-fare="${cosa.id}"] a[data-azione-da-fare]`);
+        expect(link?.getAttribute('href')).toBe('/user.posizione?condominio=6&bonifico=palazzo');
+        expect(document.body.querySelector(`[data-da-fare="${cosa.id}"] button[data-azione-da-fare]`)).toBeNull();
     });
 });
 

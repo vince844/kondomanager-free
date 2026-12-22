@@ -11,10 +11,15 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
  *
  * Sta nella scheda «Controlli» del rendiconto e nella pagina «Approva». Con `stampa` (l'indirizzo del PDF del solo prospetto) accanto al badge c'è «Stampa»: apre il
  * foglio in una scheda nuova e non apre né chiude il prospetto.
+ *
+ * Coda 1116: con i condòmini, «Stampa» è un menu con le righe da stampare: solo chi non torna, tutti, solo chi deve, solo chi è a credito (`?righe=…`); i
+ * totali del foglio restano di tutti. Una voce che stamperebbe zero righe non c'è; con una voce sola resta il pulsante di prima. La spunta è su ciò che si
+ * vede: chi non torna, o tutti con «Mostra tutti» aperto. I numeri (`chi_deve`, `a_credito`) li conta il server con la regola della stampa.
  */
 import { computed, ref } from 'vue';
 import { Link } from '@inertiajs/vue3';
-import { ChevronDown, Printer } from 'lucide-vue-next';
+import { Check, ChevronDown, Printer } from 'lucide-vue-next';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { euroConMeno } from '@/lib/gestionale/euroConMeno';
 import { useCurrencyFormatter } from '@/composables/useCurrencyFormatter';
 
@@ -43,7 +48,8 @@ interface Prospetto {
     portato: boolean;
     da_guardare: number;
     voci: VoceDelProspetto[];
-    condomini: { totale: number; non_tornano: number; frase: string | null; righe: CondominoDelProspetto[] } | null;
+    /** `chi_deve` e `a_credito` (Coda 1116): quante persone stampa ognuna delle due voci del menu «Stampa». */
+    condomini: { totale: number; non_tornano: number; frase: string | null; righe: CondominoDelProspetto[]; chi_deve?: number; a_credito?: number } | null;
 }
 
 const props = defineProps<{ prospetto: Prospetto; stampa?: string | null }>();
@@ -68,6 +74,28 @@ const righe = computed(() => {
     return tutti.value ? c.righe : c.righe.filter((r) => !r.torna);
 });
 const vociConFrase = computed(() => props.prospetto.voci.filter((v) => v.frase));
+
+/* ─── Coda 1116: «Stampa» con la scelta delle righe ─── */
+type SceltaDelleRighe = 'non_tornano' | 'tutti' | 'chi_deve' | 'a_credito';
+const hrefDellaStampa = (scelta: SceltaDelleRighe) => (scelta === 'tutti' ? props.stampa! : `${props.stampa}${props.stampa!.includes('?') ? '&' : '?'}righe=${scelta}`);
+/** Le voci del menu che stampano almeno una riga, nell'ordine fisso; vuoto senza i condòmini. */
+const vociDellaStampa = computed(() => {
+    const c = conCondomini.value;
+    if (!props.stampa || c === null) return [];
+    const parte = (n: number) => `${n === 1 ? '1 riga' : `${n} righe`}${c.totale > 1 ? `, con i totali di tutti i ${c.totale}` : ''}`;
+    const voci: { scelta: SceltaDelleRighe; nome: string; n: number; sotto: string }[] = [
+        { scelta: 'non_tornano', nome: 'Solo chi non torna', n: c.non_tornano, sotto: parte(c.non_tornano) },
+        { scelta: 'tutti', nome: 'Tutti i condòmini', n: c.totale, sotto: c.totale === 1 ? 'la riga' : `le ${c.totale} righe` },
+        { scelta: 'chi_deve', nome: 'Solo chi deve', n: c.chi_deve ?? 0, sotto: parte(c.chi_deve ?? 0) },
+        { scelta: 'a_credito', nome: 'Solo chi è a credito', n: c.a_credito ?? 0, sotto: parte(c.a_credito ?? 0) },
+    ];
+
+    return voci.filter((v) => v.n > 0).map((v) => ({ ...v, href: hrefDellaStampa(v.scelta) }));
+});
+/** Ciò che si vede sotto: chi non torna, o tutti con «Mostra tutti» aperto (o quando tornano tutti). */
+const sceltaSulloSchermo = computed<SceltaDelleRighe>(() => (tutti.value || (conCondomini.value?.non_tornano ?? 0) === 0 ? 'tutti' : 'non_tornano'));
+/** Il pulsante di prima, quando il menu avrebbe una voce sola: l'indirizzo di quella voce. */
+const hrefDelPulsante = computed(() => (vociDellaStampa.value.length === 1 ? vociDellaStampa.value[0].href : props.stampa));
 </script>
 
 <template>
@@ -79,7 +107,24 @@ const vociConFrase = computed(() => props.prospetto.voci.filter((v) => v.frase))
                 </span>
             </button>
             <span class="flex shrink-0 items-center gap-2">
-                <a v-if="stampa" :href="stampa" target="_blank" rel="noopener" data-test="prospetto-stampa"
+                <DropdownMenu v-if="stampa && vociDellaStampa.length > 1">
+                    <DropdownMenuTrigger as-child>
+                        <button type="button" data-test="prospetto-menu-stampa"
+                            class="inline-flex h-[26px] items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-2.5 text-xs font-medium whitespace-nowrap text-neutral-900 transition-colors hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-100 dark:hover:bg-neutral-900">
+                            <Printer class="size-3.5 shrink-0" aria-hidden="true" />Stampa<ChevronDown class="size-3.5 shrink-0 opacity-60" aria-hidden="true" />
+                        </button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" class="w-72">
+                        <DropdownMenuItem v-for="v in vociDellaStampa" :key="v.scelta" as-child>
+                            <a :href="v.href" target="_blank" rel="noopener" class="items-start" :data-scelta="v.scelta"
+                                :data-spunta="v.scelta === sceltaSulloSchermo ? '' : undefined" :aria-current="v.scelta === sceltaSulloSchermo ? 'true' : undefined">
+                                <Check class="mt-0.5" :class="v.scelta === sceltaSulloSchermo ? '' : 'invisible'" aria-hidden="true" />
+                                <span>{{ v.nome }}<span class="block text-xs text-slate-500 dark:text-slate-400">{{ v.sotto }}</span></span>
+                            </a>
+                        </DropdownMenuItem>
+                    </DropdownMenuContent>
+                </DropdownMenu>
+                <a v-else-if="stampa" :href="hrefDelPulsante ?? stampa" target="_blank" rel="noopener" data-test="prospetto-stampa"
                     class="inline-flex h-[26px] items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-2.5 text-xs font-medium whitespace-nowrap text-neutral-900 transition-colors hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-100 dark:hover:bg-neutral-900">
                     <Printer class="size-3.5 shrink-0" aria-hidden="true" />Stampa
                 </a>

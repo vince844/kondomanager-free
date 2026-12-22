@@ -5,6 +5,7 @@
 
 namespace App\Services\Subentro;
 
+use App\Helpers\DateHelper;
 use App\Enums\NaturaGestione;
 use App\Enums\RuoloAnagraficaImmobile;
 use App\Helpers\MoneyHelper;
@@ -500,11 +501,11 @@ final class ConguaglioPassaggio
         foreach ($senzaIstantanea as $k => $perche) {
             [$pianoId, $immobileId] = array_map('intval', array_slice(explode('|', $k), 0, 2));
             $motivo = match ($perche) {
-                'catena' => sprintf('su %s le quote sono passate per più strade (%s): il conguaglio non separa con certezza la parte che passa — se serve un conguaglio, si scrive dal Wallet con saldi legati a questo passaggio, sulla stessa gestione', $righe->firstWhere('immobile_id', $immobileId)?->immobile_nome ?? 'questa unità', $ragioneCatena[$k] ?? $ambigue[$immobileId]),
-                'mai_passate' => sprintf('le quote intestate %s su %s non sono passate con il suo passaggio del %s: quel passaggio non le ha prese nel conguaglio e le ha lasciate al ricalcolo, che non c\'è stato — restano di %s, senza conguaglio; se serve un conguaglio, si scrive dal Wallet con saldi legati a questo passaggio, sulla stessa gestione',
+                'catena' => sprintf('su %s le quote sono passate per più strade (%s): il conguaglio non separa con certezza la parte che passa — se serve un conguaglio, si scrive in «Saldi iniziali» con saldi legati a questo passaggio, sulla stessa gestione', $righe->firstWhere('immobile_id', $immobileId)?->immobile_nome ?? 'questa unità', $ragioneCatena[$k] ?? $ambigue[$immobileId]),
+                'mai_passate' => sprintf('le quote intestate %s su %s non sono passate con il suo passaggio del %s: quel passaggio non le ha prese nel conguaglio e le ha lasciate al ricalcolo, che non c\'è stato — restano di %s, senza conguaglio; se serve un conguaglio, si scrive in «Saldi iniziali» con saldi legati a questo passaggio, sulla stessa gestione',
                     FrasiObbligati::a($maiPassate[$k]['nome']), $righe->firstWhere('immobile_id', $immobileId)?->immobile_nome ?? 'questa unità', $this->data($maiPassate[$k]['il']), $maiPassate[$k]['nome']),
-                'ricostruzione' => sprintf('il piano non ha il dettaglio del riparto, e la titolarità di %s è cambiata con un passaggio dopo la generazione, o registrato da una versione che non annotava quando: la parte della quota che passa non si separa con certezza — se serve un conguaglio, si scrive dal Wallet con saldi legati a questo passaggio, sulla stessa gestione', $righe->firstWhere('immobile_id', $immobileId)?->immobile_nome ?? 'questa unità'),
-                default => 'le sue quote sono state generate da una versione che non salvava quanta parte di ogni rata è saldo pregresso, e su questa unità il piano ha assorbito un saldo pregresso: la spesa dell\'anno non si separa dal pregresso — se serve un conguaglio, si scrive dal Wallet con saldi legati a questo passaggio, sulla stessa gestione',
+                'ricostruzione' => sprintf('il piano non ha il dettaglio del riparto, e la titolarità di %s è cambiata con un passaggio dopo la generazione, o registrato da una versione che non annotava quando: la parte della quota che passa non si separa con certezza — se serve un conguaglio, si scrive in «Saldi iniziali» con saldi legati a questo passaggio, sulla stessa gestione', $righe->firstWhere('immobile_id', $immobileId)?->immobile_nome ?? 'questa unità'),
+                default => 'le sue quote sono state generate da una versione che non salvava quanta parte di ogni rata è saldo pregresso, e su questa unità il piano ha assorbito un saldo pregresso: la spesa dell\'anno non si separa dal pregresso — se serve un conguaglio, si scrive in «Saldi iniziali» con saldi legati a questo passaggio, sulla stessa gestione',
             };
             if (! isset($dette[$pianoId . '|' . $motivo])) {
                 $dette[$pianoId . '|' . $motivo] = true;
@@ -526,7 +527,7 @@ final class ConguaglioPassaggio
             // emesse non si ricalcolano: la strada è la competenza dichiarata sulle fatture del piano; per le quote
             // già emesse, i saldi dal Wallet legati al passaggio o la rinuncia motivata al conguaglio.
             $nonRisolte[] = ['piano' => $piano->nome, 'motivo' => $piano->tipo_autorizzazione === 'urgenza'
-                ? 'intervento urgente senza delibera: la competenza si dichiara sulle fatture del piano (Costo maturato / Spesa deliberata il); le quote di questo piano non entrano nel conguaglio proposto — con rate già emesse si regola dal Wallet con saldi legati a questo passaggio, sulla stessa gestione'
+                ? 'intervento urgente senza delibera: la competenza si dichiara sulle fatture del piano (Costo maturato / Spesa deliberata il); le quote di questo piano non entrano nel conguaglio proposto — con rate già emesse si regola in «Saldi iniziali» con saldi legati a questo passaggio, sulla stessa gestione'
                 : 'manca la data della delibera dell\'assemblea: registrala sul piano e ricalcola'];
         }
 
@@ -805,6 +806,7 @@ final class ConguaglioPassaggio
                     'gradino'        => $p->first()['gradino'],
                     'quote'          => $p->count(),
                     'quota_pura'     => (int) $p->sum('quota_pura'),
+                    'quota_emessa'   => (int) $p->where('in_bozza', false)->sum('quota_pura'),
                     'giorni_uscente' => $p->first()['giorni_uscente'],
                     'giorni_entrante' => $p->first()['giorni_entrante'],
                     'giorni_periodo' => $p->first()['giorni_periodo'],
@@ -882,6 +884,7 @@ final class ConguaglioPassaggio
                 'periodo'        => $unico['periodo'] ?? null,
                 'quote'          => $g->count(),
                 'quota_pura'     => (int) $g->sum('quota_pura'),
+                'quota_emessa'   => (int) $g->where('in_bozza', false)->sum('quota_pura'),
                 'pregressi'      => (int) $g->sum('pregresso'),
                 'giorni_uscente' => $unico['giorni_uscente'] ?? null,
                 'giorni_entrante' => $unico['giorni_entrante'] ?? null,
@@ -1406,6 +1409,9 @@ final class ConguaglioPassaggio
 
     /** 1.11.0-beta.44: nella successione, quanti eredi (zero negli altri passaggi). Lo leggono le frasi (rilievi L2 e L3 della Fase 1-bis). */
     private int $eredi = 0;
+
+    /** L'unità da cui si registra il passaggio: se le quote sono tutte sue, le frasi non la nominano; se una è di una pertinenza, ogni frase dice la sua. */
+    public ?int $unitaDelPassaggio = null;
 
     /** @var array<int, array{scelta: string, uscente: int, entrante: int}> le scelte del passaggio sulle spese date a una persona nel piano, per riga di fattura */
     private array $speseAssegnate = [];
@@ -2297,6 +2303,7 @@ final class ConguaglioPassaggio
                 // Rilievo D6: con «come la voce» le due parti di una voce divisa sono due righe con lo stesso nome.
                 'parte'           => ($vociPassate !== null || $latiDiversi) && ! $straordinaria ? (self::latoProprietario($primo) ? 'parte sul «Proprietario»' : 'parte sugli altri ruoli') : null,
                 'ruolo_risolto'   => $primo->ruolo_risolto ?? null,
+                'ruolo_richiesto' => $primo->ruolo_richiesto ?? null,
                 'motivo'          => $trattoFuoriCompetenza ? 'tratto_fuori_competenza' : ($trattoNonRicostruibile ? 'tratto_non_ricostruibile' : null),
                 'competenza_oggi' => $trattoFuoriCompetenza ? $competenza->toArray() : null,
                 'giorni_uscente'  => $parti['giorni_uscente'],
@@ -2355,12 +2362,26 @@ final class ConguaglioPassaggio
         foreach ($conti as $c) {
             $arrivi[(int) $c['conto_id'] . '|' . ($c['conto'] ?? '')][(string) ($c['arrivo'] ?? '')] = true;
         }
+        // Coda 1248: senza inquilino la parte «Inquilino» di una voce ricade su chi ha l'unità, come la parte «Proprietario»: due righe della stessa voce
+        // con lo stesso ruolo si distinguono per la parte della voce, altrimenti uscivano due volte uguali.
+        $richiesti = [];
+        foreach ($conti as $c) {
+            $richiesti[(int) $c['conto_id'] . '|' . ($c['conto'] ?? '') . '|' . ($c['ruolo_risolto'] ?? '')][(string) ($c['ruolo_richiesto'] ?? '')] = true;
+        }
         foreach ($conti as &$c) {
             $doppia = ($quante[(int) $c['conto_id'] . '|' . ($c['conto'] ?? '')] ?? 1) > 1;
             if (! $doppia) {
                 $c['parte'] = null;
             } elseif (empty($c['parte']) && ($c['arrivo'] ?? null) !== null && count($arrivi[(int) $c['conto_id'] . '|' . ($c['conto'] ?? '')]) > 1) {
                 $c['parte'] = 'la parte arrivata il ' . $this->data($c['arrivo']);
+            } elseif (empty($c['parte']) && ($c['ruolo_risolto'] ?? null) !== null && ($c['ruolo_richiesto'] ?? null) !== null
+                && count($richiesti[(int) $c['conto_id'] . '|' . ($c['conto'] ?? '') . '|' . $c['ruolo_risolto']]) > 1) {
+                $c['parte'] = match ($c['ruolo_richiesto']) {
+                    'proprietario'  => 'parte sul «Proprietario»',
+                    'inquilino'     => 'parte sull\'«Inquilino»',
+                    'usufruttuario' => 'parte sull\'«Usufruttuario»',
+                    default         => 'per ' . self::parteInParole(':' . $c['ruolo_richiesto']),
+                };
             } elseif (empty($c['parte']) && ($c['ruolo_risolto'] ?? null) !== null) {
                 $c['parte'] = 'per ' . self::parteInParole(':' . $c['ruolo_risolto']);
             }
@@ -2458,14 +2479,17 @@ final class ConguaglioPassaggio
         }
 
         $entranteDelPassaggio = $entrante;
-        $piuUnita = $perGestione->pluck('immobile_id')->unique()->count() > 1;
+        $unita = $perGestione->pluck('immobile_id')->map(fn ($id) => (int) $id)->unique()->values();
+        $piuUnita = $unita->count() > 1 || ($this->unitaDelPassaggio !== null && $unita->isNotEmpty() && $unita[0] !== $this->unitaDelPassaggio);
         foreach ($perGestione as $g) {
-            $gestione = FrasiObbligati::gestione($g['gestione'] ?? null);
+            // Coda 1248: con le pertinenze ogni frase dice di quale unità è; la regola del piano la riceve a parte e la scrive da sé.
+            $senzaUnita = FrasiObbligati::gestione($g['gestione'] ?? null);
+            $gestione = $senzaUnita . ($piuUnita && trim((string) ($g['immobile_nome'] ?? '')) !== '' ? sprintf(', unità «%s»', $g['immobile_nome']) : '');
             // Coda 245 (1.11.0-beta.55): dove la locazione continua con un coinquilino la coppia è della regola del piano, e le sue righe la
             // dicono per persona e voce per voce. Senza una coppia (la competenza finisce prima dell'uscita) restano le frasi di sempre.
             if (($g['regola'] ?? null) === 'piano' && ($g['piano'] === null || (int) $g['importo'] !== 0 || ($g['piano']['parti'] ?? []) !== [])) {
                 if ($g['piano'] !== null) {
-                    array_push($frasi, ...RegolaDelPiano::frasiDelCalcolo($g['piano'], $gestione, $piuUnita ? (string) ($g['immobile_nome'] ?? '') : null));
+                    array_push($frasi, ...RegolaDelPiano::frasiDelCalcolo($g['piano'], $senzaUnita, $piuUnita ? (string) ($g['immobile_nome'] ?? '') : null));
                 }
                 continue;
             }
@@ -2521,7 +2545,7 @@ final class ConguaglioPassaggio
                     $eraDi = ! empty($p['ereditata_da']) && $delibera !== null && ! empty($p['decorrenza_acquisto']) && $delibera < $p['decorrenza_acquisto'] ? $p['ereditata_da'] : $uscente;
                     $frasi[] = $p['entrante'] === 0
                         ? (! empty($p['ereditata_da'])
-                            ? sprintf('Sulla %s (straordinaria): le quote emesse %s (%s) non passano a chi entra: l\'assemblea ha deliberato il %s, quando l\'unità era di %s (art. 63 disp. att. c.c.).', $gestione, FrasiObbligati::a(self::emessaA($p)), self::quotaPura((int) $p['quota_pura']), $this->data($delibera), $eraDi)
+                            ? sprintf('Sulla %s (straordinaria): le %s non passano a chi entra: l\'assemblea ha deliberato il %s, quando l\'unità era di %s (art. 63 disp. att. c.c.).', $gestione, self::quoteEmesse($p, (string) self::emessaA($p)), $this->data($delibera), $eraDi)
                             : sprintf('Sulla %s (straordinaria): %s restano interamente %s, perché l\'assemblea ha deliberato il %s, quando l\'unità era sua (art. 63 disp. att. c.c.).', $gestione, self::quotaPura((int) $p['quota_pura']), FrasiObbligati::a($uscente), $this->data($delibera)))
                         : sprintf('Sulla %s (straordinaria): %s — la delibera del %s è del giorno del passaggio o successiva, la spesa è di chi entra (art. 63 disp. att. c.c.).', $gestione, $this->creditoDebito((int) $p['entrante'], (int) $p['passate'], $uscente, $entrante), $this->data($delibera));
                 }
@@ -2554,8 +2578,8 @@ final class ConguaglioPassaggio
                     // solo la testa basta; con più motivi le righe voce per voce dicono quale.
                     $motivi = $g['motivi_quota'];
                     $frasi[] = $motivi === ['usufruttuario']
-                        ? sprintf('Sulla %s: nessun conguaglio — le quote emesse %s (%s) sono spese ordinarie, e dalla costituzione dell\'usufrutto sono dell\'usufruttuario (art. 1004 c.c.): non passano a chi compra la nuda proprietà.', $gestione, FrasiObbligati::a($chi), self::quotaPura((int) $g['quota_pura']))
-                        : sprintf('Sulla %s: nessun conguaglio — le quote emesse %s (%s) sono %s: non passano %s.', $gestione, FrasiObbligati::a($chi), self::quotaPura((int) $g['quota_pura']), $this->altraParte($motivi, $uscente), FrasiObbligati::a($entrante));
+                        ? sprintf('Sulla %s: nessun conguaglio — le %s sono spese ordinarie, e dalla costituzione dell\'usufrutto sono dell\'usufruttuario (art. 1004 c.c.): non passano a chi compra la nuda proprietà.', $gestione, self::quoteEmesse($g, $chi))
+                        : sprintf('Sulla %s: nessun conguaglio — le %s sono %s: non passano %s.', $gestione, self::quoteEmesse($g, $chi), $this->altraParte($motivi, $uscente), FrasiObbligati::a($entrante));
                     if (count($motivi) > 1 && count($g['per_periodo']) === 1 && ($g['per_periodo'][0]['per_capitolo'] ?? null) !== null) {
                         array_push($frasi, ...$this->frasiPerCapitolo($g['per_periodo'][0]['per_capitolo'], $uscente, $entrante, $decorrenza, false, $g['per_periodo'][0]['ereditata_da'] ?? null, $g['per_periodo'][0]['intestato_a'] ?? null));
                     }
@@ -2563,9 +2587,9 @@ final class ConguaglioPassaggio
                 }
                 $frasi[] = match (true) {
                     // Decisione 31.5 (Fase 1-bis della beta.41): la ragione è la scelta, non la competenza, che è tutto l'anno.
-                    ! empty($g['per_voce']) && (int) $g['quota_pura'] !== 0 => sprintf('Sulla %s: nessun conguaglio — l\'ordinaria segue la voce, per la scelta «come dice ogni voce»: le voci delle quote emesse %s (%s) non passano %s.', $gestione, FrasiObbligati::a($chi), self::quotaPura((int) $g['quota_pura']), FrasiObbligati::a($entrante)),
+                    ! empty($g['per_voce']) && (int) $g['quota_pura'] !== 0 => sprintf('Sulla %s: nessun conguaglio — l\'ordinaria segue la voce, per la scelta «come dice ogni voce»: le voci delle %s non passano %s.', $gestione, self::quoteEmesse($g, $chi), FrasiObbligati::a($entrante)),
                     ($g['giorni_entrante'] ?? 0) > 0 || (int) $g['quota_pura'] === 0 => sprintf('Sulla %s: nessun conguaglio — la quota emessa %s è %s (interamente coperta dal già versato dell\'unità, o fatta solo di saldi pregressi): non c\'è nulla da dividere.', $gestione, FrasiObbligati::a($chi), self::quotaPura((int) $g['quota_pura'])),
-                    default => sprintf('Sulla %s: nessun conguaglio — la competenza delle quote emesse %s (%s) finisce prima del %s.', $gestione, FrasiObbligati::a($chi), self::quotaPura((int) $g['quota_pura']), $this->data($decorrenza->toDateString())),
+                    default => sprintf('Sulla %s: nessun conguaglio — la competenza delle %s finisce prima %s.', $gestione, self::quoteEmesse($g, $chi), DateHelper::giornoDetto($decorrenza, 'del')),
                 };
                 continue;
             }
@@ -2751,6 +2775,23 @@ final class ConguaglioPassaggio
         }
 
         return $out;
+    }
+
+    /**
+     * Come si chiama la somma di un gruppo nelle frasi: «quote emesse a Ugo (€ 400,00)» quando sono tutte emesse. Il conguaglio legge anche le quote in
+     * bozza dei piani che non si ricalcolano più, e con un atto dopo la fine dell'anno, o quando quelle voci non passano, restano nel gruppo: lì la frase dice a
+     * chi sono intestate e quante sono emesse, «quote intestate a Ugo (€ 1.200,00, di cui € 400,00 emesse)».
+     *
+     * @param array<string, mixed> $gruppo un gruppo di `per_gestione`, o un periodo suo
+     */
+    private static function quoteEmesse(array $gruppo, string $chi): string
+    {
+        $tutte = (int) $gruppo['quota_pura'];
+        $emesse = (int) ($gruppo['quota_emessa'] ?? $tutte);
+
+        return $emesse === $tutte
+            ? sprintf('quote emesse %s (%s)', FrasiObbligati::a($chi), self::quotaPura($tutte))
+            : sprintf('quote intestate %s (%s, %s)', FrasiObbligati::a($chi), self::quotaPura($tutte), $emesse === 0 ? 'ancora in bozza' : 'di cui ' . self::quotaPura($emesse) . ' emesse');
     }
 
     /**

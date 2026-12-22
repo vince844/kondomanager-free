@@ -76,6 +76,11 @@ export interface Segnalazione {
     };
     priority: PriorityValue;  
     stato: StatoValue;  
+    /** «Dove» (Coda 1179): la parte del palazzo e la parola dello studio («Appartamento» per `casa_mia`); `null` se manca. */
+    dove?: string | null;
+    /** Con «Altro»: il posto scritto a parole (decisione 1601). */
+    dove_altro?: string | null;
+    dove_parola?: string | null;
     is_resolved: boolean;
     is_locked: boolean;
     is_featured: boolean;

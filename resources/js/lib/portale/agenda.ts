@@ -57,7 +57,7 @@ const COLORE_DELLO_STATO: Record<Exclude<StatoRataDellAgenda, 'da_pagare'>, Colo
  * I badge della scheda (tappa 14, bozza A): «La tua rata» e il suo stato, grigi i due nomi; «Pagata» verde per una rata pagata con le cifre
  * accese (lo stato manca, l'importo c'è). Una data del palazzo ha «Il condominio», o «Assemblea».
  */
-export function badgeDellaVoce(voce: Pick<VoceDellAgenda, 'tipo' | 'stato_rata' | 'importo'>): BadgeDellaScheda[] {
+export function badgeDellaVoce(voce: Pick<VoceDellAgenda, 'tipo' | 'stato_rata' | 'importo'> & Partial<Pick<VoceDellAgenda, 'richiesta_del_credito'>>): BadgeDellaScheda[] {
     const elenco = [badge('tipo', trans(`portale.agenda.categorie.${voce.tipo}`), 'etichetta')];
     if (voce.tipo !== 'rata') {
         return elenco;
@@ -66,7 +66,10 @@ export function badgeDellaVoce(voce: Pick<VoceDellAgenda, 'tipo' | 'stato_rata' 
     if (voce.stato_rata === null && voce.importo !== null) {
         elenco.push(badge('stato', trans('portale.agenda.stati_rata.pagata'), 'verde'));
     } else if (voce.stato_rata !== null && voce.stato_rata !== 'da_pagare') {
-        elenco.push(badge('stato', trans(`portale.agenda.stati_rata.${voce.stato_rata}`), COLORE_DELLO_STATO[voce.stato_rata]));
+        // La richiesta «Usa il credito» in verifica o rifiutata non è un bonifico (rilievo V1 della tappa 5): lo dice il server, con `richiesta_del_credito`.
+        const delCredito = voce.richiesta_del_credito === true && (voce.stato_rata === 'in_verifica' || voce.stato_rata === 'rifiutata');
+        const chiave = delCredito ? (voce.stato_rata === 'in_verifica' ? 'credito_in_verifica' : 'credito_rifiutato') : voce.stato_rata;
+        elenco.push(badge('stato', trans(`portale.agenda.stati_rata.${chiave}`), COLORE_DELLO_STATO[voce.stato_rata]));
     }
 
     return elenco;

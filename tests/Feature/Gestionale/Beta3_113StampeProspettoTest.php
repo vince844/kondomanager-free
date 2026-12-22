@@ -30,7 +30,8 @@ it('le righe dei condòmini hanno l\'unità e il ruolo, e le chiavi di prima ci 
     $righe = collect($p['condomini']['righe'])->keyBy('anagrafica_id');
 
     expect(array_keys($p))->toBe(['da', 'a', 'portato', 'da_guardare', 'voci', 'condomini', 'fornitori'])
-        ->and(array_keys($p['condomini']))->toBe(['totale', 'non_tornano', 'frase', 'righe'])
+        // Coda 1116: chi deve e chi è a credito, dopo le chiavi di prima.
+        ->and(array_keys($p['condomini']))->toBe(['totale', 'non_tornano', 'frase', 'righe', 'chi_deve', 'a_credito'])
         ->and($righe[$s['persone']['bianchi']->id])->toMatchArray(['immobile_id' => $s['immobili']['1']->id, 'ruolo' => 'proprietario', 'unita' => 'Int. 1', 'nome' => 'Bianchi'])
         ->and($righe[$s['persone']['rossi']->id])->toMatchArray(['immobile_id' => $s['immobili']['2']->id, 'ruolo' => 'proprietario'])
         ->and($righe[$s['persone']['rossi']->id])->toHaveKeys(['anagrafica_id', 'nome', 'unita', 'immobile_id', 'ruolo', 'approvato', 'portato', 'oggi', 'torna', 'causa']);

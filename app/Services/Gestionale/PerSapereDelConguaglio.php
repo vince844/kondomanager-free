@@ -48,7 +48,7 @@ final class PerSapereDelConguaglio
             return [];
         }
         $dopo = Esercizio::query()->where('condominio_id', $esercizio->condominio_id)->where('data_inizio', '>', $esercizio->data_fine)->orderBy('data_inizio')->first();
-        $anno = \App\Services\Gestionale\Esercizi\AperturaDellEsercizio::anno($esercizio);
+        $nel = \App\Services\Gestionale\Esercizi\AperturaDellEsercizio::detto($esercizio, 'nel');
         $euro = fn (int $c) => '€ '.number_format($c / 100, 2, ',', '.');
         $righe = [];
         foreach ($letto['gestioni'] as $gid => $g) {
@@ -58,8 +58,8 @@ final class PerSapereDelConguaglio
             }
             $inizio = Gestione::query()->whereKey((int) $gid)->value('data_inizio');
             $frase = $g['nome'].': lavori in corso'.($inizio === null ? '' : ' dal '.date('d/m/Y', strtotime((string) $inizio))).', spesi '.$euro((int) $i['spesi'])
-                .', chiesti '.$euro((int) $i['chiesti']).'. Se sono finiti nel '.$anno.', chiudili prima che l\'assemblea approvi il rendiconto: dopo, il conguaglio va '
-                .($dopo === null ? 'nell\'anno dopo.' : 'nel '.\App\Services\Gestionale\Esercizi\AperturaDellEsercizio::anno($dopo).'.');
+                .', chiesti '.$euro((int) $i['chiesti']).'. Se sono finiti '.$nel.', chiudili prima che l\'assemblea approvi il rendiconto: dopo, il conguaglio va '
+                .($dopo === null ? 'nell\'anno dopo.' : \App\Services\Gestionale\Esercizi\AperturaDellEsercizio::detto($dopo, 'nel').'.');
             $righe[] = self::riga('PL-'.$gid, 'Lavori in corso', $frase, 'chiudi-lavori', (string) $gid);
         }
 

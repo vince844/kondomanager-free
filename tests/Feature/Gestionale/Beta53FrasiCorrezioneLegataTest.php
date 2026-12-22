@@ -26,7 +26,7 @@ beforeEach(function () {
     sl53Amministratore($this);
 });
 
-const SL53C_RESTA = 'resta un saldo manuale di segno opposto, legato a quel passaggio dal Wallet.';
+const SL53C_RESTA = 'resta un saldo manuale di segno opposto in «Saldi iniziali», legato a quel passaggio.';
 
 it('le frasi del Wallet per le righe dell\'arretrato e del conguaglio con l\'arretrato dicono il saldo di segno opposto legato a quel passaggio', function () {
     expect(Saldo::FRASE_ARRETRATO)->toEndWith('se un piano l\'ha già assorbita, ' . SL53C_RESTA)
@@ -51,7 +51,7 @@ it('«Annulla il conguaglio» con la coppia in un piano che ha emesso: la correz
     $errore = sl53Errori(sl53AnnullaConguaglio($this, $s, $s['vendita']))['conguaglio'][0] ?? '';
 
     expect($errore)->toContain('Il piano «Conguaglio 2026» ha già quote a giornale')
-        ->and(str_contains($errore, 'e la correzione passa da un saldo manuale di segno opposto sulla stessa gestione, legato a quel passaggio dal Wallet: non occupa il posto di un riporto.'))->toBeTrue($errore)
+        ->and(str_contains($errore, 'e la correzione passa da un saldo manuale di segno opposto in «Saldi iniziali», sulla stessa gestione e legato a quel passaggio: non occupa il posto di un riporto.'))->toBeTrue($errore)
         ->and($s['vendita']->fresh()->conguaglioAnnullato())->toBeFalse();
 });
 
@@ -67,5 +67,5 @@ it('«Annulla il conguaglio» di una vendita le cui righe una successione dopo h
     $errore = sl53Errori(sl53AnnullaConguaglio($this, $s, $s['vendita']))['conguaglio'][0] ?? '';
 
     expect($errore)->toStartWith('Una riga di questo conguaglio è fra le cifre da cui è calcolato l\'arretrato di Elsa')
-        ->and($errore)->toEndWith('il conguaglio resta, e un accordo diverso fra le parti si scrive con un saldo manuale legato al passaggio di questo conguaglio, dal Wallet.');
+        ->and($errore)->toEndWith('il conguaglio resta, e un accordo diverso fra le parti si scrive in «Saldi iniziali», con un saldo manuale legato al passaggio di questo conguaglio.');
 });

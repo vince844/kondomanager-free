@@ -47,7 +47,7 @@ describe('PianoRateGuide — il debito ereditato e la voce a € 0', () => {
         expect(leggi('app/Services/Gestionale/BudgetMovementService.php')).toContain('spostato qui, si chiederebbe due volte. Sposta il budget su un\\\'altra voce');
     });
     test('743: i pregressi scritti dopo il piano, e con più debiti il compito che ricorda la parte', () => {
-        expect(guida).toContain('<li>Un pregresso scritto dopo il piano può renderlo più grande dello scoperto: il Wallet lo dice con i numeri, e il compito torna '
+        expect(guida).toContain('<li>Un pregresso scritto dopo il piano può renderlo più grande dello scoperto: la pagina «Saldi iniziali» lo dice con i numeri, e il compito torna '
             + 'aperto. Il piano non cambia da solo: decidi tu.</li>');
         expect(guida).toContain('<li>Con più debiti, se lo scoperto che resta lo ricorda il compito di un altro debito, il programma dice quale: prepara il piano da lì.</li>');
         expect(leggi('resources/js/components/guides/SaldiGuide.vue')).toContain('un pregresso scritto dopo può farlo chiedere due volte: il messaggio lo dice con '

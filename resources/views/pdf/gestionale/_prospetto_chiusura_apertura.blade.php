@@ -8,11 +8,17 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
   per uno (in ordine di unità, quando c'è una versione approvata) e i fornitori con un saldo aperto alla chiusura. Lo usano il riepilogo della chiusura e la
   stampa del prospetto da solo. Nessuna cifra si calcola qui, tranne i totali dei condòmini.
 
+  Coda 1116: la stampa da sola può mostrare una parte dei condòmini (`$soloRighe`: chi non torna, chi deve, chi è a credito); i totali, «Chi deve»,
+  «Chi è a credito», «Netto» e la frase finale restano di tutte le righe, e la frase sopra la tabella dice che cosa si vede. Il riepilogo della chiusura
+  non la passa, e resta intero. Chi deve e chi è a credito si contano con `ProspettoChiusuraApertura::verso()`, la regola del menu e della stampa filtrata.
+
   ⚠️ Blade: una direttiva attaccata a un carattere di parola NON viene compilata. Ogni `@if`/`@endif` qui ha uno spazio o un a-capo prima.
 --}}
 @php
     use App\Services\Gestionale\Esercizi\ApprovazioneDellEsercizio as A;
+    use App\Services\Gestionale\Esercizi\ProspettoChiusuraApertura as P;
     $pr = $prospetto;
+    $scelta = $soloRighe ?? P::TUTTI;
     $m = fn (?int $c) => $c === null ? '' : A::euroConMeno($c);
     $daQuando = \Carbon\CarbonImmutable::parse($pr['da']['al'])->format('d/m/Y');
     $aQuando = \Carbon\CarbonImmutable::parse($pr['a']['dal'])->format('d/m/Y');
@@ -31,7 +37,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
             foreach (['approvato', 'portato', 'oggi'] as $k) {
                 $tot[$k] += $segno * (int) $r[$k] > 0 ? (int) $r[$k] : 0;
             }
-            $tot['n'] += $segno * (int) ($senzaPortato || $r['portato'] === null ? $r['approvato'] : $r['portato']) > 0 ? 1 : 0;
+            $tot['n'] += P::verso($r, $senzaPortato) === ($segno > 0 ? P::DEVE : P::CREDITO) ? 1 : 0;
         }
 
         return $tot;
@@ -39,6 +45,9 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
     $deve = $somma(1);
     $credito = $somma(-1);
     $voci = $pr['voci'];
+    // Le righe che si vedono: tutte, o quelle scelte nella stampa da sola, nello stesso ordine di unità.
+    $fraseDelleRighe = $con === null ? null : P::fraseDelleRighe($con, $scelta);
+    $mostrate = $fraseDelleRighe === null ? $righe : P::righeScelte(['righe' => $righe, 'frase' => $con['frase']], $scelta);
 @endphp
 <table class="p">
     <thead>
@@ -66,12 +75,15 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
     @if($senzaPortato)
         <p class="eq">{{ $con['frase'] }}</p>
     @endif
+    @if($fraseDelleRighe !== null)
+        <p class="eq"><b>{{ $fraseDelleRighe }}</b></p>
+    @endif
     <table class="p">
         <thead>
             <tr><th style="width: 11%;">Unità</th><th style="width: 29%;">Condòmino</th><th style="width: 14%;">Ruolo</th><th class="n" style="width: 15%;">Approvata</th><th class="n" style="width: 15%;">Nel {{ $pr['a']['anno'] }}</th><th class="n" style="width: 16%;">Oggi</th></tr>
         </thead>
         <tbody>
-            @foreach($righe as $r)
+            @foreach($mostrate as $r)
                 <tr @if(! $r['torna']) style="background-color: #FBF4DC;" @endif>
                     <td>{{ $r['unita'] }}</td>
                     <td>{{ $r['nome'] }}@if(! $r['torna']) <b>non torna</b>@endif</td>

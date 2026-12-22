@@ -578,6 +578,28 @@ it('Rossi vende la nuda proprietà dentro la stagione e tiene l\'usufrutto, con 
     expect($totale('rossi'))->toBe(300000)->and($totale('verdi'))->toBe(0)->and($totale('bianchi'))->toBe(300000);
 });
 
+it('con il piano già emesso (Coda 1030) la voce resta sul «Proprietario» e il consuntivo segue il passaggio: con la riserva niente a Verdi, con l\'usufrutto costituito i suoi 74 giorni', function (string $tipo) {
+    $s = bscBase($this);
+    lcdEmetti($this, $s, [1, 2, 3, 4, 5, 6], '2026-10-10');
+    bscTermina($s, '2026');
+    $this->travelTo('2027-02-05 10:00:00');
+    $s['persone']['verdi'] = bstPersona($s['c'], 'verdi', $s['seq']);
+    $this->actingAs($this->user)->post(route('admin.gestionale.immobili.passaggi.store', [$s['c'], $s['immobili']['A']]), [
+        'riga_uscente_id' => $s['righe']['rossi'], 'anagrafica_entrante_id' => $s['persone']['verdi']->id, 'decorrenza' => '2027-02-01', 'quota' => 100, 'copia_autentica' => true,
+        'copia_autentica_il' => '2027-02-01', 'estremi_titolo' => 'atto notaio Bruni, rep. 9', 'pertinenze' => [], 'voci_da_tenere' => [],
+        'ordinaria_dopo_atto' => \App\Models\Gestionale\Subentro::ORDINARIA_ALL_USUFRUTTUARIO, 'ho_letto' => true, 'nota_cancello' => 'Atto letto, il pannello pure',
+    ] + ($tipo === 'riserva' ? ['tipo' => 'vendita', 'sottotipo' => 'riserva_usufrutto', 'tipologia' => 'nuda_proprietario'] : ['tipo' => 'usufrutto', 'sottotipo' => 'costituzione', 'tipologia' => 'usufruttuario']))
+        ->assertSessionHasNoErrors()->assertRedirect();
+    expect(DB::table('conto_tabella_ripartizioni')->where('conto_tabella_millesimale_id', $s['ctm'])->pluck('soggetto')->all())->toBe(['proprietario']);
+
+    $this->travelTo('2027-05-10 10:00:00');
+    $letto = (new ConsuntivoPerPersona())->perEsercizio($s['e27']->fresh());
+    // La stagione è di 183 giorni, 74 dal 1° febbraio: 3.000,00 × 74/183 = 1.213,11. Le rate dell'interno A sono € 3.000,00, quanto le spese: nessun conguaglio.
+    $verdi = $tipo === 'riserva' ? 0 : 121311;
+    expect(bstRiga($letto, $s, 'verdi'))->toMatchArray(['a' => $verdi, 'coppie' => $verdi, 'conguaglio' => 0])
+        ->and(bstRiga($letto, $s, 'rossi'))->toMatchArray(['a' => 300000 - $verdi, 'conguaglio' => 0]);
+})->with(['riserva', 'costituzione']);
+
 it('M4 — una spesa personale di Rossi di € 100,00 nel 2026 e la vendita a Verdi dal 01/01/2027: 2026 € 100,00 a Rossi, 2027 nessuna in più; la somma dei due anni è € 100,00', function () {
     $s = bscBase($this);
     bstSpesaPersonale($s, $s['e26'], 10000, '2026-11-10');

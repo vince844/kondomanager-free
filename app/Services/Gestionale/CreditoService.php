@@ -28,7 +28,7 @@ class CreditoService
      */
     private array $memoRataZero = [];
 
-    /** Memoria della richiesta per `creditoGiaDichiarato()`: «piano:anagrafica» => le segnalazioni con il credito. @var array<string,array{aperte: array<int,array{chiesto:int, dal:?string}>, rate: list<int>}> */
+    /** Memoria della richiesta per `creditoGiaDichiarato()` («piano:anagrafica») e `creditoGiaDichiaratoNellaGestione()` («g» gestione «:anagrafica») => le segnalazioni con il credito. @var array<string,array{aperte: array<int,array{chiesto:int, dal:?string}>, rate: list<int>}> */
     private array $memoDichiarato = [];
 
     /** Memoria della richiesta per `creditoUsatoAltrove()`. @var array<string,int> */
@@ -39,9 +39,10 @@ class CreditoService
      * raggruppato per gestione. Copre entrambe le forme di credito: saldo
      * iniziale a importo negativo e quote strapagate.
      *
+     * @param  array<int, true>  $rateNascoste  {@see nettoDellaPersona()}
      * @return array{totale_cents:int, totale_formatted:string, per_gestione:array<int,array{gestione_id:int|null,gestione_nome:string,importo_cents:int,importo_formatted:string}>}
      */
-    public function perAnagrafica(int $condominioId, int $anagraficaId): array
+    public function perAnagrafica(int $condominioId, int $anagraficaId, array $rateNascoste = []): array
     {
         $quote = $this->queryCreditoBase($condominioId)
             ->where('anagrafica_id', $anagraficaId)
@@ -72,7 +73,7 @@ class CreditoService
             'per_gestione'     => $perGestione,
             'compensabile'     => $this->compensabile(
                 $quote,
-                $this->debitiAperti($condominioId, [$anagraficaId])->get($anagraficaId, collect()),
+                $this->debitiDellaPersona($condominioId, $anagraficaId, $rateNascoste),
                 $totaleCents,
             ),
         ];
@@ -94,15 +95,21 @@ class CreditoService
      * debito quello che resta del riporto; il resto del suo credito resta nel lordo. La rata 0 conta intera anche in bozza: porta il pregresso
      * degli esercizi passati, debito o credito che c'è già.
      *
+     * Con `$rateNascoste` è il netto che legge il condòmino: una rata emessa «senza avvisi» non si vede nel portale finché lo studio non la pubblica (Coda
+     * 1218, decisione 1665), e conta come se non fosse ancora emessa. Sala ha tre rate nascoste da € 427,25: per lo studio deve € 1.281,75, nel portale
+     * niente. Il debito degli anni prima che una rata nascosta porta con sé resta, perché il condòmino lo vedeva già.
+     *
+     * @param  array<int, true>  $rateNascoste  le rate emesse che il condòmino non vede, per `rate.id`; vuoto per lo studio
      * @return array<string,mixed> le chiavi di `perAnagrafica()`, più `lordo_cents`, `netto_cents` (il credito netto, mai negativo),
      *                             `da_versare_cents` (il debito netto, mai negativo), in centesimi, e `netto_per_gestione` (una riga per gestione
-     *                             con `credito_cents`, `da_versare_cents` e la `frase`), e `conguaglio_cents`, la parte che viene dal conguaglio
-     *                             dei passaggi non ancora assorbito (con il segno dei saldi); `parti_per_gestione` (il credito, il debito e la
-     *                             parte del debito su rate non emesse, prima del netto) e `conguaglio_righe` (le righe di quel conguaglio)
+     *                             con `credito_cents`, `da_versare_cents` e la `frase`), e `conguaglio_cents`, la parte che viene dai saldi non
+     *                             ancora in un piano rate (con il segno dei saldi), dei passaggi, del riporto di «Approva il …» o scritti a mano;
+     *                             `parti_per_gestione` (il credito, il debito e la parte del debito su rate non emesse, prima del netto) e
+     *                             `conguaglio_righe` (le righe di quei saldi)
      */
-    public function nettoDellaPersona(int $condominioId, int $anagraficaId): array
+    public function nettoDellaPersona(int $condominioId, int $anagraficaId, array $rateNascoste = []): array
     {
-        $credito = $this->perAnagrafica($condominioId, $anagraficaId);
+        $credito = $this->perAnagrafica($condominioId, $anagraficaId, $rateNascoste);
 
         // Il netto per gestione: il credito di una gestione copre da sé solo le rate della sua (decide l'amministratore se usarlo su un'altra),
         // quindi il credito dell'ordinaria non toglie dal debito dei lavori. La chiave 0 raccoglie una quota di un piano senza gestione.
@@ -110,13 +117,14 @@ class CreditoService
         $quoteACredito = $this->queryCreditoBase($condominioId)
             ->where('anagrafica_id', $anagraficaId)
             ->whereHas('rata', fn ($r) => $r->where(fn ($w) => $w->where('stato', '!=', 'bozza')->orWhere('numero_rata', 0)))
-            ->get();
+            ->get()
+            ->reject(fn (RataQuote $q) => isset($rateNascoste[(int) $q->rata_id]) && (int) $q->rata->numero_rata !== 0);
         foreach ($quoteACredito as $q) {
             $id = (int) ($q->rata->pianoRate->gestione_id ?? 0);
             $gestioni[$id] ??= ['nome' => $q->rata->pianoRate->gestione->nome ?? null, 'credito' => 0, 'debito' => 0];
             $gestioni[$id]['credito'] += (int) $q->credito_disponibile;
         }
-        $debiti = $this->debitiAperti($condominioId, [$anagraficaId])->get($anagraficaId, collect())
+        $debiti = $this->debitiDellaPersona($condominioId, $anagraficaId, $rateNascoste)
             ->filter(fn (array $d) => $d['emessa'] || (int) $d['numero_rata'] === 0);
         // Il debito su rate non ancora emesse (la rata 0 in bozza qui, il riporto delle altre rate in bozza sotto): il portale lo mostra a parte.
         $nonEmesso = [];
@@ -137,10 +145,13 @@ class CreditoService
         $contoPassate = ContoContabile::where('condominio_id', $condominioId)->where('ruolo', 'passate_gestioni')->whereNull('deleted_at')->value('id');
         $contoPassate = $contoPassate === null ? null : (int) $contoPassate;
         $quoteInBozza = RataQuote::whereHas('rata.pianoRate', fn ($p) => $p->where('condominio_id', $condominioId))
-            ->whereHas('rata', fn ($r) => $r->where('stato', 'bozza')->where('numero_rata', '!=', 0))
+            ->whereHas('rata', fn ($r) => $r->where('numero_rata', '!=', 0)
+                ->where(fn ($w) => $w->where('stato', 'bozza')->orWhereIn('rate.id', array_keys($rateNascoste))))
             ->where('anagrafica_id', $anagraficaId)
             ->with(['rata.pianoRate.gestione:id,nome'])
-            ->get();
+            ->get()
+            // Una quota nascosta si legge come il giorno prima dell'emissione: senza la sua scrittura (solo in memoria, non si salva).
+            ->each(fn (RataQuote $q) => isset($rateNascoste[(int) $q->rata_id]) ? $q->setAttribute('scrittura_contabile_id', null) : null);
         $riportoInBozza = [];
         $totaleScontato = 0;
         foreach ($quoteInBozza as $q) {
@@ -169,18 +180,46 @@ class CreditoService
             $gestioni[$id]['debito'] += max(0, $r['debito'] - $r['scontato']);
             $nonEmesso[$id] = ($nonEmesso[$id] ?? 0) + max(0, $r['debito'] - $r['scontato']);
         }
-        // Il conguaglio di un passaggio di proprietà che nessun piano ha ancora assorbito: sta nei saldi della gestione, e il saldo dell'estratto
-        // lo conta già. Senza, la scheda diceva «€ 60,00 da versare» a chi, con il conguaglio, è a credito. Le righe della coppia del passaggio
-        // (`subentro_id`) e quelle legate a un passaggio (`passaggio_id`), con il loro segno: positivo è un debito, negativo un credito. Tutte,
-        // anche quelle dell'arretrato di una successione: pareggiano la quota che il piano calcola ancora per il defunto, come nel saldo.
+        // I saldi che nessun piano rate ha ancora preso ({@see saldiNonInUnPiano()}): il conguaglio di un passaggio di proprietà, il riporto di «Approva il …» e
+        // i saldi scritti a mano (Coda 903, decisione 1662). Stanno nei saldi della gestione, e il saldo dell'estratto li conta già. Senza, la scheda diceva
+        // «€ 60,00 da versare» a chi, con il conguaglio, è a credito, e «€ 255,62» a Conti, che con i € 308,40 riportati dal 2026 ne deve € 564,02. Con il
+        // loro segno: positivo è un debito, negativo un credito. Dei passaggi tutte le righe, anche quelle dell'arretrato di una successione: pareggiano la
+        // quota che il piano calcola ancora per il defunto, come nel saldo.
         $conguaglio = 0;
-        $saldiDelPassaggio = $this->saldiDelPassaggio($condominioId, $anagraficaId);
-        foreach ($saldiDelPassaggio as $saldo) {
+        $nettoDeiSaldi = [];
+        $saldiLiberi = $this->saldiNonInUnPiano($condominioId, $anagraficaId);
+        foreach ($saldiLiberi as $saldo) {
             $id = (int) ($saldo->gestione_id ?? 0);
             $gestioni[$id] ??= ['nome' => $saldo->gestione?->nome, 'credito' => 0, 'debito' => 0];
             $importo = (int) $saldo->saldo_iniziale;
             $gestioni[$id][$importo > 0 ? 'debito' : 'credito'] += abs($importo);
+            $nettoDeiSaldi[$id] = ($nettoDeiSaldi[$id] ?? 0) + $importo;
             $conguaglio += $importo;
+        }
+        // Nel portale, la parte del conguaglio a credito che paga le rate che la persona non vede ancora: non è un credito suo.
+        $sulleNascoste = $this->conguaglioSulleNascoste($condominioId, $anagraficaId, $rateNascoste);
+        foreach ($sulleNascoste as $x) {
+            $gestioni[$x['gestione_id']]['credito'] -= $x['importo'];
+        }
+        // L'acconto già versato nella gestione copre il debito che nessuna rata emessa chiede ancora, i saldi e il riporto su una rata in bozza: si scala dalle
+        // rate quando si emettono, e intanto la persona non deve sentirsi chiedere due volte la stessa cifra. È la regola dei solleciti (decisione 1311,
+        // `ElencoRateScadute::nonEmesse()`), senza la parte versata «per l'esercizio dopo» (1352 (2)) e mai oltre quel debito. Il caso: Conti deve € 308,40
+        // riportati dal 2026 e ne ha versati € 100,00 prima che ci sia un piano: da versare € 208,40.
+        $copertoDagliAcconti = [];
+        $nonInRata = array_filter(array_unique([...array_keys($nettoDeiSaldi), ...array_keys($nonEmesso)]),
+            fn (int $id) => max(0, $nettoDeiSaldi[$id] ?? 0) + ($nonEmesso[$id] ?? 0) > 0);
+        if ($nonInRata !== []) {
+            $acconti = app(AccontiDellePersone::class)->saldi($condominioId, [$anagraficaId])[$anagraficaId] ?? [];
+            foreach ($nonInRata as $id) {
+                $utile = (int) ($acconti[$id]['utile'] ?? 0);
+                $suiSaldi = min($utile, max(0, $nettoDeiSaldi[$id] ?? 0));
+                $sulleBozze = min($utile - $suiSaldi, $nonEmesso[$id] ?? 0);
+                if ($suiSaldi + $sulleBozze > 0) {
+                    $gestioni[$id]['debito'] -= $suiSaldi + $sulleBozze;
+                    $nonEmesso[$id] = ($nonEmesso[$id] ?? 0) - $sulleBozze;
+                    $copertoDagliAcconti[$id] = $suiSaldi;
+                }
+            }
         }
 
         $perGestione = [];
@@ -214,26 +253,34 @@ class CreditoService
             'netto_cents'        => (int) array_sum(array_column($perGestione, 'credito_cents')),
             'da_versare_cents'   => (int) array_sum(array_column($perGestione, 'da_versare_cents')),
             'netto_per_gestione' => $perGestione,
-            // Quanto del netto viene dal conguaglio dei passaggi, con il segno dei saldi (negativo: a credito della persona).
+            // Quanto del netto viene dai saldi non ancora in un piano rate, con il segno dei saldi (negativo: a credito della persona), da dove viene, e se
+            // sono tutti conguagli di passaggi: le parole della scheda e della stampa cambiano.
             'conguaglio_cents'   => $conguaglio,
-            'conguaglio_origine' => $conguaglio === 0 ? null : $this->origineDelConguaglio($saldiDelPassaggio),
+            // Quanto di quel conguaglio paga le rate che la persona non vede ancora, già tolto dal netto (solo nel portale).
+            'conguaglio_sulle_nascoste_cents' => (int) array_sum(array_column($sulleNascoste, 'importo')),
+            'conguaglio_origine' => $conguaglio === 0 ? null : $this->origineDeiSaldi($saldiLiberi),
+            'conguaglio_dei_passaggi' => $saldiLiberi->every(fn (\App\Models\Saldo $s) => self::diUnPassaggio($s)),
             // Le parti del netto, gestione per gestione e prima di nettarle (anche quelle che si pareggiano): il credito, il debito e, del debito, la
             // parte su rate non ancora emesse. «La mia posizione» del portale le mette accanto alle sue righe (1.13.0-beta.5): da pagare meno credito
             // fa il netto di qui. La chiave 0 è la quota di un piano senza gestione.
             'parti_per_gestione' => $parti,
-            // Le righe del conguaglio non ancora assorbito, una per riga dei saldi, con il segno dei saldi: la gestione, l'unità e il passaggio.
-            'conguaglio_righe'   => $saldiDelPassaggio->map(fn (\App\Models\Saldo $s) => [
+            // Le righe dei saldi non ancora in un piano rate, una per saldo, con il segno dei saldi: la gestione, l'unità e l'origine (il passaggio, l'esercizio
+            // approvato da cui vengono, o nessuno dei due se sono scritte a mano).
+            'conguaglio_righe'   => $saldiLiberi->map(fn (\App\Models\Saldo $s) => [
                 'gestione_id' => $s->gestione_id === null ? null : (int) $s->gestione_id,
                 'immobile_id' => $s->immobile_id === null ? null : (int) $s->immobile_id,
-                'passaggio_id' => (int) ($s->subentro_id ?? $s->passaggio_id),
+                'passaggio_id' => self::diUnPassaggio($s) ? (int) ($s->subentro_id ?? $s->passaggio_id) : null,
+                'dal_esercizio_id' => self::diUnPassaggio($s) || $s->chiusura_id === null || $s->esercizio_origine_id === null ? null : (int) $s->esercizio_origine_id,
                 'importo' => (int) $s->saldo_iniziale,
             ])->values()->all(),
+            // Quanto di quei saldi, gestione per gestione, copre l'acconto già versato: il portale lo scrive come versato sulla riga.
+            'saldi_coperti_dagli_acconti' => array_filter($copertoDagliAcconti),
         ];
     }
 
     /**
      * Quanto si può rimborsare al più, gestione per gestione: il credito netto della persona in quella gestione ({@see nettoDellaPersona()}), cioè il
-     * credito delle quote meno quello che ha ancora da versare lì, rate non pagate o conguaglio di un passaggio. Il credito di una quota che il debito
+     * credito delle quote meno quello che ha ancora da versare lì, rate non pagate o saldi non ancora in un piano rate. Il credito di una quota che il debito
      * della stessa gestione copre non esce dalla cassa. Una gestione che non c'è nell'elenco vale zero; la chiave 0 è la quota di un piano senza gestione.
      *
      * @return array<int,int>  [gestione_id => centesimi]
@@ -259,13 +306,139 @@ class CreditoService
             ->keys()->map(fn ($id) => (int) $id)->values()->all();
     }
 
+    /**
+     * Che cosa la persona ha ancora da versare nelle gestioni date, oltre alle rate, per le frasi del rimborso: «conguaglio di un passaggio» e «un saldo non
+     * ancora in un piano rate», ognuna solo dove c'è davvero.
+     *
+     * @param  list<int>  $gestioni  la chiave 0 è un saldo senza gestione
+     * @return list<string>
+     */
+    public function dovutoOltreLeRate(int $condominioId, int $anagraficaId, array $gestioni): array
+    {
+        $altri = $this->saldiNonInUnPiano($condominioId, $anagraficaId)->reject(fn (\App\Models\Saldo $s) => self::diUnPassaggio($s))
+            ->groupBy(fn (\App\Models\Saldo $s) => (int) ($s->gestione_id ?? 0))->filter(fn (Collection $righe) => (int) $righe->sum('saldo_iniziale') > 0)->keys()->all();
+
+        return array_values(array_filter([
+            array_intersect($gestioni, $this->gestioniConConguaglioDaVersare($condominioId, $anagraficaId)) !== [] ? 'conguaglio di un passaggio' : null,
+            array_intersect($gestioni, $altri) !== [] ? 'un saldo non ancora in un piano rate' : null,
+        ]));
+    }
+
+    /**
+     * I saldi non ancora in un piano rate che stanno in un esercizio diverso da quello dato, sommati con il loro segno: la scheda del credito li conta, il
+     * saldo di quell'esercizio no (decisione 1222 (1) per il conguaglio dei passaggi, Coda 903 per gli altri).
+     */
+    public function saldiFuoriDallEsercizio(int $condominioId, int $anagraficaId, int $esercizioId): int
+    {
+        return (int) $this->saldiNonInUnPiano($condominioId, $anagraficaId)
+            ->filter(fn (\App\Models\Saldo $s) => $s->esercizio_id !== null && (int) $s->esercizio_id !== $esercizioId)->sum('saldo_iniziale');
+    }
+
     /** Le righe dei passaggi di proprietà che nessun piano ha ancora assorbito: la coppia (`subentro_id`) e quelle legate a un passaggio (`passaggio_id`). */
     private function saldiDelPassaggio(int $condominioId, int $anagraficaId): Collection
     {
+        return $this->righeLibere($condominioId, $anagraficaId)->filter(fn (\App\Models\Saldo $s) => self::diUnPassaggio($s))->values();
+    }
+
+    /**
+     * Tutti i saldi della persona che nessun piano rate ha ancora preso, di ogni esercizio, come li conta il nuovo piano rate: il conguaglio dei passaggi, il
+     * riporto di «Approva il …» e i saldi scritti in «Saldi iniziali» (Coda 903, decisione 1662). Senza i debiti verso i fornitori, e senza i saldi dell'unità
+     * che non hanno una persona: di chi sono lo dice il piano quando li divide. I saldi della 1.7.x e della 1.8.x, che un piano ha preso senza scriverlo, si
+     * riconoscono come nel saldo dell'estratto conto ({@see EstrattoContoDellaPersona::saldiLiberi()}).
+     *
+     * @return Collection<int, \App\Models\Saldo>
+     */
+    private function saldiNonInUnPiano(int $condominioId, int $anagraficaId): Collection
+    {
+        $righe = $this->righeLibere($condominioId, $anagraficaId);
+        $altri = $righe->filter(fn (\App\Models\Saldo $s) => ! self::diUnPassaggio($s) && $s->fornitore_id === null && (int) $s->saldo_iniziale !== 0);
+        if ($altri->isEmpty()) {
+            return $righe->filter(fn (\App\Models\Saldo $s) => self::diUnPassaggio($s))->values();
+        }
+        $condominio = \App\Models\Condominio::find($condominioId);
+        $persona = \App\Models\Anagrafica::find($anagraficaId);
+        $liberi = [];
+        foreach (\App\Models\Esercizio::whereIn('id', $altri->pluck('esercizio_id')->unique()->all())->get() as $esercizio) {
+            $liberi += array_fill_keys(app(EstrattoContoDellaPersona::class)->saldiLiberi($condominio, $esercizio, $persona)->pluck('id')->all(), true);
+        }
+
+        return $righe->filter(fn (\App\Models\Saldo $s) => self::diUnPassaggio($s) || ($altri->contains('id', $s->id) && isset($liberi[$s->id])))->values();
+    }
+
+    /**
+     * Quanto del conguaglio a credito di un passaggio paga le rate emesse «senza avvisi» che la persona non vede ancora nel portale. Il caso: Sarti ha pagato le
+     * rate 1 e 2 del 2026, la 3 e la 4 (€ 337,64) sono emesse e non pubblicate, e vende dal 10/05. Il conguaglio a suo credito, € 436,63, comprende i mesi delle
+     * rate 3 e 4: senza toglierle il portale diceva € 436,63 di credito, e dopo «Pubblica nascoste» € 98,99. Adesso € 98,99 subito, come lo studio.
+     *
+     * Una riga per gestione, unità ed esercizio del conguaglio: l'estratto del condòmino toglie le sole righe del suo esercizio dal saldo iniziale.
+     *
+     * @param  array<int, true>  $rateNascoste
+     * @return list<array{gestione_id: int, esercizio_id: ?int, importo: int}>
+     */
+    public function conguaglioSulleNascoste(int $condominioId, int $anagraficaId, array $rateNascoste): array
+    {
+        if ($rateNascoste === []) {
+            return [];
+        }
+        $crediti = $this->righeLibere($condominioId, $anagraficaId)->filter(fn (\App\Models\Saldo $s) => self::diUnPassaggio($s))
+            ->groupBy(fn (\App\Models\Saldo $s) => (int) $s->gestione_id . '|' . (int) $s->immobile_id . '|' . (int) $s->esercizio_id)
+            ->map(fn (Collection $righe) => -(int) $righe->sum('saldo_iniziale'))->filter(fn (int $c) => $c > 0);
+        if ($crediti->isEmpty()) {
+            return [];
+        }
+        // Ciò che resta di ogni rata nascosta, senza il debito degli anni prima, che la persona vede già.
+        $restano = [];
+        foreach (RataQuote::whereIn('rata_id', array_keys($rateNascoste))->where('anagrafica_id', $anagraficaId)->where('importo', '>', 0)->with('rata.pianoRate')->get() as $q) {
+            $k = (int) ($q->rata?->pianoRate?->gestione_id ?? 0) . '|' . (int) $q->immobile_id;
+            $debitoDiPrima = max(0, $q->componenti()['riporto'] - (int) $q->importo_pagato);
+            $restano[$k] = ($restano[$k] ?? 0) + max(0, (int) $q->importo - (int) $q->importo_pagato - $debitoDiPrima);
+        }
+        $esito = [];
+        foreach ($crediti as $chiave => $credito) {
+            [$gestione, $unita, $esercizio] = array_map('intval', explode('|', (string) $chiave));
+            $parte = min($credito, $restano[$gestione . '|' . $unita] ?? 0);
+            if ($parte > 0) {
+                $restano[$gestione . '|' . $unita] -= $parte;
+                $esito[] = ['gestione_id' => $gestione, 'esercizio_id' => $esercizio === 0 ? null : $esercizio, 'importo' => $parte];
+            }
+        }
+
+        return $esito;
+    }
+
+    /** I saldi della persona con `is_applicato` falso, nell'ordine in cui sono nati. */
+    private function righeLibere(int $condominioId, int $anagraficaId): Collection
+    {
         return \App\Models\Saldo::where('condominio_id', $condominioId)->where('anagrafica_id', $anagraficaId)->where('is_applicato', false)
-            ->where(fn ($q) => $q->whereNotNull('subentro_id')->orWhereNotNull('passaggio_id'))
-            ->with('gestione:id,nome')
-            ->get(['id', 'gestione_id', 'immobile_id', 'saldo_iniziale', 'subentro_id', 'passaggio_id', 'esercizio_id']);
+            ->with('gestione:id,nome')->orderBy('id')
+            ->get(['id', 'gestione_id', 'immobile_id', 'saldo_iniziale', 'subentro_id', 'passaggio_id', 'esercizio_id', 'fornitore_id', 'chiusura_id', 'esercizio_origine_id']);
+    }
+
+    private static function diUnPassaggio(\App\Models\Saldo $s): bool
+    {
+        return $s->subentro_id !== null || $s->passaggio_id !== null;
+    }
+
+    /**
+     * Da dove vengono i saldi non ancora in un piano rate, per la scheda dell'estratto conto: il conguaglio dei passaggi ({@see origineDelConguaglio()}), «Saldo
+     * del 2026» per il riporto di «Approva il 2026», «Saldo iniziale del 2027» per quelli scritti a mano; di più provenienze, quanti sono.
+     *
+     * @return array{frase: string, nei_saldi: ?string}
+     */
+    private function origineDeiSaldi(Collection $saldi): array
+    {
+        $altri = $saldi->reject(fn (\App\Models\Saldo $s) => self::diUnPassaggio($s))->values();
+        if ($altri->isEmpty()) {
+            return $this->origineDelConguaglio($saldi);
+        }
+        $esercizi = \App\Models\Esercizio::whereIn('id', $saldi->pluck('esercizio_id')->merge($altri->pluck('esercizio_origine_id'))->filter()->unique()->all())->get()->keyBy('id');
+        $dove = $saldi->pluck('esercizio_id')->filter()->unique();
+        $detto = fn (?int $id) => $id === null || ! isset($esercizi[$id]) ? null : \App\Services\Gestionale\Esercizi\AperturaDellEsercizio::detto($esercizi[$id], 'del');
+        $frasi = $altri->map(fn (\App\Models\Saldo $s) => $s->chiusura_id !== null && $s->esercizio_origine_id !== null
+            ? 'Saldo ' . $detto((int) $s->esercizio_origine_id) : 'Saldo iniziale ' . $detto((int) $s->esercizio_id))->unique()->values();
+
+        return ['frase' => $frasi->count() === 1 && $altri->count() === $saldi->count() ? (string) $frasi->first() : $saldi->count() . ' saldi non ancora in un piano rate',
+            'nei_saldi' => $dove->count() === 1 ? $detto((int) $dove->first()) : null];
     }
 
     /**
@@ -360,7 +533,31 @@ class CreditoService
      */
     public function creditoGiaDichiarato(int $pianoRateId, int $anagraficaId, ?int $tranneEvento = null, bool $conBlocco = false): int
     {
-        $chiave = "{$pianoRateId}:{$anagraficaId}";
+        return $this->dichiaratoSuiPiani([$pianoRateId], "{$pianoRateId}:{$anagraficaId}", $anagraficaId, $tranneEvento, $conBlocco);
+    }
+
+    /**
+     * Come {@see creditoGiaDichiarato()}, ma per tutta una gestione (1.13.0-beta.6, cifra unica, decisione 1611 (2)): le richieste di credito ancora in
+     * verifica sui promemoria di tutti i piani della gestione, e il credito usato dopo la richiesta senza toccare le rate segnalate letto sulle Rate 0 di
+     * tutti quei piani. La cifra unica toglie il credito gestione per gestione, e la richiesta della rata A1 degli addebiti usa il credito della Rata 0
+     * del preventivo: contato piano per piano, l'incasso di quella richiesta sembrava credito usato altrove, e liberava la richiesta ancora aperta sulla
+     * rata 1 del preventivo, che si offriva di nuovo.
+     */
+    public function creditoGiaDichiaratoNellaGestione(int $gestioneId, int $anagraficaId, ?int $tranneEvento = null, bool $conBlocco = false): int
+    {
+        $piani = \App\Models\Gestionale\PianoRate::query()->where('gestione_id', $gestioneId)->pluck('id')->map(fn ($id) => (int) $id)->all();
+
+        return $piani === [] ? 0 : $this->dichiaratoSuiPiani($piani, "g{$gestioneId}:{$anagraficaId}", $anagraficaId, $tranneEvento, $conBlocco);
+    }
+
+    /**
+     * Il credito già chiesto e ancora in verifica sui promemoria dei piani dati ({@see creditoGiaDichiarato()}), con la memoria della richiesta sotto
+     * `$chiave`.
+     *
+     * @param  list<int>  $pianoRateIds
+     */
+    private function dichiaratoSuiPiani(array $pianoRateIds, string $chiave, int $anagraficaId, ?int $tranneEvento, bool $conBlocco): int
+    {
         $letto = $conBlocco ? null : ($this->memoDichiarato[$chiave] ?? null);
 
         if ($letto === null) {
@@ -371,7 +568,7 @@ class CreditoService
                 ->when($conBlocco, fn ($q) => $q->lockForUpdate())
                 ->get(['id', 'meta'])
                 ->filter(fn (Evento $e) => ($e->meta['type'] ?? null) === EventoTipo::SCADENZA_RATA_CONDOMINO->value
-                    && isset($e->meta['credito_richiesto']) && (int) ($e->meta['context']['piano_rate_id'] ?? 0) === $pianoRateId);
+                    && isset($e->meta['credito_richiesto']) && in_array((int) ($e->meta['context']['piano_rate_id'] ?? 0), $pianoRateIds, true));
             $letto = [
                 'aperte' => $conCredito->filter(fn (Evento $e) => ($e->meta['status'] ?? null) === 'reported' && ! empty($e->meta['intent_usa_credito'])
                         && ($e->meta['is_emitted'] ?? null) !== false)
@@ -396,7 +593,7 @@ class CreditoService
         $memo = "{$chiave}:{$dal}";
         $altrove = $conBlocco ? null : ($this->memoUsatoAltrove[$memo] ?? null);
         if ($altrove === null) {
-            $altrove = $this->creditoUsatoAltrove($pianoRateId, $anagraficaId, $dal, $letto['rate']);
+            $altrove = $this->creditoUsatoAltrove($pianoRateIds, $anagraficaId, $dal, $letto['rate']);
             if (! $conBlocco) {
                 $this->memoUsatoAltrove[$memo] = $altrove;
             }
@@ -409,16 +606,17 @@ class CreditoService
      * Il credito uscito dalla Rata 0 della persona con le scritture di `$dal` in poi ancora registrate (una stornata non conta), meno quello arrivato sulle rate
      * con una richiesta di credito: ciò che resta è stato usato su altre rate, o restituito.
      *
+     * @param list<int> $pianoRateIds
      * @param list<int> $rateSegnalate
      */
-    private function creditoUsatoAltrove(int $pianoRateId, int $anagraficaId, string $dal, array $rateSegnalate): int
+    private function creditoUsatoAltrove(array $pianoRateIds, int $anagraficaId, string $dal, array $rateSegnalate): int
     {
         return (int) DB::table('quota_scrittura as qs')
             ->join('scritture_contabili as s', 's.id', '=', 'qs.scrittura_contabile_id')
             ->join('rate_quote as q', 'q.id', '=', 'qs.rate_quota_id')
             ->join('rate as r', 'r.id', '=', 'q.rata_id')
             ->where('q.anagrafica_id', $anagraficaId)
-            ->where('r.piano_rate_id', $pianoRateId)
+            ->whereIn('r.piano_rate_id', $pianoRateIds)
             ->where('s.stato', 'registrata')
             ->where('s.created_at', '>=', $dal)
             ->get(['s.id as scrittura', 'r.id as rata', 'r.numero_rata', 'qs.importo_pagato'])
@@ -753,6 +951,18 @@ class CreditoService
                 ->sortBy('data_scadenza')
                 ->values()
             );
+    }
+
+    /**
+     * I debiti aperti di una persona; quelli su una rata che il condòmino non vede ({@see nettoDellaPersona()}) come su una rata non ancora emessa.
+     *
+     * @param  array<int, true>  $rateNascoste
+     * @return Collection<int, array<string, mixed>>
+     */
+    private function debitiDellaPersona(int $condominioId, int $anagraficaId, array $rateNascoste): Collection
+    {
+        return $this->debitiAperti($condominioId, [$anagraficaId])->get($anagraficaId, collect())
+            ->map(fn (array $d) => ['emessa' => $d['emessa'] && ! isset($rateNascoste[$d['rata_id']])] + $d);
     }
 
     /**

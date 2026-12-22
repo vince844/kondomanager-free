@@ -3,6 +3,7 @@
 // Copyright (C) Vincenzo Vecchio — KondoManager, https://github.com/vince844/kondomanager-free
 // Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 
+use App\Models\Gestionale\FatturaPassiva;
 use App\Services\Gestionale\FatturaPassivaService;
 use Illuminate\Support\Facades\DB;
 
@@ -63,7 +64,8 @@ function corpoConCausale(array $ctx, string $numero, string $causale): array
 it('una causale di riga da 1001 caratteri è rifiutata con una frase, nella registrazione e nella modifica; da 1000 passa', function () {
     $ctx = setupEcosistemaLifecycle();
     [$condominio] = $ctx;
-    $frase = 'La causale della riga può avere al massimo 1.000 caratteri.';
+    // Dalla 1.13.0-beta.6 (Coda 1111) la frase dice anche quanti caratteri ha la riga, come quella sotto il campo.
+    $frase = 'La causale della riga può avere al massimo 1.000 caratteri: questa ne ha 1.001.';
 
     $this->actingAs($this->user)
         ->post(route('admin.gestionale.fatture.store', $condominio), corpoConCausale($ctx, 'FT-1093-1', str_repeat('è', 1001)))
@@ -116,7 +118,7 @@ it('la causale della registrazione resta nei 255 caratteri con un numero da 50 e
         ->and($modifica)->toEndWith('è [modifica]');
 });
 
-it('lo storno di una fattura con una riga da 1000 caratteri non passa i 1000: la riga della nota di credito perde la fine', function () {
+it('lo storno di una fattura con una riga da 1000 caratteri non passa i 1000: la riga della nota di credito si accorcia e finisce con «…» (Coda 1111)', function () {
     // Il rilievo dello scettico: lo storno non passa dalla convalida e mette «[STORNO] » davanti, 9 caratteri; senza il taglio la riga ne avrebbe 1009.
     $ctx = setupEcosistemaLifecycle();
     [$condominio] = $ctx;
@@ -131,7 +133,7 @@ it('lo storno di una fattura con una riga da 1000 caratteri non passa i 1000: la
     $riga = (string) DB::table('righe_fattura')->where('fattura_passiva_id', $nota->id)->value('descrizione');
 
     expect(mb_strlen($riga))->toBe(1000)
-        ->and($riga)->toBe(mb_substr('[STORNO] ' . $causale, 0, 1000));
+        ->and($riga)->toBe(mb_substr('[STORNO] ' . $causale, 0, 999) . '…');
 });
 
 it('la modifica di una fattura scrive «… [modifica]» nei 255 caratteri, con un numero da 50 e una ragione sociale lunga', function () {
@@ -164,4 +166,63 @@ it('la causale proposta per la spesa di una sola unità resta nei 245 caratteri 
         ->and($lunga)->toStartWith('Spesa di una sola unità: Riparazione citofono, ')
         ->and($lunga)->toEndWith('…, U3')
         ->and($corta)->toBe('Spesa di una sola unità: Riparazione citofono, U3');
+});
+
+/*
+ * 1.13.0-beta.6, Coda 1111 (lente «decide l'amministratore» della chiusura della 1.13.0-beta.4, R4): le due frasi della causale lunga. Il rifiuto del server
+ * dice quanti caratteri ha la riga, con la frase del campo (`fraseCausaleTroppoLunga` di `causaleRiga.ts`, provata da `causaleRiga.test.ts`); lo storno
+ * che accorcia una riga lo dice nel messaggio.
+ */
+it('una riga da 1.254 caratteri si rifiuta con la frase che dice quanti ne ha, nella registrazione e nella modifica: la stessa del campo', function () {
+    $ctx = setupEcosistemaLifecycle();
+    [$condominio] = $ctx;
+    $frase = 'La causale della riga può avere al massimo 1.000 caratteri: questa ne ha 1.254.';
+    $lunga = str_repeat('à', 1254);
+
+    $this->actingAs($this->user)
+        ->post(route('admin.gestionale.fatture.store', $condominio), corpoConCausale($ctx, 'FT-1111-1', $lunga))
+        ->assertSessionHasErrors(['righe.0.descrizione' => $frase]);
+    expect(App\Http\Requests\Gestionale\Movimenti\StoreFatturaRequest::fraseCausaleTroppoLunga(1254))->toBe($frase);
+
+    $fattura = (new FatturaPassivaService())->registraFattura(corpoConCausale($ctx, 'FT-1111-2', 'Sostituzione pompa'), $condominio->id);
+    $modifica = corpoConCausale($ctx, 'FT-1111-2', $lunga);
+    unset($modifica['fornitore_id'], $modifica['esercizio_id'], $modifica['tipo_documento'], $modifica['applica_ritenuta']);
+    $this->actingAs($this->user)
+        ->put(route('admin.gestionale.fatture.update', [$condominio->id, $fattura->id]), $modifica)
+        ->assertSessionHasErrors(['righe.0.descrizione' => $frase]);
+
+    // Il campo vuoto dice «obbligatoria» anche nella registrazione (scettico della tappa 2: la chiave del messaggio era `required_with` e la regola
+    // `required`, e la frase era quella di Laravel, «Il campo righe.0.descrizione è richiesto»). E così l'importo vuoto.
+    $vuota = corpoConCausale($ctx, 'FT-1111-3', '');
+    $vuota['righe'][0]['importo_imponibile'] = '';
+    $this->actingAs($this->user)
+        ->post(route('admin.gestionale.fatture.store', $condominio), $vuota)
+        ->assertSessionHasErrors(['righe.0.descrizione' => 'La causale della riga è obbligatoria.', 'righe.0.importo_imponibile' => 'L\'importo è obbligatorio.']);
+});
+
+it('lo storno che accorcia una riga lo dice nel messaggio; con due righe al plurale; con le righe corte il messaggio è quello di prima', function () {
+    $ctx = setupEcosistemaLifecycle();
+    [$condominio, , , , $capitolo] = $ctx;
+    $mille = str_repeat('Fornitura gas metano periodo novembre e dicembre, ', 20);
+    $storna = function (FatturaPassiva $fattura) use ($condominio) {
+        $this->actingAs($this->user)->post(route('admin.gestionale.fatture.storno', [$condominio->id, $fattura->id]))->assertSessionHasNoErrors();
+
+        return (string) session('message.message');
+    };
+
+    $una = (new FatturaPassivaService())->registraFattura(corpoConCausale($ctx, 'FT-1111-4', $mille), $condominio->id);
+    expect($storna($una))->toEndWith('La causale di una riga, con «[STORNO]» davanti, supera i 1.000 caratteri: nella nota di credito finisce con «…», e la fattura la tiene intera.')
+        // La riga della fattura stornata resta intera.
+        ->and(DB::table('righe_fattura')->where('fattura_passiva_id', $una->id)->value('descrizione'))->toBe($mille);
+
+    $corpo = corpoConCausale($ctx, 'FT-1111-5', $mille);
+    $corpo['righe'][] = ['descrizione' => $mille, 'importo_imponibile' => 50, 'aliquota_iva' => 22, 'conto_id' => $capitolo->id, 'is_sopravvenienza' => false];
+    $corpo['righe'][] = ['descrizione' => 'Corta', 'importo_imponibile' => 10, 'aliquota_iva' => 22, 'conto_id' => $capitolo->id, 'is_sopravvenienza' => false];
+    $due = (new FatturaPassivaService())->registraFattura($corpo, $condominio->id);
+    expect($storna($due))->toEndWith('Le causali di 2 righe, con «[STORNO]» davanti, superano i 1.000 caratteri: nella nota di credito finiscono con «…», e la fattura le tiene intere.');
+
+    $corta = (new FatturaPassivaService())->registraFattura(corpoConCausale($ctx, 'FT-1111-6', str_repeat('x', 991)), $condominio->id);
+    expect($storna($corta))->toEndWith('generata.')->not->toContain('«…»');
+    $nota = FatturaPassiva::where('condominio_id', $condominio->id)->where('tipo_documento', 'nota_credito')->latest('id')->first();
+    expect(DB::table('righe_fattura')->where('fattura_passiva_id', $nota->id)->value('descrizione'))->toBe('[STORNO] ' . str_repeat('x', 991));
 });

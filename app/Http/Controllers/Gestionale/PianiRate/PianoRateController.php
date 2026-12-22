@@ -1180,7 +1180,8 @@ class PianoRateController extends Controller
             'fattureStraordinarie.fornitore', 
             'budgetMovements.sourceConto',
             'budgetMovements.destinationConto',
-            'budgetMovements.user'
+            // Lo storico mostra solo il nome di chi ha spostato la spesa: l'utente intero porterebbe al browser anche i campi della verifica in due passaggi.
+            'budgetMovements.user:id,name'
         ]);
         // Il piano di un esercizio fotografato mostra il preventivo di quell'esercizio (decisione 1122).
         \App\Services\Gestionale\ImportoDellaVoce::sulPiano($pianoRate);
@@ -1525,6 +1526,7 @@ class PianoRateController extends Controller
         $nuovo = Esercizio::findOrFail((int) $request->input('esercizio_id'));
         $prima = (string) ($cambio['attuale']['nome'] ?? '');
         $esercizioDiPrima = isset($cambio['attuale']['id']) ? Esercizio::find($cambio['attuale']['id']) : null;
+        $partenzaDiPrima = $pianoRate->dataPartenzaCalendario()?->toDateString();
 
         $gesto = \App\Services\RegistroModifiche\Gesto::sulModello($pianoRate)
             ->riepilogo('Piano rate «' . $pianoRate->nome . '» spostato dall\'esercizio «' . $prima . '» all\'esercizio «' . $nuovo->nome . '»');
@@ -1548,11 +1550,15 @@ class PianoRateController extends Controller
         }
 
         $conRate = $pianoRate->rate()->exists();
+        // Senza una «Prima scadenza» scelta il calendario segue anche l'esercizio (Coda 1235): «Ricalcola» dà altre date, e la frase lo dice.
+        $partenza = $pianoRate->dataPartenzaCalendario();
+        $cambiaPartenza = $partenza !== null && $partenza->toDateString() !== $partenzaDiPrima;
 
         return redirect()->route('admin.gestionale.esercizi.piani-rate.show', [$condominio, $nuovo, $pianoRate])->with($this->flashSuccess(
             'Il piano «' . $pianoRate->nome . '» ora è dell\'esercizio «' . $nuovo->nome . '».'
-            . ($conRate ? ' Le rate sono state calcolate con l\'esercizio di prima: ricalcola il piano, così toglie il già versato di questo esercizio.'
-                . ' Le scadenze delle rate restano quelle del piano: se servono altre date, rifallo.' : '')));
+            . ($conRate ? ' Le rate sono state calcolate con l\'esercizio di prima: ricalcola il piano, così toglie il già versato di questo esercizio'
+                . ($cambiaPartenza ? ' e le scadenze ripartono dal ' . $partenza->format('d/m/Y') . '.'
+                    : '. Le scadenze delle rate restano quelle del piano: se servono altre date, rifallo.') : '')));
     }
 
     /**
@@ -2062,6 +2068,8 @@ class PianoRateController extends Controller
             // passaggio o il suo annullamento che committasse nel frattempo lascerebbe quote calcolate su righe e saldi che
             // non esistono più (giro di verifica della 1.11.0-beta.37, C-R3; `Immobile::bloccaPerScrivere`).
             Immobile::bloccaDelCondominio((int) $condominio->id);
+            // Un'emissione arrivata dopo i controlli qui sopra si vede adesso, con le quote bloccate (Coda 1228).
+            \App\Actions\PianoRate\RigeneraRateTenendoILegami::fermaSeIntantoSonoCambiate($pianoRate);
             // Togliere una voce rigenera il piano come «Ricalcola»: l'esito dice anche qui se il pregresso dell'unità va ad altre persone (rilievo 2 del
             // secondo scettico della tappa 1 della 1.12.0-beta.14, `GenerateSaldiAction::fraseDelPregressoCambiato`).
             $saldiAction = app(\App\Actions\PianoRate\GenerateSaldiAction::class);
@@ -2115,6 +2123,13 @@ class PianoRateController extends Controller
             return back()->with($this->flashError($e->getMessage()));
         } catch (\Throwable $e) {
             DB::rollBack();
+            // La regola che dice già la strada arriva con la sua frase sola, come in «Ricalcola».
+            if ($e instanceof \DomainException && \App\Support\Errori\MessaggioPerLaPagina::eUnaRegola($e)) {
+                return back()->with($this->flashError(\App\Support\Errori\MessaggioPerLaPagina::di($e, 'PianoRateController@detachCapitolo')));
+            }
+            if (($incrocio = \App\Actions\PianoRate\RigeneraRateTenendoILegami::fraseDellIncrocio($e)) !== null) {
+                return back()->with($this->flashError($incrocio));
+            }
             return back()->with($this->flashError("Errore durante la rimozione: " . \App\Support\Errori\MessaggioPerLaPagina::di($e, 'PianoRateController@detachCapitolo')));
         }
     }

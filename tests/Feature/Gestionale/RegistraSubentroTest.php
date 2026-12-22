@@ -587,7 +587,7 @@ it('S6 — lo storico elenca il passaggio registrato con il vademecum ricalcolat
     $p = app(\App\Services\Subentro\StoricoTitolarita::class)->perImmobile($this->immobile->fresh())['subentri'][0];
     expect($p['copia_autentica_attesa'])->toBeFalse()->and($p['copia_autentica_il'])->toBe('2026-05-20');
     $frasi = implode("\n", $p['obbligati']);
-    expect($frasi)->toContain('Copia autentica del titolo ricevuta il 20 maggio 2026: da quel giorno Rossi Mario è liberato')
+    expect($frasi)->toContain('Copia autentica del titolo ricevuta il 20 maggio 2026: da quel giorno la liberazione verso il condominio per i contributi successivi vale per Rossi Mario')
         ->not->toContain('Finché il condominio non riceve');
 });
 

@@ -347,7 +347,7 @@ final class VersioniDelRendiconto
      * Le cifre di una versione come si confrontano: il giorno, il prospetto, l'esito e i controlli senza quello della banca, il riepilogo per voce e per
      * gestione (per id, senza i nomi), la situazione (i fondi per cassa, senza il nome), il conguaglio (le gestioni per id, le righe per persona, unità e
      * gestione con le sole cifre, la riga del condominio), il registro di contabilità (per riga) e l'impronta del giornale. Fuori: la forma,
-     * l'intestazione, il giorno e l'ora del calcolo, i nomi.
+     * l'intestazione, il giorno e l'ora del calcolo, i nomi, e l'ordine degli elenchi ({@see elenchiInOrdine()}).
      */
     private static function daConfrontare(array $c): array
     {
@@ -376,10 +376,10 @@ final class VersioniDelRendiconto
         }
         if (isset($c['conguaglio'])) {
             $out['conguaglio'] = [
-                'gestioni' => $per($c['conguaglio']['gestioni'] ?? [], fn ($g) => $g['gestione_id'], fn ($g) => $senza($g, ['nome'])),
+                'gestioni' => $per($c['conguaglio']['gestioni'] ?? [], fn ($g) => $g['gestione_id'], fn ($g) => self::elenchiInOrdine($senza($g, ['nome']))),
                 'righe' => $per($c['conguaglio']['righe'] ?? [], fn ($r) => $r['gestione_id'].'|'.$r['anagrafica_id'].'|'.$r['immobile_id'],
                     fn ($r) => array_intersect_key($r, array_flip(self::CIFRE_DELLA_RIGA))),
-                'da_altre_gestioni' => $per($c['conguaglio']['da_altre_gestioni'] ?? [], fn ($r) => $r['anagrafica_id'].'|'.$r['immobile_id'], fn ($r) => $senza($r, ['nome', 'unita'])),
+                'da_altre_gestioni' => $per($c['conguaglio']['da_altre_gestioni'] ?? [], fn ($r) => $r['anagrafica_id'].'|'.$r['immobile_id'], fn ($r) => self::elenchiInOrdine($senza($r, ['nome', 'unita']))),
                 'condominio' => $c['conguaglio']['condominio'] ?? [],
             ];
         }
@@ -391,6 +391,34 @@ final class VersioniDelRendiconto
         }
 
         return $out;
+    }
+
+    /**
+     * Gli elenchi di voci, di unità e di persone dentro una gestione, in un ordine che dipende solo da ciò che contengono (Coda 1201). Le cifre fermate li hanno
+     * nell'ordine in cui il database li ha restituiti quel giorno, che oggi può essere un altro: senza questo una versione con le stesse voci e gli stessi
+     * importi sembrava cambiata. Vale anche per le versioni già fermate, perché si ordina al confronto. Ogni riga porta il suo id, quindi una cifra passata
+     * da una voce a un'altra resta una differenza; gli elenchi di soli numeri non si toccano.
+     */
+    private static function elenchiInOrdine(array $x): array
+    {
+        $x = array_map(fn ($v) => is_array($v) ? self::elenchiInOrdine($v) : $v, $x);
+        if (array_is_list($x) && $x !== [] && array_filter($x, 'is_array') === $x) {
+            // Le chiavi di ogni riga, e delle mappe dentro la riga, in ordine solo per la firma: `==` fra due righe non guarda l'ordine delle chiavi.
+            $firma = fn (array $riga): string => json_encode(self::chiaviInOrdine($riga), JSON_UNESCAPED_UNICODE);
+            usort($x, fn (array $a, array $b) => strcmp($firma($a), $firma($b)));
+        }
+
+        return $x;
+    }
+
+    /** Le chiavi in ordine a ogni livello: le mappe per persona («a chi», «pesi») le hanno nell'ordine in cui il database le ha restituite. */
+    private static function chiaviInOrdine(array $x): array
+    {
+        if (! array_is_list($x)) {
+            ksort($x);
+        }
+
+        return array_map(fn ($v) => is_array($v) ? self::chiaviInOrdine($v) : $v, $x);
     }
 
     /** Le cifre senza il controllo della banca: tolto dall'elenco dei controlli e dal conto del suo esito. */

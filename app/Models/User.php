@@ -42,6 +42,9 @@ class User extends Authenticatable implements MustVerifyEmail
     protected $hidden = [
         'password',
         'remember_token',
+        // Il segreto della verifica in due passaggi e i codici di recupero (cifrati) non partono mai con un utente messo in una pagina o in un JSON.
+        'two_factor_secret',
+        'two_factor_recovery_codes',
     ];
 
     /**

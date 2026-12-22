@@ -79,7 +79,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
         </td>
         <td style="width: 24%;">
             <div class="dato-et">Da dove viene</div>
-            <div class="dato-vl">rendiconto {{ $c['anno_vecchio'] }}</div>
+            <div class="dato-vl">rendiconto {{ $p['da_dove']['rendiconto'] }}</div>
             @if($p['da_dove']['approvato_il'] !== null)<div class="dato-sub">approvato il {{ $p['da_dove']['approvato_il'] }}</div>@endif
         </td>
         <td style="width: 24%;">

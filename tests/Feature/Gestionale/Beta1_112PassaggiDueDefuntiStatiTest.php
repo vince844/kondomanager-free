@@ -59,7 +59,7 @@ const DDT_DOPO = ['anna' => 48329, 'bruno' => 32219];
 const DDT_RIPORTO = 5000;
 
 /** La frase che chiude la voce quando il saldo di chi ha la parte sta nel 2026, che il Wallet non mostra. */
-const DDT_FUORI = ' Il saldo dell\'esercizio «Esercizio 2026» non compare nel Wallet, che mostra l\'esercizio in corso e, a scelta, i terminati: il piano lo assorbe lo stesso, perché prende i saldi della gestione di ogni esercizio.';
+const DDT_FUORI = ' Il saldo dell\'esercizio «Esercizio 2026» non compare in «Saldi iniziali», che mostra l\'esercizio in corso e, a scelta, i terminati: il piano lo assorbe lo stesso, perché prende i saldi della gestione di ogni esercizio.';
 
 /**
  * Unità A da 1000 millesimi, Ugo e Ada proprietari al 50 % dal 2019, «Spese generali» € 1.200,00; il 2026 e il 2027 con la gestione ordinaria agganciata a
@@ -185,16 +185,16 @@ function ddtAtteso(string $d, string $codice, string $chi, string $u): string
     $O = $d === 'ugo' ? 'Ada' : 'Ugo';
     $fuori = in_array($u, ['parte_2026', 'due_righe'], true) ? DDT_FUORI : '';
     $ok = $chi === 'anna' ? "{$D} e Bruno" : "{$D} e Anna";
-    $v5 = sprintf('%s ha su quella gestione e quell\'unità saldi non legati alla successione, e il programma non sa se comprendono la parte: se la comprendono non serve registrare altro; altrimenti registra dal Wallet il saldo legato alla successione del 1 maggio 2026 (%s a debito di %s), che il piano assorbe alla prossima generazione. Quelli di %s ci sono già.', $Chi, ddtEuro($chi), $Chi, $ok);
-    $chiede = sprintf('Per passare la parte agli eredi registra dal Wallet il saldo legato alla successione del 1 maggio 2026 che manca, sulla stessa gestione: %s a debito di %s; il piano lo assorbe alla prossima generazione. Quelli di %s ci sono già.', ddtEuro($chi), $Chi, $ok);
+    $v5 = sprintf('%s ha su quella gestione e quell\'unità saldi non legati alla successione, e il programma non sa se comprendono la parte: se la comprendono non serve registrare altro; altrimenti registra in «Saldi iniziali» il saldo legato alla successione del 1 maggio 2026 (%s a debito di %s), che il piano assorbe alla prossima generazione. Quelli di %s ci sono già.', $Chi, ddtEuro($chi), $Chi, $ok);
+    $chiede = sprintf('Per passare la parte agli eredi registra in «Saldi iniziali» il saldo legato alla successione del 1 maggio 2026 che manca, sulla stessa gestione: %s a debito di %s; il piano lo assorbe alla prossima generazione. Quelli di %s ci sono già.', ddtEuro($chi), $Chi, $ok);
 
     return match ($codice) {
         'L' => "I saldi ci sono già: {$D}, Anna e Bruno hanno saldi legati alla successione del 1 maggio 2026 su quella gestione e quell'unità, e questo piano li assorbe nelle loro quote con questa generazione. Non serve registrare altro.",
         'M' => "I saldi ci sono già: {$D}, Anna e Bruno hanno un saldo su quella gestione e quell'unità (quelli di {$D} e {$Altro} legati alla successione del 1 maggio 2026), e questo piano li assorbe nelle loro quote con questa generazione. Non serve registrare altro." . $fuori,
         'C' => $chiede,
         'C+' => $chiede . sprintf(' Il saldo non legato di %s (%s a debito) è già la sua parte per %s: per quella di %s serve il saldo legato.', $Chi, ddtEuro($chi), $O, $D),
-        'D' => "La parte di {$Chi} entra due volte. Togline una dal Wallet: il piano assorbe quella che resta alla prossima generazione. Le parti di {$ok} entrano una volta sola.",
-        'D1' => "La parte di {$Chi} entra due volte. Togline una dal Wallet: il piano assorbe quella che resta alla prossima generazione. Dal Wallet si tolgono i saldi dell'esercizio in corso e quelli di un terminato che nessun piano ha preso: per {$Chi} ce n'è solo una, ed è quella da togliere. Le parti di {$ok} entrano una volta sola.",
+        'D' => "La parte di {$Chi} entra due volte. Togline una in «Saldi iniziali»: il piano assorbe quella che resta alla prossima generazione. Le parti di {$ok} entrano una volta sola.",
+        'D1' => "La parte di {$Chi} entra due volte. Togline una in «Saldi iniziali»: il piano assorbe quella che resta alla prossima generazione. In «Saldi iniziali» si tolgono i saldi dell'esercizio in corso e quelli di un terminato che nessun piano ha preso: per {$Chi} ce n'è solo una, ed è quella da togliere. Le parti di {$ok} entrano una volta sola.",
         'I' => $v5 . $fuori,
         // Coda 463: le due parti di `$chi` insieme, 2 × € 118,36 = € 236,72 per Anna e 2 × € 78,90 = € 157,80 per Bruno. Con una riga sola la frase è al singolare, con
         // le due righe dello stato «due_righe» al plurale.
@@ -273,7 +273,7 @@ it('Coda 440 — Anna e Bruno senza righe legate, con la parte non legata di tut
 
     $frasi = ddtFrasi(ddtGenera($this, $s));
     expect($frasi['Ugo'])->toEndWith('I saldi ci sono già: Ugo, Anna e Bruno hanno un saldo su quella gestione e quell\'unità (quello di Ugo legato alla successione del 1 maggio 2026), e questo piano li assorbe nelle loro quote con questa generazione. Non serve registrare altro.')
-        ->and($frasi['Ada'])->toEndWith('Per passare la parte agli eredi registra dal Wallet i saldi legati alla successione del 1 maggio 2026 che mancano, sulla stessa gestione: € 118,36 a debito di Anna e € 78,90 a debito di Bruno; il piano li assorbe alla prossima generazione. Quello di Ada c\'è già.'
+        ->and($frasi['Ada'])->toEndWith('Per passare la parte agli eredi registra in «Saldi iniziali» i saldi legati alla successione del 1 maggio 2026 che mancano, sulla stessa gestione: € 118,36 a debito di Anna e € 78,90 a debito di Bruno; il piano li assorbe alla prossima generazione. Quello di Ada c\'è già.'
             . ' I saldi non legati di Anna e Bruno (€ 118,36 a debito e € 78,90 a debito) sono già le loro parti per Ugo: per quelle di Ada servono i saldi legati.');
 
     ddtWallet($this, $s, 'anna', DDT_PARTE['anna'], $sub['ada']);
@@ -292,7 +292,7 @@ it('Coda 440 — Anna senza righe legate e con due righe non legate che sommano 
 
     $frasi = ddtFrasi(ddtGenera($this, $s));
     expect($frasi['Ugo'])->toEndWith(ddtAtteso('ugo', 'M', 'anna', 'parte_2026'))
-        ->and($frasi['Ada'])->toEndWith('Per passare la parte agli eredi registra dal Wallet il saldo legato alla successione del 1 maggio 2026 che manca, sulla stessa gestione: € 118,36 a debito di Anna; il piano lo assorbe alla prossima generazione. Quelli di Ada e Bruno ci sono già.'
+        ->and($frasi['Ada'])->toEndWith('Per passare la parte agli eredi registra in «Saldi iniziali» il saldo legato alla successione del 1 maggio 2026 che manca, sulla stessa gestione: € 118,36 a debito di Anna; il piano lo assorbe alla prossima generazione. Quelli di Ada e Bruno ci sono già.'
             . ' I saldi non legati di Anna (€ 118,36 a debito in tutto) sono già la sua parte per Ugo: per quella di Ada serve il saldo legato.');
 
     ddtWallet($this, $s, 'anna', DDT_PARTE['anna'], $sub['ada']);
@@ -310,7 +310,7 @@ it('Coda 440 — nella voce dove Anna manca, Ada senza righe legate e con la sua
 
     $frasi = ddtFrasi(ddtGenera($this, $s));
     expect($frasi['Ugo'])->toEndWith(ddtAtteso('ugo', 'M', 'anna', 'parte'))
-        ->and($frasi['Ada'])->toEndWith('Per passare la parte agli eredi registra dal Wallet il saldo legato alla successione del 1 maggio 2026 che manca, sulla stessa gestione: € 118,36 a debito di Anna; il piano lo assorbe alla prossima generazione. Quelli di Ada e Bruno ci sono già.'
+        ->and($frasi['Ada'])->toEndWith('Per passare la parte agli eredi registra in «Saldi iniziali» il saldo legato alla successione del 1 maggio 2026 che manca, sulla stessa gestione: € 118,36 a debito di Anna; il piano lo assorbe alla prossima generazione. Quelli di Ada e Bruno ci sono già.'
             . ' Il saldo non legato di Anna (€ 118,36 a debito) è già la sua parte per Ugo: per quella di Ada serve il saldo legato.')
         ->and($frasi['Ada'])->not->toContain('il programma non sa');
 
@@ -347,7 +347,7 @@ it('Coda 440 — tre defunti sulla stessa unità e la parte non legata di Anna: 
     }
 
     $frasi = ddtFrasi(ddtGenera($this, $s));
-    $chiede = fn (string $d) => sprintf('Per passare la parte agli eredi registra dal Wallet il saldo legato alla successione del 1 maggio 2026 che manca, sulla stessa gestione: € 59,18 a debito di Anna; il piano lo assorbe alla prossima generazione. Quelli di %s e Bruno ci sono già. Il saldo non legato di Anna (€ 59,18 a debito) è già la sua parte per Ugo: per quella di %s serve il saldo legato.', $d, $d);
+    $chiede = fn (string $d) => sprintf('Per passare la parte agli eredi registra in «Saldi iniziali» il saldo legato alla successione del 1 maggio 2026 che manca, sulla stessa gestione: € 59,18 a debito di Anna; il piano lo assorbe alla prossima generazione. Quelli di %s e Bruno ci sono già. Il saldo non legato di Anna (€ 59,18 a debito) è già la sua parte per Ugo: per quella di %s serve il saldo legato.', $d, $d);
     expect(array_keys($frasi))->toBe(['Ugo', 'Ada', 'Eva'])
         ->and($frasi['Ugo'])->toEndWith('I saldi ci sono già: Ugo, Anna e Bruno hanno un saldo su quella gestione e quell\'unità (quelli di Ugo e Bruno legati alla successione del 1 maggio 2026), e questo piano li assorbe nelle loro quote con questa generazione. Non serve registrare altro.')
         ->and($frasi['Ada'])->toEndWith($chiede('Ada'))
@@ -369,7 +369,7 @@ it('Coda 440, controprova — con il piano che non applica i saldi le due voci n
     // Il piano non assorbe saldi: la strada è registrare le righe che mancano e creare di nuovo il piano, e quel piano passa dal cancello che li legge.
     $frasi = ddtFrasi(ddtGenera($this, $s));
     foreach (['Ugo' => 'Ada', 'Ada' => 'Ugo'] as $defunto => $altro) {
-        expect($frasi[$defunto])->toContain(sprintf('Anna ha su quella gestione e quell\'unità saldi non legati alla successione, e il programma non sa se comprendono la parte. Questo piano non applica i saldi del Wallet: quelli già registrati non entrano nelle sue quote. Le parti di %s e Bruno ci sono già, nei saldi legati alla successione. Se quelli non legati comprendono la parte, crea di nuovo il piano', $defunto))
+        expect($frasi[$defunto])->toContain(sprintf('Anna ha su quella gestione e quell\'unità saldi non legati alla successione, e il programma non sa se comprendono la parte. Questo piano non applica i saldi: quelli già registrati non entrano nelle sue quote. Le parti di %s e Bruno ci sono già, nei saldi legati alla successione. Se quelli non legati comprendono la parte, crea di nuovo il piano', $defunto))
             ->and($frasi[$defunto])->not->toContain('I saldi ci sono già');
     }
 });
@@ -388,7 +388,7 @@ it('Coda 440 e 463 — due defunti con quote diverse fra gli eredi e la riga non
 
     $frasi = ddtFrasi(ddtGenera($this, $s));
     expect($frasi['Ugo'])->toEndWith(ddtAtteso('ugo', 'M', 'anna', 'parte'))
-        ->and($frasi['Ada'])->toEndWith('Per passare la parte agli eredi registra dal Wallet il saldo legato alla successione del 1 maggio 2026 che manca, sulla stessa gestione: € 39,45 a debito di Anna; il piano lo assorbe alla prossima generazione. Quelli di Ada e Bruno ci sono già.'
+        ->and($frasi['Ada'])->toEndWith('Per passare la parte agli eredi registra in «Saldi iniziali» il saldo legato alla successione del 1 maggio 2026 che manca, sulla stessa gestione: € 39,45 a debito di Anna; il piano lo assorbe alla prossima generazione. Quelli di Ada e Bruno ci sono già.'
             . ' Il saldo non legato di Anna (€ 118,36 a debito) è già la sua parte per Ugo: per quella di Ada serve il saldo legato.')
         ->and($frasi['Ada'])->not->toContain('il programma non sa');
 

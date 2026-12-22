@@ -51,6 +51,10 @@ defineEmits<{
                                 </li>
                                 <li class="flex gap-2">
                                     <ChevronRight class="mt-0.5 h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400" aria-hidden="true" />
+                                    <span><strong>Dove:</strong> sotto il titolo, dopo la data, c’è la parte del palazzo scelta da chi l’ha mandata: Lucia Bianchi segnala «Il portone non chiude» e sceglie «Ingresso». Con «Altro» si legge anche il posto scritto a parole, per esempio «Altro: locale caldaia». Si corregge da «Modifica».</span>
+                                </li>
+                                <li class="flex gap-2">
+                                    <ChevronRight class="mt-0.5 h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400" aria-hidden="true" />
                                     <span><strong>Assegnazione:</strong> indica chi nello studio segue la segnalazione. Con «Assegna a me» la prendi subito in carico.</span>
                                 </li>
                             </ul>

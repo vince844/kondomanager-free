@@ -166,8 +166,8 @@ it('una riga legata sola si dice al singolare, prima e dopo; una riga legata por
     $effetti = fds50Storico($s, $s['vendita'])['annullabile']['effetti'] ?? [];
     $messaggio = sl53Messaggio(sl53Annulla($this, $s, $s['vendita']))['message'];
 
-    expect(in_array('Il saldo del Wallet legato a questo passaggio si toglie: € 60,16 a debito di Elsa (gestione Ordinaria 2026).', $effetti, true))->toBeTrue(implode(' | ', $effetti))
-        ->and(str_contains($messaggio, 'Il saldo del Wallet legato a questo passaggio è stato tolto: € 60,16 a debito di Elsa (gestione Ordinaria 2026).'))->toBeTrue($messaggio)
+    expect(in_array('Il saldo legato a questo passaggio si toglie: € 60,16 a debito di Elsa (gestione Ordinaria 2026).', $effetti, true))->toBeTrue(implode(' | ', $effetti))
+        ->and(str_contains($messaggio, 'Il saldo legato a questo passaggio è stato tolto: € 60,16 a debito di Elsa (gestione Ordinaria 2026).'))->toBeTrue($messaggio)
         ->and(str_contains($messaggio, '€ 0,00'))->toBeFalse($messaggio)
         ->and(sl53Legate($s, $s['vendita']))->toBe([]);
 });
@@ -203,7 +203,7 @@ it('un saldo solo scritto a mano dopo la vendita: l\'avviso è al singolare', fu
 
     $avvisi = fds50Storico($s, $s['vendita'])['annullabile']['avvisi'] ?? [];
 
-    expect($avvisi)->toBe(['Dalla registrazione di questo passaggio è stato scritto a mano dal Wallet, su Interno 1, un saldo non legato a nessun passaggio: € 10,00 a debito di Elsa (gestione Ordinaria 2026). Se era per questo passaggio, annullarlo non lo toglie: rivedilo dal Wallet, prima o dopo.']);
+    expect($avvisi)->toBe(['Dalla registrazione di questo passaggio è stato scritto a mano in «Saldi iniziali», su Interno 1, un saldo non legato a nessun passaggio: € 10,00 a debito di Elsa (gestione Ordinaria 2026). Se era per questo passaggio, annullarlo non lo toglie: rivedilo lì, prima o dopo.']);
 });
 
 it('saldi scritti a mano sull\'appartamento e sul box: un avviso per unità, ognuno con le sue righe', function () {
@@ -214,8 +214,8 @@ it('saldi scritti a mano sull\'appartamento e sul box: un avviso per unità, ogn
     $avvisi = fds50Storico($s, $s['vendita'])['annullabile']['avvisi'] ?? [];
 
     expect($avvisi)->toBe([
-        'Dalla registrazione di questo passaggio è stato scritto a mano dal Wallet, su Interno 1, un saldo non legato a nessun passaggio: € 10,00 a debito di Elsa (gestione Ordinaria 2026). Se era per questo passaggio, annullarlo non lo toglie: rivedilo dal Wallet, prima o dopo.',
-        'Dalla registrazione di questo passaggio è stato scritto a mano dal Wallet, su Box 1, un saldo non legato a nessun passaggio: € 5,00 a debito di Elsa (gestione Ordinaria 2026). Se era per questo passaggio, annullarlo non lo toglie: rivedilo dal Wallet, prima o dopo.',
+        'Dalla registrazione di questo passaggio è stato scritto a mano in «Saldi iniziali», su Interno 1, un saldo non legato a nessun passaggio: € 10,00 a debito di Elsa (gestione Ordinaria 2026). Se era per questo passaggio, annullarlo non lo toglie: rivedilo lì, prima o dopo.',
+        'Dalla registrazione di questo passaggio è stato scritto a mano in «Saldi iniziali», su Box 1, un saldo non legato a nessun passaggio: € 5,00 a debito di Elsa (gestione Ordinaria 2026). Se era per questo passaggio, annullarlo non lo toglie: rivedilo lì, prima o dopo.',
     ]);
 });
 
@@ -228,7 +228,7 @@ it('«Annulla il conguaglio» della fine dice i fatti delle righe legate alla ve
 
     $testo = implode(' | ', fds50Storico($s, $s['fine'])['conguaglio']['avvisi'] ?? []);
 
-    expect(str_contains($testo, 'I saldi del Wallet legati alla vendita del 1 novembre 2026 sommano oggi € 60,16 a credito di Ugo e € 60,16 a debito di Elsa; la parte della sua fermata è € 0,00.'))->toBeTrue($testo)
+    expect(str_contains($testo, 'I saldi legati alla vendita del 1 novembre 2026 sommano oggi € 60,16 a credito di Ugo e € 60,16 a debito di Elsa; la parte della sua fermata è € 0,00.'))->toBeTrue($testo)
         ->and(str_contains($testo, '€ 10,00'))->toBeFalse($testo);
 });
 
@@ -245,7 +245,7 @@ it('una voce ridotta con due vendite: l\'inizio che la riduce nomina anche le ri
     $a = fclAnteprima($this, $s, fds50ModuloInizio($s, 'Marco', '2026-06-01'));
     $frase = (string) collect($a['rate']['frasi'])->first(fn ($t) => str_contains($t, 'resta da regolare') || str_contains($t, 'restano da regolare'));
 
-    expect(str_contains($frase, 'Il saldo del Wallet legato') || str_contains($frase, 'I saldi del Wallet legati'))->toBeTrue($frase)
+    expect(str_contains($frase, 'Il saldo legato') || str_contains($frase, 'I saldi legati'))->toBeTrue($frase)
         ->and(str_contains($frase, 'alla vendita del 1 aprile 2026'))->toBeTrue($frase)
         ->and(str_contains($frase, '€ 142,94 a credito di Anna'))->toBeTrue($frase)
         ->and(str_contains($frase, '€ 142,94 a debito di Elsa'))->toBeTrue($frase);
@@ -263,8 +263,8 @@ it('annullare l\'inizio che aveva azzerato la fermata della fine dice quanto som
     $avviso = (string) collect(fds50Storico($s, $marco)['annullabile']['avvisi'] ?? [])->first(fn ($t) => str_contains($t, '268,20'));
 
     expect($avviso)->toStartWith('Con questo inizio la parte verso Elsa della fermata della fine della locazione di Luca del 18 aprile 2026 è scesa da € 268,20 a € 0,00: annullandolo torna da € 0,00 a € 268,20.')
-        ->and(str_contains($avviso, 'I saldi del Wallet legati alla fine della locazione di Luca del 18 aprile 2026 sommano oggi € 268,20 a credito di Ugo e € 268,20 a debito di Elsa'))->toBeTrue($avviso)
-        ->and(str_contains($avviso, 'o per questo hai registrato un saldo manuale dal Wallet'))->toBeFalse($avviso);
+        ->and(str_contains($avviso, 'I saldi legati alla fine della locazione di Luca del 18 aprile 2026 sommano oggi € 268,20 a credito di Ugo e € 268,20 a debito di Elsa'))->toBeTrue($avviso)
+        ->and(str_contains($avviso, 'o per questo hai registrato un saldo manuale in «Saldi iniziali»'))->toBeFalse($avviso);
 });
 
 it('la preposizione davanti alle parole del passaggio: alla vendita, al legato, all\'inizio', function () {

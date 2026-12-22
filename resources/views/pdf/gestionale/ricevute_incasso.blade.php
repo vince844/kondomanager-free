@@ -104,7 +104,10 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
                         @include('pdf._carta.mittente')
                     @endif
                     <div style="font-size: 9pt; color: #333; line-height: 1.4;">
-                        @if(filled($mittenteNome))Amministratore del <strong>{{ \App\Services\Gestionale\Lettere\TestiLettere::condominioConNome((string) $mittenteNome) }}</strong>@endif
+                        {{-- Il nome del condominio va sotto «Amministratore del» solo quando non ci sta sulla stessa riga (decisione 1627), invece di spezzarsi a metà. --}}
+                        @if(filled($mittenteNome))Amministratore del
+                        @if(\App\Services\PDF\Carta::nomeACapo($carta, \App\Services\Gestionale\Lettere\TestiLettere::condominioConNome((string) $mittenteNome)))<br>@endif
+                        <strong>{{ \App\Services\Gestionale\Lettere\TestiLettere::condominioConNome((string) $mittenteNome) }}</strong>@endif
                         @if(filled($mittenteVia))<br>{{ $mittenteVia }}@endif
                         @if(filled($mittenteCitta))<br>{{ $mittenteCitta }}@endif
                         @if(filled($mittenteCf))<br>C.F. {{ $mittenteCf }}@endif

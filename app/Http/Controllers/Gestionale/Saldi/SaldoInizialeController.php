@@ -155,7 +155,7 @@ class SaldoInizialeController extends Controller
 
     /**
      * Gli stessi saldi di {@see saldiIncassabili()}, divisi per segno (Coda 1045): per gestione, quanti sono a debito e quanto fanno (da incassare), quanti a credito
-     * e quanto fanno, in valore positivo (nessuna rata li chiede: la prima li scala). Un saldo a credito non è «da incassare», e una somma dei due non dice né l'uno né l'altro.
+     * e quanto fanno, in valore positivo (nessuna rata li chiede: li scala il piano della gestione che applica i saldi, quando lo crei o al prossimo «Ricalcola», nelle rate che sceglie per i crediti, Coda 1177). Un saldo a credito non è «da incassare», e una somma dei due non dice né l'uno né l'altro.
      *
      * @return list<array{gestione_id: int, numero_debiti: int, totale_debiti: int, numero_crediti: int, totale_crediti: int}>
      */
@@ -272,6 +272,8 @@ class SaldoInizialeController extends Controller
         // loro conguaglio (`AnnullaConguaglioAction` lo rifiuta), e la modale lo dice.
         $fonti = \App\Models\Gestionale\Subentro::where('condominio_id', $immobili->first()?->condominio_id)->where('tipo_passaggio', 'successione')
             ->get(['id', 'tipo_passaggio', 'registro'])->filter(fn ($s) => $s->arretratoAgliEredi())->flatMap(fn ($s) => $s->fontiDellArretrato())->flip();
+        // Coda 1115: l'esercizio approvato di ogni chiusura, per i saldi del riporto senza l'esercizio d'origine. Una query.
+        $origini = \App\Services\Gestionale\Esercizi\DaDoveVieneIlRiporto::eserciziDelleChiusure($saldi->pluck('chiusura_id'));
 
         foreach ($saldi as $saldo) {
             // Un `piano_rate_id` che non risolve è un lucchetto orfano: si resta prudenti e
@@ -287,6 +289,8 @@ class SaldoInizialeController extends Controller
             $saldo->e_riporto = $saldo->chiusura_id !== null;
             $saldo->riporto_anno = $saldo->chiusura_id !== null && $saldo->esercizioOrigine !== null ? AggancioDellaGestione::anni($saldo->esercizioOrigine) : null;
             $saldo->frase_del_riporto = $saldo->fraseDelRiporto();
+            // Coda 1115: la scritta del riporto porta al conguaglio dell'anno prima, sulla riga della persona; senza persona o esercizio d'origine resta testo.
+            $saldo->riporto_href = \App\Services\Gestionale\Esercizi\DaDoveVieneIlRiporto::perIlSaldo($saldo, $origini);
             // 1.11.0-beta.44: fra le righe di un passaggio, quelle dell'arretrato di una successione, che si tolgono solo con il passaggio.
             $saldo->e_arretrato = $dellArretrato->has((int) $saldo->id);
             $saldo->e_conguaglio_con_arretrato = ! $saldo->e_arretrato && $saldo->subentro_id !== null && $conArretrato->has((int) $saldo->subentro_id);
@@ -383,7 +387,49 @@ class SaldoInizialeController extends Controller
             $this->scriviManuale($riga);
         }
 
-        return back()->with($this->dopoIlSaldo($condominio, (int) $esercizioAttivo->id, 'Saldo aggiunto al Wallet con successo.', 'Saldo aggiunto al Wallet.'));
+        return back()->with($this->dopoIlSaldo($condominio, (int) $esercizioAttivo->id, 'Saldo aggiunto.', 'Saldo aggiunto.',
+            self::doveVaIlSaldo((int) $esercizioAttivo->id, (int) $validated['gestione_id'], (int) $validated['saldo_iniziale'])));
+    }
+
+    /**
+     * Dove va un saldo scritto a mano quando la gestione ha, nell'esercizio, un piano con rate già emesse (Coda 1112, decisione 1577): quel piano non
+     * si ricalcola e non lo prende, e il saldo resta fra i saldi liberi finché lo prende il prossimo piano della gestione che applica i saldi. Null se
+     * nessun piano dell'esercizio ha rate emesse: lì il saldo entra nel piano come sempre, quando si crea o si ricalcola.
+     *
+     * Il caso: dopo «Blocca», Bianchi ha la rata 1 del «Preventivo 2027» già emessa, e si scrive un saldo di − € 50,00. Il messaggio dice che il piano
+     * non lo prende e che il credito lo scala il prossimo piano della gestione che applica i saldi, nelle rate che sceglie per i crediti («Crediti
+     * pregressi»: la rata 0, la prima, una a scelta, tutte o «A esaurimento», PR 86; o il «Metodo di distribuzione» del piano di «Rendi incassabili
+     * questi saldi»: per questo il messaggio non nomina una rata e nemmeno un menu, Coda 1177); le rate restano € 900,00 e € 600,00. Un debito lo chiede quel piano,
+     * o subito un piano suo, con «Rendi incassabili questi saldi». «Che applica i saldi», con le parole di `AvvisoSpeseNegative`, perché uno
+     * straordinario li prende solo se generato subito (`GeneratePianoRateAction::saldiSiApplicano`). Un piano senza esercizio (quelli di prima della
+     * Coda 75) conta se il suo esercizio, letto come lo legge il resto del programma (`CompetenzaDelPiano::esercizioDelPiano`), è quello del saldo.
+     */
+    public static function doveVaIlSaldo(int $esercizioId, int $gestioneId, int $importo): ?string
+    {
+        if ($importo === 0) {
+            return null;
+        }
+        $competenza = app(\App\Services\Riparto\CompetenzaDelPiano::class);
+        $piani = PianoRate::where('gestione_id', $gestioneId)
+            ->where(fn ($q) => $q->where('esercizio_id', $esercizioId)->orWhereNull('esercizio_id'))
+            ->whereHas('rate.rateQuote', fn ($q) => $q->whereNotNull('scrittura_contabile_id'))
+            ->orderBy('id')->get()
+            ->filter(fn (PianoRate $p) => $p->esercizio_id !== null || (int) $competenza->esercizioDelPiano($p)?->id === $esercizioId)
+            ->map(fn (PianoRate $p) => '«' . $p->nome . '»')->values();
+        if ($piani->isEmpty()) {
+            return null;
+        }
+        $gestione = '«' . Gestione::whereKey($gestioneId)->value('nome') . '»';
+        $quali = $piani->count() === 1
+            ? 'Il piano ' . $piani->first() . ' ha già rate emesse e non lo prende'
+            : 'I piani ' . $piani->slice(0, -1)->implode(', ') . ' e ' . $piani->last() . ' hanno già rate emesse e non lo prendono';
+        $cifra = \App\Helpers\MoneyHelper::format(abs($importo));
+
+        return $importo < 0
+            ? $quali . ': il credito di ' . $cifra . ' resta fra i saldi liberi, e lo scala il prossimo piano della gestione ' . $gestione
+                . ' che applica i saldi, nelle rate che sceglie per i crediti.'
+            : $quali . ': il debito di ' . $cifra . ' resta fra i saldi liberi, e lo chiede il prossimo piano della gestione ' . $gestione
+                . ' che applica i saldi; per chiederlo subito c\'è «Rendi incassabili questi saldi».';
     }
 
     /**
@@ -393,11 +439,13 @@ class SaldoInizialeController extends Controller
      *
      * @return array<string, mixed>
      */
-    private function dopoIlSaldo(Condominio $condominio, ?int $esercizioId, string $fatto, string $fattoConAvviso): array
+    private function dopoIlSaldo(Condominio $condominio, ?int $esercizioId, string $fatto, string $fattoConAvviso, ?string $doveVa = null): array
     {
         $avviso = \App\Services\Gestionale\RipianamentoDelDeficit::dopoUnSaldo((int) $condominio->id, $esercizioId);
+        // Coda 1112: dove va il saldo, quando il piano dell'esercizio non lo prende, si legge prima dell'avviso del ripianamento, e come avviso.
+        $avvisi = array_values(array_filter([$doveVa, $avviso]));
 
-        return $avviso === null ? $this->flashSuccess($fatto) : $this->flashWarning($fattoConAvviso . ' ' . $avviso);
+        return $avvisi === [] ? $this->flashSuccess($fatto) : $this->flashWarning($fattoConAvviso . ' ' . implode(' ', $avvisi));
     }
 
     /**
@@ -454,8 +502,13 @@ class SaldoInizialeController extends Controller
         // Ownership, muro contabile e appartenenza gestione
         // sono già verificati in UpdateSaldoRequest::after()
         $saldo->update($request->validated());
+        // Coda 1112: anche la modifica dice dove va il saldo, se resta libero e il piano dell'esercizio ha rate emesse (il caso: − € 50,00 portato a − € 80,00).
+        // Un saldo già di un piano non emesso lo riprende quel piano al ricalcolo, e la gestione non cambia (`UpdateSaldoRequest`).
+        $doveVa = ! $saldo->is_applicato && $saldo->piano_rate_id === null && $saldo->esercizio_id !== null
+            ? self::doveVaIlSaldo((int) $saldo->esercizio_id, (int) $saldo->gestione_id, (int) $saldo->saldo_iniziale)
+            : null;
 
-        return back()->with($this->dopoIlSaldo($condominio, $saldo->esercizio_id === null ? null : (int) $saldo->esercizio_id, 'Saldo aggiornato.', 'Saldo aggiornato.'));
+        return back()->with($this->dopoIlSaldo($condominio, $saldo->esercizio_id === null ? null : (int) $saldo->esercizio_id, 'Saldo aggiornato.', 'Saldo aggiornato.', $doveVa));
     }
 
     /**
@@ -545,6 +598,10 @@ class SaldoInizialeController extends Controller
         if (($frase = $saldo->fraseFonteDellArretrato()) !== null) {
             throw \Illuminate\Validation\ValidationException::withMessages(['saldo' => $frase]);
         }
+        // Coda 1227: il saldo che «Approva il …» ha contato come già questo conguaglio.
+        if (($frase = $saldo->fraseContatoNelRiporto()) !== null) {
+            throw ValidationException::withMessages(['saldo' => $frase]);
+        }
         if ($saldo->subentro_id !== null && $saldo->subentro?->arretratoAgliEredi()) {
             throw \Illuminate\Validation\ValidationException::withMessages(['saldo' => Saldo::FRASE_CONGUAGLIO_CON_ARRETRATO]);
         }
@@ -571,6 +628,6 @@ class SaldoInizialeController extends Controller
         $esercizioId = $saldo->esercizio_id === null ? null : (int) $saldo->esercizio_id;
         $saldo->delete();
 
-        return back()->with($this->dopoIlSaldo($condominio, $esercizioId, 'Saldo rimosso dal Wallet.', 'Saldo rimosso dal Wallet.'));
+        return back()->with($this->dopoIlSaldo($condominio, $esercizioId, 'Saldo rimosso.', 'Saldo rimosso.'));
     }
 }

@@ -4,14 +4,15 @@ Copyright (C) Vincenzo Vecchio — KondoManager, https://github.com/vince844/kon
 Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 -->
 <script setup lang="ts">
-import { computed, ref } from 'vue';
-import { Head } from '@inertiajs/vue3';
+import { computed, ref, watch } from 'vue';
+import { Head, router } from '@inertiajs/vue3';
 import { trans, transChoice } from 'laravel-vue-i18n';
 import { Building2, CalendarClock, Check, CreditCard, PiggyBank, Printer, Wallet } from 'lucide-vue-next';
 import BadgeElenco from '@/components/BadgeElenco.vue';
 import EventDetailsDialog from '@/components/eventi/EventDetailsDialog.vue';
-import ComePagare from '@/components/portale/ComePagare.vue';
 import DaPagareAdesso from '@/components/portale/DaPagareAdesso.vue';
+import FinestraDelBonifico from '@/components/portale/FinestraDelBonifico.vue';
+import GestioneAParte from '@/components/portale/GestioneAParte.vue';
 import GraficoDeiMesi from '@/components/portale/GraficoDeiMesi.vue';
 import GuidaDellaPosizione from '@/components/portale/GuidaDellaPosizione.vue';
 import ImportoEuro from '@/components/portale/ImportoEuro.vue';
@@ -26,8 +27,9 @@ import AvvisoDelPortale from '@/components/portale/telaio/AvvisoDelPortale.vue';
 import { useCurrencyFormatter } from '@/composables/useCurrencyFormatter';
 import { useSceltaDelPalazzo } from '@/composables/useSceltaDelPalazzo';
 import PortaleLayout from '@/layouts/PortaleLayout.vue';
+import { bonificoDellaRata, gruppiDelBonifico, indirizzoSenzaBonifico } from '@/lib/portale/bonifico';
 import { classiDelTono, giornoInItaliano, promemoriaDellaPagina, rateAccorpate } from '@/lib/portale/posizione';
-import type { MotivoSenzaCifre, PaginaPosizione, Riepilogo } from '@/types/portale';
+import type { Bonifico, MotivoSenzaCifre, PaginaPosizione, Riepilogo } from '@/types/portale';
 
 defineOptions({
     name: 'Posizione',
@@ -77,6 +79,89 @@ function apriPromemoria(id: number): void {
     promemoriaId.value = id;
     finestraAperta.value = true;
 }
+
+// La cifra unica (1.13.0-beta.6, Coda 1054): il bonifico del palazzo e quelli delle gestioni a parte, dal server.
+const bonifici = computed<Bonifico[]>(() => props.posizione?.bonifici ?? []);
+const bonificoDelPalazzo = computed<Bonifico | null>(() => bonifici.value.find((b) => !b.a_parte) ?? null);
+const bonificiAParte = computed<Bonifico[]>(() => bonifici.value.filter((b) => b.a_parte));
+// Una rata di una gestione che si paga a parte nella linea (decisione 1611 (3)): il sottotitolo non dice più «tutte le gestioni insieme».
+const scadenzeConAParte = computed(() => (props.posizione?.rate_grafico ?? []).some((p) => (p.parti ?? []).some((x) => x.a_parte)));
+// Le rate che si possono aggiungere al bonifico del palazzo, per la frase «Poi, entro il 15/02…» sotto la cifra.
+const rateDopo = computed(() => (bonificoDelPalazzo.value ? gruppiDelBonifico(bonificoDelPalazzo.value).da_aggiungere : []));
+
+const bonificoAperto = ref<{ chiave: string; promemoria: number | null } | null>(null);
+const finestraDelBonificoAperta = ref(false);
+const bonificoDellaFinestra = computed<Bonifico | null>(() => bonifici.value.find((b) => b.chiave === bonificoAperto.value?.chiave) ?? null);
+
+function apriBonifico(chiave: string, promemoria: number | null = null): void {
+    bonificoAperto.value = { chiave, promemoria };
+    finestraDelBonificoAperta.value = true;
+}
+
+// Il pulsante della segnalazione sulla riga di una rata (`portale.rate.segnala`): la finestra del suo bonifico con quella rata sola; se la rata non è in nessun bonifico (un dato di prima),
+// il dettaglio di sempre.
+function apriBonificoDellaRata(id: number): void {
+    const bonifico = bonificoDellaRata(bonifici.value, id);
+    if (bonifico) {
+        apriBonifico(bonifico.chiave, id);
+    } else {
+        apriPromemoria(id);
+    }
+}
+
+// Aperta la finestra da `?bonifico=`, l'indirizzo perde `bonifico` e la pagina `apri_bonifico` (rilievo U2 della tappa 5): una ricarica, un ritorno sulla
+// pagina o la pagina montata di nuovo non riaprono la finestra. `router.replace` di Inertia cambia l'indirizzo e le props senza chiedere niente al server.
+function togliBonificoDallIndirizzo(): void {
+    const pulito = typeof window === 'undefined' ? null : indirizzoSenzaBonifico(window.location.href);
+    if (pulito === null) {
+        return;
+    }
+    router.replace({
+        url: pulito,
+        preserveScroll: true,
+        preserveState: true,
+        props: (pagina: Record<string, unknown>) => {
+            const posizione = pagina.posizione as Record<string, unknown> | null | undefined;
+
+            return posizione ? { ...pagina, posizione: { ...posizione, apri_bonifico: null } } : pagina;
+        },
+    } as never);
+}
+
+// Il server chiede di aprire la finestra (`?bonifico=<chiave>` dalla Casa, dall'agenda): una volta sola. Una ricarica con gli stessi dati (dopo l'invio)
+// non la riapre, perché la firma `chiave:promemoria` non è cambiata; e l'indirizzo non ha più `bonifico`.
+watch(
+    () => (props.posizione?.apri_bonifico ? `${props.posizione.apri_bonifico.chiave}:${props.posizione.apri_bonifico.promemoria ?? ''}` : null),
+    (firma) => {
+        const richiesta = props.posizione?.apri_bonifico;
+        if (firma === null || !richiesta) {
+            return;
+        }
+        if (bonifici.value.some((b) => b.chiave === richiesta.chiave)) {
+            apriBonifico(richiesta.chiave, richiesta.promemoria ?? null);
+        }
+        togliBonificoDallIndirizzo();
+    },
+    { immediate: true },
+);
+
+// Le due scelte dello studio (decisioni 1614 e 1615), accese di serie e con i dati di prima.
+const segnalazioni = computed(() => props.posizione?.segnalazioni !== false);
+const creditiAParte = computed(() => props.posizione?.crediti_a_parte ?? []);
+// Le rate di adesso si pagano tutte a parte (rilievo U5): «Da pagare adesso» lo dice al posto di «Niente da pagare adesso», perché l'IBAN del palazzo
+// non è quello di quelle rate. Il bollettino del palazzo ha i dati da copiare (decisione 1630): il riquadro «Come pagare» accanto non c'è più.
+const soloAParte = computed(() => !!props.posizione?.da_pagare_adesso && props.posizione.da_pagare_adesso.rate.length === 0 && bonificiAParte.value.length > 0);
+
+// Quanto resta da pagare senza un giorno di scadenza, per esempio il conguaglio di un passaggio (decisione 1513): è nella cifra grande in alto e
+// nell'elenco delle rate, ma in nessun bollettino. Tobia: € 521,11 meno i € 96,25 delle rate, € 424,86. Con i dati di prima, senza i bonifici, non si dice niente.
+const senzaGiorno = computed(() => {
+    if (!props.posizione?.bonifici) {
+        return 0;
+    }
+    const conIlGiorno = props.posizione.bonifici.flatMap((b) => b.rate).filter((r) => r.scadenza !== null);
+
+    return Math.max(0, props.posizione.palazzo.riepilogo.da_pagare - conIlGiorno.reduce((somma, r) => somma + r.residuo, 0));
+});
 
 const motivoNonDisponibile = computed<MotivoSenzaCifre>(() => palazzoScelto.value?.motivo ?? 'senza_piano');
 
@@ -242,6 +327,10 @@ const rigaCredito = computed<RigaDelCredito | null>(() => {
                             <template v-else-if="rigaCredito.tipo === 'in_parte'">
                                 {{ trans('portale.posizione.cifre.credito_in_parte', { importo: euro(rigaCredito.scaduto) }) }}
                             </template>
+                            <!-- Il credito spento (decisione 1614): lo usa lo studio, non le prossime rate da sole. -->
+                            <template v-else-if="rigaCredito.tipo === 'da_usare' && posizione.usa_credito === false">
+                                {{ trans('portale.rate.credito_lo_usa_lo_studio') }}
+                            </template>
                             <template v-else-if="rigaCredito.tipo === 'da_usare'">
                                 {{ trans('portale.posizione.cifre.credito_da_usare') }}
                             </template>
@@ -278,17 +367,34 @@ const rigaCredito = computed<RigaDelCredito | null>(() => {
                     </div>
                 </section>
 
-                <section data-riga="da-fare-e-pagare" class="grid grid-cols-1 gap-4 md:grid-cols-3">
+                <!-- Il bollettino del palazzo e «Che cosa paghi» (decisione 1630): tutta la riga, con i dati del bonifico dentro il bollettino. -->
+                <section v-if="posizione.da_pagare_adesso" data-riga="da-fare-e-pagare" class="flex flex-col gap-4">
                     <DaPagareAdesso
-                        v-if="posizione.da_pagare_adesso"
                         :elenco="posizione.da_pagare_adesso"
                         :credito="posizione.palazzo.riepilogo.credito"
-                        class="md:col-span-2"
-                        @promemoria="apriPromemoria"
-                    />
-                    <ComePagare
+                        :poi="rateDopo"
+                        :segnalazioni="segnalazioni"
+                        :crediti-a-parte="creditiAParte"
                         :come-pagare="posizione.come_pagare"
-                        :class="['min-w-0', posizione.da_pagare_adesso ? '' : 'md:col-span-3']"
+                        :bonifico="bonificoDelPalazzo"
+                        :oggi="posizione.palazzo.riepilogo.alla"
+                        :con-a-parte="bonificiAParte.length > 0"
+                        :solo-a-parte="soloAParte"
+                        :senza-giorno="senzaGiorno"
+                        @bonifico="apriBonifico(bonificoDelPalazzo?.chiave ?? 'palazzo')"
+                    />
+                </section>
+
+                <!-- Le gestioni che lo studio fa pagare a parte: ognuna ha il suo conto, la sua cifra e il suo bonifico; non entrano nella cifra comune. -->
+                <!-- Nella forma del bollettino ognuna è un secondo modulo, più piccolo, sotto quello del palazzo (decisione 1630, scena 7). -->
+                <section v-if="bonificiAParte.length > 0" data-riga="a-parte" class="flex flex-col gap-6">
+                    <GestioneAParte
+                        v-for="b in bonificiAParte"
+                        :key="b.chiave"
+                        :bonifico="b"
+                        :segnalazioni="segnalazioni"
+                        :oggi="posizione.palazzo.riepilogo.alla"
+                        @bonifico="apriBonifico"
                     />
                 </section>
 
@@ -300,7 +406,7 @@ const rigaCredito = computed<RigaDelCredito | null>(() => {
                                     {{ trans('portale.posizione.scadenze.titolo') }}
                                 </h3>
                                 <p class="mt-0.5 text-[13px] text-muted-foreground">
-                                    {{ trans('portale.posizione.scadenze.descrizione') }}
+                                    {{ trans(scadenzeConAParte ? 'portale.posizione.scadenze.descrizione_a_parte' : 'portale.posizione.scadenze.descrizione') }}
                                 </p>
                             </div>
                             <BadgeElenco tono="neutro" data-badge="anno" class="tabular-nums">{{ posizione.anno }}</BadgeElenco>
@@ -337,6 +443,7 @@ const rigaCredito = computed<RigaDelCredito | null>(() => {
                         :differenza="posizione.differenza_versato ?? null"
                         :anno="posizione.anno"
                         @promemoria="apriPromemoria"
+                        @bonifico="apriBonificoDellaRata"
                     />
                     <template v-else>
                         <RateDellUnita
@@ -347,6 +454,7 @@ const rigaCredito = computed<RigaDelCredito | null>(() => {
                             :differenza="indice === posizione.unita.length - 1 ? (posizione.differenza_versato ?? null) : null"
                             :anno="posizione.anno"
                             @promemoria="apriPromemoria"
+                            @bonifico="apriBonificoDellaRata"
                         />
                     </template>
                 </section>
@@ -377,11 +485,23 @@ const rigaCredito = computed<RigaDelCredito | null>(() => {
                                 </span>
                                 <span class="order-3 min-w-0 break-words text-muted-foreground sm:order-none sm:text-foreground">
                                     {{ versamento.descrizione }}
+                                    <span v-if="versamento.tipo === 'compensazione'" data-campo="compensazione-aiuto" class="mt-0.5 block text-xs text-muted-foreground">
+                                        {{ trans('portale.versamenti.compensazione_aiuto') }}
+                                    </span>
                                 </span>
                                 <span class="order-2 text-right font-medium text-foreground tabular-nums sm:order-none">
                                     <ImportoEuro :centesimi="versamento.importo" />
                                 </span>
                                 <span class="order-4 text-right sm:order-none">
+                                    <!-- Coda 1147: la compensazione non è denaro nuovo e non ha ricevuta; ha il suo avviso, se lo studio l'ha già emesso. -->
+                                    <a
+                                        v-if="versamento.tipo === 'compensazione' && versamento.avviso_url"
+                                        :href="versamento.avviso_url"
+                                        data-azione="avviso"
+                                        class="inline-flex h-[30px] items-center justify-center rounded-lg border border-neutral-300 bg-card px-2.5 text-xs font-medium text-foreground shadow-2xs transition-colors hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:border-neutral-700 dark:bg-neutral-800 dark:hover:bg-neutral-700"
+                                    >
+                                        {{ trans('portale.versamenti.avviso') }}
+                                    </a>
                                     <a
                                         v-if="versamento.ricevuta_url"
                                         :href="versamento.ricevuta_url"
@@ -432,6 +552,15 @@ const rigaCredito = computed<RigaDelCredito | null>(() => {
             :evento="promemoriaSelezionato"
             portale
             @close="finestraAperta = false"
+        />
+        <FinestraDelBonifico
+            v-if="bonificoDellaFinestra && scelto !== null"
+            :open="finestraDelBonificoAperta"
+            :bonifico="bonificoDellaFinestra"
+            :condominio="scelto"
+            :promemoria="bonificoAperto?.promemoria ?? null"
+            :segnalazioni="segnalazioni"
+            @update:open="finestraDelBonificoAperta = $event"
         />
         <GuidaDellaPosizione :open="guidaAperta" :piu-palazzi="piuPalazzi" @update:open="guidaAperta = $event" />
     </PortaleLayout>

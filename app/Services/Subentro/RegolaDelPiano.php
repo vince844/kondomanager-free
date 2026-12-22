@@ -135,7 +135,7 @@ final class RegolaDelPiano
         $righe = $this->chiPaga->righe($immobileId);
         $inquilini = $righe->where('tipologia', RuoloAnagraficaImmobile::INQUILINO->value)->pluck('anagrafica_id')->map(fn ($id) => (int) $id)->unique()->values()->all();
         $nomeUnita = (string) (DB::table('immobili')->where('id', $immobileId)->value('nome') ?: 'questa unità');
-        $strada = ' — se serve un conguaglio, si scrive dal Wallet con saldi legati a questo passaggio, sulla stessa gestione';
+        $strada = ' — se serve un conguaglio, si scrive in «Saldi iniziali» con saldi legati a questo passaggio, sulla stessa gestione';
         if ($righe->contains(fn ($r) => in_array((int) $r->anagrafica_id, $inquilini, true) && $r->tipologia !== RuoloAnagraficaImmobile::INQUILINO->value)) {
             $perche = sprintf('su %s un inquilino ha anche un altro ruolo: la parte dell\'inquilino non si separa dalle sue altre quote', $nomeUnita);
 
@@ -1223,7 +1223,7 @@ final class RegolaDelPiano
         $leParti = $conIlProspetto ? 'la differenza la regolano le parti con il prospetto degli oneri accessori' : 'la differenza la regolano le parti';
 
         return $frase . match (true) {
-            ! empty($piano['wallet']) => sprintf(' Se le parti la vogliono al piano, registra dal Wallet i saldi legati a questo passaggio, sulla %s: %s.', $gestione, self::partiInParole($resto, $nomi)),
+            ! empty($piano['wallet']) => sprintf(' Se le parti la vogliono al piano, registra in «Saldi iniziali» i saldi legati a questo passaggio, sulla %s: %s.', $gestione, self::partiInParole($resto, $nomi)),
             // Decisione 115.2, con la 111.2: dopo una fine delle beta con la fermata del coinquilino, per la regola del piano quella fine si annulla e si registra di nuovo.
             // Si annullano dall'ultima (decisione 83.1).
             ! empty($piano['fini_delle_beta']) => sprintf(' %s Per avere la regola del piano anche lì, annulla dallo storico dell\'unità%s %s e %s di nuovo, prima di questa; altrimenti %s.',
@@ -1445,7 +1445,7 @@ final class RegolaDelPiano
 
             return $frase . ' ' . ucfirst($leParti) . '.';
         }
-        $frase .= sprintf(' La strada indicata erano i saldi del Wallet legati a questo passaggio: %s.', self::partiInParole($resto, $nomi));
+        $frase .= sprintf(' La strada indicata erano i saldi legati a questo passaggio, in «Saldi iniziali»: %s.', self::partiInParole($resto, $nomi));
         $righe = Saldo::where('passaggio_id', (int) $passaggio->id)->where('immobile_id', (int) $r['immobile_id'])->where('gestione_id', (int) $r['gestione_id'])->orderBy('id')->get();
         if ($righe->isEmpty()) {
             return $frase;
@@ -1469,7 +1469,7 @@ final class RegolaDelPiano
         $daCui = ($r['coppia'] ?? []) === [] ? 'non ha scritto righe nei saldi, e ha lasciato da regolare a mano' : 'ha lasciato fuori dal conguaglio';
 
         return sprintf('Con questo passaggio la regola del piano %s %s: annullandolo quella parte non c\'è più%s', $daCui, $inParole,
-            $conLegate ? ', e i saldi del Wallet legati a questo passaggio si tolgono con lui.' : '; se le parti l\'avevano regolata fra loro, quell\'accordo va rivisto.');
+            $conLegate ? ', e i saldi legati a questo passaggio si tolgono con lui.' : '; se le parti l\'avevano regolata fra loro, quell\'accordo va rivisto.');
     }
 
     /**

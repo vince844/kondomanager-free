@@ -88,6 +88,10 @@ function elencoRotteSoloLogin(): array
         'user.posizione'                       => [ROTTA_ACCOUNT, 'le cifre della persona collegata, nei suoi palazzi'],
         'user.ricevute.show'                   => [ROTTA_ACCOUNT, 'la copia della ricevuta già emessa a nome della persona collegata, in un suo palazzo; altrimenti 404'],
         'user.estratto-conto'                  => [ROTTA_ACCOUNT, 'l\'estratto conto della persona collegata, in un suo palazzo con le cifre accese; altrimenti 404'],
+        // La cifra unica (1.13.0-beta.6, Coda 1054): un bonifico per più rate, con la policy `reportPayment` su ogni promemoria, nel controller; e l'avviso
+        // di compensazione (Coda 1147), come la ricevuta (`Beta6_113CifraUnicaSegnalazioneTest`, `Beta6_113CifraUnicaCompensazioneTest`).
+        'user.posizione.bonifico'              => [ROTTA_ACCOUNT, 'la segnalazione del bonifico di più rate: ogni promemoria della persona collegata (policy reportPayment), in un suo palazzo con le cifre accese; altrimenti 403 o 404'],
+        'user.avvisi-compensazione.show'       => [ROTTA_ACCOUNT, 'la copia dell\'avviso di compensazione già emesso a nome della persona collegata, in un suo palazzo con le cifre accese; altrimenti 404'],
         // Le assemblee del portale (1.13.0-beta.5, tappa 15, decisioni 1539 e 1541): solo quelle dei palazzi della persona collegata, mostrate ai convocati
         // dallo studio; la delega solo a chi è convocato, finché si può; i file solo a chi li riguarda, altrimenti 404 (`PortaleAssembleeTest`).
         'user.assemblee.index'                 => [ROTTA_ACCOUNT, 'le assemblee dei palazzi della persona collegata, mostrate ai convocati'],

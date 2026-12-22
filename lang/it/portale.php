@@ -38,8 +38,6 @@ return [
         'da_pagare_adesso' => [
             'titolo'           => 'Da pagare adesso',
             'descrizione'      => 'Le rate scadute e la prossima, con quanto resta di ognuna.',
-            'scadute'          => '{1} :count scaduta · :importo|[2,*] :count scadute · :importo',
-            'nessuna_scaduta'  => 'Nessuna scaduta',
             'scaduta_il'       => '{1} scaduta il :giorno, da un giorno|[2,*] scaduta il :giorno, da :count giorni',
             'scaduta_il_solo'  => 'scaduta il :giorno',
             'entro_il'         => 'da pagare entro il :giorno',
@@ -52,12 +50,24 @@ return [
             'in_tutto'         => 'In tutto',
             'vuoto_titolo'     => 'Niente da pagare adesso',
             'vuoto_testo'      => 'Nessuna rata scaduta e nessuna in arrivo.',
-            'mostra_altre' => '{1} Mostra l\'altra rata|[2,*] Mostra le altre :count rate',
-            'mostra_meno' => 'Mostra meno',
+            'vuoto_senza_giorno' => 'Restano :importo senza un giorno di scadenza: li trovi più sotto, fra le rate. Quando e come pagarli te lo dice lo studio.',
+            // Il bollettino (1.13.0-beta.6, decisione 1630): «Che cosa paghi» sotto il modulo, divisa per interno, e il cassetto con tutte le rate.
+            'che_cosa_paghi' => 'Che cosa paghi',
+            'una_riga_per_rata' => 'Una riga per rata',
+            'da_giorni' => '{1} da un giorno|[2,*] da :count giorni',
+            'vedi_tutte' => '{1} Vedi la rata|[2,*] Vedi tutte le :count rate',
+            'ne_mancano' => '{1} ne manca una, :importo|[2,*] ne mancano :count, :importo',
+            'totale_del_gruppo' => 'In tutto per :unita: :importo',
+            'senza_unita' => 'Senza unità',
+            'cassetto_titolo' => '{1} La rata da pagare adesso|[2,*] Le :count rate da pagare adesso',
+            'cassetto_descrizione' => 'Di tutte le gestioni, per interno.',
+            'iban_se_serve' => 'L\'IBAN del condominio, se ti serve',
         ],
         'scadenze' => [
             'titolo'      => 'Le scadenze dell\'anno',
-            'descrizione' => 'Per ogni giorno, quanto scade in tutto: tutte le gestioni e i piani insieme.',
+            'descrizione' => 'Per ogni giorno, quanto scade: tutte le gestioni e i piani insieme.',
+            // Con una gestione che si paga a parte (decisione 1611 (3)) il punto del giorno non la conta, se scade anche una rata del palazzo.
+            'descrizione_a_parte' => 'Per ogni giorno, quanto scade. Le rate delle gestioni che si pagano a parte sono nel dettaglio del giorno, fuori dal totale del palazzo.',
             'nessuna'     => 'Nessuna scadenza nell\'anno',
         ],
     ],
@@ -81,6 +91,10 @@ return [
         'credito'                  => 'Credito',
         'ritardo'                  => '{1} In ritardo di un giorno|[2,*] In ritardo di :giorni giorni',
         'segnala'                  => 'Ho fatto il bonifico',
+        'pagata_col_credito_il'    => 'Pagata col credito il :giorno',
+        'pagata_anche_col_credito' => 'Pagata il :giorno, :importo dal tuo credito',
+        'credito_gia_tolto' => 'Il tuo credito è già tolto dalla cifra da versare di «La mia posizione».',
+        'credito_lo_usa_lo_studio' => 'Come usarlo lo decide lo studio.',
         'dettaglio'                => 'Dettaglio',
         'titolo_unita'             => 'Le rate · :unita',
         'titolo_accorpate'         => 'Le rate del condominio',
@@ -101,10 +115,19 @@ return [
         'segnalazione_da_rivedere'=> 'Segnalazione da rivedere',
         'istruzioni_reinvio'      => 'Se hai già fatto il bonifico, controlla i dati prima di inviare di nuovo la segnalazione.',
         'invia_di_nuovo'          => 'Invia di nuovo la segnalazione',
+        // La richiesta «Usa il credito» (rilievo V1 della tappa 5): nella riga di «Tutte le rate» e nella finestra della rata non è un bonifico.
+        'credito_chiesto_il'      => 'credito chiesto il :giorno, lo studio lo sta verificando',
+        'credito_chiesto'         => 'credito chiesto, lo studio lo sta verificando',
+        'credito_in_verifica'     => 'Richiesta del credito in verifica',
+        'credito_in_verifica_testo' => 'Hai chiesto allo studio di usare il tuo credito per questa rata: la registra lui. L\'esito lo vedi qui, aprendo di nuovo questa scadenza.',
+        'credito_non_usato'       => 'Lo studio non ha usato il tuo credito',
+        'istruzioni_credito'      => 'Puoi chiederlo di nuovo da «La mia posizione».',
         // La finestra della rata che il credito della sua gestione copre per intero (decisioni 1536 e 1554 (4)): le parole della Casa e dell'agenda.
         'coperta'                 => 'Coperta dal tuo credito',
         'coperta_testo'           => 'Il tuo credito di :importo la copre: lo studio la compensa, non devi fare altro.',
         'coperta_testo_gestione'  => 'Il tuo credito di :importo sulla gestione «:gestione» la copre: lo studio la compensa, non devi fare altro.',
+        // La parte della rata già pagata dal credito degli anni prima (decisione 1537 (2)): «€ 17,00 già scalati dal tuo credito».
+        'dal_credito'             => ':importo già scalati dal tuo credito',
         'mostra_altre'             => '{1} Mostra l\'altra|[2,*] Mostra le altre :count',
         'tutte_titolo'             => 'Tutte le rate',
         'tutte_descrizione'        => 'Un piano per riga: aprilo per vedere le sue rate, unità per unità.',
@@ -128,21 +151,103 @@ return [
     'segnalazione' => [
         'in_verifica' => 'Bonifico in verifica',
         'rifiutata'   => 'Da rivedere',
+        'credito_in_verifica' => 'Richiesta del credito in verifica',
     ],
     'come_pagare' => [
-        'titolo'         => 'Come pagare',
-        'spiegazione'    => 'Fai il bonifico, poi segnalalo dalla rata.',
         'intestatario'   => 'Intestato a',
         'iban'           => 'IBAN',
-        'banca'          => 'Banca',
         'copia'          => 'Copia l\'IBAN',
         'copiato'        => 'IBAN copiato',
         'non_copiato'    => 'Copia non riuscita: seleziona l\'IBAN e copialo a mano.',
+        'solo_a_parte' => 'Le rate di adesso si pagano sul conto della loro gestione, qui sotto.',
         'conto_mancante' => 'L\'amministratore non ha ancora indicato il conto su cui versare.',
         'causale'        => 'Causale',
         'causale_aiuto'  => 'La causale è una proposta: copiala com\'è.',
     ],
+    // La cifra unica (1.13.0-beta.6, Coda 1054, decisioni 1316, 1318 e 1611): «Da pagare adesso» con la cifra, la finestra «Ho fatto il bonifico» di più
+    // rate e le gestioni che si pagano a parte. La causale del bonifico non è qui: è in italiano in ogni lingua, come la scrive il server.
+    'bonifico' => [
+        'descrizione'        => 'Le rate scadute e quelle del prossimo giorno di scadenza, in un bonifico solo.',
+        'in_verifica'        => 'Il bonifico di :importo del :giorno è in verifica: lo studio lo registra.',
+        'in_verifica_badge'  => 'In verifica',
+        'da_rivedere'        => 'Da rivedere',
+        'poi_entro'          => 'Poi, entro il :giorno: :rata, :importo.',
+        'poi_entro_piu'      => 'Poi, entro il :giorno: :count rate, :importo.',
+        'poi_la_puoi_aggiungere' => '{1} La puoi aggiungere nel bonifico.|[2,*] Le puoi aggiungere nel bonifico.',
+        'coperta'            => 'Coperta dal tuo credito',
+        'titolo'             => 'Ho fatto il bonifico',
+        'spiegazione'        => 'Segna le rate che il tuo bonifico paga. Lo studio lo verifica sull\'estratto conto e lo registra.',
+        'entro'              => 'Entro il :giorno',
+        'scadute'            => 'Scadute',
+        'puoi_aggiungere'    => 'Puoi aggiungere',
+        'hai_versato'        => 'Hai versato',
+        'invia'              => 'Invia la segnalazione · :importo',
+        'invia_senza_cifra'  => 'Invia la segnalazione',
+        'annulla'            => 'Annulla',
+        'nessuna_scelta'     => 'Segna almeno una rata.',
+        'a_parte'            => 'A parte',
+        'a_parte_testo'      => 'Questa gestione si paga a parte, con un bonifico suo.',
+        'cifre_cambiate'     => 'Le cifre sono cambiate nel frattempo: ricarica la pagina.',
+        'copia'              => 'Copia',
+        'entro_il_minuscolo' => 'entro il :giorno',
+        'importo'            => 'Importo',
+        'dal_credito_da_versare' => ':credito dal tuo credito: da versare :importo',
+        // Una parte della rata è in un bonifico segnalato che lo studio non ha ancora registrato (Coda 1219).
+        'gia_segnalati_da_versare' => ':segnalato già segnalati: da versare :importo',
+        'dal_credito_e_segnalati_da_versare' => ':credito dal tuo credito, :segnalato già segnalati: da versare :importo',
+        'credito_dalla_posizione' => 'Il tuo credito è già tolto dalla cifra di «La mia posizione»: segnala il bonifico da lì.',
+        'credito_paga' => '{1} Non devi versare niente: il tuo credito paga la rata :rate.|[2,*] Non devi versare niente: il tuo credito paga le rate :rate.',
+        'credito_paga_senza_richiesta' => '{1} Il tuo credito paga la rata :rate: non devi versare niente adesso.|[2,*] Il tuo credito paga le rate :rate: non devi versare niente adesso.',
+        'chiedi_il_credito' => 'Chiedi allo studio di usare il credito',
+        'credito_in_verifica' => '{1} Hai chiesto allo studio di usare il credito per la rata :rate: la registra lui.|[2,*] Hai chiesto allo studio di usare il credito per le rate :rate: le registra lui.',
+        'titolo_credito' => 'Usa il tuo credito',
+        'spiegazione_credito' => 'Lo studio usa il tuo credito e chiude le rate che segni.',
+        'segnalazioni_spente' => 'In questo condominio i bonifici non si segnalano dal portale: lo studio li registra dall\'estratto conto.',
+        'credito_a_parte' => 'Il tuo credito: :importo sulla gestione «:gestione». Come usarlo lo decide lo studio.',
+        'credito_a_parte_semplice' => 'Il tuo credito: :importo. Come usarlo lo decide lo studio.',
+        'importo_copiato' => 'Importo copiato',
+        'causale_copiata' => 'Causale copiata',
+        'importo_non_copiato' => 'Copia non riuscita: seleziona l\'importo e copialo a mano.',
+        'causale_non_copiata' => 'Copia non riuscita: seleziona la causale e copiala a mano.',
+        'spiegazione_del_link' => 'Si apre «La mia posizione» con questa rata già spuntata.',
+        // Il bollettino del bonifico (1.13.0-beta.6, decisione 1630): la matrice con la cifra, i dati da copiare nell'ordine della banca, il fondo.
+        'etichetta_da_versare' => 'Da versare',
+        'etichetta_entro' => 'Da versare entro il :giorno',
+        'matrice_rate' => '{1} :count rata|[2,*] :count rate',
+        'matrice_scadute' => '{1} scaduta il :giorno|[2,*] scadute dal :giorno',
+        'matrice_alcune_scadute' => '{1} una scaduta il :giorno|[2,*] :count scadute dal :giorno',
+        'matrice_fra' => '{0} entro oggi|{1} entro domani|[2,*] fra :count giorni',
+        'matrice_credito_paga' => '{1} il tuo credito paga la rata|[2,*] il tuo credito paga le :count rate',
+        'matrice_segnalate' => 'le rate sono già segnalate allo studio',
+        'matrice_in_verifica_del' => 'In verifica, del :giorno',
+        'le_rate' => 'Le rate',
+        'conto_dal_credito' => 'Dal tuo credito',
+        'conto_gia_segnalati' => 'Già segnalati',
+        'interni' => '{1} interno :interni|[2,*] interni :interni',
+        'modulo' => 'Bonifico',
+        'modulo_palazzo' => 'Bonifico · il palazzo',
+        'modulo_gestione' => 'Bonifico · :gestione',
+        'niente_bonifico' => 'Niente bonifico',
+        'beneficiario' => 'Beneficiario',
+        'conto_presso' => 'Conto presso :banca',
+        'beneficiario_copiato' => 'Beneficiario copiato',
+        'beneficiario_non_copiato' => 'Copia non riuscita: seleziona il beneficiario e copialo a mano.',
+        'dopo_la_registrazione' => 'Quando lo registra, le rate risultano pagate.',
+        'dopo_la_richiesta' => 'Dopo la richiesta, nella pagina leggi «:stato».',
+        'aggiungile' => '{1} Aggiungila|[2,*] Aggiungile',
+        // Le rate senza promemoria non si segnalano dal portale: restano nell'elenco e fuori dalla cifra, e la pagina lo dice.
+        'non_si_segnala' => 'Non si segnala dal portale',
+        'fuori_dalla_cifra' => '{1} :rata, :importo, non è nella cifra da versare: dal portale non si può segnalare. Per pagarla chiedi allo studio.|[2,*] :count rate, :importo, non sono nella cifra da versare: dal portale non si possono segnalare. Per pagarle chiedi allo studio.',
+        'solo_fuori' => '{1} Questa rata non si può segnalare dal portale: per pagarla chiedi allo studio.|[2,*] Queste rate non si possono segnalare dal portale: per pagarle chiedi allo studio.',
+        // Il credito paga le rate che si segnalano, e ne resta una fuori dalla cifra.
+        'credito_paga_e_fuori' => '{1} Il tuo credito paga la rata :rate.|[2,*] Il tuo credito paga le rate :rate.',
+        // Una gestione a parte già segnalata insieme alle rate del palazzo: il giorno e la cifra li dice il bonifico del palazzo.
+        'gia_segnalate' => '{1} Hai già segnalato la rata :rate: lo studio registra il bonifico.|[2,*] Hai già segnalato le rate :rate: lo studio registra il bonifico.',
+        'credito_copre_a_parte' => '{1} Il tuo credito copre la rata :rate: lo studio la compensa, non devi fare altro.|[2,*] Il tuo credito copre le rate :rate: lo studio le compensa, non devi fare altro.',
+        'copia_il_campo' => 'Copia: :campo',
+    ],
     'non_disponibile' => [
+        'titoli' => ['spenta' => 'Situazione non attiva', 'senza_piano' => 'Ancora nessuna rata'],
         'spenta'      => 'L\'amministratore non ha attivato la consultazione della situazione contabile per questo condominio.',
         'senza_piano' => 'Per questo condominio non ci sono ancora rate a tuo nome.',
     ],
@@ -192,6 +297,11 @@ return [
         'ricevuta'    => 'Ricevuta',
         'nessuno'     => 'Lo studio non ha ancora registrato versamenti a tuo nome.',
         'nessuno_titolo' => 'Nessun versamento',
+        // La compensazione dello studio con il tuo credito (Coda 1147): non è denaro nuovo, e non entra in «Versato nel …».
+        'compensazione'       => 'Compensazione',
+        'compensazione_aiuto' => 'Lo studio ha pagato queste rate con il tuo credito: non è un versamento nuovo.',
+        'avviso'              => 'Avviso',
+        'dal_credito'         => 'più :importo dal tuo credito',
     ],
     'mesi' => [
         'titolo'      => 'Mese per mese',
@@ -266,12 +376,15 @@ return [
             'quante'       => '{0} niente|{1} :count cosa|[2,*] :count cose',
             'altre'        => '{1} Mostra l\'altra|[2,*] Mostra le altre :count',
             'niente'       => 'Niente da fare per te',
-            'niente_adesso' => 'Niente da fare adesso',
-            'niente_testo' => 'Qui compaiono le rate scadute e le comunicazioni da confermare.',
+            'niente_adesso' => 'Non hai azioni in sospeso',
+            'niente_testo' => 'Qui compaiono le rate da versare e le comunicazioni da confermare.',
             'niente_testo_spenta' => 'Non ci sono assemblee in arrivo.',
             'niente_testo_spenta_assemblea' => 'Ti scriviamo noi quando serve.',
             'nei_palazzi'  => '{2} nei tuoi due condomini|[3,*] nei tuoi :count condomini',
             'mostra_meno'  => 'Mostra meno',
+            // Nella parte scura, con una parte scaduta e una no (decisione 1672): «€ 240,00 già scaduti, € 60,00 entro il 05/01».
+            'da_versare'   => 'Da versare',
+            'spaccato'     => ':scaduto già scaduti, :resto entro il :giorno',
         ],
         'azioni' => [
             'come_pagare'      => 'Come pagare',
@@ -385,6 +498,7 @@ return [
             'saldo_parziale' => ":versato versati · :residuo da pagare",
             'oggi'      => 'oggi, :giorno',
             'pagata_il' => 'pagata il :giorno',
+            'pagata_col_credito_il' => 'pagata col credito il :giorno',
             'stati'     => [
                 'pagata'     => 'pagata',
                 'parziale'   => 'pagata in parte',
@@ -402,6 +516,13 @@ return [
             'scaduta_da' => '{1} scaduta da un giorno|[2,*] scaduta da :count giorni',
             'versati' => ':importo versati',
             'da_pagare' => ':importo da pagare',
+            // Il credito degli anni prima già nella rata (decisione 1537 (2)).
+            'coperta' => 'coperta dal tuo credito',
+            'dal_credito' => ':importo già scalati dal tuo credito',
+            // Una gestione che si paga a parte (decisione 1611 (3)): la sua rata è nel cassetto, non nel totale del giorno.
+            'a_parte' => 'si paga a parte, non è nel totale del giorno',
+            // Una rata non ancora richiesta in un giorno con qualcosa da pagare (decisione 1672): «non ancora richiesta · non è nel totale del giorno».
+            'fuori_dal_totale' => 'non è nel totale del giorno',
             // Il punto prende il colore della rata più grave del giorno: scaduta, pagata in parte, da pagare, non ancora richiesta (decisione 1555 (2)).
             'nota_segno' => 'Sulla linea il punto prende il segno della rata che chiede più attenzione, qui «:rata».',
             'nota_credito' => 'Il tuo credito di :importo le copre: lo studio le compensa con le prossime rate.',
@@ -484,7 +605,7 @@ return [
             'descrizione' => 'Ciò che ti serve sapere oggi sul tuo condominio, in una pagina.',
             'da_fare'     => [
                 'titolo' => 'Da fare per te',
-                'testo'  => 'Solo ciò che aspetta te, dalla più urgente, con il suo stato. Esempio: «Scaduta · 15/08».',
+                'testo'  => 'Solo ciò che aspetta te, dalla più urgente. La parte scura è il bonifico da fare, con la cifra; il resto è in righe accanto. «Ho fatto il bonifico» apre la finestra con le rate già spuntate. Esempio: «Da versare entro il 31/01 · € 200,00».',
             ],
             'situazione' => [
                 'titolo' => 'La tua situazione',
@@ -507,52 +628,409 @@ return [
                 'testo'  => 'Una rata che non riconosci o un documento che non trovi: scrivi allo studio con «Nuova segnalazione».',
             ],
         ],
+        // La guida della pagina a schede (1.13.0-beta.6, decisione 1630): una scheda per argomento, ogni voce a che cosa serve, una riga per caso con
+        // l'esempio di Tobia Cecchino, e quando conta. Gli importi (:totale, :scaduto, …) li scrive la pagina con euro(), da centesimi interi.
         'posizione' => [
-            'titolo'      => 'La mia posizione',
-            'descrizione' => 'Le tue rate in questo condominio: quanto hai versato, quanto resta e come pagare.',
-            'cifre'       => [
-                'titolo' => 'Le quattro cifre',
-                'testo'  => 'Quanto resta da pagare, lo scaduto, il credito e il versato dell\'anno, come li tiene lo studio. Esempio: «€ 312,00, entro il 31/12».',
+            'titolo' => 'La mia posizione',
+            'descrizione' => 'Che cosa dice ogni parte della pagina e che cosa puoi fare, un argomento per scheda.',
+            'esempio' => 'Negli esempi c\'è Tobia Cecchino, interni 1B e 1C: :totale da pagare, di cui :scaduto scaduti in 5 rate.',
+            'schede' => [
+                'etichetta' => 'Gli argomenti della guida',
+                'cifre' => 'Le cifre',
+                'pagare' => 'Pagare',
+                'credito' => 'Il credito',
+                'a_parte' => 'A parte',
+                'rate' => 'Le rate',
+                'versamenti' => 'Versamenti',
             ],
-            'rate_anno' => [
-                'titolo' => 'Le rate dell\'anno',
-                'testo'  => 'Una barra per rata: in verde quanto hai versato, in arancio quanto resta, in grigio le rate non ancora richieste.',
+            'cifre' => [
+                'schema_versato' => 'la somma dei versamenti che lo studio ha registrato',
+                'resta' => [
+                    'serve' => 'Quello che lo studio ti ha già chiesto e che non risulta pagato, di tutte le tue unità e di tutte le gestioni del condominio.',
+                    'casi' => [
+                        'scaduto' => [
+                            'caso' => 'Con rate scadute',
+                            'esempio' => ':totale, e sotto «di cui :scaduto scaduto» con i giorni di ritardo.',
+                        ],
+                        'prossima' => [
+                            'caso' => 'Niente di scaduto',
+                            'esempio' => 'Sotto la cifra c\'è la prossima rata, con il giorno entro cui pagarla.',
+                        ],
+                        'conguaglio' => [
+                            'caso' => 'Un conguaglio da pagare',
+                            'esempio' => 'Dei :totale di Tobia, :conguaglio sono il conguaglio di un passaggio, per esempio una vendita. Non ha un giorno di scadenza e non è in «Da pagare adesso»: lo trovi in «Tutte le rate», e come pagarlo te lo dice lo studio. Lo stesso vale per «Saldo del 2026», quello che resta da un anno già approvato e che nessuna rata chiede ancora.',
+                        ],
+                        'niente' => [
+                            'caso' => 'Tutto pagato',
+                            'esempio' => ':zero e «Nessuna rata da pagare».',
+                        ],
+                    ],
+                    'conta' => 'Il credito non si toglie da questa cifra: sta accanto, nella sua casella. Dopo «Ho fatto il bonifico» la cifra non cambia finché lo studio non registra il versamento.',
+                ],
+                'credito' => [
+                    'serve' => 'Quello che hai versato in più, per esempio un bonifico più alto della rata. Sotto, quanto ne resta dopo lo scaduto.',
+                    'casi' => [
+                        'netto' => [
+                            'caso' => 'Copre lo scaduto',
+                            'esempio' => 'Con :credito sull\'ordinaria: «:netto a tuo favore, al netto dello scaduto».',
+                        ],
+                        'in_parte' => [
+                            'caso' => 'Ne copre una parte',
+                            'esempio' => 'Con :poco sull\'ordinaria: «copre solo una parte dei :scaduto scaduti».',
+                        ],
+                        'da_usare' => [
+                            'caso' => 'Niente di scaduto',
+                            'esempio' => '«si compensa con le prossime rate»; dove lo decide lo studio, «Come usarlo lo decide lo studio.»',
+                        ],
+                        'niente' => [
+                            'caso' => 'Nessun credito',
+                            'esempio' => ':zero e «niente da compensare».',
+                        ],
+                    ],
+                    'conta' => 'Il credito è di una gestione e copre solo lo scaduto di quella. Con :credito sull\'ordinaria Tobia copre i :scaduto scaduti, che sono tutti dell\'ordinaria. Con una rata scaduta anche in un\'altra gestione leggerebbe «al netto dello scaduto di ogni gestione».',
+                ],
+                'versato' => [
+                    'serve' => 'La somma dei versamenti che lo studio ha registrato nell\'anno. Sotto, quanti sono e il giorno dell\'ultimo.',
+                    'casi' => [
+                        'segnalato' => [
+                            'caso' => 'Un bonifico che hai segnalato',
+                            'esempio' => 'Entra qui quando lo studio lo registra, non quando premi «Ho fatto il bonifico».',
+                        ],
+                        'compensazione' => [
+                            'caso' => 'Rate pagate con il credito',
+                            'esempio' => 'Non entrano: è il tuo credito, non denaro nuovo.',
+                        ],
+                    ],
+                ],
+                'palazzi' => [
+                    'titolo' => 'Più condomini',
+                    'serve' => 'In alto c\'è il menu con il nome del condominio: lì scegli quale guardare.',
+                    'casi' => [
+                        'cifre' => [
+                            'caso' => 'Le cifre',
+                            'esempio' => 'Sono del condominio scelto: ogni condominio ha i suoi conti, e le cifre non si sommano.',
+                        ],
+                        'credito' => [
+                            'caso' => 'Il credito',
+                            'esempio' => 'Vale solo nel suo condominio.',
+                        ],
+                    ],
+                ],
             ],
-            'come_pagare' => [
-                'titolo' => 'Come pagare',
-                'testo'  => 'L\'IBAN del condominio, da copiare con un tocco, e la causale proposta dallo studio: copiala com\'è.',
+            // La causale e le descrizioni dei versamenti le scrive il server in italiano, in ogni lingua: negli esempi restano in italiano.
+            'pagare' => [
+                'esempio_beneficiario' => 'Condominio via roma',
+                'esempio_causale' => 'Tobia Cecchino, int. 1B e 1C, rate situazione a inizio gestione, 1, A1, A2 e A5',
+                'bollettino' => [
+                    'serve' => 'Le rate scadute e quelle del prossimo giorno di scadenza, di tutte le gestioni del palazzo, in un bonifico solo: la cifra e i dati da copiare nella tua banca.',
+                    'casi' => [
+                        'cifra' => [
+                            'caso' => 'La cifra',
+                            'esempio' => '«Da versare» :scaduto, «5 rate, scadute dal 05/01/2026».',
+                        ],
+                        'entro' => [
+                            'caso' => 'Niente di scaduto',
+                            'esempio' => 'In alto «Da versare entro il» con il giorno della prossima scadenza, e fra quanti giorni.',
+                        ],
+                        'dati' => [
+                            'caso' => 'I dati',
+                            'esempio' => 'Beneficiario, IBAN, importo e causale, ognuno con il suo «Copia».',
+                        ],
+                        'causale' => [
+                            'caso' => 'La causale',
+                            'esempio' => 'È una proposta dello studio, con il tuo nome, gli interni e le rate: copiala com\'è.',
+                        ],
+                        'vuoto' => [
+                            'caso' => 'Niente da pagare',
+                            'esempio' => '«Niente da pagare adesso», e sotto l\'IBAN del condominio, se ti serve.',
+                        ],
+                    ],
+                    'conta' => 'Le gestioni che si pagano a parte non sono in questo bonifico: hanno il loro, nella scheda «A parte».',
+                ],
+                'righe' => [
+                    'serve' => 'Sotto il bollettino, una riga per rata: il nome, la gestione, da quanti giorni è scaduta e quanto resta.',
+                    'casi' => [
+                        'unita' => [
+                            'caso' => 'Più unità',
+                            'esempio' => 'Le righe si dividono per unità, ognuna con il suo totale: :interno_c per il 1C, :interno_b per il 1B.',
+                        ],
+                        'tante' => [
+                            'caso' => 'Più di 6 rate',
+                            'esempio' => 'Con 8 rate ne vedi 6, con «ne mancano 2» e la loro somma; «Vedi tutte le 8 rate» le apre tutte.',
+                        ],
+                        'conto' => [
+                            'caso' => 'In fondo',
+                            'esempio' => '«In tutto», poi il credito e i bonifici in verifica, fino a «Da versare».',
+                        ],
+                        'poi' => [
+                            'caso' => 'La scadenza dopo',
+                            'esempio' => 'Sotto la tabella, «Poi, entro il» con le rate della scadenza successiva: «Aggiungile» apre la finestra, dove le spunti fra quelle che puoi aggiungere.',
+                        ],
+                    ],
+                ],
+                'segnala' => [
+                    'serve' => 'Fatto il bonifico nella tua banca, lo dici allo studio da qui: lo studio lo verifica sull\'estratto conto e lo registra.',
+                    'passo_banca' => 'Il bonifico nella tua banca',
+                    'casi' => [
+                        'finestra' => [
+                            'caso' => 'La finestra',
+                            'esempio' => 'Tre gruppi: «Scadute», le rate del prossimo giorno di scadenza e «Puoi aggiungere». Quelle della cifra sono già spuntate.',
+                        ],
+                        'spunte' => [
+                            'caso' => 'Togli o aggiungi',
+                            'esempio' => '«Hai versato», l\'importo e la causale cambiano con le spunte.',
+                        ],
+                        'una' => [
+                            'caso' => 'Una rata sola',
+                            'esempio' => 'Dalla sua riga in «Tutte le rate» la finestra si apre con quella rata sola spuntata.',
+                        ],
+                        'dopo' => [
+                            'caso' => 'Dopo l\'invio',
+                            'esempio' => 'Tobia segnala :verifica per le due rate del 05/01/2026: diventano «In verifica», nel conto c\'è «In verifica, del 20/12» e restano da versare :addebiti per 3 rate.',
+                        ],
+                        'tutte' => [
+                            'caso' => 'Tutto segnalato',
+                            'esempio' => ':zero, «In verifica» in alto e nessun pulsante: «Quando lo registra, le rate risultano pagate.»',
+                        ],
+                        'rivedere' => [
+                            'caso' => 'Da rivedere',
+                            'esempio' => 'Lo studio non ha accolto la segnalazione. La rata torna nella cifra; in «Tutte le rate» trovi il motivo, se l\'ha scritto, e «Rivedi la segnalazione».',
+                        ],
+                    ],
+                    'conta' => 'In alcuni condomini i bonifici non si segnalano dal portale: il pulsante non c\'è, e lo studio li registra dall\'estratto conto.',
+                ],
+            ],
+            'credito' => [
+                'gestione' => [
+                    'titolo' => 'Il credito è di una gestione',
+                    'serve' => 'Paga solo le rate della sua gestione, dalla più vecchia, e salta quelle già in verifica.',
+                    'casi' => [
+                        'poco' => [
+                            'caso' => ':poco sull\'ordinaria',
+                            'esempio' => 'Paga una parte della situazione a inizio gestione: «:poco dal tuo credito: da versare :resto».',
+                        ],
+                        'tanto' => [
+                            'caso' => ':credito sull\'ordinaria',
+                            'esempio' => 'Copre tutte e cinque le rate, :scaduto: anche le A1, A2 e A5, addebiti individuali della stessa gestione. La T1 del tetto no: è di un\'altra gestione.',
+                        ],
+                    ],
+                ],
+                'conto' => [
+                    'titolo' => 'Nel bollettino',
+                    'serve' => 'Il credito che si usa adesso si toglie dalla cifra da versare.',
+                    'casi' => [
+                        'parte' => [
+                            'caso' => 'Ne paga una parte',
+                            'esempio' => 'Con :poco sull\'ordinaria Tobia versa :versare invece di :scaduto.',
+                        ],
+                        'tutte' => [
+                            'caso' => 'Paga tutte le rate',
+                            'esempio' => '«Non devi versare niente»: al posto dei dati del bonifico c\'è «Chiedi allo studio di usare il credito».',
+                        ],
+                        'coperta' => [
+                            'caso' => 'Copre tutte le rate già chieste della sua gestione',
+                            'esempio' => '«Coperta dal tuo credito» e niente pulsante: lo studio la compensa, non devi fare altro.',
+                        ],
+                    ],
+                ],
+                'richiesta' => [
+                    'serve' => 'Quando il credito paga le rate non c\'è un bonifico da fare: lo chiedi allo studio, che usa il credito e chiude le rate.',
+                    'casi' => [
+                        'finestra' => [
+                            'caso' => 'La finestra',
+                            'esempio' => '«Usa il tuo credito»: segni le rate e mandi la richiesta.',
+                        ],
+                        'attesa' => [
+                            'caso' => 'Dopo la richiesta',
+                            'esempio' => 'Le rate dicono «Richiesta del credito in verifica».',
+                        ],
+                        'fatto' => [
+                            'caso' => 'Quando lo studio la registra',
+                            'esempio' => 'La rata dice «Pagata col credito il» e il giorno; nei versamenti c\'è una compensazione.',
+                        ],
+                        'no' => [
+                            'caso' => 'Se lo studio non lo usa',
+                            'esempio' => 'Nella finestra della rata leggi «Lo studio non ha usato il tuo credito»: puoi chiederlo di nuovo.',
+                        ],
+                    ],
+                ],
+                'studio' => [
+                    'titolo' => 'Quando decide lo studio',
+                    'serve' => 'In alcuni condomini il credito non si usa dal portale: come usarlo lo decide lo studio.',
+                    'casi' => [
+                        'cifra' => [
+                            'caso' => 'La cifra',
+                            'esempio' => 'Resta intera: :scaduto anche con :poco di credito.',
+                        ],
+                        'frase' => [
+                            'caso' => 'Sotto il bollettino',
+                            'esempio' => 'Il tuo credito con la sua gestione, e «Come usarlo lo decide lo studio.»',
+                        ],
+                    ],
+                ],
+                'prima' => [
+                    'titolo' => 'Il credito degli anni prima',
+                    'serve' => 'Quando lo studio l\'ha già messo nelle rate, la rata è più bassa e lo dice.',
+                    'casi' => [
+                        'parte' => [
+                            'caso' => 'Ne paga una parte',
+                            'esempio' => '«:diciassette già scalati dal tuo credito».',
+                        ],
+                        'tutta' => [
+                            'caso' => 'La paga tutta',
+                            'esempio' => ':zero e «Coperta dal tuo credito».',
+                        ],
+                    ],
+                ],
+            ],
+            'a_parte' => [
+                'gestione' => 'Lavori del tetto',
+                'modulo' => [
+                    'titolo' => 'Una gestione con il suo bonifico',
+                    'serve' => 'Lo studio può decidere che una gestione, come dei lavori, si paghi con un bonifico a parte.',
+                    'casi' => [
+                        'dove' => [
+                            'caso' => 'Dove la trovi',
+                            'esempio' => 'Sotto «Da pagare adesso», in un bollettino più piccolo con il badge «A parte»: «Bonifico · Lavori del tetto».',
+                        ],
+                        'conto' => [
+                            'caso' => 'Il suo conto',
+                            'esempio' => 'L\'IBAN della gestione, :iban; se la gestione non ne ha uno, quello del palazzo.',
+                        ],
+                        'causale' => [
+                            'caso' => 'La sua causale',
+                            'esempio' => 'Solo con le sue rate: «Tobia Cecchino, int. 1C, rata T1».',
+                        ],
+                        'cifra' => [
+                            'caso' => 'Fuori dalla cifra del palazzo',
+                            'esempio' => 'La rata T1, :tetto entro il 05/01/2027, non è nei :scaduto: sono due bonifici.',
+                        ],
+                    ],
+                    'conta' => 'Ogni bollettino ha il suo «Ho fatto il bonifico»: le rate del palazzo e quelle a parte si segnalano ognuna con il suo bonifico.',
+                ],
+                'scadenze' => [
+                    'titolo' => 'Nelle scadenze dell\'anno',
+                    'serve' => 'La rata a parte è sulla linea, ma non si somma alle rate del palazzo.',
+                    'casi' => [
+                        'insieme' => [
+                            'caso' => 'Lo stesso giorno di una rata del palazzo',
+                            'esempio' => 'Il totale del giorno conta solo il palazzo; nel dettaglio la rata a parte dice «si paga a parte, non è nel totale del giorno».',
+                        ],
+                        'sola' => [
+                            'caso' => 'Un giorno con solo rate a parte',
+                            'esempio' => 'Ha un punto suo: il 05/01/2027, la T1 da :tetto.',
+                        ],
+                    ],
+                ],
             ],
             'rate' => [
-                'titolo' => 'Le rate',
-                'testo'  => 'Divise per gestione. Fatto il bonifico, premi «Ho fatto il bonifico» sulla riga della rata: lo studio lo verifica.',
+                'linea' => [
+                    'serve' => 'Un punto per ogni giorno di scadenza, con quanto scade quel giorno di tutte le gestioni e i piani, tranne quelle che si pagano a parte. In un giorno con qualcosa da pagare, la cifra conta solo le rate già richieste: le altre sono nel dettaglio del giorno. Sul telefono è un elenco.',
+                    // Le righe della linea prendono il nome dagli stati della rata (portale.stati): qui c'è solo l'esempio.
+                    'casi' => [
+                        'pagata' => 'Le rate del giorno sono pagate.',
+                        'parziale' => 'Hai versato una parte: l\'arco verde mostra quanta.',
+                        'scaduta' => 'Per Tobia il 05/01/2026 con la rata 1, e il 18/11/2026 con le A1, A2 e A5.',
+                        'da_pagare' => 'Già richiesta, e il giorno non è ancora passato.',
+                        'non_emessa' => 'Lo studio non l\'ha ancora emessa: la paghi quando la richiede.',
+                    ],
+                    'conta' => 'Il punto prende il colore della rata che chiede più attenzione: un giorno con una rata scaduta e una pagata è rosso. La situazione a inizio gestione non ha un punto: la trovi in «Da pagare adesso».',
+                ],
+                'giorno' => [
+                    'titolo' => 'Il dettaglio del giorno',
+                    'serve' => 'Tocca un punto: si apre il giorno, con il totale, quanto hai versato, quanto resta e una riga per rata.',
+                    'casi' => [
+                        'testa' => [
+                            'caso' => 'In testa',
+                            'esempio' => 'Il 18/11/2026 di Tobia: 3 rate, :addebiti in tutto, con la barra di quanto è versato.',
+                        ],
+                        'righe' => [
+                            'caso' => 'Le righe',
+                            'esempio' => 'Per ogni rata il nome, l\'unità, l\'importo, il piano e lo stato.',
+                        ],
+                        'frecce' => [
+                            'caso' => 'Le frecce',
+                            'esempio' => '«Il giorno prima» e «Il giorno dopo» passano da una scadenza all\'altra.',
+                        ],
+                    ],
+                ],
+                'tutte' => [
+                    'serve' => 'Un piano per riga, tutti chiusi: aprine uno per vedere le sue rate, con scadenza, importo, versato, resta e stato. Con più unità può esserci un elenco per ognuna, come per Tobia: «Le rate · Interno 1B».',
+                    'casi' => [
+                        'segnala' => [
+                            'caso' => 'Una rata da pagare',
+                            'esempio' => '«Ho fatto il bonifico» sulla sua riga apre la finestra con quella rata sola spuntata.',
+                        ],
+                        'credito' => [
+                            'caso' => 'Una rata che il tuo credito paga',
+                            'esempio' => '«Chiedi allo studio di usare il credito».',
+                        ],
+                        'rivedi' => [
+                            'caso' => 'Una segnalazione non accolta',
+                            'esempio' => '«Rivedi la segnalazione».',
+                        ],
+                        'dettaglio' => [
+                            'caso' => 'Le altre',
+                            'esempio' => '«Dettaglio» apre la finestra della rata.',
+                        ],
+                        'quote' => [
+                            'caso' => 'Più unità con le stesse rate',
+                            'esempio' => 'Le quote della stessa rata sono riunite, per pagarle con un bonifico solo.',
+                        ],
+                    ],
+                    'conta' => 'Un versamento su una rata non ancora emessa non è un credito: resta nei versamenti, e sotto le rate leggi quanto hai versato su rate che qui non ci sono ancora.',
+                ],
             ],
             'versamenti' => [
-                'titolo' => 'I versamenti',
-                'testo'  => 'Quelli che lo studio ha registrato, con la ricevuta quando c\'è; «Mese per mese» li mostra negli ultimi dodici mesi.',
-            ],
-            'tre_cifre' => [
-                'titolo' => 'Le tre cifre',
-                'testo'  => 'Quanto resta da pagare, con la parte scaduta; il credito a tuo favore, al netto dello scaduto; il versato dell\'anno. Esempio: «€ 1,09, di cui € 1,09 scaduto, da 30 giorni».',
-            ],
-            'da_pagare_adesso' => [
-                'titolo' => 'Da pagare adesso',
-                'testo'  => 'Le rate scadute e la prossima, con quanto resta di ognuna. Fatto il bonifico, premi «Ho fatto il bonifico»: lo studio lo verifica. Se il tuo credito le copre, lo studio lo compensa.',
-            ],
-            'scadenze' => [
-                'titolo' => 'Le scadenze dell\'anno',
-                'testo'  => 'Un punto per ogni giorno di scadenza: pieno se è pagata, arancio da pagare, rosso scaduta, tratteggiato se non è ancora richiesta.',
-            ],
-            'tutte_le_rate' => [
-                'titolo' => 'Tutte le rate',
-                'testo'  => 'Un piano per riga: aprilo per vedere le sue rate, unità per unità. Il piano con una rata scaduta è già aperto.',
-            ],
-            'palazzi' => [
-                'titolo' => 'Più palazzi',
-                'testo'  => 'In alto, accanto a «Guida», il menu col nome del palazzo: scegli lì quale vedere. Le cifre sono del palazzo scelto; il credito resta nel palazzo dove l\'hai versato.',
-            ],
-            'manca' => [
-                'titolo' => 'Manca qualcosa?',
-                'testo'  => 'Un versamento che non vedi o una rata che non riconosci: scrivi allo studio con una nuova segnalazione.',
+                'elenco' => [
+                    'serve' => 'Quelli che lo studio ha registrato, dal più recente: come hai pagato e quali rate.',
+                    'casi' => [
+                        'bonifico' => [
+                            'caso' => 'Un bonifico',
+                            'esempio' => '«Bonifico · rata 3».',
+                        ],
+                        'acconto' => [
+                            'caso' => 'Un acconto',
+                            'esempio' => '«Contanti · acconto sulla rata 2».',
+                        ],
+                        'misto' => [
+                            'caso' => 'Denaro e credito',
+                            'esempio' => '«Bonifico · rate 2 e 3 · più :cinquanta dal tuo credito».',
+                        ],
+                        'compensazione' => [
+                            'caso' => 'Solo credito',
+                            'esempio' => '«Compensazione»: lo studio ha pagato le rate con il tuo credito, non è un versamento nuovo.',
+                        ],
+                        'ricevuta' => [
+                            'caso' => 'La ricevuta',
+                            'esempio' => '«Ricevuta» c\'è quando lo studio l\'ha emessa; per una compensazione, «Avviso».',
+                        ],
+                    ],
+                ],
+                'mesi' => [
+                    'serve' => 'Gli ultimi dodici mesi, uno per uno: solo il denaro versato, senza le compensazioni.',
+                ],
+                'estratto' => [
+                    'serve' => 'Il PDF dell\'anno con le sole righe tue: si apre in una scheda nuova.',
+                ],
+                'manca' => [
+                    'titolo' => 'Manca qualcosa?',
+                    'serve' => 'Un versamento che non trovi, caso per caso.',
+                    'casi' => [
+                        'segnalato' => [
+                            'caso' => 'Un bonifico che hai segnalato',
+                            'esempio' => 'Finché lo studio non lo registra le rate restano «In verifica», e qui non c\'è.',
+                        ],
+                        'non_segnalato' => [
+                            'caso' => 'Un bonifico che non hai segnalato',
+                            'esempio' => 'Premi «Ho fatto il bonifico» in «Da pagare adesso».',
+                        ],
+                        'altro' => [
+                            'caso' => 'Un versamento che non torna o una rata che non riconosci',
+                            'esempio' => 'Scrivi allo studio con «Nuova segnalazione».',
+                        ],
+                    ],
+                ],
             ],
         ],
         'assemblee' => [
@@ -616,7 +1094,7 @@ return [
             ],
             'nuova'       => [
                 'titolo' => 'Nuova segnalazione',
-                'testo'  => 'Che cosa succede, dove, le foto dal telefono. Lo studio ti risponde nella segnalazione e per email.',
+                'testo'  => 'Che cosa succede, dove, le foto dal telefono. Con «Altro» scrivi anche dove, per esempio «locale caldaia»: lo studio lo legge accanto ad «Altro». Lo studio ti risponde nella segnalazione e per email.',
             ],
             'urgente'     => [
                 'titolo' => 'È urgente?',
@@ -658,7 +1136,7 @@ return [
             'solo_per_te' => ['titolo' => 'Solo per te', 'testo' => 'Una comunicazione mandata solo a te: la leggete tu e lo studio.'],
             'commenti'    => ['titolo' => 'I commenti', 'testo' => 'Li vedono tutti nel condominio, dopo lo studio. Li apre o li chiude lo studio.'],
             'allegati'    => ['titolo' => 'Gli allegati', 'testo' => 'PDF e foto, fino a cinque. «Scarica» li salva sul telefono o sul computer.'],
-            'email'       => ['titolo' => 'Le email', 'testo' => 'Ti arriva un\'email per ogni comunicazione nuova. Le scegli in «Avvisi per email».'],
+            'email'       => ['titolo' => 'Le email', 'testo' => 'Quando lo studio ti chiede di confermare la lettura, ti arriva un\'email. Per riceverla a ogni comunicazione accendi «Nuova comunicazione» in «Avvisi per email».'],
             'aperture'    => ['titolo' => 'Le aperture', 'testo' => 'Se lo studio le registra, vede il giorno e l\'ora in cui apri una comunicazione. Non è una conferma: per quella c\'è «Ho letto».'],
         ],
         'agenda'       => [
@@ -667,7 +1145,7 @@ return [
             'date'        => ['titolo' => 'Le prossime date', 'testo' => 'In ordine cronologico, divise per mese. Ogni riga porta subito all\'azione utile per quel caso.'],
             'filtri'      => ['titolo' => 'Filtri e calendario del mese', 'testo' => 'Scegli tra tutto, le tue rate o le date del condominio. Al computer clicca un giorno con il pallino per filtrarlo.'],
             'caselle'     => ['titolo' => 'Le caselle e la ricerca', 'testo' => '«Prossimi» mostra le date da oggi; «Le mie rate» anche quelle scadute, con il loro stato. La ricerca guarda il titolo e la descrizione. Esempio: «pulizia».'],
-            'rate'        => ['titolo' => 'Le tue rate', 'testo' => 'Apri la finestra della rata direttamente da qui per vedere il dettaglio e segnalare il bonifico.'],
+            'rate'        => ['titolo' => 'Le tue rate', 'testo' => 'Apri la finestra della rata da qui per vedere il dettaglio: «Ho fatto il bonifico» ti porta in «La mia posizione», con la finestra già aperta su quella rata.'],
             'calendario'  => ['titolo' => 'Nel mio calendario', 'testo' => 'Scarica un file .ics con le prossime date da importare su Apple Calendar, Google Calendar o Outlook.'],
         ],
     ],
@@ -1072,7 +1550,7 @@ return [
             'lavori_ordinati'      => 'Lavori ordinati',
             'chiusa'               => 'Chiusa dallo studio',
         ],
-        'foto'            => '{1} Con una foto|[2,*] Con :count foto',
+        'foto'            => '{1} Con un allegato|[2,*] Con :count allegati',
         'apri_assemblea'  => 'Apri l\'assemblea',
         'sottotitoli'     => [
             'segnalata'       => 'Inviata allo studio',
@@ -1119,7 +1597,7 @@ return [
         'apri'         => 'Apri',
         'dal'          => 'Dal :giorno',
         'dal_di'       => 'Dal :giorno, di :nome',
-        'foto'         => '{1} :count foto|[2,*] :count foto',
+        'foto'         => '{1} :count allegato|[2,*] :count allegati',
         'commenti'     => '{1} :count commento|[2,*] :count commenti',
         'oggi'         => 'oggi',
         'nota_risolte' => '{1} La risolta è nel filtro «Risolte».|[2,*] Le risolte (:count) sono nel filtro «Risolte».',
@@ -1187,6 +1665,8 @@ return [
             'descrizione_segnaposto' => 'Che cosa hai visto, e da quando',
             'aiuto_che_cosa'         => 'Un titolo corto e quello che hai visto. Esempio: «Il portone non chiude: resta accostato anche dopo la spinta».',
             'aiuto_dove'             => '«Casa mia» se il problema viene dalle parti comuni ma si vede da te (un\'infiltrazione dal tetto).',
+            'dove_altro_etichetta'   => 'Dove, a parole',
+            'dove_altro_segnaposto'  => 'Per esempio: locale caldaia',
             'aiuto_casa_mia'         => 'Un guasto solo tuo, come la caldaia o un rubinetto, di solito non è del condominio: puoi mandarla lo stesso.',
             'scatta'                 => 'Scatta una foto',
             'scegli'                 => 'Aggiungi foto o documenti',
@@ -1236,6 +1716,9 @@ return [
             'nessun_file' => 'Non ci sono ancora foto né documenti.',
             'scatta'                        => 'Scatta una foto',
             'aggiungi_file'                 => 'Aggiungi foto o documenti',
+            // Un file che non si può aggiungere (Coda 1238): «verbale.pdf», 22 MB. La frase sta sotto «Aggiungi foto o documenti».
+            'file_troppo_grande'            => '«:nome» non è stato aggiunto: pesa :peso, e il limite è :limite.',
+            'file_di_un_altro_tipo'         => '«:nome» non è stato aggiunto: puoi aggiungere foto JPG, PNG o WebP, e PDF.',
             'ancora'                        => 'Ancora :rimaste · foto o PDF, fino a :limite',
             'documento_tuo'                 => 'PDF · lo hai aggiunto il :giorno',
             'documento'                     => 'PDF · aggiunto il :giorno',
@@ -1437,7 +1920,7 @@ return [
             'comunicazione_da_confermare' => ['titolo' => 'Comunicazione da confermare', 'testo' => 'Ricevi una notifica quando lo studio richiede la conferma di lettura di una comunicazione'],
             'commento_comunicazione'      => ['titolo' => 'Nuovo commento (comunicazioni)', 'testo' => 'Ricevi una notifica quando viene aggiunto un commento a una comunicazione a cui hai partecipato'],
             'studio_risponde'             => ['titolo' => 'Risposta dello studio', 'testo' => 'Ricevi una notifica quando lo studio aggiunge un commento a una tua segnalazione'],
-            'a_che_punto'                 => ['titolo' => 'Aggiornamento segnalazione', 'testo' => 'Ricevi una notifica quando cambia lo stato di una tua segnalazione (presa in carico, in assemblea o risolta)'],
+            'a_che_punto'                 => ['titolo' => 'Aggiornamento segnalazione', 'testo' => 'Ricevi una notifica quando lo studio approva una tua segnalazione, o quando la aggiorna e sceglie di avvisarti'],
             'commento_vicino'             => ['titolo' => 'Commento di un vicino', 'testo' => 'Ricevi una notifica quando un altro condòmino commenta una tua segnalazione pubblica'],
             // Che cosa fa partire la voce (decisione 1554 (3)): lo studio mostra l'assemblea ai convocati, la prima volta. La delega dal portale lo studio la può spegnere.
             'assemblea_nel_portale'       => ['titolo' => 'Nuova assemblea nel portale', 'testo' => 'Ricevi una notifica quando lo studio mette nel portale un\'assemblea a cui sei convocato, con le date e l\'ordine del giorno'],
@@ -1665,7 +2148,7 @@ return [
         ],
         'vuoti'         => [
             'nessuna_titolo'       => 'Ancora nessuna comunicazione',
-            'nessuna_testo'        => 'Quando lo studio pubblica un avviso per il tuo condominio, lo trovi qui e ti arriva anche per email.',
+            'nessuna_testo'        => 'Quando lo studio pubblica un avviso per il tuo condominio, lo trovi qui. Se ti chiede di confermare la lettura, ti arriva anche un\'email.',
             'avvisi'               => 'Scegli gli avvisi per email',
             'altro_palazzo'        => '{1} Nel :palazzo c\'è :count comunicazione.|[2,*] Nel :palazzo ci sono :count comunicazioni.',
             'vai_a'                => 'Vai a :palazzo',
@@ -1711,6 +2194,8 @@ return [
             'scaduta'     => 'Scaduta',
             'in_verifica' => 'Bonifico in verifica',
             'rifiutata'   => 'Bonifico da rivedere',
+            'credito_in_verifica' => 'Richiesta del credito in verifica',
+            'credito_rifiutato'   => 'Richiesta del credito da rivedere',
             'non_emessa'  => 'Non ancora richiesta',
             'parziale'    => 'Pagata in parte',
             'pagata'      => 'Pagata',

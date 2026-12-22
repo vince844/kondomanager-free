@@ -18,6 +18,7 @@ import {
     chiaveDellaSegnalazione,
     chiaveDelloStato,
     classiDelTono,
+    creditoDiPrima,
     giornoInItaliano,
     tonoDelloStato,
 } from '@/lib/portale/posizione';
@@ -41,7 +42,10 @@ interface Props {
 const props = defineProps<Props>();
 
 const emit = defineEmits<{
+    /** Il dettaglio di una rata che non si può segnalare: la pagina apre la finestra della rata. */
     promemoria: [id: number];
+    /** Il pulsante della segnalazione sulla riga di una rata (`portale.rate.segnala`; cifra unica, Coda 1054): la pagina apre la finestra del bonifico con quella rata sola spuntata. */
+    bonifico: [id: number];
 }>();
 
 const { euro } = useCurrencyFormatter();
@@ -50,10 +54,9 @@ function rateDellaGestione(chiave: string): RataConQuote[] {
     return props.unita.rate.filter((rata) => rata.gestione_chiave === chiave);
 }
 
-// Un piano per riga, chiuso (tappa 14, scelta D7): si apre da solo quello che ha una rata scaduta.
-const aperti = ref<Set<string>>(
-    new Set(props.unita.gestioni.filter((g) => rateDellaGestione(g.chiave).some((rata) => rata.stato === 'scaduta')).map((g) => g.chiave)),
-);
+// Un piano per riga, chiuso, anche quello con una rata scaduta (decisione 1621, al posto della D7 della tappa 14):
+// le rate scadute sono già in «Da pagare adesso», sopra; qui si apre il piano che si vuole guardare.
+const aperti = ref<Set<string>>(new Set());
 const qualcunoAperto = computed(() => aperti.value.size > 0);
 
 function aperto(chiave: string): boolean {
@@ -101,21 +104,42 @@ function tonoDelBadgeRata(rata: RataDellaPersona): TonoDellaCasa | 'critico' {
 
 function testoDelBadgeRata(rata: RataDellaPersona): string {
     if (rata.segnalazione) {
-        return trans(chiaveDellaSegnalazione(rata.segnalazione));
+        return trans(chiaveDellaSegnalazione(rata.segnalazione, rata.richiesta_del_credito === true));
     }
 
     return trans(chiaveDelloStato(rata.stato));
 }
 
+/** «Coperta dal tuo credito» o «€ 17,00 già scalati dal tuo credito»: il credito degli anni prima già nella rata (decisione 1537 (2)). */
+function testoDelCreditoDiPrima(rata: RataDellaPersona): string | null {
+    const parte = creditoDiPrima(rata.dovuto, rata.dal_credito);
+    if (parte === null) {
+        return null;
+    }
+
+    return parte.tipo === 'coperta' ? trans('portale.rate.coperta') : trans('portale.rate.dal_credito', { importo: euro(parte.importo) });
+}
+
+// La richiesta «Usa il credito» (rilievo V1 della tappa 5) ha le sue parole: «credito chiesto il 17/12», non «segnalato».
 function testoSegnalazioneInVerifica(rata: RataDellaPersona): string {
+    const delCredito = rata.richiesta_del_credito === true;
     const data = rata.promemoria?.meta?.reported_at?.slice(0, 10);
     if (!data) {
-        return trans('portale.rate.segnalato');
+        return trans(delCredito ? 'portale.rate.credito_chiesto' : 'portale.rate.segnalato');
     }
     const italiano = giornoInItaliano(data);
     const giorno = italiano.length >= 5 ? italiano.slice(0, 5) : italiano;
 
-    return trans('portale.rate.segnalato_il', { giorno });
+    return trans(delCredito ? 'portale.rate.credito_chiesto_il' : 'portale.rate.segnalato_il', { giorno });
+}
+
+// Il credito della sua gestione paga tutta la rata (rilievo V3): il pulsante chiede allo studio di usarlo, e la finestra si apre sulla richiesta del credito.
+function testoDelPulsante(rata: RataDellaPersona): string {
+    if (rata.paga_il_credito) {
+        return trans('portale.bonifico.chiedi_il_credito');
+    }
+
+    return rata.segnalazione === 'rifiutata' ? trans('portale.rate.correggi_segnalazione') : trans(chiaveDellAzione(true));
 }
 </script>
 
@@ -172,8 +196,10 @@ function testoSegnalazioneInVerifica(rata: RataDellaPersona): string {
                         </button>
                         <span class="text-muted-foreground">
                             <template v-if="gestione.nota">{{ gestione.nota }} · </template>
-                            <span>{{ transChoice('portale.rate.numero_rate', gestione.numero_rate) }}</span>
-                            <span> · </span>
+                            <template v-if="gestione.numero_rate > 0">
+                                <span>{{ transChoice('portale.rate.numero_rate', gestione.numero_rate) }}</span>
+                                <span> · </span>
+                            </template>
                             <ImportoEuro :centesimi="gestione.totale" />
                             <template v-if="gestione.assemblea_href">
                                 <span> · </span>
@@ -207,6 +233,30 @@ function testoSegnalazioneInVerifica(rata: RataDellaPersona): string {
                                         </template>
                                     </li>
                                 </ul>
+                                <p v-if="testoDelCreditoDiPrima(rata)" data-campo="dal-credito" class="mt-0.5 text-[13px] text-muted-foreground">
+                                    {{ testoDelCreditoDiPrima(rata) }}
+                                </p>
+                                <!-- Coda 1147: lo studio ha chiuso la rata con il credito della persona, senza un bonifico. -->
+                                <p
+                                    v-if="rata.pagata_col_credito_il"
+                                    data-campo="pagata-col-credito"
+                                    :class="['mt-0.5 text-[13px]', classiDelTono('positivo')]"
+                                >
+                                    {{ trans('portale.rate.pagata_col_credito_il', { giorno: giornoInItaliano(rata.pagata_col_credito_il) }) }}
+                                </p>
+                                <!-- Rilievo U3: chiusa con denaro e credito insieme, «Pagata il 15/12/2026, € 40,00 dal tuo credito». -->
+                                <p
+                                    v-else-if="rata.pagata_anche_col_credito"
+                                    data-campo="pagata-anche-col-credito"
+                                    class="mt-0.5 text-[13px] text-muted-foreground"
+                                >
+                                    {{
+                                        trans('portale.rate.pagata_anche_col_credito', {
+                                            giorno: giornoInItaliano(rata.pagata_anche_col_credito.giorno),
+                                            importo: euro(rata.pagata_anche_col_credito.credito),
+                                        })
+                                    }}
+                                </p>
                                 <p v-if="rata.nota" data-campo="nota" class="mt-0.5 text-[13px] text-muted-foreground">
                                     {{ rata.nota }}
                                 </p>
@@ -304,7 +354,11 @@ function testoSegnalazioneInVerifica(rata: RataDellaPersona): string {
                                     variant="outline"
                                     data-stato-rata
                                     :data-tono="tonoDelBadgeRata(rata)"
-                                    :class="['rounded-md px-2 font-medium whitespace-nowrap', classiDelBadge(tonoDelBadgeRata(rata))]"
+                                    :class="[
+                                        'rounded-md px-2 font-medium',
+                                        rata.richiesta_del_credito ? 'whitespace-normal' : 'whitespace-nowrap',
+                                        classiDelBadge(tonoDelBadgeRata(rata)),
+                                    ]"
                                 >
                                     {{ testoDelBadgeRata(rata) }}
                                 </Badge>
@@ -320,20 +374,16 @@ function testoSegnalazioneInVerifica(rata: RataDellaPersona): string {
                                 <button
                                     v-if="rata.segnalabile && rata.promemoria"
                                     type="button"
-                                    data-azione="ho-fatto-il-bonifico"
+                                    :data-azione="rata.paga_il_credito ? 'chiedi-il-credito' : 'ho-fatto-il-bonifico'"
                                     :class="[
                                         'inline-flex h-8 w-full items-center justify-center rounded-lg border px-2.5 text-xs whitespace-nowrap shadow-2xs transition-colors cursor-pointer @4xl:h-7 @4xl:w-auto',
-                                        rata.segnalazione === 'rifiutata'
+                                        rata.segnalazione === 'rifiutata' && !rata.paga_il_credito
                                             ? 'border-neutral-300 bg-card font-medium text-foreground hover:bg-muted/60 dark:border-neutral-700 dark:bg-neutral-800 dark:hover:bg-neutral-700'
                                             : 'border-primary bg-primary font-semibold text-primary-foreground hover:bg-primary/90',
                                     ]"
-                                    @click="emit('promemoria', rata.promemoria.id)"
+                                    @click="emit('bonifico', rata.promemoria.id)"
                                 >
-                                    {{
-                                        rata.segnalazione === 'rifiutata'
-                                            ? trans('portale.rate.correggi_segnalazione')
-                                            : trans(chiaveDellAzione(true))
-                                    }}
+                                    {{ testoDelPulsante(rata) }}
                                 </button>
                                 <button
                                     v-else-if="rata.promemoria"

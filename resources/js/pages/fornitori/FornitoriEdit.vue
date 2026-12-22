@@ -534,6 +534,7 @@ const classeErrore = 'border-red-500 dark:border-red-400';
                                             v-model="form.giorni_scadenza"
                                             :min="0"
                                             :step="1"
+                                            interi
                                             @update:model-value="form.clearErrors('giorni_scadenza')"
                                         >
                                             <NumberFieldContent :class="form.errors.giorni_scadenza ? classeErrore : ''">

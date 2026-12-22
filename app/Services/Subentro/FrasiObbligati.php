@@ -97,9 +97,8 @@ final class FrasiObbligati
                         ? sprintf('Finché il condominio non riceve copia autentica del titolo, l\'obbligo verso il condominio resta %s (art. 63 co. 5 disp. att. c.c.): la liberazione decorre dal giorno in cui la copia arriva, e quel giorno si registra qui.', FrasiObbligati::a($chiEsce))
                         : sprintf('Finché non ricevi copia autentica del titolo, l\'obbligo verso il condominio resta %s (art. 63 co. 5 disp. att. c.c.). Registra pure il passaggio: l\'anagrafe si aggiorna sulla comunicazione scritta del condòmino (art. 1130 n. 6 c.c.), il titolo serve a un altro effetto.', FrasiObbligati::a($chiEsce));
                 } elseif ($registrato && $copiaIl !== null) {
-                    $frasi[] = $piu
-                        ? sprintf('Copia autentica del titolo ricevuta il %s: da quel giorno la liberazione verso il condominio per i contributi successivi vale per %s (art. 63 co. 5 disp. att. c.c.). La solidarietà del comma 4 sui contributi dell\'esercizio in corso e del precedente non dipende dalla copia e resta.', $this->data($copiaIl), $chiEsce)
-                        : sprintf('Copia autentica del titolo ricevuta il %s: da quel giorno %s è liberato verso il condominio per i contributi successivi (art. 63 co. 5 disp. att. c.c.). La solidarietà del comma 4 sui contributi dell\'esercizio in corso e del precedente non dipende dalla copia e resta.', $this->data($copiaIl), $chiEsce);
+                    // Chi esce può essere una persona o più d'una, e il nome non dice il genere: la frase regge tutti e due i casi.
+                    $frasi[] = sprintf('Copia autentica del titolo ricevuta %s: da quel giorno la liberazione verso il condominio per i contributi successivi vale per %s (art. 63 co. 5 disp. att. c.c.). La solidarietà del comma 4 sui contributi dell\'esercizio in corso e del precedente non dipende dalla copia e resta.', \App\Helpers\DateHelper::giornoDetto($copiaIl), $chiEsce);
                 }
 
                 return $frasi;
@@ -109,8 +108,8 @@ final class FrasiObbligati
 
             case 'inizio_locazione':
                 $frasi = [$registrato
-                    ? 'Verso il condominio continua a rispondere il proprietario. All\'inquilino sono addebitate solo le voci di spesa il cui coefficiente indica “inquilino”.'
-                    : 'Verso il condominio continua a rispondere il proprietario. All\'inquilino verranno addebitate solo le voci di spesa il cui coefficiente indica “inquilino”.'];
+                    ? 'Verso il condominio continua a rispondere il proprietario. All\'inquilino sono addebitate solo le voci di spesa il cui coefficiente indica «inquilino».'
+                    : 'Verso il condominio continua a rispondere il proprietario. All\'inquilino verranno addebitate solo le voci di spesa il cui coefficiente indica «inquilino».'];
                 $voci = $this->vociACaricoDellInquilino($condominio);
                 $frasi[] = $voci->isEmpty()
                     ? ($registrato
@@ -244,8 +243,8 @@ final class FrasiObbligati
         $copiaIl = $dati['copia_autentica_il'] ?? null;
         $frasi[] = match (true) {
             $registrato && ($dati['copia_autentica'] ?? false) && $copiaIl !== null => $piu
-                ? sprintf('Copia autentica del titolo ricevuta il %s: per i contributi successivi la liberazione non vale per %s, perché conservano l\'usufrutto e rispondono in solido con il nudo proprietario (art. 67 ult. co. disp. att. c.c.).', $this->data($copiaIl), $chiEsce)
-                : sprintf('Copia autentica del titolo ricevuta il %s: per i contributi successivi %s non è liberato, perché resta usufruttuario e risponde in solido con il nudo proprietario (art. 67 ult. co. disp. att. c.c.).', $this->data($copiaIl), $chiEsce),
+                ? sprintf('Copia autentica del titolo ricevuta %s: per i contributi successivi la liberazione non vale per %s, perché conservano l\'usufrutto e rispondono in solido con il nudo proprietario (art. 67 ult. co. disp. att. c.c.).', \App\Helpers\DateHelper::giornoDetto($copiaIl), $chiEsce)
+                : sprintf('Copia autentica del titolo ricevuta %s: per i contributi successivi la liberazione non vale per %s, perché conserva l\'usufrutto e risponde in solido con il nudo proprietario (art. 67 ult. co. disp. att. c.c.).', \App\Helpers\DateHelper::giornoDetto($copiaIl), $chiEsce),
             $piu => sprintf('La copia autentica del titolo si registra come per ogni vendita, ma non libera %s: conservano l\'usufrutto, e per i contributi successivi rispondono in solido con il nudo proprietario (art. 67 ult. co. disp. att. c.c.).', $chiEsce),
             default => sprintf('La copia autentica del titolo si registra come per ogni vendita, ma non libera %s: resta usufruttuario, e per i contributi successivi risponde in solido con il nudo proprietario (art. 67 ult. co. disp. att. c.c.).', $chiEsce),
         };

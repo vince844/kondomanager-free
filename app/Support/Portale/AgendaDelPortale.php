@@ -80,10 +80,15 @@ final class AgendaDelPortale
     /** Sotto il titolo di una rata che il credito della sua gestione copre per intero (decisioni 1538 e 1554 (4)); nella Casa dopo l'importo. */
     public const COPERTA = 'Coperta dal tuo credito';
 
+    /** Dopo la parte di una rata che il credito degli anni prima ha già pagato (decisione 1537 (2)): «€ 17,00 già scalati dal tuo credito». */
+    public const DAL_CREDITO = 'già scalati dal tuo credito';
+
     /** Lo stato della rata nella Casa, dopo l'importo: «€ 300,00 · da pagare». */
     private const STATO_NELLA_CASA = [
         'da_pagare' => 'da pagare', 'scaduta' => 'scaduta', 'parziale' => 'pagata in parte', 'in_verifica' => 'bonifico in verifica',
         'rifiutata' => 'bonifico da rivedere', 'non_emessa' => 'non ancora richiesta',
+        // La richiesta «Usa il credito» in verifica o rifiutata (rilievo V1): non è un bonifico.
+        'credito_in_verifica' => 'richiesta del credito in verifica', 'credito_rifiutato' => 'richiesta del credito da rivedere',
     ];
 
     /** Gli stati di una rata ancora da pagare, per la prossima rata (P2). */
@@ -101,7 +106,7 @@ final class AgendaDelPortale
         $palazzo = TelaioDelPortale::palazzoScelto($request);
         $oggi = DateHelper::oggiUtente();
 
-        $eventi = self::eventi($user, $scelto);
+        $eventi = self::senzaLeSegnalazioniEsaurite($request, self::eventi($user, $scelto), $scelto);
         $righe = self::conLaPosizione($request, self::righe($request, $eventi), $scelto);
         $tutte = self::conIDatiDellaScheda($righe, $scelto, self::modifiche($user, $eventi));
         $cerca = self::cerca($request);
@@ -158,7 +163,7 @@ final class AgendaDelPortale
     {
         $scelto = TelaioDelPortale::scelto($request);
         $palazzo = TelaioDelPortale::palazzoScelto($request);
-        $voci = self::voci($request, self::eventi($request->user(), $scelto), false);
+        $voci = self::voci($request, self::senzaLeSegnalazioniEsaurite($request, self::eventi($request->user(), $scelto), $scelto), false);
         $una = $request->query('voce');
         if ($una !== null) {
             $voci = array_values(array_filter($voci, fn (array $v) => is_string($una) && $v['id'] === $una));
@@ -205,9 +210,11 @@ final class AgendaDelPortale
         }
         $oggi = DateHelper::oggiUtente();
         $scelto = TelaioDelPortale::scelto($request);
-        $voci = array_filter(self::righe($request, self::eventi($user, $scelto), false), fn (array $v) => $v['giorno'] >= $oggi);
+        $voci = array_filter(self::righe($request, self::senzaLeSegnalazioniEsaurite($request, self::eventi($user, $scelto), $scelto), false), fn (array $v) => $v['giorno'] >= $oggi);
         $lettura = $scelto !== null ? PosizioneDelPortale::lettura($request, $scelto) : null;
-        ['nomi' => $nomi, 'coperte' => $coperte] = $lettura === null ? ['nomi' => [], 'coperte' => []] : PosizioneDelPortale::perLAgenda($lettura);
+        ['nomi' => $nomi, 'coperte' => $coperte, 'di_prima' => $diPrima, 'in_viaggio' => $inViaggio, 'gia_segnalate' => $giaSegnalate] = $lettura === null
+            ? ['nomi' => [], 'coperte' => [], 'di_prima' => [], 'in_viaggio' => [], 'gia_segnalate' => []] : PosizioneDelPortale::perLAgenda($lettura);
+        $voci = array_map(fn (array $v) => self::menoIlGiaSegnalato(self::conIlBonificoInViaggio($v, $inViaggio, $scelto), $giaSegnalate, $scelto), $voci);
         $coperte = array_fill_keys($coperte, true);
 
         return array_values(array_map(fn (array $v) => [
@@ -221,7 +228,8 @@ final class AgendaDelPortale
             // Il nome della rata dell'agenda e di «La mia posizione» («Rata L2 · lavori facciata»), non quello del promemoria («Rata 2 · lavori facciata»):
             // il condòmino lo ritrova nella causale (decisione 1538; lente denaro, R2).
             'titolo' => self::titoloComeLaPosizione($v, $nomi, $scelto),
-            'dettaglio' => $v['tipo'] === 'rata' ? self::dettaglioDellaRataNellaCasa($v, self::coperta($v, $coperte, $scelto)) : $v['_orario'],
+            'dettaglio' => $v['tipo'] === 'rata'
+                ? self::dettaglioDellaRataNellaCasa($v, self::coperta($v, $coperte, $scelto), self::diPrima($v, $diPrima, $scelto)) : $v['_orario'],
             'href' => null,
         ], array_slice($voci, 0, self::NELLA_CASA)));
     }
@@ -255,6 +263,37 @@ final class AgendaDelPortale
             ->values();
 
         return self::conLoStorico($eventi, (int) $anagrafica->id, $suoi);
+    }
+
+    /**
+     * Le rate segnalate che il loro bonifico non paga più (1.13.0-beta.6, Coda 1244, {@see BonificiInViaggio::liberate()}) si leggono come senza la segnalazione:
+     * «scaduta», non «bonifico in verifica», e con «Ho fatto il bonifico». Solo nel palazzo scelto, dove c'è la posizione; il promemoria salvato non cambia.
+     *
+     * @param  Collection<int, Evento>  $eventi
+     * @return Collection<int, Evento>
+     */
+    private static function senzaLeSegnalazioniEsaurite(Request $request, Collection $eventi, ?int $scelto): Collection
+    {
+        $lettura = $scelto !== null ? PosizioneDelPortale::lettura($request, $scelto) : null;
+        $liberate = $lettura === null ? [] : PosizioneDelPortale::perLAgenda($lettura)['liberate'];
+        if ($liberate === []) {
+            return $eventi;
+        }
+
+        return $eventi->map(function (Evento $e) use ($liberate, $scelto) {
+            $rata = self::eRata($e) && (int) ($e->condomini->first()?->id ?? 0) === $scelto ? (int) (self::meta($e)['context']['rata_id'] ?? 0) : 0;
+
+            return array_key_exists($rata, $liberate) ? self::senzaLaSegnalazione($e, $liberate[$rata]) : $e;
+        });
+    }
+
+    /** Una copia da leggere, mai da salvare. */
+    private static function senzaLaSegnalazione(Evento $e, ?string $frase = null): Evento
+    {
+        $copia = clone $e;
+        $copia->meta = BonificiInViaggio::metaLiberata(self::meta($e), $frase);
+
+        return $copia;
     }
 
     /**
@@ -304,10 +343,14 @@ final class AgendaDelPortale
                 'dettaglio' => $rata ? self::dettaglioDellaRata($conCifre ? $meta : [], $stato, $unita[(int) ($meta['context']['rata_id'] ?? 0)] ?? '') : self::dettaglio($e),
                 'importo' => $conCifre ? self::importoDellaRata($meta) : null,
                 'stato_rata' => $stato,
+                // In verifica o rifiutata, la richiesta «Usa il credito» (rilievo V1): il badge non dice «Bonifico in verifica».
+                'richiesta_del_credito' => $conCifre && in_array($stato, ['in_verifica', 'rifiutata'], true) && BonificoSegnalabile::richiestaDelCredito($meta),
                 'href' => null,
                 'azione' => null,
                 'promemoria' => $conCifre && $conIlPromemoria ? EventoPortaleResource::make($e)->resolve($request) : null,
-                'segnalabile' => $conCifre && BonificoSegnalabile::per($request->user(), $e),
+                // «I condòmini possono segnalare i bonifici» spento (decisione 1615): la voce non chiede il bonifico, e porta a «Come pagare».
+                'segnalabile' => $conCifre && BonificoSegnalabile::per($request->user(), $e)
+                    && ($rata ? PosizioneDelPortale::segnalazioniAccese((int) ($e->condomini->first()?->id ?? 0)) : true),
                 '_ora' => $e->start_time?->format('H:i') ?? '00:00',
                 '_orario' => $rata ? '' : self::orario($e),
                 '_titolo' => $rata ? self::partiDelTitolo($meta) : [null, ''],
@@ -402,26 +445,80 @@ final class AgendaDelPortale
     {
         $lettura = $scelto !== null ? PosizioneDelPortale::lettura($request, $scelto) : null;
         if ($lettura === null) {
-            return array_map(fn (array $v) => $v + ['coperta' => false], $righe);
+            return array_map(fn (array $v) => $v + ['coperta' => false, 'paga_il_credito' => false], $righe);
         }
-        ['nomi' => $nomi, 'coperte' => $coperte] = PosizioneDelPortale::perLAgenda($lettura);
+        ['nomi' => $nomi, 'coperte' => $coperte, 'di_prima' => $diPrima, 'paga_il_credito' => $pagaIlCredito, 'in_viaggio' => $inViaggio, 'gia_segnalate' => $giaSegnalate] = PosizioneDelPortale::perLAgenda($lettura);
         $coperte = array_fill_keys($coperte, true);
+        $pagaIlCredito = array_fill_keys($pagaIlCredito, true);
         $copertura = $lettura['copertura'] ?? [];
 
-        return array_map(function (array $v) use ($nomi, $coperte, $scelto, $copertura) {
+        return array_map(function (array $v) use ($nomi, $coperte, $scelto, $copertura, $diPrima, $pagaIlCredito, $inViaggio, $giaSegnalate) {
+            $v = self::conIlBonificoInViaggio($v, $inViaggio, $scelto);
+            $v = self::menoIlGiaSegnalato($v, $giaSegnalate, $scelto);
             $coperta = self::coperta($v, $coperte, $scelto);
+            // Il credito paga tutta la rata adesso (rilievo V3): la voce e la finestra della rata chiedono allo studio di usarlo, non il bonifico.
+            $paga = ! $coperta && $v['tipo'] === 'rata' && $v['_con_cifre'] && ($v['_palazzo'] ?? null) === $scelto && isset($pagaIlCredito[(int) $v['_rata_id']]);
+            if ($paga && is_array($v['promemoria'] ?? null)) {
+                $v['promemoria']['paga_il_credito'] = true;
+            }
             $v['titolo'] = self::titoloComeLaPosizione($v, $nomi, $scelto);
+            $parte = self::diPrima($v, $diPrima, $scelto);
+            if ($coperta || ($parte !== null && $parte['dovuto'] === 0)) {
+                // La rata coperta dal credito della gestione (1554 (4)) o, tutta, da quello degli anni prima (1537 (2)): le stesse parole.
+                $v['dettaglio'] = $v['_unita'] === '' ? self::COPERTA : $v['_unita'] . ' · ' . mb_strtolower(mb_substr(self::COPERTA, 0, 1)) . mb_substr(self::COPERTA, 1);
+            }
             if ($coperta) {
                 $v['segnalabile'] = false;
                 // La finestra della rata lo dice al posto dei pulsanti (decisione 1554 (4)), con il credito della gestione.
                 if (is_array($v['promemoria'] ?? null) && isset($copertura[(int) $v['_rata_id']])) {
                     $v['promemoria']['coperta'] = $copertura[(int) $v['_rata_id']];
                 }
-                $v['dettaglio'] = $v['_unita'] === '' ? self::COPERTA : $v['_unita'] . ' · ' . mb_strtolower(mb_substr(self::COPERTA, 0, 1)) . mb_substr(self::COPERTA, 1);
+            }
+            if ($parte !== null && $parte['dovuto'] > 0) {
+                // Una parte già pagata dal credito di prima: «Interno 1 · € 17,00 già scalati dal tuo credito», accanto all'importo di € 66,00.
+                $v['dettaglio'] = implode(' · ', array_filter([(string) $v['dettaglio'], self::fraseDalCredito($parte['dal_credito'])], fn (string $p) => $p !== ''));
             }
 
-            return $v + ['coperta' => $coperta];
+            return $v + ['coperta' => $coperta, 'paga_il_credito' => $paga];
         }, $righe);
+    }
+
+    /**
+     * La rata che un bonifico già segnalato e non ancora registrato copre (1.13.0-beta.6, Coda 1219): «Bonifico in verifica» anche se il suo promemoria non lo
+     * dice, e niente «Ho fatto il bonifico». Il caso: la rata 4 di Sala dopo «Rimetti in ordine» ({@see BonificiInViaggio}).
+     *
+     * @param  array<string, mixed>  $voce  una riga con i dati interni
+     * @param  array<int, string>  $inViaggio  il giorno della segnalazione, per rata
+     * @return array<string, mixed>
+     */
+    private static function conIlBonificoInViaggio(array $voce, array $inViaggio, ?int $scelto): array
+    {
+        if ($voce['tipo'] !== 'rata' || ! $voce['_con_cifre'] || ($voce['_palazzo'] ?? null) !== $scelto || ! isset($inViaggio[(int) $voce['_rata_id']])) {
+            return $voce;
+        }
+
+        return ['stato_rata' => 'in_verifica', 'segnalabile' => false, 'richiesta_del_credito' => false,
+            'promemoria' => BonificiInViaggio::promemoriaInVerifica($voce['promemoria'] ?? null, $inViaggio[(int) $voce['_rata_id']])] + $voce;
+    }
+
+    /**
+     * La rata che un bonifico in viaggio copre in parte: la voce dice il resto, come «La mia posizione» e la Casa. Sala deve € 427,25 della rata 2, e € 300,20
+     * sono in un bonifico già segnalato: € 127,05, e accanto «€ 300,20 già segnalati».
+     *
+     * @param  array<string, mixed>  $voce  una riga con i dati interni
+     * @param  array<int, int>  $giaSegnalate  la parte già segnalata, per rata
+     * @return array<string, mixed>
+     */
+    private static function menoIlGiaSegnalato(array $voce, array $giaSegnalate, ?int $scelto): array
+    {
+        $parte = $voce['tipo'] === 'rata' && $voce['_con_cifre'] && ($voce['_palazzo'] ?? null) === $scelto ? ($giaSegnalate[(int) $voce['_rata_id']] ?? 0) : 0;
+        if ($parte <= 0) {
+            return $voce;
+        }
+
+        return ['importo' => max(0, (int) $voce['importo'] - $parte),
+            '_gia_segnalato' => MoneyHelper::format($parte) . ' già segnalati',
+            'dettaglio' => implode(' · ', array_filter([(string) $voce['dettaglio'], MoneyHelper::format($parte) . ' già segnalati'], fn (string $p) => $p !== ''))] + $voce;
     }
 
     /**
@@ -433,6 +530,27 @@ final class AgendaDelPortale
     private static function coperta(array $voce, array $coperte, ?int $scelto): bool
     {
         return $voce['tipo'] === 'rata' && $voce['_con_cifre'] && ($voce['_palazzo'] ?? null) === $scelto && isset($coperte[(int) $voce['_rata_id']]);
+    }
+
+    /**
+     * La parte della rata della voce che il credito degli anni prima ha già pagato, e il dovuto che resta ({@see PosizioneDelPortale::perLAgenda()},
+     * decisione 1537 (2)); `null` se non c'è, o se la voce non è una rata con le cifre del palazzo scelto.
+     *
+     * @param  array<string, mixed>  $voce  una riga con i dati interni
+     * @param  array<int, array{dal_credito: int, dovuto: int}>  $diPrima
+     * @return array{dal_credito: int, dovuto: int}|null
+     */
+    private static function diPrima(array $voce, array $diPrima, ?int $scelto): ?array
+    {
+        $suaRata = $voce['tipo'] === 'rata' && $voce['_con_cifre'] && ($voce['_palazzo'] ?? null) === $scelto;
+
+        return $suaRata ? ($diPrima[(int) $voce['_rata_id']] ?? null) : null;
+    }
+
+    /** «€ 17,00 già scalati dal tuo credito» (decisione 1537 (2)). */
+    private static function fraseDalCredito(int $centesimi): string
+    {
+        return MoneyHelper::format($centesimi) . ' ' . self::DAL_CREDITO;
     }
 
     /** La ricerca dell'agenda: nel titolo, nel dettaglio e nella descrizione, senza badare alle maiuscole. @param array<string, mixed> $voce */
@@ -601,10 +719,24 @@ final class AgendaDelPortale
         $esito = [];
         foreach (self::conLoStorico($eventi, $anagrafica, SegnalazioniDelPortale::palazziDellaPersona($user)) as $e) {
             $meta = self::meta($e);
+            // Come sarebbe senza la segnalazione, se il suo bonifico non la paga più (Coda 1244): solo per una rata in verifica.
+            $libera = ($meta['status'] ?? null) === 'reported' ? self::senzaLaSegnalazione($e) : null;
             $esito[(int) ($meta['context']['rata_id'] ?? 0)] ??= [
+                'liberata' => $libera === null ? null : ['promemoria' => EventoPortaleResource::make($libera)->resolve($request), 'segnalabile' => BonificoSegnalabile::per($user, $libera)],
                 'promemoria' => EventoPortaleResource::make($e)->resolve($request),
                 'segnalabile' => BonificoSegnalabile::per($user, $e),
                 'segnalazione' => match ($meta['status'] ?? null) { 'reported' => 'in_verifica', 'rejected' => 'rifiutata', default => null },
+                // La cifra unica (1.13.0-beta.6, Coda 1054): la chiave della rata nella finestra «Ho fatto il bonifico» è l'id del promemoria; il motivo del
+                // rifiuto e il giorno e la cifra della segnalazione in verifica li dice la pagina («Il bonifico di € 200,00 del 20/01 è in verifica»).
+                'evento_id' => (int) $e->id,
+                'motivo' => ($meta['status'] ?? null) === 'rejected' && filled($meta['rejection_reason'] ?? null) ? (string) $meta['rejection_reason'] : null,
+                'segnalata_il' => ($meta['status'] ?? null) === 'reported' ? ($meta['reported_at'] ?? null) : null,
+                'segnalazione_id' => ($meta['status'] ?? null) === 'reported' ? ($meta['segnalazione_id'] ?? null) : null,
+                'importo_segnalato' => ($meta['status'] ?? null) === 'reported' && isset($meta['importo_segnalato']) ? (int) $meta['importo_segnalato'] : null,
+                // Solo se questa segnalazione lo chiede: la cifra di una segnalazione di prima resta scritta (come in `CreditoService`).
+                'credito_richiesto' => ($meta['status'] ?? null) === 'reported' && ! empty($meta['intent_usa_credito']) ? (int) ($meta['credito_richiesto'] ?? 0) : 0,
+                // La segnalazione in verifica o rifiutata era la richiesta «Usa il credito» (rilievo V1): la pagina non la chiama bonifico.
+                'richiesta_del_credito' => BonificoSegnalabile::richiestaDelCreditoAperta($meta),
             ];
         }
 
@@ -613,7 +745,7 @@ final class AgendaDelPortale
 
     /**
      * Gli arretrati e i crediti delle rate di prima nel promemoria di ogni rata, come li calcolava l'agenda di prima: per i palazzi della persona e i
-     * piani dell'esercizio in corso.
+     * piani dell'esercizio in corso. Le rate emesse e non ancora pubblicate non contano e non si nominano (Coda 1218).
      *
      * @param  Collection<int, Evento>  $eventi
      * @param  list<int>  $suoi
@@ -627,11 +759,12 @@ final class AgendaDelPortale
         $inCorso = Esercizio::query()->whereIn('condominio_id', $suoi)->where('stato', Esercizio::IN_CORSO)->pluck('id');
         $piani = PianoRate::query()->whereIn('condominio_id', $suoi)
             ->whereHas('gestione.esercizi', fn ($q) => $q->whereIn('esercizi.id', $inCorso))->pluck('id')->all();
+        $nascoste = array_merge(...array_map(fn (int $c) => array_keys(EventiRataCondomino::nascosteA($anagrafica, $c)), $suoi));
         $calcolo = new class {
             use CalculatesFinancialWaterfall;
         };
 
-        return $calcolo->applyFinancialWaterfall($eventi, $anagrafica, $suoi, $piani);
+        return $calcolo->applyFinancialWaterfall($eventi, $anagrafica, $suoi, $piani, $nascoste);
     }
 
     /**
@@ -696,9 +829,13 @@ final class AgendaDelPortale
     /**
      * Nella Casa: «€ 300,00 · da pagare»; una rata non ancora richiesta «non ancora richiesta», una pagata «€ 300,00 · pagata», una che il credito della
      * sua gestione copre «€ 300,00 · coperta dal tuo credito», con le parole dell'agenda ({@see self::COPERTA}); senza cifre (palazzo spento) solo
-     * l'unità. @param array<string, mixed> $voce
+     * l'unità. Il credito degli anni prima già messo nella rata (decisione 1537 (2)): la rata che copre tutta dice «coperta dal tuo credito», senza
+     * l'importo di € 0,00 e senza «pagata»; quella che copre in parte «€ 66,00 · da pagare · € 17,00 già scalati dal tuo credito».
+     *
+     * @param  array<string, mixed>  $voce
+     * @param  array{dal_credito: int, dovuto: int}|null  $diPrima
      */
-    private static function dettaglioDellaRataNellaCasa(array $voce, bool $coperta = false): string
+    private static function dettaglioDellaRataNellaCasa(array $voce, bool $coperta = false, ?array $diPrima = null): string
     {
         if ($voce['stato_rata'] === 'non_emessa') {
             return self::STATO_NELLA_CASA['non_emessa'];
@@ -707,10 +844,16 @@ final class AgendaDelPortale
             // Senza cifre (l'interruttore del palazzo spento): né importo né stato, solo l'unità.
             return (string) $voce['dettaglio'];
         }
-        $stato = $coperta ? mb_strtolower(mb_substr(self::COPERTA, 0, 1)) . mb_substr(self::COPERTA, 1)
-            : (self::STATO_NELLA_CASA[$voce['stato_rata']] ?? 'pagata');
+        $copertaDalCredito = mb_strtolower(mb_substr(self::COPERTA, 0, 1)) . mb_substr(self::COPERTA, 1);
+        if ($diPrima !== null && $diPrima['dovuto'] === 0) {
+            return $copertaDalCredito;
+        }
+        $chiave = ($voce['richiesta_del_credito'] ?? false) ? (['in_verifica' => 'credito_in_verifica', 'rifiutata' => 'credito_rifiutato'][$voce['stato_rata']] ?? $voce['stato_rata'])
+            : $voce['stato_rata'];
+        $stato = $coperta ? $copertaDalCredito : (self::STATO_NELLA_CASA[$chiave] ?? 'pagata');
+        $dettaglio = MoneyHelper::format((int) $voce['importo']) . ' · ' . $stato . (isset($voce['_gia_segnalato']) ? ' · ' . $voce['_gia_segnalato'] : '');
 
-        return MoneyHelper::format((int) $voce['importo']) . ' · ' . $stato;
+        return $diPrima !== null ? $dettaglio . ' · ' . self::fraseDalCredito($diPrima['dal_credito']) : $dettaglio;
     }
 
     /**

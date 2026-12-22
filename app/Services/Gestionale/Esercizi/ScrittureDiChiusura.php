@@ -33,6 +33,8 @@ use Illuminate\Support\Facades\DB;
  *   «Riporti da esercizi precedenti» a chi ha da avere, con la persona e l'unità e senza la rata. Le rate emesse e non pagate nel giornale ci sono già.
  * - **Lo spostamento** nel nuovo esercizio, solo dove serve: la rata di un inquilino che il riporto ha dato ai proprietari, e un conguaglio a credito che si
  *   compensa con le rate portate.
+ * - **Il conguaglio già scritto a mano** (Coda 1227), nel nuovo esercizio: la rata che ha preso quel saldo ha già scritto il debito della persona, con la
+ *   contropartita sui riporti senza una persona. La scrittura toglie dalla persona ciò che la chiusura aveva messo, e chiude quella contropartita.
  * - **L'acconto che resta in una gestione che finisce** ({@see degliAcconti()}, Coda 1078), nel nuovo esercizio: esce dal «2101» della gestione di prima e va ai
  *   riporti con la persona; con «Resta un acconto» ne esce una seconda scrittura, che lo mette sul «2101» dell'ordinaria nuova.
  * - **Il risultato dell'anno** ({@see ilRisultato()}): ciò che resta fra quote e costi, sui «Riporti da esercizi precedenti», senza una persona.
@@ -105,6 +107,7 @@ final class ScrittureDiChiusura
         foreach (collect($righe)->groupBy(fn (array $r) => (int) $r['gestione_id']) as $g => $sue) {
             $approvato = [];
             $dopo = [];
+            $aMano = [];
             $conguagli = 0;
             $rateMaiEmesse = 0;
             foreach ($sue as $r) {
@@ -115,6 +118,18 @@ final class ScrittureDiChiusura
 
                 // La persona: ciò che deve fra i crediti, ciò che ha da avere fra i riporti.
                 $approvato[] = [$importo > 0 ? self::CREDITI : self::RIPORTI, $importo, $chi, self::notaDelConguaglio($r, $delle)];
+
+                // Il saldo scritto a mano nel nuovo esercizio che è già questo conguaglio (Coda 1227): alla fine dell'anno chiuso la persona lo deve, e nel nuovo lo
+                // chiede già il suo saldo. Resta la differenza, che può cambiare segno: € 98,03 con € 100,00 a mano lascia un credito di € 1,97.
+                $giaScritto = (int) ($r['gia_scritto'] ?? 0);
+                if ($giaScritto !== 0) {
+                    $nota = 'Il conguaglio di ' . $r['nome'] . ' già scritto a mano nei saldi ' . self::del($nuovo);
+                    $differenza = $importo - $giaScritto;
+                    $aMano[] = [self::CREDITI, max(0, $differenza) - max(0, $importo), $chi, $nota];
+                    $aMano[] = [self::RIPORTI, max(0, -$importo) - max(0, -$differenza), $chi, $nota];
+                    $aMano[] = [self::RIPORTI, $giaScritto, [], $nota];
+                    $importo = $differenza;
+                }
 
                 // La contropartita del conguaglio: le spese di una sola unità chiudono la riga che la fattura ha scritto, il resto va sulle quote.
                 $personali = (int) array_sum(array_column($r['personali'], 'importo'));
@@ -151,8 +166,9 @@ final class ScrittureDiChiusura
             $nome = (string) ($sue->first()['gestione'] ?? '');
             $nome = $nome === '' ? '' : ' — ' . $nome;
             self::scrivi($chiusura, $dove, $giorno, $g ?: null, $chiusa . ', conguagli' . $nome, $approvato, $conti);
+            self::scrivi($chiusura, $nuovo, $nelNuovo, $g ?: null, $chiusa . ', conguagli già scritti a mano' . $nome, $aMano, $conti);
             self::scrivi($chiusura, $nuovo, $nelNuovo, $g ?: null, $chiusa . ', rate portate nel conguaglio' . $nome, $dopo, $conti);
-            self::somma($scritto, [...$approvato, ...$dopo]);
+            self::somma($scritto, [...$approvato, ...$aMano, ...$dopo]);
         }
         self::degliAcconti($chiusura, $nuovo, $nelNuovo, $acconti, $conti, $scritto);
         self::delleUnitaCompensate($chiusura, $nuovo, $nelNuovo, $righe, $compensate, $conti, $scritto);
@@ -466,10 +482,12 @@ final class ScrittureDiChiusura
             ->get();
         $dopoLoZero = $rate->where('numero_rata', '>', 0)->count();
         $prima = $rate->filter(fn ($r) => $r->con_quote !== null)->min('numero_rata');
+        $scritte = self::partiScritteNelleQuote($pianoId, $saldi);
         $esito = [];
         foreach ($rate as $r) {
             foreach ($saldi as $s) {
-                $importo = self::parteDellaRata($metodo, (int) $s->saldo_iniziale, $dopoLoZero, $prima === null ? null : (int) $prima, (int) $r->numero_rata);
+                $importo = $scritte !== null ? (int) ($scritte[(int) $r->id][(int) $s->id] ?? 0)
+                    : self::parteDellaRata($metodo, (int) $s->saldo_iniziale, $dopoLoZero, $prima === null ? null : (int) $prima, (int) $r->numero_rata);
                 if ($importo !== 0) {
                     $esito[] = ['rata_id' => (int) $r->id, 'numero_rata' => (int) $r->numero_rata, 'anagrafica_id' => (int) $s->anagrafica_id,
                         'immobile_id' => $s->immobile_id === null ? null : (int) $s->immobile_id, 'importo' => $importo, 'esercizio_id' => (int) $s->esercizio_id];
@@ -506,9 +524,11 @@ final class ScrittureDiChiusura
                 }
             }
         }
+        $scritte = self::partiScritteNelleQuote((int) $piano->id, $saldi, (int) $rata->id);
         $esito = [];
         foreach ($saldi as $s) {
-            $importo = self::parteDellaRata((string) $piano->metodo_distribuzione, (int) $s->saldo_iniziale, $dopoLoZero, $prima === null ? null : (int) $prima, $k);
+            $importo = $scritte !== null ? (int) ($scritte[(int) $rata->id][(int) $s->id] ?? 0)
+                : self::parteDellaRata((string) $piano->metodo_distribuzione, (int) $s->saldo_iniziale, $dopoLoZero, $prima === null ? null : (int) $prima, $k);
             if ($importo !== 0) {
                 $esito[] = ['chiusura_id' => (int) $s->chiusura_id, 'gestione_id' => $origine[(int) $s->id] ?? (int) $s->gestione_id, 'anagrafica_id' => (int) $s->anagrafica_id,
                     'immobile_id' => $s->immobile_id === null ? null : (int) $s->immobile_id, 'importo' => $importo];
@@ -519,8 +539,51 @@ final class ScrittureDiChiusura
     }
 
     /**
+     * Con le due regole dei saldi degli anni prima, una per i debiti e una per i crediti (`regole_rate.pregresso`, PR 86, Coda 782), la parte di ogni saldo
+     * non si ricava dal metodo: `metodo_distribuzione` dice la sola regola dei debiti, «Una rata a scelta» vi si salva come `prima_rata`, e «A esaurimento»
+     * dipende dalla spesa di ogni rata. La generazione la scrive nelle quote, saldo per saldo (`regole_calcolo.dettagli_saldo[].quota_nella_rata` con
+     * `saldo_origine_id`), e la si legge da lì: le quote a € 0,00 «pagata» di una coppia che si compensa la portano anche loro. Il caso: debiti nella rata 3,
+     * il conguaglio di € 300,00 di Bianchi sta nella rata 3, non nella 1 che `metodo_distribuzione` direbbe. Un piano senza le due regole resta sul metodo
+     * ({@see parteDellaRata()}), e la risposta è null.
+     *
+     * @param  Collection<int, Saldo>  $saldi  i saldi delle chiusure del piano
+     * @return array<int, array<int, int>>|null rata => saldo => centesimi, con il segno
+     */
+    private static function partiScritteNelleQuote(int $pianoId, Collection $saldi, ?int $rataId = null): ?array
+    {
+        $regole = DB::table('piani_rate')->where('id', $pianoId)->value('regole_rate');
+        $regole = is_string($regole) ? (json_decode($regole, true) ?: []) : (array) $regole;
+        if (! isset($regole['pregresso'])) {
+            return null;
+        }
+        $suoi = $saldi->mapWithKeys(fn (Saldo $s) => [(int) $s->id => true])->all();
+        $parti = [];
+        // Le quote di tutto il piano (o della rata), non solo quelle delle persone dei saldi: si riconosce il saldo dal suo `saldo_origine_id`. Dopo un passaggio
+        // della bozza la parte di chi esce sta nella quota gemella che gli resta; ma quando il suo debito e il suo credito di prima si compensano nella
+        // rata (il pregresso è zero) la quota passa intera a chi entra, con i `dettagli_saldo` di chi esce e senza gemella (`RegistraSubentroAction`).
+        // Il caso: Bianchi, € 300,00 di conguaglio a debito e € 300,00 di credito nella rata 3, vende a Verdi; il conguaglio di Bianchi passa alla rata 3
+        // anche se la quota ora è di Verdi. Lette a blocchi, non tutte le regole del piano insieme.
+        DB::table('rate_quote')->join('rate', 'rate.id', '=', 'rate_quote.rata_id')->where('rate.piano_rate_id', $pianoId)
+            ->when($rataId !== null, fn ($q) => $q->where('rate.id', $rataId))
+            ->select(['rate_quote.id', 'rate_quote.rata_id', 'rate_quote.regole_calcolo'])
+            ->lazyById(500, 'rate_quote.id', 'id')
+            ->each(function ($q) use ($suoi, &$parti) {
+                $r = is_string($q->regole_calcolo) ? (json_decode($q->regole_calcolo, true) ?: []) : (array) $q->regole_calcolo;
+                $dettagli = $r['dettagli_saldo'] ?? [];
+                foreach (isset($dettagli['saldo_origine_id']) ? [$dettagli] : (array) $dettagli as $d) {
+                    if (is_array($d) && isset($d['saldo_origine_id'], $d['quota_nella_rata'], $suoi[(int) $d['saldo_origine_id']])) {
+                        $parti[(int) $q->rata_id][(int) $d['saldo_origine_id']] = ($parti[(int) $q->rata_id][(int) $d['saldo_origine_id']] ?? 0) + (int) $d['quota_nella_rata'];
+                    }
+                }
+            });
+
+        return $parti;
+    }
+
+    /**
      * La parte di un saldo che la generazione mette nella rata numero `$k`: con «tutte le rate» una fetta su ogni rata dopo la zero, con gli altri metodi tutto
      * sulla prima rata che ha quote (`$prima`). Una regola sola per il giornale ({@see conguagliNellaRata()}) e per l'estratto conto ({@see saldiDelleChiusureNelPiano()}).
+     * Per i piani con le due regole dei saldi degli anni prima la parte si legge dalle quote ({@see partiScritteNelleQuote()}).
      */
     private static function parteDellaRata(string $metodo, int $saldo, int $dopoLoZero, ?int $prima, int $k): int
     {

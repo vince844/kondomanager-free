@@ -105,9 +105,9 @@ it('una serie si toglie dal Wallet se le sue righe stanno nell\'in corso, o nel 
 
 it('la frase del defunto nel piano: i saldi del terminato si vedono scegliendolo, quelli dell\'approvato non compaiono', function () {
     expect(stnDefunto('nonNelWallet', ['righe' => 1, 'esercizi' => ['Esercizio 2025'], 'righe_terminati' => 2, 'terminati' => ['Esercizio 2026']]))
-        ->toBe('I saldi dell\'esercizio «Esercizio 2026» si vedono nel Wallet scegliendo «Esercizio 2026, terminato»: il piano li assorbe, perché prende i saldi della gestione di ogni esercizio.'
-            .' Il saldo dell\'esercizio «Esercizio 2025» non compare nel Wallet, che mostra l\'esercizio in corso e, a scelta, i terminati: il piano lo assorbe lo stesso, perché prende i saldi della gestione di ogni esercizio.')
+        ->toBe('I saldi dell\'esercizio «Esercizio 2026» si vedono in «Saldi iniziali» scegliendo «Esercizio 2026, terminato»: il piano li assorbe, perché prende i saldi della gestione di ogni esercizio.'
+            .' Il saldo dell\'esercizio «Esercizio 2025» non compare in «Saldi iniziali», che mostra l\'esercizio in corso e, a scelta, i terminati: il piano lo assorbe lo stesso, perché prende i saldi della gestione di ogni esercizio.')
         ->and(stnDefunto('nonNelWallet', ['righe' => 0, 'esercizi' => [], 'righe_terminati' => 1, 'terminati' => ['Esercizio 2026']]))
-        ->toBe('Il saldo dell\'esercizio «Esercizio 2026» si vede nel Wallet scegliendo «Esercizio 2026, terminato»: il piano lo assorbe, perché prende i saldi della gestione di ogni esercizio.')
+        ->toBe('Il saldo dell\'esercizio «Esercizio 2026» si vede in «Saldi iniziali» scegliendo «Esercizio 2026, terminato»: il piano lo assorbe, perché prende i saldi della gestione di ogni esercizio.')
         ->and(stnDefunto('nonNelWallet', ['righe' => 0, 'esercizi' => [], 'righe_terminati' => 0, 'terminati' => []]))->toBe('');
 });

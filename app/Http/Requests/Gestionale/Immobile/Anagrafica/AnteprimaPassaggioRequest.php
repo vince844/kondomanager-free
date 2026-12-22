@@ -1269,8 +1269,10 @@ class AnteprimaPassaggioRequest extends FormRequest
      * giorno dell'atto o dopo (una sua riga di questa unità che il passaggio non chiude, un'altra unità, una pertinenza che non passa), e quest'unità
      * se tiene l'usufrutto (la riserva). Solo chi oggi è fra le persone del condominio: per gli altri non c'è
      * niente da togliere. Il debito rimasto si incassa lo stesso (`Anagrafica::delCondominio`). Vuoto se nel passaggio nessuno esce (`qualcunoEsce`).
+     * Coda 1248: con una data che deve ancora arrivare c'è anche `fino_al`, l'ultimo giorno in cui ha l'unità («al 29 dicembre 2026»). Chi si toglie esce subito, non quel giorno
+     * (il portale, le comunicazioni a tutti): la casella parte senza spunta.
      *
-     * @return list<array{id: int, nome: string, resta: list<string>}>
+     * @return list<array{id: int, nome: string, resta: list<string>, fino_al?: string}>
      */
     public function chiEsceDalPassaggio(): array
     {
@@ -1284,7 +1286,9 @@ class AnteprimaPassaggioRequest extends FormRequest
         if ($righe === [] || ! is_string($decorrenza) || strtotime($decorrenza) === false) {
             return [];
         }
-        $giorno = CarbonImmutable::parse($decorrenza)->startOfDay()->toDateString();
+        $dal = CarbonImmutable::parse($decorrenza)->startOfDay();
+        $giorno = $dal->toDateString();
+        $finoAl = $giorno > DateHelper::oggiUtente() ? ['fino_al' => DateHelper::giornoDetto($dal->subDay(), 'al')] : [];
         $riserva = $this->testo('sottotipo') === Subentro::RISERVA_USUFRUTTO;
         $pertinenze = array_map('intval', (array) $this->input('pertinenze', []));
         $nelCondominio = DB::table('anagrafica_condominio')->where('condominio_id', $immobile->condominio_id)
@@ -1312,7 +1316,7 @@ class AnteprimaPassaggioRequest extends FormRequest
                 }
                 $resta[] = (string) $a->nome;
             }
-            $chi[$id] = ['id' => $id, 'nome' => (string) ($riga->anagrafica?->nome ?? ''), 'resta' => array_values(array_unique($resta))];
+            $chi[$id] = ['id' => $id, 'nome' => (string) ($riga->anagrafica?->nome ?? ''), 'resta' => array_values(array_unique($resta))] + $finoAl;
         }
 
         return array_values($chi);

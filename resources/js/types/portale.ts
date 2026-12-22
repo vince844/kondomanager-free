@@ -142,6 +142,11 @@ export interface PromemoriaDellaRata {
      * persona ne ha più d'una nel palazzo. La finestra della rata scrive «Coperta dal tuo credito» al posto dei pulsanti del bonifico e del credito.
      */
     coperta?: { credito: number; gestione: string | null } | null;
+    /**
+     * Rilievo V3 della tappa 5: il credito della sua gestione paga tutta la rata adesso. La finestra della rata porta a «La mia posizione» con «Chiedi
+     * allo studio di usare il credito», non con il pulsante della segnalazione. Assente altrimenti.
+     */
+    paga_il_credito?: boolean;
 }
 
 /** Una rata della persona per un'unità. */
@@ -176,6 +181,12 @@ export interface RataDellaPersona {
     residuo: number;
     /** Versato oltre il dovuto, o il credito di una rata a credito. */
     credito: number;
+    /**
+     * Quanto della rata il credito degli anni prima ha già pagato (decisione 1537 (2)): il `dovuto` è già al netto. Con il dovuto a zero la rata è
+     * «Coperta dal tuo credito»; altrimenti «€ 17,00 già scalati dal tuo credito» accanto ai € 66,00. Il server lo manda sempre; opzionale per i dati
+     * di prova di prima.
+     */
+    dal_credito?: number;
     stato: StatoRata;
     giorni_ritardo: number | null;
     /** Vero per il debito o il credito portato dalle gestioni precedenti. */
@@ -191,6 +202,23 @@ export interface RataDellaPersona {
      * pagina sceglie solo la parola del pulsante, e non lo deduce né dallo stato né dal promemoria.
      */
     segnalabile: boolean;
+    /**
+     * Coda 1147: il giorno (`AAAA-MM-GG`) in cui lo studio ha chiuso la rata con il credito della persona, senza denaro: «Pagata col credito il
+     * 20/12/2026». La decide il server; `null` o assente per una rata pagata in altro modo, o non pagata.
+     */
+    pagata_col_credito_il?: string | null;
+    /**
+     * Rilievo U3 della tappa 5: la rata chiusa con denaro e credito insieme, il giorno della chiusura e la parte del credito: «Pagata il 15/12/2026,
+     * € 40,00 dal tuo credito». `null` o assente altrimenti (anche per la rata chiusa tutta dal credito, che ha `pagata_col_credito_il`).
+     */
+    pagata_anche_col_credito?: { giorno: string; credito: number } | null;
+    /**
+     * Rilievo V1 della tappa 5: la segnalazione in verifica o rifiutata è la richiesta «Usa il credito», non un bonifico. Il badge dice «Richiesta del
+     * credito in verifica». Assente nei dati di prova di prima.
+     */
+    richiesta_del_credito?: boolean;
+    /** Rilievo V3: il credito della sua gestione paga tutta la rata adesso; il pulsante dice «Chiedi allo studio di usare il credito». */
+    paga_il_credito?: boolean;
 }
 
 /**
@@ -241,10 +269,24 @@ export interface Versamento {
     id: string;
     /** `AAAA-MM-GG`. */
     giorno: string;
+    /** Per un versamento, il denaro entrato; per una compensazione, il credito usato sulle rate (non è denaro nuovo). */
     importo: number;
+    /**
+     * «Bonifico · rate 2 e 3», «Compensazione · rate A3, A4 e A5», «Bonifico · rata 2 · più € 50,00 dal tuo credito»: scritta dal server
+     * (decisione 1503, Coda 1147).
+     */
     descrizione: string;
-    /** La ricevuta, se lo studio l'ha emessa. */
+    /** La ricevuta, se lo studio l'ha emessa. Una compensazione non ha ricevuta. */
     ricevuta_url: string | null;
+    /**
+     * `compensazione`: lo studio ha pagato delle rate con il credito della persona, senza denaro nuovo (Coda 1147); non entra in `versato_anno`, nei
+     * mesi né nell'ultimo versamento. Opzionale per i dati di prima (vale `versamento`).
+     */
+    tipo?: 'versamento' | 'compensazione';
+    /** In un incasso in parte credito: il credito usato accanto al denaro, già nella descrizione («più € 50,00 dal tuo credito»); 0 altrimenti. */
+    dal_credito?: number;
+    /** L'avviso di compensazione in PDF (`user.avvisi-compensazione.show`), solo se lo studio l'ha già emesso a nome della persona; altrimenti `null`. */
+    avviso_url?: string | null;
 }
 
 /** Quanto la persona ha versato in un mese: una barra del grafico «Mese per mese». */
@@ -281,6 +323,160 @@ export interface PosizioneDelPalazzo {
      * Opzionale per le pagine di prima.
      */
     differenza_versato?: DifferenzaDelVersato | null;
+    /**
+     * La cifra unica (1.13.0-beta.6, Coda 1054): i bonifici della persona nel palazzo. Il primo è sempre quello del palazzo (`chiave` `palazzo`, anche
+     * senza rate), poi uno per ogni gestione che si paga a parte con qualcosa da pagare. La finestra «Ho fatto il bonifico» si apre su uno di questi.
+     * Opzionale per le pagine di prima.
+     */
+    bonifici?: Bonifico[];
+    /** La finestra da aprire all'arrivo, se la pagina arriva da `?bonifico=` (la Casa, l'agenda); `null` altrimenti. */
+    apri_bonifico?: BonificoDaAprire | null;
+    /** «I condòmini possono usare il loro credito» (decisione 1614): acceso di serie, anche assente (i dati di prima). */
+    usa_credito?: boolean;
+    /** «I condòmini possono segnalare i bonifici» (decisione 1615): acceso di serie, anche assente. Spento, nessun pulsante della richiesta. */
+    segnalazioni?: boolean;
+    /** Con il credito spento, il credito della persona gestione per gestione, da dire a parte; vuoto con il credito acceso. */
+    crediti_a_parte?: CreditoAParte[];
+}
+
+/** Il credito di una gestione, da dire a parte quando lo studio non lo lascia usare dal portale: «Il tuo credito: € 150,00 sulla gestione «Ordinaria 2026».» */
+export interface CreditoAParte {
+    gestione: string | null;
+    importo: number;
+}
+
+/** La finestra «Ho fatto il bonifico» da aprire all'arrivo: il bonifico e, se l'arrivo è da una rata, il suo promemoria (quella sola spuntata). */
+export interface BonificoDaAprire {
+    /** La `chiave` di un `Bonifico`: `palazzo` o `gestione-<id>`. */
+    chiave: string;
+    /** L'id del promemoria della rata da spuntare da sola, o `null` per le rate di serie. */
+    promemoria: number | null;
+}
+
+/**
+ * Un bonifico della cifra unica (decisioni 1316, 1318, 1537 e 1611): le rate che si pagano con lo stesso bonifico sullo stesso conto, la cifra di serie
+ * e la causale a pezzi. Le cifre le fa il server, in centesimi; la pagina somma solo `da_versare` delle rate spuntate. Il caso: Mario Rossi il
+ * 20/01/2027, rata 1 dell'ordinaria (€ 120,00) e R3 del riscaldamento (€ 80,00) entro il 31/01 di serie, la F2 dei lavori (€ 250,00) da aggiungere:
+ * `cifra` 20000, `numero_rate` 2, `entro` `2027-01-31`.
+ */
+export interface Bonifico {
+    /** `palazzo`, o `gestione-<id>` per una gestione che si paga a parte: la stessa di `?bonifico=` e di `CosaDaFare.bonifico`. */
+    chiave: string;
+    /** Vero per una gestione che si paga a parte (badge «A parte», frase `portale.bonifico.a_parte_testo`). */
+    a_parte: boolean;
+    /** Il nome della gestione a parte; `null` per il palazzo. */
+    gestione: string | null;
+    /** Il conto su cui versare: quello della gestione a parte, o il conto del palazzo; `null` se lo studio non l'ha scelto o non ha un IBAN. */
+    conto: ContoDelBonifico | null;
+    /** Il prossimo giorno di scadenza con qualcosa da versare, `AAAA-MM-GG`; `null` se restano solo scadute (o niente). */
+    entro: string | null;
+    /** La cifra di serie: la somma di `da_versare` delle rate `di_serie`. Può essere 0 (tutto in verifica, o pagato dal credito). */
+    cifra: number;
+    /** Quante rate entrano nella cifra di serie. */
+    numero_rate: number;
+    /** La causale a pezzi, per rifarla in TypeScript quando la scelta cambia; `testo` è quella delle rate di serie. */
+    causale: CausaleDelBonifico;
+    /**
+     * Le segnalazioni ancora in verifica fra le rate del bonifico, una per segnalazione: «Il bonifico di € 200,00 del 20/01 è in verifica». Una
+     * segnalazione si dice una volta sola, nel primo bonifico in cui compare (prima il palazzo), con la cifra intera e tutte le sue rate.
+     */
+    in_verifica: SegnalazioneInVerifica[];
+    /** Tutte le rate emesse con un resto, dalla scadenza più vecchia: quelle di serie, quelle in verifica o coperte, e quelle da aggiungere. */
+    rate: RataDelBonifico[];
+    /**
+     * Le sigle delle rate di serie quando il credito le paga tutte e la cifra è € 0,00 (decisione 1614): «Non devi versare niente: il tuo credito paga la
+     * rata 1.». Vuoto, o assente con i dati di prima, se c'è qualcosa da versare.
+     */
+    paga_il_credito?: string[];
+}
+
+/** Il conto di un bonifico. */
+export interface ContoDelBonifico {
+    intestatario: string;
+    /** A gruppi di quattro, come si mostra e si copia. */
+    iban: string;
+    banca: string | null;
+}
+
+/**
+ * La causale a pezzi. **La regola** (la stessa di `PosizioneDelPortale::testoDellaCausale()`, sempre in italiano): il nome, «int.» con gli interni delle
+ * rate scelte uniti all'italiana («int. 8 e 12»; senza interni il pezzo non c'è), e «rata 1» o «rate 1 e R3» con le sigle delle rate scelte nel loro
+ * ordine, separati da «, »: «Mario Rossi, int. 8 e 12, rate 1 e R3». Al massimo 140 caratteri: oltre, si tengono le prime sigle e le altre diventano
+ * «e altre N» («e un'altra» se è una sola); se nemmeno la prima ci sta, si tronca a 140.
+ */
+export interface CausaleDelBonifico {
+    /** Il nome della persona, come lo scrive lo studio. */
+    nome: string;
+    /** Gli interni di tutte le rate del bonifico, nell'ordine delle unità della persona: la pagina tiene quelli delle rate scelte (`RataDelBonifico.interni`). */
+    interni: string[];
+    /** Le sigle delle rate di serie, nel loro ordine. */
+    sigle_di_serie: string[];
+    /** La causale delle rate di serie, già fatta; `null` senza rate di serie. */
+    testo: string | null;
+}
+
+/** Una segnalazione in verifica: la cifra segnalata, il giorno, quante rate. */
+export interface SegnalazioneInVerifica {
+    importo: number;
+    /** `AAAA-MM-GG`, o `null` per una segnalazione di prima senza il giorno. */
+    giorno: string | null;
+    numero_rate: number;
+    /** Rilievo V1: è la richiesta «Usa il credito», non un bonifico; «Hai chiesto allo studio di usare il credito per la rata 1». */
+    credito?: boolean;
+    /** Il credito chiesto insieme al bonifico: € 30,00 su due rate da € 94,95 segnalate con € 64,95. */
+    dal_credito?: number;
+    /** Le sigle delle rate della richiesta del credito («1», «R3»); vuoto per un bonifico. */
+    rate?: string[];
+}
+
+/** Una rata nella finestra «Ho fatto il bonifico» e in «Da pagare adesso». Cifre in centesimi, del server. */
+export interface RataDelBonifico {
+    /** L'id del promemoria della rata: la chiave da mandare a `user.posizione.bonifico`. `null` senza promemoria: la rata non si segnala. */
+    chiave: number | null;
+    rata_id: number;
+    /** «Rata 1 · Ordinaria 2027», «Rata R3 · Riscaldamento 2026-2027» (decisione 1503). */
+    titolo: string;
+    /** Il nome della rata da sola: «Rata 1», «Rata R3». */
+    nome: string;
+    /** Il nome del piano della rata. */
+    gestione: string;
+    gestione_id: number;
+    /** `AAAA-MM-GG`, o `null`. */
+    scadenza: string | null;
+    scaduta: boolean;
+    giorni_ritardo: number | null;
+    /** Quanto resta della rata. */
+    residuo: number;
+    /** La parte già pagata dal credito degli anni prima (decisione 1537 (2)), già tolta dal dovuto. */
+    dal_credito: number;
+    /**
+     * La parte che il credito della sua gestione paga adesso (decisione 1611 (2); il credito non passa da una gestione all'altra, 30.11): si dà alle rate
+     * più vecchie della gestione, una volta per tutte, e non si sposta se la persona toglie una rata. «€ 120,00 · € 50,00 dal tuo credito».
+     */
+    dal_credito_ora: number;
+    /** La parte già segnalata con un bonifico che lo studio non ha ancora registrato (Coda 1219): «€ 255,61 già segnalati: da versare € 52,79». */
+    gia_segnalato?: number;
+    /** Quanto va versato con il bonifico: `residuo − dal_credito_ora − gia_segnalato`. Può essere 0: la rata si segnala, e lo studio usa il credito. */
+    da_versare: number;
+    /** Le unità della persona con un resto sulla rata: «Int. 8 € 100,00 · Box 12 € 20,00». */
+    unita: { nome: string; residuo: number }[];
+    /** Gli interni della rata, per la causale: «8», «12». */
+    interni: string[];
+    /** Il pezzo della causale: «1», «R3», «F2», «situazione a inizio gestione». */
+    sigla: string;
+    /** Scaduta, o del prossimo giorno di scadenza. */
+    nella_finestra: boolean;
+    /** Spuntata di serie: nella finestra e segnalabile (con il promemoria, né in verifica né coperta). */
+    di_serie: boolean;
+    /** Il server accetterebbe adesso la segnalazione: ha un promemoria, non è in verifica né coperta né pagata. */
+    segnalabile: boolean;
+    /** Il credito della sua gestione la copre tutta (decisione 1536): «Coperta dal tuo credito», non entra nella cifra né si spunta. */
+    coperta: boolean;
+    segnalazione: StatoSegnalazione | null;
+    /** Rilievo V1: la segnalazione è la richiesta «Usa il credito». */
+    richiesta_del_credito?: boolean;
+    /** Il motivo dello studio, per una segnalazione rifiutata («Da rivedere»); altrimenti `null`. */
+    motivo: string | null;
 }
 
 /** Una rata di «Da pagare adesso»: scaduta, o la prossima da pagare. Cifre del server. */
@@ -298,9 +494,29 @@ export interface RataDaPagareAdesso {
     /** I giorni di ritardo, solo per una scaduta. */
     giorni_ritardo: number | null;
     residuo: number;
+    /** La parte della rata già pagata dal credito degli anni prima (decisione 1537 (2)): «€ 17,00 già scalati dal tuo credito». Opzionale per i dati di prima. */
+    dal_credito?: number;
     segnalazione: StatoSegnalazione | null;
     promemoria: PromemoriaDellaRata | null;
     segnalabile: boolean;
+    /** La cifra unica (1.13.0-beta.6): la parte che il credito della sua gestione paga adesso (vedi `RataDelBonifico.dal_credito_ora`). */
+    dal_credito_ora?: number;
+    /** La parte già segnalata con un bonifico ancora in verifica (vedi `RataDelBonifico.gia_segnalato`). */
+    gia_segnalato?: number;
+    /** Quanto va versato con il bonifico per questa rata. */
+    da_versare?: number;
+    /** Le unità con la loro cifra: «Int. 8 € 100,00 · Box 12 € 20,00». */
+    spaccato?: { nome: string; residuo: number }[];
+    /** Entra nella cifra di serie (segnalabile: con il promemoria, né in verifica né coperta). */
+    di_serie?: boolean;
+    /** Il credito della sua gestione la copre tutta (decisione 1536): «Coperta dal tuo credito», senza cifra da versare. */
+    coperta?: boolean;
+    /** L'id del promemoria della rata (`RataDelBonifico.chiave`), o `null`. */
+    chiave?: number | null;
+    /** Il motivo dello studio per una segnalazione rifiutata, o `null`. */
+    motivo?: string | null;
+    /** Rilievo V1: la segnalazione è la richiesta «Usa il credito». */
+    richiesta_del_credito?: boolean;
 }
 
 /** «Da pagare adesso»: le rate, e le somme del badge e del piede fatte dal server. */
@@ -320,6 +536,18 @@ export interface DaPagareAdesso {
     credito?: number;
     /** Il nome della gestione di quel credito, quando è una sola e la persona ne ha più d'una nel palazzo; altrimenti `null`. */
     gestione?: string | null;
+    /** La cifra unica (1.13.0-beta.6): la cifra di serie del bonifico del palazzo (`Bonifico.cifra`), già sommata. */
+    cifra?: number;
+    /** Il prossimo giorno di scadenza della cifra, `AAAA-MM-GG`, o `null`. */
+    entro?: string | null;
+    /** Quante rate nella cifra di serie. */
+    numero_rate?: number;
+    /** Quanto del credito delle gestioni la cifra usa adesso: la somma di `dal_credito_ora` delle rate di serie. */
+    dal_credito_ora?: number;
+    /** Le segnalazioni in verifica del bonifico del palazzo: «Il bonifico di € 200,00 del 20/01 è in verifica: lo studio lo registra.» */
+    in_verifica?: SegnalazioneInVerifica[];
+    /** Le sigle delle rate che il credito paga tutte, con la cifra a € 0,00 (`Bonifico.paga_il_credito`). */
+    paga_il_credito?: string[];
 }
 
 /** La differenza fra il versato dell'anno e il versato sulle rate (D9). */
@@ -397,11 +625,21 @@ export interface CosaDaFare {
     testo: string;
     /** Solo per una rata: quanto resta da pagare. */
     importo: number | null;
+    /**
+     * Solo per la voce di un bonifico con una parte già scaduta e una che scade il prossimo giorno (decisione 1672): le due cifre, in centesimi, e il
+     * giorno, `AAAA-MM-GG`. «€ 240,00 già scaduti, € 60,00 entro il 05/01». `null`, o assente, quando la cifra è tutta scaduta o tutta da scadere.
+     */
+    spaccato?: { scaduto: number; resto: number; entro: string } | null;
     /** Lo stato del badge in cima alla card; `null` senza badge. */
     stato: StatoDellaCosaDaFare | null;
     /** Il giorno del badge, `AAAA-MM-GG`: la scadenza della rata, il giorno dell'assemblea per la delega; altrimenti `null`. */
     giorno: string | null;
     azioni: AzioneDaFare[];
+    /**
+     * Solo per la voce di un bonifico (1.13.0-beta.6, cifra unica: una voce per palazzo e una per gestione a parte): la `chiave` del `Bonifico`.
+     * «Ho fatto il bonifico» porta a «La mia posizione» con `?bonifico=<chiave>`.
+     */
+    bonifico?: string;
 }
 
 /**
@@ -423,6 +661,10 @@ export interface RataNelGrafico {
     giorno?: string;
     /** Le rate del giorno, una per piano, per il cassetto del punto. Senza, il punto non si apre. */
     parti?: ParteDelPunto[];
+    /** Coda 1147: tutte le rate del giorno pagate, e l'ultima chiusa col credito senza denaro: «pagata col credito il 20/12» (`portale.casa.linea.pagata_col_credito_il`). */
+    pagata_col_credito?: boolean;
+    /** Solo rate di gestioni che si pagano a parte (decisione 1611 (3)): il punto non è nella somma della linea della Casa. */
+    a_parte?: boolean;
 }
 
 /** Una rata nel cassetto del punto della linea (decisione 1533 (5)). Cifre e stato del server. */
@@ -438,11 +680,17 @@ export interface ParteDelPunto {
     importo: number;
     versato: number;
     residuo: number;
+    /** La parte già pagata dal credito degli anni prima (decisione 1537 (2)); con l'importo a zero la rata è coperta. Opzionale per i dati di prima. */
+    dal_credito?: number;
     stato: StatoRata;
     /** Il giorno del pagamento, `AAAA-MM-GG`, per una rata `pagata`; altrimenti `null`. */
     pagata_il: string | null;
     /** Da quanti giorni è scaduta, solo per una rata `scaduta`. */
     giorni_ritardo: number | null;
+    /** Coda 1147: la rata è stata chiusa dal credito, senza denaro, il giorno di `pagata_il`. */
+    pagata_col_credito?: boolean;
+    /** La rata è di una gestione che si paga a parte (decisione 1611 (3)). */
+    a_parte?: boolean;
 }
 
 /** La delega della persona per la prossima assemblea. */
@@ -1040,6 +1288,8 @@ export interface SegnalazioneNellElenco {
     /** L'ultimo giorno in cui è cambiato qualcosa (una tappa, un commento pubblicato, una foto), `AAAA-MM-GG`. */
     aggiornata: string;
     dove: DoveDellaSegnalazione | null;
+    /** Il posto scritto a parole con «Altro» (decisione 1601); `null` con le altre parti o senza testo. */
+    dove_altro?: string | null;
     /** Quante foto (e PDF) vede la persona. */
     foto: number;
     /** Quanti commenti pubblicati. */
@@ -1116,6 +1366,8 @@ export interface SegnalazioneDaMandare {
     titolo: string;
     descrizione: string;
     dove: DoveDellaSegnalazione;
+    /** Con «Altro»: dove, a parole (obbligatorio, al massimo 60 caratteri); con le altre parti non si manda. */
+    dove_altro?: string;
     /** «È urgente?»: diventa la priorità alta, e lo studio la può cambiare. */
     urgente: boolean;
     /** «Chi la vede»: vero = tutto il palazzo, falso = solo lo studio. */
@@ -1222,6 +1474,9 @@ export interface AggiungiFoto {
     rimaste: number;
     /** Il peso massimo di un file, come lo scrivono le impostazioni degli allegati: «10 MB». */
     limite: string;
+    /** Lo stesso in byte, e le estensioni accettate senza il punto (Coda 1238). Assenti nei dati di prima: allora decide solo il server. */
+    limite_byte?: number;
+    formati?: string[];
 }
 
 /** Il prossimo passo che lo studio ha fissato: l'assemblea in cui la porta, o l'intervento. */
@@ -1245,6 +1500,8 @@ export interface SegnalazioneNelPortale {
     /** Il nome di chi l'ha fatta, per una segnalazione degli altri; `null` per le tue, o se lo studio non lo mostra. */
     autore: string | null;
     dove: DoveDellaSegnalazione | null;
+    /** Il posto scritto a parole con «Altro» (decisione 1601); `null` con le altre parti o senza testo. */
+    dove_altro?: string | null;
     chi_la_vede: ChiVedeLaSegnalazione;
     /** Quello che è stato scritto, com'è (a capo compresi). */
     descrizione: string;
@@ -1631,6 +1888,8 @@ export interface SegnalazioneGiaScritta {
     titolo: string;
     descrizione: string;
     dove: DoveDellaSegnalazione;
+    /** Con «Altro»: il testo già scritto. */
+    dove_altro?: string | null;
     /** Falso: solo lo studio. */
     pubblica: boolean;
 }
@@ -1827,6 +2086,10 @@ export interface VoceDellAgenda {
     segnalabile: boolean;
     /** Il credito della persona copre tutte le rate da pagare adesso, questa compresa (decisione 1538): «Dettaglio» al posto di «Ho fatto il bonifico». Solo nella pagina dell'agenda. */
     coperta?: boolean;
+    /** Rilievo V1: la rata in verifica o rifiutata è la richiesta «Usa il credito»; il badge non dice «Bonifico». */
+    richiesta_del_credito?: boolean;
+    /** Rilievo V3: il credito della sua gestione paga tutta la rata adesso; il pulsante dice «Chiedi allo studio di usare il credito». */
+    paga_il_credito?: boolean;
     /** «dalle 18:30 alle 20», «in giornata»; `''` per una rata (tappa 14). */
     orario?: string;
     /** La descrizione della data, intera: la scheda la taglia a una riga; `''` per una rata. */

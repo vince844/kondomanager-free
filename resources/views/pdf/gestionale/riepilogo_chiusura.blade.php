@@ -87,7 +87,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
         <tr><td style="width: 20%;"><b>Il rendiconto</b></td><td style="width: 80%;">{{ $d['rendiconto'] }}</td></tr>
         <tr><td><b>Il riparto</b></td><td>{{ $d['riparto'] }}</td></tr>
         @if(filled($d['dopo'] ?? null))
-            <tr><td><b>Dopo la versione</b></td><td>{{ $d['dopo'] }}@if(! $r['rinviato']) Nel {{ $r['nuovo']['anno'] ?? 'nuovo esercizio' }} passano le cifre approvate.@endif</td></tr>
+            <tr><td><b>Dopo la versione</b></td><td>{{ $d['dopo'] }}@if(! $r['rinviato']) {{ ucfirst($r['nel_nuovo']) }} passano le cifre approvate.@endif</td></tr>
         @endif
         @if(filled($d['blocco'] ?? null))
             <tr><td><b>Il blocco</b></td><td>{{ $d['blocco'] }}</td></tr>
@@ -119,7 +119,12 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 @else
     <table class="p">
         <thead>
+            {{-- La colonna del conguaglio già scritto a mano (Coda 1227) c'è solo quando serve: senza, la tabella è quella di sempre --}}
+            @if($r['con_gia_scritto'] ?? false)
+            <tr><th style="width: 9%;">Unità</th><th style="width: 21%;">Persona</th><th style="width: 12%;">Gestione</th><th class="n" style="width: 11%;">Conguaglio</th><th class="n" style="width: 11%;">Rate mai emesse</th><th class="n" style="width: 11%;">Rate non pagate</th><th class="n" style="width: 13%;">Già scritto a mano</th><th class="n" style="width: 12%;">Passa {{ $r['nel_nuovo'] }}</th></tr>
+            @else
             <tr><th style="width: 9%;">Unità</th><th style="width: 25%;">Persona</th><th style="width: 14%;">Gestione</th><th class="n" style="width: 13%;">Conguaglio</th><th class="n" style="width: 13%;">Rate mai emesse</th><th class="n" style="width: 13%;">Rate non pagate</th><th class="n" style="width: 13%;">Passa {{ $r['nel_nuovo'] }}</th></tr>
+            @endif
         </thead>
         <tbody>
             @foreach($r['persone'] as $p)
@@ -130,6 +135,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
                     <td class="n">{{ $m((int) $p['conguaglio']) }}</td>
                     <td class="n">{{ $vuota((int) $p['mai_emesse']) }}</td>
                     <td class="n">{{ $vuota((int) $p['non_pagate']) }}</td>
+                    @if($r['con_gia_scritto'] ?? false)<td class="n">{{ $vuota(-(int) ($p['gia_scritto'] ?? 0)) }}</td>@endif
                     <td class="n">{{ $m((int) $p['totale']) }}</td>
                 </tr>
             @endforeach
@@ -138,13 +144,14 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
             @else
                 <tr class="tot">
                     <td colspan="3">Totale, origine {{ $r['vecchio']['anno'] }}</td>
-                    <td class="n">{{ $m($t['conguaglio']) }}</td><td class="n">{{ $vuota($t['mai_emesse']) }}</td><td class="n">{{ $vuota($t['non_pagate']) }}</td><td class="n">{{ $m($t['passa']) }}</td>
+                    <td class="n">{{ $m($t['conguaglio']) }}</td><td class="n">{{ $vuota($t['mai_emesse']) }}</td><td class="n">{{ $vuota($t['non_pagate']) }}</td>@if($r['con_gia_scritto'] ?? false)<td class="n">{{ $vuota(-$t['gia_scritto']) }}</td>@endif<td class="n">{{ $m($t['passa']) }}</td>
                 </tr>
             @endif
         </tbody>
     </table>
     <p class="eq">A debito <b>{{ $m($t['a_debito']) }}</b> ({{ $t['n_debito'] === 1 ? '1 persona' : $t['n_debito'] . ' persone' }}) · a credito <b>{{ $m($t['a_credito']) }}</b> ({{ $t['n_credito'] === 1 ? '1 persona' : $t['n_credito'] . ' persone' }}) · netto <b>{{ $m($t['passa']) }}</b>.
         @if(count($r['senza_niente']) > 0) {{ implode(', ', $r['senza_niente']) }} {{ count($r['senza_niente']) === 1 ? 'non ha' : 'non hanno' }} niente che passa.@endif</p>
+    @if($r['con_gia_scritto'] ?? false)<p class="eq">«Già scritto a mano» è il conguaglio che era già nei saldi {{ $r['nel_nuovo'] }} prima dell'approvazione: resta com'è, e passa solo la differenza.</p>@endif
     <p class="eq">I meno sono crediti. Ogni riga è un saldo {{ $r['nel_nuovo'] }} con l'anno d'origine {{ $r['vecchio']['anno'] }}.</p>
 @endif
 @if(count($r['fuori']) > 0)

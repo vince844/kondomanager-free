@@ -56,7 +56,7 @@ const pageGuides = [
     colorVariant: 'emerald' as const
   },
   {
-    title: 'Saldi Iniziali',
+    title: 'Saldi iniziali',
     description: 'Assicurati di inserire il saldo di partenza corretto per ogni risorsa per garantire la quadratura perfetta tra software e banca.',
     icon: ShieldCheck,
     colorVariant: 'amber' as const

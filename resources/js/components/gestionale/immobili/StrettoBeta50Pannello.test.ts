@@ -43,12 +43,12 @@ import AnteprimaPassaggio from './AnteprimaPassaggio.vue';
  * L'avviso che il server dà per il caso H (`FermataDopoScrivi::avvisiDelConguaglio`), con i saldi del Wallet legati alla vendita: la forma che
  * `Beta53AnnullaConRigheLegateTest.php` prova che il server manda.
  */
-const AVVISO = 'La vendita del 1 ottobre 2026 si è fermata su questo conguaglio: € 90,74 dei giorni dal 1 ottobre 2026 sono rimasti a carico di Ugo sulla gestione Ordinaria 2026, da regolare a mano con Elsa. Annullato il conguaglio, quella fermata non vale più. I saldi del Wallet legati alla vendita del 1 ottobre 2026 sommano oggi € 90,74 a credito di Ugo e € 90,74 a debito di Elsa; la parte della sua fermata è € 0,00. L\'annullamento del conguaglio non li cambia: correggi dal Wallet i saldi che si modificano.';
+const AVVISO = 'La vendita del 1 ottobre 2026 si è fermata su questo conguaglio: € 90,74 dei giorni dal 1 ottobre 2026 sono rimasti a carico di Ugo sulla gestione Ordinaria 2026, da regolare a mano con Elsa. Annullato il conguaglio, quella fermata non vale più. I saldi legati alla vendita del 1 ottobre 2026 sommano oggi € 90,74 a credito di Ugo e € 90,74 a debito di Elsa; la parte della sua fermata è € 0,00. L\'annullamento del conguaglio non li cambia: correggi in «Saldi iniziali» i saldi che si modificano.';
 
 /** La voce dello storico della fine di Ines con «Scrivi», come la dà `StoricoTitolarita`, con gli avvisi del conguaglio dati. */
 function fine(avvisi: string[]): any {
     return {
-        id: 9, tipo_passaggio: 'fine_locazione', sottotipo: null, decorrenza: '2026-07-01', decorrenza_a_parole: '1 luglio 2026', registrato_il: '12 ottobre 2026',
+        id: 9, tipo_passaggio: 'fine_locazione', sottotipo: null, decorrenza: '2026-07-01', decorrenza_a_parole: 'dal 1 luglio 2026', registrato_il: '12 ottobre 2026',
         uscente: 'Ines', entrante: null, estremi_titolo: null, copia_autentica_il: null, copia_autentica_a_parole: null,
         copia_autentica_attesa: false, documento_url: null, pertinenze: [],
         conguaglio: { stato: 'proposto', importo: 18148, importo_formattato: '€ 181,48', per_entrante: ['€ 181,48 a debito di Ugo'], applicato: false, nota: null, nota_annullamento: null, annullato_il: null, annullabile: true, avvisi },

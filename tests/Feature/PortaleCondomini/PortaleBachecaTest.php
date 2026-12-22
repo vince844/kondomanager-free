@@ -429,7 +429,7 @@ test('D5 della tappa 12: per chi non ha palazzo i vuoti della bacheca, dell\'age
     }
 
     expect(array_filter($testi, fn (string $t, string $k) => $t === substr($k, 3) || str_contains($t, ' ,') || str_contains($t, ':palazzo'), ARRAY_FILTER_USE_BOTH))->toBe([])
-        ->and($testi['it portale.bacheca.vuoti.nessuna_testo'])->toBe('Quando lo studio pubblica un avviso per il tuo condominio, lo trovi qui e ti arriva anche per email.');
+        ->and($testi['it portale.bacheca.vuoti.nessuna_testo'])->toBe('Quando lo studio pubblica un avviso per il tuo condominio, lo trovi qui. Se ti chiede di confermare la lettura, ti arriva anche un\'email.');
 });
 
 test('tappa 16: «Modifica» nella comunicazione aperta solo a chi il controller apre il modulo: l\'autore, il perimetro, l\'anagrafica', function () {

@@ -101,9 +101,11 @@ function deleteAnagrafica() {
       closeModal()
     },
     onError: (errors) => {
-      // Decisione 13: la riga ha una storia e il server non la cancella. Il messaggio resta nel
-      // dialogo, dove l'amministratore ha appena letto la conferma.
+      // Decisione 13: la riga ha una storia e il server non la cancella. Il messaggio va nella finestra, dove
+      // l'amministratore ha appena letto la conferma. Coda 1245: il pulsante della conferma chiude la finestra al
+      // clic, quindi la si riapre: chiusa, il rifiuto non lo leggeva nessuno e la riga restava senza un perché.
       rifiuto.value = (errors as Record<string, string>).titolarita ?? Object.values(errors as Record<string, string>)[0] ?? 'Il server ha rifiutato la cancellazione.'
+      isAlertOpen.value = true
     },
     onFinish: () => {
       isDeleting.value = false
@@ -177,12 +179,13 @@ function deleteAnagrafica() {
 
   <ConfirmDialog
     v-model:modelValue="isAlertOpen"
-    :title="rifiuto ? 'Questa riga non si cancella' : haQuoteEmesse ? 'Questo soggetto ha già quote emesse su questa unità' : 'Dissociare ' + anagrafica.nome + ' da questa unità?'"
+    :title="rifiuto ? 'La riga di ' + anagrafica.nome + ' non si cancella' : haQuoteEmesse ? 'Questo soggetto ha già quote emesse su questa unità' : 'Dissociare ' + anagrafica.nome + ' da questa unità?'"
     :description="rifiuto ?? descrizioneDissocia"
     :loading="isDeleting"
     :disabled="rifiuto !== null"
     :variant="rifiuto ? 'warning' : 'destructive'"
     confirm-text="Dissocia"
+    :cancel-text="rifiuto ? 'Chiudi' : 'Annulla'"
     @confirm="deleteAnagrafica"
   />
 

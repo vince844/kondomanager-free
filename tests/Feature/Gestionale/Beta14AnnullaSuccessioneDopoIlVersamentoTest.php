@@ -243,7 +243,7 @@ it('Coda 708: la coppia già presa dal piano 2027: il fermo dice lo storno, non 
     $frase = b14avAnnulla($this, $s, $p, '2026-12-01')->assertStatus(422)->json('errors.passaggio.0');
     expect($frase)->toBe('Elena ha già versato € 150,00 sul debito ereditato con questa successione (' . b14avIncasso($incasso) . '). Storna prima il suo '
         . 'incasso dall\'elenco degli incassi, poi torna qui.')
-        ->and($frase)->not->toContain('saldo del Wallet');
+        ->and($frase)->not->toContain('saldo legato');
 
     // Lo storno scrive la coppia rovescia, legata alla successione; il piano tiene la prima: ora il fermo è il piano, e non dice più Elena.
     b14avStorna($this, $s, $incasso, '2026-12-02');

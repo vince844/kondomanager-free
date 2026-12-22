@@ -96,10 +96,32 @@ describe('chi vende e il condominio', () => {
         vm(w).anteprima = pannello(['Interno B']);
         await flushPromises();
 
-        expect(w.find('[data-testid="esce-dal-condominio"]').text()).toContain('Gli resta Interno B');
+        expect(w.find('[data-testid="esce-dal-condominio"]').text()).toContain('ha ancora Interno B');
         expect(vm(w).form.togli_dal_condominio).toEqual([]);
         await w.find('[data-testid="togli-1"]').trigger('change');
         vm(w).anteprima = pannello(['Interno B']);
+        await flushPromises();
+        expect(vm(w).form.togli_dal_condominio).toEqual([1]);
+    });
+
+    test('con un atto che deve ancora arrivare la casella parte senza spunta e dice perché; spuntata a mano, resta', async () => {
+        const futuro = () => {
+            const p = pannello([]);
+            Object.assign(p.esce_dal_condominio[0], { fino_al: 'al 29 dicembre 2026' });
+            return p;
+        };
+        const w = monta();
+        vm(w).anteprima = futuro();
+        await flushPromises();
+
+        expect(vm(w).form.togli_dal_condominio).toEqual([]);
+        const testo = w.find('[data-testid="esce-dal-condominio"]').text();
+        expect(testo).toContain('Ha l\'unità fino al 29 dicembre 2026, perciò la casella parte senza spunta: chi si toglie esce subito.');
+        expect(testo).toContain('Dopo quel giorno la persona è nelle Anagrafiche fra chi è «Senza unità», e si toglie da lì.');
+        expect(testo).not.toContain('parte già spuntata');
+
+        await w.find('[data-testid="togli-1"]').trigger('change');
+        vm(w).anteprima = futuro();
         await flushPromises();
         expect(vm(w).form.togli_dal_condominio).toEqual([1]);
     });

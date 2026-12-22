@@ -89,7 +89,7 @@ function pt14Emetti($test, array $s, array $numeri): void
 {
     $test->actingAs($test->user)->post(route('admin.gestionale.piani-rate.emetti', [$s['c'], $s['piano']]), [
         'rate_ids' => array_map(fn ($n) => (int) DB::table('rate')->where('piano_rate_id', $s['piano']->id)->where('numero_rata', $n)->value('id'), $numeri),
-        'data_emissione' => '2026-01-02', 'invia_notifiche' => false,
+        'data_emissione' => '2026-01-02', 'invia_notifiche' => true,
     ])->assertSessionHasNoErrors();
 }
 
@@ -210,8 +210,9 @@ test('regola 1525 (2): se il credito copre solo una parte dello scaduto, la rata
     $casa = pt14RateDellaCasa($this, $s['condomino']);
     $d = pt14Pagina($this, $s['condomino'], ['condominio' => $s['c']->id])['posizione']['da_pagare_adesso'];
 
+    // Dalla 1.13.0-beta.6 (cifra unica, Coda 1054) la voce della Casa dice la cifra da versare: € 1,09 meno € 0,50 del credito, € 0,59.
     expect($casa['da_fare'])->toHaveCount(1)
-        ->and($casa['da_fare'][0])->toMatchArray(['stato' => 'scaduta', 'importo' => 109])
+        ->and($casa['da_fare'][0])->toMatchArray(['stato' => 'scaduta', 'importo' => 59])
         ->and($d['copre'])->toBe('parte')
         // Con il credito che copre una parte «Ho fatto il bonifico» resta (decisione 1536).
         ->and($d['rate'][0]['segnalabile'])->toBeTrue();
@@ -234,7 +235,9 @@ test('regola 1525 (2): con lo scaduto coperto dal credito la prossima rata non s
     $casa = pt14RateDellaCasa($this, $s['condomino']);
     $d = pt14Pagina($this, $s['condomino'], ['condominio' => $s['c']->id])['posizione']['da_pagare_adesso'];
 
-    expect(array_map(fn ($v) => [$v['giorno'], $v['stato'], $v['importo']], $casa['da_fare']))->toBe([['2027-01-05', 'da_pagare', 60000]])
+    // Dalla 1.13.0-beta.6 (cifra unica): una voce per il palazzo con la cifra di serie, € 1,09 + € 600,00 − € 359,28 del credito = € 241,81; il
+    // credito paga lo scaduto, e il badge resta «da pagare» entro il 05/01. Prima la cifra era € 600,00 (la rata di gennaio, senza il credito).
+    expect(array_map(fn ($v) => [$v['giorno'], $v['stato'], $v['importo'], $v['titolo']], $casa['da_fare']))->toBe([['2027-01-05', 'da_pagare', 24181, 'Da versare entro il 05/01']])
         ->and(array_map(fn ($r) => [$r['scadenza'], $r['scaduta'], $r['residuo'], $r['giorni_ritardo']], $d['rate']))
         ->toBe([['2026-12-05', true, 109, 12], ['2027-01-05', false, 60000, null]])
         ->and([$d['scadute'], $d['scaduto'], $d['totale'], $d['copre']])->toBe([1, 109, 60109, 'parte']);
@@ -251,7 +254,8 @@ test('una rata scaduta col bonifico in verifica: fuori da «Da fare per te», in
     $pagina = pt14Pagina($this, $s['condomino'], ['condominio' => $s['c']->id]);
     $d = $pagina['posizione']['da_pagare_adesso'];
 
-    expect(array_map(fn ($v) => $v['giorno'], $casa['da_fare']))->toBe(['2026-11-05', '2026-12-05'])
+    // Dalla 1.13.0-beta.6 (cifra unica): una voce per il palazzo, con le due rate non segnalate; quella in verifica non entra nella cifra.
+    expect(array_map(fn ($v) => $v['giorno'], $casa['da_fare']))->toBe(['2026-11-05'])
         ->and(array_map(fn ($r) => [$r['scadenza'], $r['scaduta'], $r['segnalazione']], $d['rate']))
         ->toBe([['2026-10-05', true, 'in_verifica'], ['2026-11-05', true, null], ['2026-12-05', true, null]])
         ->and($d['scadute'])->toBe(3)

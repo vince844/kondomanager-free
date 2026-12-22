@@ -38,7 +38,7 @@ const props = defineProps<{
    * L'ingresso dell'apertura del nuovo esercizio (decisioni 1094, 1110): l'etichetta («2027», o «2027/2028»), il giorno da cui si apre (il giorno dopo la
    * fine dell'in corso), se si apre già, l'indirizzo. `null` senza un esercizio in corso.
    */
-  apertura?: { etichetta: string; si_apre_dal: string; attiva: boolean; href: string } | null;
+  apertura?: { etichetta: string; si_apre_dal: string; attiva: boolean; href: string; finisce?: string } | null;
   /** Il riepilogo dell'apertura in PDF (decisione 1154): gli esercizi della pagina che lo hanno, con l'indirizzo per scaricarlo. */
   riepiloghi?: Record<number, string>;
   /** La decisione 1309: per esercizio, la riga «Conguaglio portato nel 2027 il 15/04/2027». */
@@ -84,12 +84,8 @@ const headerBreadcrumbs = computed(() => [
 // non c'è, e la frase non dice un anno.
 const pulsanteDellaScheda = computed(() => (props.apertura ? `«Apri il ${props.apertura.etichetta}»` : 'il pulsante dell\'apertura'));
 
-/** L'anno del pulsante «Approva il 2026» della scheda: quello che finisce, un anno prima di quello che il pulsante apre. */
-const annoDaApprovare = computed(() => {
-  const etichetta = props.apertura?.etichetta ?? '';
-  // L'anno che si apre meno uno: «2027» → «2026», «2027/2028» → «2026/2027».
-  return etichetta.replace(/\d{4}/g, (a) => String(Number(a) - 1)) || props.strada_chiusura?.esercizio.anno || '…';
-});
+/** Il pulsante «Approva il 2026» della scheda, con il nome che gli dà il server: un esercizio in due anni si legge «Approva l'«Esercizio 2025/2026»». */
+const approvaIl = computed(() => props.apertura?.finisce ?? props.strada_chiusura?.esercizio.il ?? 'il …');
 
 // Le tre schede in alto, brevi e della stessa altezza (decisione 1194 (1)): il resto è nella guida a cassetto.
 const pageGuides = computed(() => [
@@ -107,7 +103,7 @@ const pageGuides = computed(() => [
   },
   {
     title: 'Fine anno',
-    description: `Finito l'anno, ${pulsanteDellaScheda.value} apre il nuovo in cinque passi. Il vecchio resta terminato finché l'assemblea non approva il rendiconto: poi «Approva il ${annoDaApprovare.value}».`,
+    description: `Finito l'anno, ${pulsanteDellaScheda.value} apre il nuovo in cinque passi. Il vecchio resta terminato finché l'assemblea non approva il rendiconto: poi «Approva ${approvaIl.value}».`,
     icon: CalendarPlus, // il calendario con il «più» del pulsante dell'apertura
     colorVariant: 'amber' as const
   }

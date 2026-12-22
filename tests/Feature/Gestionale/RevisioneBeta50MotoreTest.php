@@ -490,7 +490,7 @@ it('R4 (c) — la fine di Ines del 1/7 con «Scrivi», poi la vendita di Ugo a E
     // Dalla 1.11.0-beta.53 senza saldi scritti dopo la vendita gli avvisi non parlano del Wallet: i saldi legati li toglie l'annullamento.
     $avvisi = rbmAvvisi($vendita);
     expect(rbmAnnulla($this, $s, $vendita))->toBe('annullato')
-        ->and($avvisi)->not->toContain('Toglilo dal Wallet');
+        ->and($avvisi)->not->toContain('Toglilo dal Wallet')->not->toContain('rivedilo, perché l\'annullamento non lo toglie');
 
     expect(rbmAnnulla($this, $s, $fine))->toBe('annullato');
     expect(fds50Netti($s))->toBe(['Ines' => 36000, 'Ugo' => 84000]);
@@ -513,7 +513,7 @@ it('R4 (d) — la fine di Ines del 1/7 con «Scrivi», l\'inizio di Luca dal 1/1
 
     $avvisi = rbmAvvisi($vendita);
     expect(rbmAnnulla($this, $s, $vendita))->toBe('annullato')
-        ->and($avvisi)->not->toContain('Toglilo dal Wallet');
+        ->and($avvisi)->not->toContain('Toglilo dal Wallet')->not->toContain('rivedilo, perché l\'annullamento non lo toglie');
 
     // Resta la fine con la sua coppia: Ines 36000 − 18148 = 17852, Ugo 84000 + 18148 = 102148.
     expect(rbmAnnulla($this, $s, $inizio))->toBe('annullato');

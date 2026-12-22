@@ -343,7 +343,7 @@ final class LetturaDebiti
         $rataIds = $righe->pluck('rata_id')->merge($portate->pluck('rata_id'))->filter()->unique()->values()->all();
         $rate = $rataIds === [] ? collect() : DB::table('rate')->join('piani_rate', 'piani_rate.id', '=', 'rate.piano_rate_id')
             ->whereIn('rate.id', $rataIds)
-            ->get(['rate.id', 'rate.numero_rata', 'rate.data_scadenza', 'rate.piano_rate_id', 'piani_rate.gestione_id', 'piani_rate.metodo_distribuzione', 'piani_rate.esercizio_id as esercizio_del_piano'])
+            ->get(['rate.id', 'rate.numero_rata', 'rate.data_scadenza', 'rate.piano_rate_id', 'piani_rate.gestione_id', 'piani_rate.metodo_distribuzione', 'piani_rate.regole_rate', 'piani_rate.esercizio_id as esercizio_del_piano'])
             ->keyBy('id');
 
         [$emesse, $tipi] = $this->emesseAllaData($rataIds, $dopo, $anagraficheIds);
@@ -545,7 +545,7 @@ final class LetturaDebiti
         $dopo = CarbonImmutable::parse($alla, 'UTC')->addDay()->format('Y-m-d');
         $rate = $pianiIds === [] ? collect() : DB::table('rate')->join('piani_rate', 'piani_rate.id', '=', 'rate.piano_rate_id')
             ->whereIn('rate.piano_rate_id', $pianiIds)->when($soloRate !== null, fn ($q) => $q->whereIn('rate.id', $soloRate ?: [0]))
-            ->get(['rate.id', 'rate.data_scadenza', 'piani_rate.gestione_id', 'piani_rate.metodo_distribuzione'])->keyBy('id');
+            ->get(['rate.id', 'rate.data_scadenza', 'piani_rate.gestione_id', 'piani_rate.metodo_distribuzione', 'piani_rate.regole_rate'])->keyBy('id');
         if ($rate->isEmpty()) {
             return [];
         }
@@ -649,7 +649,24 @@ final class LetturaDebiti
     }
 
     /**
-     * La parte di prima dentro le rate ordinarie dei piani con il pregresso nella prima rata o in tutte, per chiave emessa: la somma del saldo delle sue quote
+     * Il piano mette una parte dei saldi degli anni prima anche nelle rate ordinarie, dopo la rata 0. Con il metodo di una volta, «prima rata» o «tutte le
+     * rate». Con le due regole, una per i debiti e una per i crediti (`regole_rate.pregresso`, PR 86, Coda 782), quando una delle due non è la rata 0:
+     * `metodo_distribuzione` lì dice la sola regola dei debiti. Il caso: debiti nella rata 0 e crediti «A esaurimento»; il metodo è «rata 0», e il credito di
+     * € 50,00 che ha ridotto la rata 1 restava senza il segno «credito di prima» in «Posizioni dei condòmini».
+     */
+    private static function conPregressoNelleRate(object $rata): bool
+    {
+        $regole = $rata->regole_rate ?? null;
+        $regole = is_string($regole) ? (json_decode($regole, true) ?: []) : (array) $regole;
+        if (isset($regole['pregresso'])) {
+            return ($regole['pregresso']['debiti']['modo'] ?? 'rata_zero') !== 'rata_zero' || ($regole['pregresso']['crediti']['modo'] ?? 'rata_zero') !== 'rata_zero';
+        }
+
+        return in_array($rata->metodo_distribuzione ?? null, ['prima_rata', 'tutte_rate'], true);
+    }
+
+    /**
+     * La parte di prima dentro le rate ordinarie dei piani con il pregresso nella prima rata o in tutte ({@see self::conPregressoNelleRate()}), per chiave emessa: la somma del saldo delle sue quote
      * (`regole_calcolo.importi.saldo_usato`, con il segno). Le regole si leggono a blocchi, solo per quelle chiavi.
      *
      * @param  array<string, array<int,string>>  $tipi
@@ -661,7 +678,7 @@ final class LetturaDebiti
         $chiaveDi = [];
         foreach ($tipi as $k => $quote) {
             $rata = $rate->get((int) explode('|', $k)[2]);
-            if (! isset($emesse[$k]) || $rata === null || ! in_array($rata->metodo_distribuzione, ['prima_rata', 'tutte_rate'], true)
+            if (! isset($emesse[$k]) || $rata === null || ! self::conPregressoNelleRate($rata)
                 || count(array_filter($quote, fn ($t) => $t !== 'saldo_iniziale')) === 0) {
                 continue;
             }
@@ -746,7 +763,7 @@ final class LetturaDebiti
                 $esercizioDelPiano[$k] = isset($g['rata']->esercizio_del_piano) ? (int) $g['rata']->esercizio_del_piano : null;
                 if (count(array_filter($tipi[$k], fn ($t) => $t !== 'saldo_iniziale')) === 0) {
                     $diSaldi[$k] = array_keys($tipi[$k]);
-                } elseif (in_array($g['rata']->metodo_distribuzione, ['prima_rata', 'tutte_rate'], true)) {
+                } elseif (self::conPregressoNelleRate($g['rata'])) {
                     $miste[$k] = array_keys($tipi[$k]);
                 }
             }

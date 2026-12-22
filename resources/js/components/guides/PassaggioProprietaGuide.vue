@@ -318,7 +318,7 @@ function vaiA(s: Scheda, p?: Parte) {
                       </div>
                     </div>
                     <p>
-                      In ognuno di questi casi, se serve un conguaglio, si scrive dal Wallet con saldi legati al passaggio, sulla stessa gestione: non occupano il posto di un riporto e si tolgono se annulli il passaggio.
+                      In ognuno di questi casi, se serve un conguaglio, si scrive in «Saldi iniziali» con saldi legati al passaggio, sulla stessa gestione: non occupano il posto di un riporto e si tolgono se annulli il passaggio.
                     </p>
                   </AccordionContent>
                 </AccordionItem>
@@ -327,7 +327,7 @@ function vaiA(s: Scheda, p?: Parte) {
                   <AccordionContent class="space-y-3 text-[13px] text-slate-700 dark:text-slate-300">
                     <ul class="list-disc pl-5 space-y-1.5">
                       <li><strong>Chi esce:</strong> chi vende, il defunto, il conduttore a fine affitto, l'usufruttuario all'estinzione.</li>
-                      <li><strong>La casella:</strong> «Togli … dal condominio», spuntata se non gli resta un'unità qui. Decidi tu.</li>
+                      <li><strong>La casella:</strong> «Togli … dal condominio», già spuntata se non resta un'altra unità qui. Con una data che deve ancora arrivare parte senza spunta: chi si toglie esce subito. Decidi tu.</li>
                       <li><strong>Tolto:</strong> niente portale e niente comunicazioni «a tutti». Rate ed estratto conto restano.</li>
                       <li><strong>La convocazione</strong> non cambia: va ai titolari.</li>
                       <li><strong>Annulli il passaggio:</strong> torna fra le persone del condominio.</li>
@@ -471,7 +471,7 @@ function vaiA(s: Scheda, p?: Parte) {
                     Finché il condominio non riceve <strong>copia autentica del titolo</strong>, chi vende resta obbligato per i contributi maturati dopo (art. 63 co. 5).
                   </p>
                   <p>
-                    La casella «Ho ricevuto copia autentica del titolo», con la sua data, è l'unico campo del modulo con un effetto giuridico diretto.
+                    La casella «Ho ricevuto la copia autentica del titolo», con la sua data, è l'unico campo del modulo con un effetto giuridico diretto.
                   </p>
                   <p>
                     Registra pure il passaggio anche senza: l'anagrafe si aggiorna sulla comunicazione scritta del condòmino (art. 1130 n. 6 c.c.).
@@ -813,7 +813,7 @@ function vaiA(s: Scheda, p?: Parte) {
                             <ul class="list-disc space-y-1.5 pl-5">
                               <li>Scrive la differenza di ognuno, come la prima fine, quando tutti possono avere una riga in saldi;</li>
                               <li>quando qualcuno era già uscito (di norma chi è uscito con la fine di prima), o chi riceve i giorni non ha quote del piano, scrive solo la sua coppia, verso chi riceve i suoi giorni, e la parte che la regola del piano cambierebbe agli altri la dice il pannello, con la persona e la cifra, e chiede la spunta;</li> <li>
-                                la strada a mano sono i saldi dal Wallet legati al passaggio.</li>
+                                la strada a mano sono i saldi legati al passaggio, in «Saldi iniziali».</li>
                             </ul>
                             <p>Se una di quelle persone non ha né quote del piano né righe in saldi è un'informazione, e si regola con il prospetto.</p>
                           </div>
@@ -898,11 +898,11 @@ function vaiA(s: Scheda, p?: Parte) {
                       </AccordionContent>
                     </AccordionItem>
                     <AccordionItem value="v23" class="border-slate-200 last:border-b-0 dark:border-slate-700">
-                      <AccordionTrigger class="py-3 text-left text-[13px] font-semibold text-slate-800 dark:text-slate-200">La strada a mano: il Wallet</AccordionTrigger>
+                      <AccordionTrigger class="py-3 text-left text-[13px] font-semibold text-slate-800 dark:text-slate-200">La strada a mano: «Saldi iniziali»</AccordionTrigger>
                       <AccordionContent class="space-y-3 text-[13px] text-slate-700 dark:text-slate-300">
                         <p>
-                          La strada a mano è il Wallet: dal modale «Aggiungi credito» o «Aggiungi debito» si scelgono il passaggio, la persona e la cifra, con righe di segno opposto, una per persona.</p> <p>
-                          Un saldo legato a un passaggio non occupa il posto (il Wallet tiene un saldo per persona, gestione, unità ed esercizio, senza contare quelli scritti da un passaggio né quelli legati a un passaggio), quindi si registra anche accanto a un riporto.
+                          La strada a mano passa da «Saldi iniziali»: dal modale «Aggiungi credito» o «Aggiungi debito» si scelgono il passaggio, la persona e la cifra, con righe di segno opposto, una per persona.</p> <p>
+                          Un saldo legato a un passaggio non occupa il posto (in «Saldi iniziali» c'è un solo saldo per persona, gestione, unità ed esercizio, senza contare quelli scritti da un passaggio né quelli legati a un passaggio), quindi si registra anche accanto a un riporto.
                         </p>
                       </AccordionContent>
                     </AccordionItem>
@@ -910,10 +910,10 @@ function vaiA(s: Scheda, p?: Parte) {
                       <AccordionTrigger class="py-3 text-left text-[13px] font-semibold text-slate-800 dark:text-slate-200">Se chi ha ricevuto quella parte vende a sua volta</AccordionTrigger>
                       <AccordionContent class="space-y-3 text-[13px] text-slate-700 dark:text-slate-300">
                         <p>
-                          Se chi ha ricevuto quella parte vende a sua volta, la seconda vendita dice la sua parte come la prima, ma senza il Wallet: si regola fra le parti, perché il programma non sa come è stata regolata la prima.
+                          Se chi ha ricevuto quella parte vende a sua volta, la seconda vendita dice la sua parte come la prima, ma senza la strada di «Saldi iniziali»: si regola fra le parti, perché il programma non sa come è stata regolata la prima.
                         </p>
                         <p>
-                          Se la prima è stata regolata dal Wallet, con i saldi legati alla prima vendita che danno a chi rivende la cifra della sua fermata, la seconda vendita lo sa: la parte è a carico di chi rivende, con il Wallet, come una prima fermata, e lo stesso dice la sua successione.
+                          Se la prima è stata regolata in «Saldi iniziali», con i saldi legati alla prima vendita che danno a chi rivende la cifra della sua fermata, la seconda vendita lo sa: la parte è a carico di chi rivende, con la strada di «Saldi iniziali», come una prima fermata, e lo stesso dice la sua successione.
                         </p>
                         <p class="font-semibold text-slate-900 dark:text-slate-100">Lo storico della prima vendita</p>
                         <p>
@@ -930,19 +930,19 @@ function vaiA(s: Scheda, p?: Parte) {
                         <p class="font-semibold text-slate-900 dark:text-slate-100">Se chi vende ha anche una sua riga della coppia</p>
                         <p>
                           Se chi vende ha anche una sua riga della coppia e la riga che vende ha una quota che una fermata gli aveva lasciato nella riga di un altro (la nuda comprata e poi tornata piena con l'estinzione dell'usufrutto), la parte di chi compra si divide:</p> <ul class="list-disc space-y-1.5 pl-5"> <li>
-                            quella della sua riga è a suo carico, con il Wallet;</li> <li>
-                            quella della quota resta a carico di chi era a carico di quella fermata, o di chi vende se è già stata regolata, senza il Wallet.</li>
+                            quella della sua riga è a suo carico, con la strada di «Saldi iniziali»;</li> <li>
+                            quella della quota resta a carico di chi era a carico di quella fermata, o di chi vende se è già stata regolata, senza la strada di «Saldi iniziali».</li>
                         </ul>
                         <p class="font-semibold text-slate-900 dark:text-slate-100">Se chi rivende è erede di chi gli aveva venduto</p>
                         <p>
                           Se chi rivende è l'unico erede di chi gli aveva venduto, e nella catena della sua riga non c'è la fermata di un altro passaggio (l'estinzione di un usufrutto che aveva fatto tornare pieno chi gli aveva venduto, una quota che questi aveva comprato da un'altra persona):
                         </p>
                         <ul class="list-disc space-y-1.5 pl-5">
-                          <li>la seconda vendita è la sua, con il Wallet, come la fermata dell'erede che non ha comprato niente, e lo storico della prima non dice quanto è passato;</li>
-                          <li>se c'è, resta a carico anche di chi aveva lasciato quella fermata, senza il Wallet.</li>
+                          <li>la seconda vendita è la sua, con la strada di «Saldi iniziali», come la fermata dell'erede che non ha comprato niente, e lo storico della prima non dice quanto è passato;</li>
+                          <li>se c'è, resta a carico anche di chi aveva lasciato quella fermata, senza la strada di «Saldi iniziali».</li>
                         </ul>
                         <p>
-                          Se gli eredi sono più d'uno, resta a carico di tutti loro insieme, o di chi rivende se la fermata della prima vendita è già stata regolata, senza il Wallet.
+                          Se gli eredi sono più d'uno, resta a carico di tutti loro insieme, o di chi rivende se la fermata della prima vendita è già stata regolata, senza la strada di «Saldi iniziali».
                         </p>
                         <p class="font-semibold text-slate-900 dark:text-slate-100">La riga di chi vende aperta a mano</p>
                         <p>
@@ -1050,8 +1050,8 @@ function vaiA(s: Scheda, p?: Parte) {
                           <td class="px-3 py-2 align-top ">dopo un cambio d'inquilino che le parti avevano regolato fra loro, se chi era entrato è poi uscito con «Scrivi il conguaglio».</td>
                         </tr>
                         <tr>
-                          <td class="px-3 py-2 align-top font-medium text-slate-900 dark:text-slate-100">«a suo credito nel Wallet»</td>
-                          <td class="px-3 py-2 align-top ">come sopra, se chi era entrato aveva ceduto quei giorni con un cambio e li aveva ripresi con «Non scriverlo»: la coppia della sua uscita gli ha scritto a credito i giorni che rimborsa a chi li ha pagati. Se in quei giorni un'entrata supera la spesa la riga dice «a suo debito nel Wallet».</td>
+                          <td class="px-3 py-2 align-top font-medium text-slate-900 dark:text-slate-100">«a suo credito»</td>
+                          <td class="px-3 py-2 align-top ">come sopra, se chi era entrato aveva ceduto quei giorni con un cambio e li aveva ripresi con «Non scriverlo»: la coppia della sua uscita gli ha scritto a credito i giorni che rimborsa a chi li ha pagati. La nota della voce dice il conguaglio e la data dell'uscita. Se in quei giorni un'entrata supera la spesa la riga dice «a suo debito».</td>
                         </tr>
                         <tr>
                           <td class="px-3 py-2 align-top font-medium text-slate-900 dark:text-slate-100">«pagata da … con il conguaglio del cambio d'inquilino del …»</td>
@@ -1177,7 +1177,7 @@ function vaiA(s: Scheda, p?: Parte) {
                         <ul class="list-disc space-y-1.5 pl-5">
                           <li>Dove la locazione è continuata con un coinquilino divide con la regola del piano le voci che un passaggio ha cambiato (le altre restano come nelle rate), per quota e per giorni sull'intera voce,</li> <li>
                             e accanto a ogni conduttore dice ciò che ne ha nelle sue rate, «con il conguaglio della fine locazione del …» ciò che un passaggio ha scritto in saldi e, con il nome e il passaggio, chi rimborsa chi;</li> <li>
-                            per le fini registrate da una versione più vecchia dice ancora che chi paga i giorni dopo l'uscita lo decidono le parti, con i saldi del Wallet legati a quella fine.</li>
+                            per le fini registrate da una versione più vecchia dice ancora che chi paga i giorni dopo l'uscita lo decidono le parti, con i saldi legati a quella fine.</li>
                         </ul>
                       </AccordionContent>
                     </AccordionItem>
@@ -1370,7 +1370,7 @@ function vaiA(s: Scheda, p?: Parte) {
                       Nei primi tre casi l'estinzione si registra <strong>a mano</strong>: da «Modifica associazione» si chiude la riga dell'usufrutto al giorno prima dell'atto e si correggono le righe dei nudi proprietari secondo l'atto.
                     </p>
                     <p>
-                      Non c'è conguaglio automatico: se serve, si scrive con un saldo manuale dal Wallet sulla stessa gestione.
+                      Non c'è conguaglio automatico: se serve, si scrive con un saldo manuale in «Saldi iniziali», sulla stessa gestione.
                     </p>
                     <p>
                       Se invece l'atto prevede che l'usufrutto si accresca all'altro usufruttuario, vale «L'accrescimento», qui sotto.
@@ -1582,7 +1582,7 @@ function vaiA(s: Scheda, p?: Parte) {
                 </p>
                 <ul class="list-disc space-y-1.5 pl-5">
                   <li>chiude la sua parte della rata di Ettore,</li>
-                  <li>e nel Wallet una riga legata alla successione fa sì che il prossimo piano non gliela chieda di nuovo.</li>
+                  <li>e in «Saldi iniziali» una riga legata alla successione fa sì che il prossimo piano non gliela chieda di nuovo.</li>
                 </ul>
                 <p>
                   Finché un piano non ha preso l'arretrato, un bonifico che arriva dal conto di Ettore, registrato sulla sua rata, fa chiedere se copre il debito degli eredi (per quota) o resta a Ettore.
@@ -1626,7 +1626,7 @@ function vaiA(s: Scheda, p?: Parte) {
                       Le quote che un piano ricalcolato dopo dà al defunto per i giorni prima del decesso l'arretrato non le comprende, e il riquadro «Da sapere» lo dice:
                     </p>
                     <ul class="list-disc space-y-1.5 pl-5">
-                      <li>con l'arretrato agli eredi si passano agli eredi con i saldi dal Wallet legati alla successione;</li>
+                      <li>con l'arretrato agli eredi si passano agli eredi con i saldi legati alla successione, in «Saldi iniziali»;</li>
                       <li>con l'arretrato a nome del defunto restano a suo nome.</li>
                     </ul>
                     <p class="font-semibold text-slate-900 dark:text-slate-100">Il cancello del piano</p>
@@ -1635,17 +1635,17 @@ function vaiA(s: Scheda, p?: Parte) {
                     </p>
                     <ul class="list-disc space-y-1.5 pl-5">
                       <li>nomina il defunto con la cifra e la parte di ogni erede per quota,</li>
-                      <li>dice la strada (i saldi dal Wallet legati alla successione) e se il piano applica o no i saldi del Wallet,</li>
+                      <li>dice la strada (i saldi legati alla successione, in «Saldi iniziali») e se il piano applica o no i saldi,</li>
                       <li>e chiede la spunta, e lo ripete a ogni ricalcolo.</li>
                     </ul>
                     <p class="font-semibold text-slate-900 dark:text-slate-100">Che cosa dice dei saldi già scritti</p>
                     <ul class="list-disc space-y-1.5 pl-5">
-                      <li>Se il piano applica i saldi del Wallet e i saldi, legati alla successione o di prima, sono la parte di ognuno, il cancello dice «i saldi ci sono già … non serve registrare altro»;</li> <li>
+                      <li>Se il piano applica i saldi, e quelli legati alla successione o di prima sono la parte di ognuno, il cancello dice «i saldi ci sono già … non serve registrare altro»;</li> <li>
                         con saldi non legati di altra cifra dice che il programma non sa se comprendono la parte.</li> <li>
                         Se il piano non applica i saldi non legge quelli non legati: con saldi non legati dice che il programma non sa se comprendono la parte, e che se la comprendono basta creare di nuovo il piano, che li assorbe.</li> <li>
                         I saldi legati alla successione li legge anche lì, e non li chiede di nuovo a chi li ha: il piano creato di nuovo li assorbe.</li> <li>
-                        Non li chiede di nuovo nemmeno se un altro piano della stessa gestione, non ancora emesso, li ha già assorbiti: dice in quale piano sono e le due strade, eliminare quel piano, così tornano liberi nel Wallet, o registrare quelli di questo piano dopo aver emesso quell'altro.</li> <li>
-                        Se la parte si regola fra le parti, i saldi legati alla successione ancora liberi nel Wallet si tolgono: il prossimo piano della stessa gestione che applica i saldi li assorbirebbe.</li>
+                        Non li chiede di nuovo nemmeno se un altro piano della stessa gestione, non ancora emesso, li ha già assorbiti: dice in quale piano sono e le due strade, eliminare quel piano, così tornano fra i saldi liberi, o registrare quelli di questo piano dopo aver emesso quell'altro.</li> <li>
+                        Se la parte si regola fra le parti, i saldi legati alla successione ancora liberi si tolgono in «Saldi iniziali»: il prossimo piano della stessa gestione che applica i saldi li assorbirebbe.</li>
                     </ul>
                     <p class="font-semibold text-slate-900 dark:text-slate-100">Due successioni, o due defunti, sulla stessa unità</p>
                     <p>
@@ -1659,9 +1659,9 @@ function vaiA(s: Scheda, p?: Parte) {
                     <p class="font-semibold text-slate-900 dark:text-slate-100">Un defunto che è anche erede di un altro</p>
                     <p>
                       Se un defunto è anche erede di un altro defunto e tutte e due le successioni passano l'arretrato agli eredi, con la sua successione registrata sulla stessa unità la sua parte da erede passa ai suoi eredi per le loro quote, anche lungo una catena di eredi defunti:</p> <ul class="list-disc space-y-1.5 pl-5"> <li>
-                        la voce di chi muore per primo li nomina al posto suo, con le cifre e la strada del Wallet, e chiede di togliere un saldo legato rimasto a suo nome;</li> <li>
+                        la voce di chi muore per primo li nomina al posto suo, con le cifre e la strada di «Saldi iniziali», e chiede di togliere un saldo legato rimasto a suo nome;</li> <li>
                         la sua voce, se il piano calcola ancora qualcosa per lui, dice che la parte da erede passa ai suoi eredi con la voce dell'altro.</li> </ul> <p>
-                      Con la sua successione su un'altra unità, o con più successioni sull'unità e quote diverse, il cancello lo dice nella voce di chi muore per primo: la divisione la decide l'amministratore e le righe del Wallet non chiudono la voce.
+                      Con la sua successione su un'altra unità, o con più successioni sull'unità e quote diverse, il cancello lo dice nella voce di chi muore per primo: la divisione la decide l'amministratore e i saldi scritti in «Saldi iniziali» non chiudono la voce.
                     </p>
                   </AccordionContent>
                 </AccordionItem>
@@ -1942,12 +1942,12 @@ function vaiA(s: Scheda, p?: Parte) {
                       Se un passaggio registrato dopo si è fermato su quel conguaglio, per esempio una vendita, annullare il conguaglio non è vietato:
                     </p>
                     <ul class="list-disc space-y-1.5 pl-5">
-                      <li>prima di confermare il programma dice la fermata e quanto sommano oggi i saldi del Wallet legati alla vendita, la cui parte senza il conguaglio è zero, e lo storico dice che la fermata non vale più.</li>
+                      <li>prima di confermare il programma dice la fermata e quanto sommano oggi i saldi legati alla vendita, la cui parte senza il conguaglio è zero, e lo storico dice che la fermata non vale più.</li>
                     </ul>
                     <p class="font-semibold text-slate-900 dark:text-slate-100">Annullare la vendita</p>
                     <p>
-                      Annullare la vendita toglie i saldi del Wallet legati a lei; se un piano ne ha già assorbito uno, la vendita non si annulla finché quel piano non è eliminato (il lucchetto si riapre).</p> <p>
-                      I saldi scritti a mano senza legarli al passaggio restano: l'annullamento li nomina, e si tolgono dal Wallet.
+                      Annullare la vendita toglie i saldi legati a lei; se un piano ne ha già assorbito uno, la vendita non si annulla finché quel piano non è eliminato (il lucchetto si riapre).</p> <p>
+                      I saldi scritti a mano senza legarli al passaggio restano: l'annullamento li nomina, e si tolgono in «Saldi iniziali».
                     </p>
                   </AccordionContent>
                 </AccordionItem>

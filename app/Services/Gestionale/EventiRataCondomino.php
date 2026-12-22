@@ -14,6 +14,7 @@ use App\Models\CategoriaEvento;
 use App\Models\Condominio;
 use App\Models\Evento;
 use App\Models\Gestionale\Rata;
+use App\Models\Gestionale\RataQuote;
 use App\Models\Gestionale\PianoRate;
 use App\Models\User;
 use Illuminate\Support\Collection;
@@ -61,6 +62,32 @@ final class EventiRataCondomino
     }
 
     /**
+     * Le rate emesse che la persona non vede nel portale (Coda 1218, decisione 1665): lo studio le ha emesse con «Rendi visibili ai condòmini» spento e non le
+     * ha ancora pubblicate. Il programma gli dice «I condòmini non vedranno gli importi finché non li pubblicherai»: vale in ogni pagina del portale. Il segno
+     * è quello che «Pubblica nascoste» toglie, i promemoria nascosti della rata, e vale per tutti i suoi intestatari.
+     *
+     * Non c'è la rata che «Approva il …» ha portato nel saldo del nuovo anno: il debito sta lì, e il saldo si vede.
+     *
+     * @return array<int, true> per `rate.id`
+     */
+    public static function nascosteA(int $anagraficaId, int $condominioId): array
+    {
+        $rate = RataQuote::query()->where('anagrafica_id', $anagraficaId)->whereNotNull('scrittura_contabile_id')->whereNull('chiusura_id')
+            ->whereHas('rata.pianoRate', fn ($p) => $p->where('condominio_id', $condominioId))->distinct()->pluck('rata_id')->map(fn ($id) => (int) $id)->all();
+
+        return $rate === [] ? [] : self::delleRate($rate)->where('visibility', VisibilityStatus::HIDDEN->value)->get(['id', 'meta'])
+            ->mapWithKeys(fn (Evento $e) => [(int) data_get($e->meta, 'context.rata_id') => true])->all();
+    }
+
+    /** Il promemoria nato su una rata nascosta è nascosto come gli altri: chi compra l'unità non vede la rata prima di chi la vende. */
+    private function comeGliAltri(Evento $evento, Collection $altri): void
+    {
+        if ($altri->contains(fn (Evento $e) => $e->visibility === VisibilityStatus::HIDDEN->value)) {
+            $evento->update(['visibility' => VisibilityStatus::HIDDEN->value, 'meta' => ['is_emitted' => true, 'is_published' => false] + $evento->meta]);
+        }
+    }
+
+    /**
      * Crea i promemoria che mancano per `$rata`, uno per ogni persona che ha una quota, e li restituisce.
      *
      * Lo chiamano in due, e chi arriva prima li crea (Coda 873): l'approvazione del piano, che passa dalla coda, e l'emissione, quando la rata si emette
@@ -86,10 +113,11 @@ final class EventiRataCondomino
         $categoria = CategoriaEvento::diSerie(CategoriaEventoEnum::SCADENZE_RATE_CONDOMINIALI);
         $gestione = (string) ($piano->gestione?->nome ?? 'Gestione');
 
-        return $perPersona->map(function ($sue, $id) use ($piano, $rata, $condominio, $creatoDa, $gestione, $categoria, $crediti, $aGiornale) {
+        return $perPersona->map(function ($sue, $id) use ($piano, $rata, $condominio, $creatoDa, $gestione, $categoria, $crediti, $aGiornale, $esistenti) {
             $evento = $this->crea($piano, $rata, $sue->first()->anagrafica, $sue, $condominio, $creatoDa, $gestione, (int) $categoria->id, $crediti[(int) $id] ?? 0);
             if ($aGiornale) {
                 $evento->update(['meta' => ['is_emitted' => true, 'is_published' => true] + $evento->meta]);
+                $this->comeGliAltri($evento, $esistenti);
             }
 
             return $evento;
@@ -521,9 +549,10 @@ final class EventiRataCondomino
                     continue;
                 }
                 $categoria ??= CategoriaEvento::diSerie(CategoriaEventoEnum::SCADENZE_RATE_CONDOMINIALI);
-                $piano->eDegliAddebiti()
+                $nuovo = $piano->eDegliAddebiti()
                     ? $this->creaDellAddebito($piano, $rata, $anagrafica, $quote, $piano->condominio, $utente->id, $categoria->id)
                     : $this->crea($piano, $rata, $anagrafica, $quote, $piano->condominio, $utente->id, $piano->gestione->nome ?? 'Gestione', $categoria->id);
+                $this->comeGliAltri($nuovo, $eventi);
             }
         }
 

@@ -38,7 +38,7 @@ require_once __DIR__ . '/../Gestionale/LetturaDebitiProva.php';
  *
  * Opzioni: `metodo` del pregresso (prima_rata), `saldo_verdi` (−5000), `gia_versato` [[unità, voce, centesimi, persona|null]] registrato
  * prima del piano, `inquilino` [unità, nome, percentuale dell'inquilino sulle voci, dal, al|null], `riscaldamento` (una seconda ordinaria,
- * «Riscaldamento 2026», creata prima dell'ordinaria e senza voci).
+ * «Riscaldamento 2026», creata prima dell'ordinaria e senza voci), `box` (i millesimi di un box in più in «Generali»: 0 o null).
  */
 function cpcViaVerdi($test, array $opz = []): array
 {
@@ -93,6 +93,11 @@ function cpcViaVerdi($test, array $opz = []): array
     }
 
     $s['generali'] = cpmTabella($s, 'Generali', ['U1' => 500, 'U2' => 300, 'U3' => 200]);
+    // Un box che non paga su «Generali» ma sta nella tabella già prima del piano: a zero, o con la casella vuota (Coda 1201).
+    if (array_key_exists('box', $opz)) {
+        $s['box'] = Immobile::create(['condominio_id' => $c->id, 'tipo' => 'box', 'codice_immobile' => "CPC{$seq}-B1", 'nome' => 'Box 1', 'interno' => 'B1']);
+        DB::table('quote_tabella')->insert(['tabella_id' => $s['generali']->id, 'immobile_id' => $s['box']->id, 'valore' => $opz['box'], 'created_at' => now(), 'updated_at' => now()]);
+    }
     $s['pulizie'] = cpmVoce($s, 'Pulizie', [[$s['generali'], 100]], 'spesa', 300000);
     $s['manutenzioni'] = cpmVoce($s, 'Manutenzioni', [[$s['generali'], 100]], 'spesa', 100000);
     if (isset($opz['inquilino'])) {

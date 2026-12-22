@@ -430,7 +430,7 @@ const classeErrore = 'border-red-500 dark:border-red-400';
                                             <Label for="giorni_scadenza" class="text-xs font-semibold text-foreground">Scadenza</Label>
                                             <SuggerimentoDellaI testo="Giorni dalla data della fattura. Con 30: fattura del 01/03 → scadenza il 31/03." />
                                         </div>
-                                        <NumberField id="giorni_scadenza" v-model="form.giorni_scadenza" :min="0" :step="1" @update:model-value="form.clearErrors('giorni_scadenza')">
+                                        <NumberField id="giorni_scadenza" v-model="form.giorni_scadenza" :min="0" :step="1" interi @update:model-value="form.clearErrors('giorni_scadenza')">
                                             <NumberFieldContent :class="form.errors.giorni_scadenza ? classeErrore : ''">
                                                 <NumberFieldDecrement />
                                                 <NumberFieldInput unita="giorni" />

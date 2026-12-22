@@ -133,7 +133,7 @@ final class CatalogoControlli
                     .'quei saldi sono entrati con l\'origine non dichiarata. Quale esercizio '
                     .'intendesse chi ha compilato il foglio lo sai tu: se è più vecchio del primo, '
                     .'dichiara «prima del primo esercizio»; altrimenti crea l\'esercizio e dichiara '
-                    .'l\'origine dalla pagina dei saldi.',
+                    .'l\'origine in «Saldi iniziali».',
             ),
             'saldi.da_nome_diviso' => new VoceCatalogo(
                 rotta: $saldi,

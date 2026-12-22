@@ -11,6 +11,7 @@ use App\Http\Resources\Condominio\CondominioOptionsResource;
 use App\Http\Resources\Condominio\CondominioResource;
 use App\Http\Resources\User\AutoreResource;
 use App\Support\Segnalazioni\AssegnazioneSegnalazioni;
+use App\Support\Segnalazioni\DoveDellaSegnalazione;
 use Illuminate\Http\Request;
 use App\Http\Resources\Documenti\DocumentoResource;
 use App\Traits\DescrizioneInTesto;
@@ -48,6 +49,10 @@ class SegnalazioneResource extends JsonResource
             'subject'       => Str::ucfirst($this->subject),
             'description'   => $this->descrizionePerLaPagina(),
             'priority'      => $this->priority,
+            // «Dove» (Coda 1179): la parte del palazzo e la parola dello studio («Appartamento» per `casa_mia`); un valore vuoto o fuori elenco è `null`.
+            'dove'          => DoveDellaSegnalazione::chiave($this->dove),
+            'dove_altro'    => DoveDellaSegnalazione::testoAltro($this->dove, $this->dove_altro),
+            'dove_parola'   => DoveDellaSegnalazione::parola($this->dove, $this->dove_altro),
             'stato'         => $this->stato,
             'is_resolved'   => $this->is_resolved,
             'is_locked'     => $this->is_locked,

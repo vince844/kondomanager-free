@@ -90,7 +90,14 @@ return new class extends Migration
 
             $importo = (int) $cassa->saldo_iniziale;
 
-            DB::transaction(function () use ($cassa, $esercizio, $contropartita, $importo) {
+            // 1.13.0-beta.6 (Coda 1110): la causale resta nei 255 caratteri della colonna, con «…» se il nome della cassa è lungo, come nel model
+            // (`ScritturaContabile::causaleNeiLimiti`, scritto qui per intero perché una migrazione non dipende da un model che può cambiare).
+            $causale = 'Saldo di apertura — '.$cassa->nome;
+            if (mb_strlen($causale) > 255) {
+                $causale = mb_substr($causale, 0, 254).'…';
+            }
+
+            DB::transaction(function () use ($cassa, $esercizio, $contropartita, $importo, $causale) {
                 $scritturaId = DB::table('scritture_contabili')->insertGetId([
                     'condominio_id'      => $cassa->condominio_id,
                     // NULL per scelta: l'apertura di una cassa è un fatto di condominio,
@@ -100,7 +107,7 @@ return new class extends Migration
                     'data_registrazione' => $esercizio->data_inizio,
                     'data_competenza'    => $esercizio->data_inizio,
                     'numero_protocollo'  => 'AP-'.str_pad((string) $cassa->id, 6, '0', STR_PAD_LEFT),
-                    'causale'            => 'Saldo di apertura — '.$cassa->nome,
+                    'causale'            => $causale,
                     'descrizione'        => 'Scrittura generata automaticamente in fase di aggiornamento '
                                             .'per portare a giornale il saldo di apertura della cassa.',
                     'tipo_movimento'     => 'apertura',

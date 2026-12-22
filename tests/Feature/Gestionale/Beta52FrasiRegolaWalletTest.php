@@ -207,11 +207,11 @@ it('le frasi che AnteprimaPassaggio scrive nel pannello dicono la regola del Wal
 it('controprova — la lettura delle stringhe vede la frase della successione, e la guardia segnala «se nessuno ha già un saldo lì» e accetta la formula con l\'eccezione', function () {
     $stringhe = b52WalletStringhe(base_path('app/Services/Subentro/AnteprimaPassaggio.php'));
     // Dalla 1.11.0-beta.53 la frase della successione dice i saldi dal Wallet legati a lei, senza la condizione su chi ha già un saldo.
-    expect(array_values(array_filter($stringhe, fn ($t) => str_contains($t, 'i saldi dal Wallet legati a questa successione, sulla stessa gestione'))))->not->toBe([]);
+    expect(array_values(array_filter($stringhe, fn ($t) => str_contains($t, 'i saldi legati a questa successione, in «Saldi iniziali», sulla stessa gestione'))))->not->toBe([]);
     expect(array_values(array_filter($stringhe, fn ($t) => str_contains($t, "se nessuno ha già, su quella gestione, quell'unità e quell'esercizio, un saldo che non sia stato scritto da un passaggio"))))->toBe([]);
 
-    $vecchia = 'un saldo manuale dal Wallet sulla stessa gestione (una riga a credito di %s e una a debito di ogni erede, per la sua quota) se nessuno ha già un saldo lì, altrimenti la parte si regola fra le parti';
-    $giusta = 'un saldo manuale dal Wallet sulla stessa gestione (una riga a credito di %s e una a debito di ogni erede, per la sua quota) se nessuno ha già, su quella gestione, quell\'unità e quell\'esercizio, un saldo che non sia stato scritto da un passaggio, altrimenti la parte si regola fra le parti';
+    $vecchia = 'un saldo manuale in «Saldi iniziali» sulla stessa gestione (una riga a credito di %s e una a debito di ogni erede, per la sua quota) se nessuno ha già un saldo lì, altrimenti la parte si regola fra le parti';
+    $giusta = 'un saldo manuale in «Saldi iniziali» sulla stessa gestione (una riga a credito di %s e una a debito di ogni erede, per la sua quota) se nessuno ha già, su quella gestione, quell\'unità e quell\'esercizio, un saldo che non sia stato scritto da un passaggio, altrimenti la parte si regola fra le parti';
     expect(b52WalletSenzaEccezione($vecchia))->not->toBe([])
         ->and(b52WalletSenzaEccezione($giusta))->toBe([]);
 });

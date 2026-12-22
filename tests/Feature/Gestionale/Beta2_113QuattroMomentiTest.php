@@ -296,7 +296,7 @@ it('un anno prima dell\'esercizio in corso non si crea a mano: la frase dice dov
 
     expect(fn () => qmNuovo($s['c'], 'Esercizio 2024', '2024-01-01', '2024-12-31'))->toThrow(AnnoPassatoNonSiCreaException::class,
         'Il 2024 viene prima dell\'«Esercizio 2026»: un anno passato non si crea a mano. '
-        . 'Le fatture rimaste del 2024 si registrano come pregresse nel 2026, i debiti dell\'anno prima si scrivono nella pagina dei saldi, e la storia degli anni passati entra '
+        . 'Le fatture rimaste del 2024 si registrano come pregresse nel 2026, i debiti dell\'anno prima si scrivono in «Saldi iniziali», e la storia degli anni passati entra '
         . 'con l\'importazione.');
 
     expect(Esercizio::where('condominio_id', $s['c']->id)->where('nome', 'Esercizio 2024')->exists())->toBeFalse();

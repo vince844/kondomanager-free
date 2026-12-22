@@ -119,7 +119,7 @@ it('Coda 245 (chi era già uscito) — Ines chiusa il 30/6 dalla pagina prima de
         ->and($a['rate']['resto_del_piano'][0])->toMatchArray(['fine_id' => null, 'persona' => 'Dora', 'persona_id' => $dora, 'immobile_id' => (int) $s['unita']->id,
             'gestione_id' => (int) $s['g']->id, 'esercizio_id' => (int) $s['e']->id, 'dal' => '2026-10-01', 'cifra' => 936, 'gia_usciti' => ['Ines'],
             'wallet' => true, 'strada' => FermataDopoScrivi::STRADA_LEGATA])
-        ->and($a['rate']['frasi'][0])->toContain('nelle loro rate Dora ne ha € 135,28, Ines € 89,44 e Pia € 135,28. Se scrivi il conguaglio, il programma scrive solo la coppia di Dora: € 23,51 a credito di Dora e € 23,51 a debito di Pia. La parte di Ines non si tocca, perché la sua locazione è già finita: con la regola del piano Ines pagherebbe € 9,36 in più, e Pia € 9,36 in meno. Se le parti la vogliono al piano, registra dal Wallet i saldi legati a questo passaggio, sulla gestione Ordinaria 2026: € 9,36 a debito di Ines e € 9,36 a credito di Pia. Se non lo scrivi, nei saldi non si scrive niente: le rate restano come sono, e il prospetto degli oneri accessori dice chi rimborsa chi.')
+        ->and($a['rate']['frasi'][0])->toContain('nelle loro rate Dora ne ha € 135,28, Ines € 89,44 e Pia € 135,28. Se scrivi il conguaglio, il programma scrive solo la coppia di Dora: € 23,51 a credito di Dora e € 23,51 a debito di Pia. La parte di Ines non si tocca, perché la sua locazione è già finita: con la regola del piano Ines pagherebbe € 9,36 in più, e Pia € 9,36 in meno. Se le parti la vogliono al piano, registra in «Saldi iniziali» i saldi legati a questo passaggio, sulla gestione Ordinaria 2026: € 9,36 a debito di Ines e € 9,36 a credito di Pia. Se non lo scrivi, nei saldi non si scrive niente: le rate restano come sono, e il prospetto degli oneri accessori dice chi rimborsa chi.')
         ->and(fclFrasi($a))->not->toContain('Ines non ha quote del piano')
         ->and($a['cancello']['motivi'])->toContain('se scrivi il conguaglio, € 9,36 della regola del piano restano a debito di Ines e a credito di Pia (gestione Ordinaria 2026): la fine della locazione di Dora scrive solo la sua coppia');
 
@@ -154,7 +154,7 @@ it('Coda 245 (chi era già uscito) — i lettori del resto della prima fine: lo 
     $s = pfgInesUscitaPrima($this);
     $fine = fclRegistra($this, $s, pfgModuloFine($s, 'Dora', '2026-10-01') + ['conguaglio' => 'scrivi'])->fresh();
 
-    $frase = 'Con questa fine la regola del piano dava, sulla gestione Ordinaria 2026 (Interno 1), Dora € 111,77, Ines € 98,80 e Pia € 149,43: il conguaglio ha scritto solo la coppia di Dora, € 23,51 a credito di Dora e € 23,51 a debito di Pia, e la parte di Ines è rimasta € 9,36 sotto il piano, quella di Pia € 9,36 sopra. La strada indicata erano i saldi del Wallet legati a questo passaggio: € 9,36 a debito di Ines e € 9,36 a credito di Pia.';
+    $frase = 'Con questa fine la regola del piano dava, sulla gestione Ordinaria 2026 (Interno 1), Dora € 111,77, Ines € 98,80 e Pia € 149,43: il conguaglio ha scritto solo la coppia di Dora, € 23,51 a credito di Dora e € 23,51 a debito di Pia, e la parte di Ines è rimasta € 9,36 sotto il piano, quella di Pia € 9,36 sopra. La strada indicata erano i saldi legati a questo passaggio, in «Saldi iniziali»: € 9,36 a debito di Ines e € 9,36 a credito di Pia.';
     expect(fds50Storico($s, $fine)['fermate'])->toBe([$frase])
         ->and(fds50Storico($s, $fine)['annullabile']['avvisi'])->toContain('Con questo passaggio la regola del piano ha lasciato fuori dal conguaglio € 9,36 a debito di Ines e € 9,36 a credito di Pia: annullandolo quella parte non c\'è più; se le parti l\'avevano regolata fra loro, quell\'accordo va rivisto.');
 
@@ -168,16 +168,16 @@ it('Coda 245 (chi era già uscito) — i lettori del resto della prima fine: lo 
     expect(collect(collect($pagina['immobili'])->firstWhere('id', (int) $s['unita']->id)['passaggi_legabili'])->firstWhere('id', (int) $fine->id)['con_parte_a_mano'])->toBeTrue()
         ->and(sl53Errori(sl53Posta($this, $s, 'Ines', 936, (int) $fine->id)))->toBe([])
         ->and(sl53Errori(sl53Posta($this, $s, 'Pia', -936, (int) $fine->id)))->toBe([]);
-    expect(fds50Storico($s, $fine)['fermate'])->toBe([$frase . ' I saldi del Wallet legati alla fine della locazione di Dora del 1 ottobre 2026 sommano oggi € 9,36 a debito di Ines e € 9,36 a credito di Pia: sono già il resto della regola del piano.'])
-        ->and(fds50Storico($s, $fine)['conguaglio']['avvisi'])->toBe(['Annullato il conguaglio, un saldo del Wallet legato a questo passaggio che lo correggeva conta da solo. I saldi del Wallet legati a questo passaggio sulla gestione Ordinaria 2026 sommano oggi € 9,36 a debito di Ines e € 9,36 a credito di Pia: sono già il resto della regola del piano di questo passaggio.'])
-        ->and(fds50Storico($s, $fine)['annullabile']['avvisi'])->toContain('Con questo passaggio la regola del piano ha lasciato fuori dal conguaglio € 9,36 a debito di Ines e € 9,36 a credito di Pia: annullandolo quella parte non c\'è più, e i saldi del Wallet legati a questo passaggio si tolgono con lui.');
+    expect(fds50Storico($s, $fine)['fermate'])->toBe([$frase . ' I saldi legati alla fine della locazione di Dora del 1 ottobre 2026 sommano oggi € 9,36 a debito di Ines e € 9,36 a credito di Pia: sono già il resto della regola del piano.'])
+        ->and(fds50Storico($s, $fine)['conguaglio']['avvisi'])->toBe(['Annullato il conguaglio, un saldo legato a questo passaggio che lo correggeva conta da solo. I saldi legati a questo passaggio sulla gestione Ordinaria 2026 sommano oggi € 9,36 a debito di Ines e € 9,36 a credito di Pia: sono già il resto della regola del piano di questo passaggio.'])
+        ->and(fds50Storico($s, $fine)['annullabile']['avvisi'])->toContain('Con questo passaggio la regola del piano ha lasciato fuori dal conguaglio € 9,36 a debito di Ines e € 9,36 a credito di Pia: annullandolo quella parte non c\'è più, e i saldi legati a questo passaggio si tolgono con lui.');
 
     // «Annulla il conguaglio» della fine di Dora: le parti hanno regolato fra loro la sua coppia (Dora − 2351, Pia + 2351), e il resto, che non è nella coppia,
     // resta da regolare: Ines 8944 contro 9880 deve ancora € 9,36 a Pia. Cambiato con la correzione del resto dopo «Annulla il conguaglio»: prima lo storico
     // diceva che il resto «non vale più», e la pagina dei saldi non segnava più la fine di Dora, mentre il prospetto lo fa ancora rimborsare.
     sl53AnnullaConguaglio($this, $s, $fine)->assertStatus(302);
-    expect(fds50Storico($s, $fine->fresh())['fermate'])->toBe(['Con questa fine la regola del piano dava, sulla gestione Ordinaria 2026 (Interno 1), Dora € 111,77, Ines € 98,80 e Pia € 149,43: il conguaglio ha scritto solo la coppia di Dora, € 23,51 a credito di Dora e € 23,51 a debito di Pia, e la parte di Ines è rimasta € 9,36 sotto il piano, quella di Pia € 9,36 sopra. Il conguaglio di questo passaggio è stato annullato: la coppia di Dora l\'hanno regolata fra loro le parti, e ciò che la regola del piano ha lasciato fuori resta da regolare. La strada indicata erano i saldi del Wallet legati a questo passaggio: € 9,36 a debito di Ines e € 9,36 a credito di Pia. I saldi del Wallet legati alla fine della locazione di Dora del 1 ottobre 2026 sommano oggi € 9,36 a debito di Ines e € 9,36 a credito di Pia: sono già il resto della regola del piano.'])
-        ->and(fds50Storico($s, $fine->fresh())['annullabile']['avvisi'])->toContain('Con questo passaggio la regola del piano ha lasciato fuori dal conguaglio € 9,36 a debito di Ines e € 9,36 a credito di Pia: annullandolo quella parte non c\'è più, e i saldi del Wallet legati a questo passaggio si tolgono con lui.')
+    expect(fds50Storico($s, $fine->fresh())['fermate'])->toBe(['Con questa fine la regola del piano dava, sulla gestione Ordinaria 2026 (Interno 1), Dora € 111,77, Ines € 98,80 e Pia € 149,43: il conguaglio ha scritto solo la coppia di Dora, € 23,51 a credito di Dora e € 23,51 a debito di Pia, e la parte di Ines è rimasta € 9,36 sotto il piano, quella di Pia € 9,36 sopra. Il conguaglio di questo passaggio è stato annullato: la coppia di Dora l\'hanno regolata fra loro le parti, e ciò che la regola del piano ha lasciato fuori resta da regolare. La strada indicata erano i saldi legati a questo passaggio, in «Saldi iniziali»: € 9,36 a debito di Ines e € 9,36 a credito di Pia. I saldi legati alla fine della locazione di Dora del 1 ottobre 2026 sommano oggi € 9,36 a debito di Ines e € 9,36 a credito di Pia: sono già il resto della regola del piano.'])
+        ->and(fds50Storico($s, $fine->fresh())['annullabile']['avvisi'])->toContain('Con questo passaggio la regola del piano ha lasciato fuori dal conguaglio € 9,36 a debito di Ines e € 9,36 a credito di Pia: annullandolo quella parte non c\'è più, e i saldi legati a questo passaggio si tolgono con lui.')
         ->and(pfgProspetto($s, 'Ines'))->toBe([[9880, 8944, 0, 936], ['a Pia' => 936]]);
     $pagina = $this->actingAs($this->user)->get(route('admin.gestionale.saldi.index', [$s['c']]))->assertOk()->viewData('page')['props'];
     expect(collect(collect($pagina['immobili'])->firstWhere('id', (int) $s['unita']->id)['passaggi_legabili'])->firstWhere('id', (int) $fine->id)['con_parte_a_mano'])->toBeTrue();
@@ -222,7 +222,7 @@ it('Coda 245 (chi era già uscito) — la fine di Ines registrata da una beta co
         ->and($a['rate']['scelta_del_conguaglio'])->toBeFalse()
         ->and(pfgResto($a))->toBe([['Dora' => 377, 'Ines' => -4520, 'Pia' => 4143]])
         ->and($a['rate']['frasi'][0])->toContain('Nei saldi il programma non scrive niente: con la regola del piano anche Pia, che riceve i giorni di Dora, pagherebbe di più, e fra loro non c\'è una coppia da scrivere. La parte di Ines non si tocca, perché la sua locazione è già finita: con la regola del piano Ines pagherebbe € 45,20 in meno, Dora € 3,77 in più, e Pia € 41,43 in più. ' . PFG_BETA_PANNELLO . '.')
-        ->and(fclFrasi($a))->not->toContain('Wallet')
+        ->and(fclFrasi($a))->not->toContain('Saldi iniziali')
         ->and(fclFrasi($a))->not->toContain('Se scrivi il conguaglio')
         ->and($a['rate']['resto_del_piano'][0])->toMatchArray(['gia_usciti' => ['Ines'], 'wallet' => false, 'cifra' => 4520,
             'fini_delle_beta' => [['id' => (int) $vecchia->id, 'persona' => 'Ines', 'il' => '2026-07-01']]])
@@ -290,7 +290,7 @@ it('Coda 245 (chi era già uscito) — dopo la fine delle beta, anche dove ci sa
             ->and($a['rate']['scelta_del_conguaglio'])->toBeFalse()
             ->and(pfgResto($a))->toBe([['Dora' => -991, 'Ines' => -2865, 'Pia' => 3856]])
             ->and($a['rate']['frasi'][0])->toContain('Nei saldi il programma non scrive niente: dopo una fine registrata da una versione precedente con la fermata del coinquilino la regola del piano si dice, e non si scrive. La parte di Ines non si tocca, perché la sua locazione è già finita: con la regola del piano Ines pagherebbe € 28,65 in meno, Dora € 9,91 in meno, e Pia € 38,56 in più. ' . PFG_BETA_PANNELLO . '.')
-            ->and($a['rate']['frasi'][0])->not->toContain('Wallet')->and($a['rate']['frasi'][0])->not->toContain('chi riceve i giorni di Dora')
+            ->and($a['rate']['frasi'][0])->not->toContain('Saldi iniziali')->and($a['rate']['frasi'][0])->not->toContain('chi riceve i giorni di Dora')
             ->and($a['rate']['resto_del_piano'][0])->toMatchArray(['wallet' => false, 'fini_delle_beta' => [['id' => (int) $vecchia->id, 'persona' => 'Ines', 'il' => '2026-07-01']]])
             ->and($a['cancello']['motivi'])->toContain('con la regola del piano la fine della locazione di Dora non scrive righe nei saldi, e restano da regolare a mano € 28,65 a credito di Ines, € 9,91 a credito di Dora e € 38,56 a debito di Pia (gestione Ordinaria 2026)');
 
@@ -305,7 +305,7 @@ it('Coda 245 (chi era già uscito) — dopo la fine delle beta, anche dove ci sa
         $stampa = fclStampa($s);
         expect($stampa)->not->toContain('28,65');
         if ($conLegate) {
-            expect($stampa)->toContain('saldi del Wallet legati a quella fine: € 36,30 a credito di Ines, € 13,61 a debito di Dora e € 22,69 a debito di Pia');
+            expect($stampa)->toContain('saldi legati a quella fine: € 36,30 a credito di Ines, € 13,61 a debito di Dora e € 22,69 a debito di Pia');
         }
         $pagina = $this->actingAs($this->user)->get(route('admin.gestionale.saldi.index', [$s['c']]))->assertOk()->viewData('page')['props'];
         expect(collect(collect($pagina['immobili'])->firstWhere('id', (int) $s['unita']->id)['passaggi_legabili'])->firstWhere('id', (int) $fine->id)['con_parte_a_mano'])->toBeFalse();
@@ -981,7 +981,7 @@ it('Coda 245 (chi era già uscito) — lo stesso con un piano integrativo genera
     $a = fclAnteprima($this, $s, pfgModuloFine($s, 'Luca', '2026-10-01'));
     expect(rdpCoppia($a, 'Luca'))->toBe(['Luca' => -3461, 'Sara' => 3461])
         ->and(pfgResto($a))->toBe([['Ines' => 1716, 'Sara' => -1716]])
-        ->and($a['rate']['frasi'][0])->toContain('registra dal Wallet i saldi legati a questo passaggio, sulla gestione Ordinaria 2026: € 17,16 a debito di Ines e € 17,16 a credito di Sara.');
+        ->and($a['rate']['frasi'][0])->toContain('registra in «Saldi iniziali» i saldi legati a questo passaggio, sulla gestione Ordinaria 2026: € 17,16 a debito di Ines e € 17,16 a credito di Sara.');
     $fine = fclRegistra($this, $s, pfgModuloFine($s, 'Luca', '2026-10-01') + ['conguaglio' => 'scrivi'])->fresh();
     foreach ($fine->registro['resto_del_piano'][0]['parti'] as $p) {
         expect(sl53Errori(sl53Posta($this, $s, $p['nome'], (int) $p['cifra'], (int) $fine->id)))->toBe([]);
@@ -1053,5 +1053,5 @@ it('Coda 245 (chi era già uscito) — l\'avviso dell\'annullamento della fine d
         expect(sl53Errori(sl53Posta($this, $s, $p['nome'], (int) $p['cifra'], (int) $fine->id)))->toBe([]);
     }
     expect(fds50Storico($s, $fine)['annullabile']['avvisi'])->toContain('Con questo passaggio la regola del piano non ha scritto righe nei saldi, e ha lasciato da regolare a mano ' . $parte
-        . ': annullandolo quella parte non c\'è più, e i saldi del Wallet legati a questo passaggio si tolgono con lui.');
+        . ': annullandolo quella parte non c\'è più, e i saldi legati a questo passaggio si tolgono con lui.');
 });

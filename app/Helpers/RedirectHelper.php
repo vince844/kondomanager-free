@@ -7,8 +7,17 @@ namespace App\Helpers;
 
 use App\Enums\Permission;
 use App\Enums\Role;
+use App\Http\Middleware\RimandaIlCondominoAlPortale;
+use App\Models\User;
+use Illuminate\Auth\Middleware\Authorize;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Http\RedirectResponse;
+use Spatie\Permission\Middleware\PermissionMiddleware;
+use Spatie\Permission\Middleware\RoleMiddleware;
+use Spatie\Permission\Middleware\RoleOrPermissionMiddleware;
+use Symfony\Component\HttpFoundation\Exception\RequestExceptionInterface;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 /**
  * Helper class for managing redirects and navigation flows
@@ -73,10 +82,7 @@ class RedirectHelper
             ]);
         }
 
-        if (
-            $user->hasRole([Role::AMMINISTRATORE->value, Role::COLLABORATORE->value]) 
-            || $user->checkPermissionTo(Permission::ACCESS_ADMIN_PANEL->value)
-        ) {
+        if (self::entraNelPannello($user)) {
             return route('admin.dashboard');
         }
 
@@ -138,10 +144,125 @@ class RedirectHelper
      * }
      *
      * @see RedirectHelper::rememberUrl()
-     * @uses \Illuminate\Routing\Redirector::intended()
+     * @uses RedirectHelper::versoLaPaginaChiesta()
      */
     public static function backOr(string $fallback, array $with = []): RedirectResponse
     {
-        return redirect()->intended($fallback)->with($with);
+        // `rememberUrl()` salva `url()->previous()`, che viene dall'intestazione Referer: un collegamento da un altro sito
+        // aprirebbe quel sito dopo il salvataggio. Il controllo della pagina chiesta lo scarta (Coda 1164).
+        return self::versoLaPaginaChiesta($fallback)->with($with);
+    }
+
+    /** Amministratore, collaboratore o chi ha «Accesso pannello amministratore»: la stessa regola della pagina iniziale. */
+    public static function entraNelPannello(User $user): bool
+    {
+        return $user->hasRole([Role::AMMINISTRATORE->value, Role::COLLABORATORE->value])
+            || $user->checkPermissionTo(Permission::ACCESS_ADMIN_PANEL->value);
+    }
+
+    /**
+     * Al posto di `redirect()->intended($ripiego)`: la pagina chiesta prima (`url.intended`, tolta dalla sessione come fa Laravel) se la persona
+     * può aprirla, altrimenti `$ripiego`. `intended()` ci mandava comunque: il condòmino entrato in un browser dove prima era stata chiesta
+     * `/admin/dashboard` riceveva un 403 invece della sua pagina iniziale (Coda 1164).
+     */
+    public static function versoLaPaginaChiesta(string $ripiego): RedirectResponse
+    {
+        $chiesta = session()->pull('url.intended');
+        $user = Auth::user();
+
+        return redirect()->to(is_string($chiesta) && $user instanceof User && self::paginaApribile($user, $chiesta) ? $chiesta : $ripiego);
+    }
+
+    /**
+     * Le pagine che ogni persona entrata può aprire senza un ruolo o un permesso della rotta: il link della verifica dell'email, che controllano
+     * la firma e `EmailVerificationRequest` (il condòmino creato dallo studio lo apre spesso prima di entrare: dopo l'accesso ci torna e l'email
+     * risulta verificata). Le pagine dello studio sull'account (`RimandaIlCondominoAlPortale::RIMANDI`) valgono anche loro: il condòmino lì
+     * viene portato alla pagina del portale che dice le stesse cose.
+     */
+    private const PER_CHIUNQUE_SIA_ENTRATO = ['verification.verify'];
+
+    /**
+     * La pagina chiesta si apre solo se:
+     * - è di questo sito (`percorsoNelSito`): `//` e `/\` sono un altro sito;
+     * - è una pagina dell'applicazione (una rotta GET);
+     * - la persona passa i controlli di ruolo e permesso che la rotta ha fra i suoi middleware, con le regole di Spatie
+     *   (`role`: un ruolo; `permission`: un permesso; `role_or_permission`: l'uno o l'altro). `can:` vuole i modelli della rotta,
+     *   che qui non si leggono: la pagina non si apre;
+     * - chi non entra nel pannello, in più, va solo alle pagine del portale (`user.*`), a quelle che un suo ruolo o permesso apre e a quelle
+     *   per chiunque sia entrato (`PER_CHIUNQUE_SIA_ENTRATO`, `RimandaIlCondominoAlPortale::RIMANDI`): le altre (utenti, ruoli, impostazioni)
+     *   controllano i permessi nel controller e per lui sarebbero un 403.
+     * Per chi entra nel pannello, i controlli scritti nel controller non si vedono da qui: decide il controller, come prima. Il caso: un
+     * collaboratore che trova come pagina chiesta `/impostazioni/generali` o `/ruoli` ci arriva e vede il 403, come prima della Coda 1164.
+     */
+    public static function paginaApribile(User $user, string $url): bool
+    {
+        $percorso = self::percorsoNelSito($url);
+        if ($percorso === null) {
+            return false;
+        }
+
+        try {
+            $rotta = app('router')->getRoutes()->match(Request::create($percorso, 'GET'));
+        } catch (HttpExceptionInterface|RequestExceptionInterface) {
+            // Una pagina che non c'è o che non si apre con GET; o un indirizzo che Symfony rifiuta (una barra rovescia, un a capo).
+            return false;
+        }
+
+        $unSuoPermesso = false;
+        foreach (app('router')->gatherRouteMiddleware($rotta) as $middleware) {
+            if (! is_string($middleware)) {
+                continue;
+            }
+            [$classe, $parametri] = array_pad(explode(':', $middleware, 2), 2, '');
+            $nomi = explode('|', explode(',', $parametri)[0]);
+            $passa = match ($classe) {
+                RoleMiddleware::class => $user->hasAnyRole($nomi),
+                PermissionMiddleware::class => $user->canAny($nomi),
+                RoleOrPermissionMiddleware::class => $user->canAny($nomi) || $user->hasAnyRole($nomi),
+                Authorize::class => false,
+                default => null,
+            };
+            if ($passa === false) {
+                return false;
+            }
+            $unSuoPermesso = $unSuoPermesso || $passa === true;
+        }
+
+        $nome = (string) $rotta->getName();
+
+        return $unSuoPermesso || self::entraNelPannello($user) || str_starts_with($nome, 'user.')
+            || in_array($nome, self::PER_CHIUNQUE_SIA_ENTRATO, true) || array_key_exists($nome, RimandaIlCondominoAlPortale::RIMANDI);
+    }
+
+    /**
+     * Il percorso della pagina dentro l'applicazione, o `null` se l'indirizzo è di un altro sito. Un indirizzo intero vale se comincia con una
+     * delle radici di questo sito, e si toglie la radice:
+     * - quella della richiesta (`request()->root()`: schema, host e la sottocartella, se KondoManager è installato in una, come
+     *   `http://studio.example/kondomanager`);
+     * - la stessa con l'altro schema, `http` o `https`: dietro un proxy https non scritto in `TRUSTED_PROXIES` la richiesta arriva in http e il
+     *   browser, e quindi l'intestazione Referer di `backOr()`, è in https; è sempre lo stesso host;
+     * - quella dei link (`url('/')`), che in quel caso dice `https` (`AppServiceProvider` forza lo schema): le pagine chieste salvate con
+     *   `route()` sono in https, la richiesta del login in http.
+     * Un percorso che comincia con una «/» sola vale com'è: `redirect()->to()` lo mette sotto la radice. Quello che resta deve cominciare con
+     * una «/» sola anche lui: `https://studio.example//altro.example` non passa.
+     */
+    private static function percorsoNelSito(string $url): ?string
+    {
+        $percorso = null;
+        $richiesta = rtrim(request()->root(), '/');
+        $altroSchema = preg_replace_callback('#^https?(?=://)#', fn (array $m) => $m[0] === 'https' ? 'http' : 'https', $richiesta);
+        foreach (array_unique([$richiesta, $altroSchema, rtrim(url('/'), '/')]) as $radice) {
+            if ($url === $radice) {
+                return '/';
+            }
+            if (str_starts_with($url, $radice.'/') || str_starts_with($url, $radice.'?')) {
+                $resto = substr($url, strlen($radice));
+                $percorso = str_starts_with($resto, '?') ? '/'.$resto : $resto;
+                break;
+            }
+        }
+        $percorso ??= $url;
+
+        return preg_match('#^/(?![/\\\\])#', $percorso) === 1 ? $percorso : null;
     }
 }

@@ -56,7 +56,7 @@ function g3fApertura(string $defunto, string $quando, string $cifra): string
 }
 
 /** La chiusura delle voci della fermata: la divisione è dell'amministratore, e le righe del Wallet non chiudono la voce. */
-const G3F_CHIUSURA = ' La divisione fra gli eredi la decide l\'amministratore: il programma non ne propone le parti né le righe del Wallet, e nessuna riga del Wallet chiude questa voce, che torna a ogni generazione.';
+const G3F_CHIUSURA = ' La divisione fra gli eredi la decide l\'amministratore: il programma non ne propone le parti né i saldi da scrivere in «Saldi iniziali», e nessun saldo scritto lì chiude questa voce, che torna a ogni generazione.';
 
 /**
  * Unità A (o A e B), «Spese generali» sulla gestione ordinaria del 2026 e del 2027 (aperto il 2027), il piano del 2026 non generato, le successioni dalla rotta.
@@ -168,8 +168,8 @@ const G3F_VOCE_DI_UGO = ' Ada, erede di Ugo, ha a sua volta una successione su q
 /** Le parti delle voci di Ugo e di Ada con la regola completa (Coda 481). */
 const G3F_PARTI_UGO = ' Ne rispondono gli eredi, ciascuno per la sua quota (art. 754 c.c.): Anna € 236,00 e Bruno € 59,00.';
 const G3F_PARTI_ADA = ' Ne rispondono gli eredi, ciascuno per la sua quota (art. 754 c.c.): Anna € 451,50 e Bruno € 301,00.';
-const G3F_V1_UGO = ' Per passare la parte agli eredi registra dal Wallet i saldi legati alla successione del 1 marzo 2026, sulla stessa gestione: € 295,00 a credito di Ugo, € 236,00 a debito di Anna e € 59,00 a debito di Bruno; il piano li assorbe alla prossima generazione.';
-const G3F_V1_ADA = ' Per passare la parte agli eredi registra dal Wallet i saldi legati alla successione del 1 maggio 2026, sulla stessa gestione: € 752,50 a credito di Ada, € 451,50 a debito di Anna e € 301,00 a debito di Bruno; il piano li assorbe alla prossima generazione.';
+const G3F_V1_UGO = ' Per passare la parte agli eredi registra in «Saldi iniziali» i saldi legati alla successione del 1 marzo 2026, sulla stessa gestione: € 295,00 a credito di Ugo, € 236,00 a debito di Anna e € 59,00 a debito di Bruno; il piano li assorbe alla prossima generazione.';
+const G3F_V1_ADA = ' Per passare la parte agli eredi registra in «Saldi iniziali» i saldi legati alla successione del 1 maggio 2026, sulla stessa gestione: € 752,50 a credito di Ada, € 451,50 a debito di Anna e € 301,00 a debito di Bruno; il piano li assorbe alla prossima generazione.';
 
 it('Coda 481 (prima la fermata della Coda 480) — Ugo e Ada coniugi, Ugo morto il 1/3 con eredi Ada e Anna e Ada morta il 1/5: la voce di Ada è quella di sempre, con le sue parti, e dice che la sua parte da erede di Ugo passa ai suoi eredi con la voce di Ugo', function () {
     [$s] = g3fAd1($this);
@@ -207,9 +207,9 @@ it('Coda 481 — con le sei righe che le voci della fermata chiedevano (la parte
 
     expect(array_keys($dopo))->toBe(['Ugo', 'Ada'])
         ->and($dopo['Ugo']['frase'])->toBe(g3fApertura('Ugo', '1 marzo 2026', '€ 295,00') . G3F_PARTI_UGO . G3F_VOCE_DI_UGO
-            . ' Per passare la parte agli eredi registra dal Wallet il saldo legato alla successione del 1 marzo 2026 che manca, sulla stessa gestione: € 59,00 a debito di Bruno; il piano lo assorbe alla prossima generazione.'
-            . ' Per Anna il saldo legato alla successione è di € 147,50 a debito invece di € 236,00 a debito: correggilo dal Wallet. Quello di Ugo c\'è già.'
-            . ' Ada ha già un saldo legato alla successione del 1 marzo 2026 su quest\'unità (€ 147,50 a debito): la sua parte da erede passa ai suoi eredi, e quel saldo si toglie dal Wallet.')
+            . ' Per passare la parte agli eredi registra in «Saldi iniziali» il saldo legato alla successione del 1 marzo 2026 che manca, sulla stessa gestione: € 59,00 a debito di Bruno; il piano lo assorbe alla prossima generazione.'
+            . ' Per Anna il saldo legato alla successione è di € 147,50 a debito invece di € 236,00 a debito: correggilo in «Saldi iniziali». Quello di Ugo c\'è già.'
+            . ' Ada ha già un saldo legato alla successione del 1 marzo 2026 su quest\'unità (€ 147,50 a debito): la sua parte da erede passa ai suoi eredi, e quel saldo si toglie in «Saldi iniziali».')
         ->and($dopo['Ada']['frase'])->toEndWith('Non serve registrare altro.');
 });
 
@@ -237,8 +237,8 @@ it('Coda 481 — il piano che non applica i saldi: le stesse parti, con la strad
     $voci = g3fVoci(g3fGenera($this, $s));
 
     expect(g3fParti($voci['Ugo']))->toBe(['Anna' => 23600, 'Bruno' => 5900])->and(g3fParti($voci['Ada']))->toBe(['Anna' => 45150, 'Bruno' => 30100])
-        ->and($voci['Ugo']['frase'])->toStartWith(g3fApertura('Ugo', '1 marzo 2026', '€ 295,00') . G3F_PARTI_UGO . G3F_VOCE_DI_UGO . ' Questo piano non applica i saldi del Wallet')
-        ->and($voci['Ada']['frase'])->toStartWith(g3fApertura('Ada', '1 maggio 2026', '€ 752,50') . G3F_PARTI_ADA . G3F_VOCE_DI_ADA . ' Questo piano non applica i saldi del Wallet')
+        ->and($voci['Ugo']['frase'])->toStartWith(g3fApertura('Ugo', '1 marzo 2026', '€ 295,00') . G3F_PARTI_UGO . G3F_VOCE_DI_UGO . ' Questo piano non applica i saldi:')
+        ->and($voci['Ada']['frase'])->toStartWith(g3fApertura('Ada', '1 maggio 2026', '€ 752,50') . G3F_PARTI_ADA . G3F_VOCE_DI_ADA . ' Questo piano non applica i saldi:')
         ->and($voci['Ada']['piano_applica_saldi'])->toBeFalse();
 });
 
@@ -267,7 +267,7 @@ it('Coda 480, controprova — due defunti sulla stessa unità che non sono uno e
         ->and($voci['Ada']['cifra'])->toBe(60000)->and(g3fParti($voci['Ada']))->toBe(['Anna' => 30000, 'Bruno' => 30000])
         ->and($voci['Ugo']['parti_da_decidere'])->toBeFalse()->and($voci['Ada']['parti_da_decidere'])->toBeFalse();
     foreach ($voci as $voce) {
-        expect($voce['frase'])->not->toContain('è anche erede')->not->toContain('a sua volta')->toContain('registra dal Wallet');
+        expect($voce['frase'])->not->toContain('è anche erede')->not->toContain('a sua volta')->toContain('registra in «Saldi iniziali»');
     }
     g3fWallet($this, $s, 'ugo', -29500, $sub['ugo']);
     g3fWallet($this, $s, 'anna', 14750, $sub['ugo']);
@@ -364,7 +364,7 @@ it('Coda 480, controprova — Ada, erede di Ugo, lascia l\'arretrato a nome suo:
 
 /** La voce di Ada su A quando la sua riga lì è ancora aperta dopo il decesso: la cifra fino al decesso, e la strada per i giorni dopo (rilievo 3 dello scettico della tappa 2). */
 const G3F_ADA_SU_A_DOPO_IL_DECESSO = 'Il piano calcola ancora per Ada € 376,25 su Interno A, per i giorni in cui ne era titolare. Il decesso è del 1 maggio 2026 e la '
-    . 'successione è registrata su Interno B: quella successione non li passa ai suoi eredi. Decidi tu come dividerli; le righe del Wallet non chiudono questa voce.'
+    . 'successione è registrata su Interno B: quella successione non li passa ai suoi eredi. Decidi tu come dividerli; i saldi scritti in «Saldi iniziali» non chiudono questa voce.'
     . ' La riga di Ada su Interno A è ancora aperta dopo il decesso: il piano calcola a suo nome anche € 918,75 per i giorni dopo, che non sono suoi. Registra la '
     . 'successione anche su Interno A, poi genera di nuovo il piano.';
 
@@ -399,7 +399,7 @@ it('Coda 480 e Coda 484 — la successione di Ada è su un\'altra unità (la B):
         ->and($voci['Ada · Interno B']['parti_da_decidere'])->toBeFalse();
     expect($voci['Ada · Interno B']['frase'])->not->toContain('è anche erede')->not->toContain('a sua volta');
     foreach (['Ugo · Interno A', 'Ada · Interno A'] as $chiave) {
-        expect($voci[$chiave]['frase'])->not->toContain('a debito di Ada')->not->toContain('registra dal Wallet')->not->toContain('Non serve registrare altro');
+        expect($voci[$chiave]['frase'])->not->toContain('a debito di Ada')->not->toContain('registra in «Saldi iniziali»')->not->toContain('Non serve registrare altro');
     }
 });
 
@@ -481,7 +481,7 @@ it('Coda 480, controprova — Ugo con due successioni, e Ada erede soltanto di q
         ->and([$voci['Ugo']['cifra'], $voci['Ada']['cifra']])->toBe([59000, 30500])
         ->and($voci['Ada']['parti_da_decidere'])->toBeFalse()->and(g3fParti($voci['Ada']))->toBe(['Carla' => 30500]);
     expect($voci['Ugo']['frase'])->toContain('(l\'arretrato resta a suo nome)')->not->toContain('a sua volta')->not->toContain('è anche erede');
-    expect($voci['Ada']['frase'])->not->toContain('è anche erede')->toContain('registra dal Wallet');
+    expect($voci['Ada']['frase'])->not->toContain('è anche erede')->toContain('registra in «Saldi iniziali»');
 });
 
 it('Coda 480 — la pagina del passaggio rifiuta un defunto fra i suoi stessi eredi: il caso del defunto erede di sé stesso non arriva al cancello', function () {

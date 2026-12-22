@@ -38,7 +38,7 @@ const conguaglio = (extra: Record<string, unknown> = {}) => ({
 /** Il passaggio di Cecilia (id 7) e quello di Marta (id 8), registrati insieme a favore di Luca Toscani. */
 function insieme(extra: Record<string, unknown> = {}): any {
     return {
-        id: 7, tipo_passaggio: 'vendita', sottotipo: null, decorrenza: '2026-11-16', decorrenza_a_parole: '16 novembre 2026', registrato_il: '23 novembre 2026',
+        id: 7, tipo_passaggio: 'vendita', sottotipo: null, decorrenza: '2026-11-16', decorrenza_a_parole: 'dal 16 novembre 2026', registrato_il: '23 novembre 2026',
         uscente: 'Cecilia Angeli', entrante: 'Luca Toscani', estremi_titolo: 'Rogito del notaio Verdi', copia_autentica_il: null, copia_autentica_a_parole: null,
         copia_autentica_attesa: false, documento_url: null, pertinenze: [],
         conguaglio: conguaglio(),

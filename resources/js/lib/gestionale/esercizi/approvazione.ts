@@ -7,6 +7,7 @@
  * «Due importi» si scrive in euro e diventa centesimi sul server, una volta sola.
  */
 import { centesimiDaImporto } from '@/lib/gestionale/pianiRate/totaliPerTipo';
+import { annoDetto } from '@/lib/gestionale/esercizi/nomeDellEsercizio';
 
 export type Livello = 'a_posto' | 'da_guardare' | 'per_sapere';
 
@@ -127,9 +128,15 @@ export type Carta = DellaCarta & (
     | { chiave: 'rate_mai_emesse'; da_scegliere: boolean; scelta: string | null; importo: number; frase: string; rate?: RataMaiEmessa[] }
     | { chiave: 'gestione'; da_scegliere: boolean; gestione_id: number; nome: string; importo: number; persone: number; ordinaria: { id: number; nome: string } | null;
         possibili: Array<'ordinaria' | 'sua'>; scelta: 'ordinaria' | 'sua' | null; frase: string }
-    | { chiave: 'accordo'; da_scegliere: boolean; accordo_id: number; nome: string; data_accordo: string; fino_al: string; importo: number; scelta: 'restano' | 'nel_saldo' | null; frase: string }
+    | { chiave: 'accordo'; da_scegliere: boolean; accordo_id: number; nome: string; data_accordo: string; fino_al: string; importo: number; scelta: 'restano' | 'nel_saldo' | null; frase: string;
+        /** La nota che «Approva» scrive sull'accordo se le sue rate vanno nel saldo. */
+        nota: string }
     | { chiave: 'acconti'; da_scegliere: boolean; frase: string; nel_conguaglio: string; resta_un_acconto: string; ordinaria: { id: number; nome: string } | null; persone: AccontoDaDecidere[] }
-    | { chiave: 'saldo'; da_scegliere: boolean; saldo_id: number; nome: string; unita: string | null; importo: number; descrizione: string | null; scelta: 'tieni' | 'sostituisci' | null; frase: string }
+    | { chiave: 'saldo'; da_scegliere: boolean; saldo_id: number; nome: string; unita: string | null; importo: number; descrizione: string | null; scelta: 'gia' | 'tieni' | 'sostituisci' | null; frase: string;
+        /** Il conguaglio di quel posto, senza le rate non pagate, e ciò che ne resta tolto il saldo a mano («È già questo conguaglio», Coda 1227). */
+        conguaglio: number; differenza: number;
+        /** «Sostituiscilo» si può, o il perché no: «è già in un piano rate». */
+        si_sostituisce: boolean; perche: string | null; agli_eredi?: boolean }
     | { chiave: 'compensa'; da_scegliere: boolean; facoltativa: true; frase: string;
         /** La riga grigia accanto a «Compensa tutti» e «Tutti per unità»; i due pulsanti ci sono da due persone in su che si compensano nella stessa gestione (`con_tutti`). */
         tutti: string | null; con_tutti: boolean; persone: PersonaDaCompensare[]; non_compaiono: string | null });
@@ -202,6 +209,8 @@ export interface Conferma {
     risultato: Array<{ importo: number; gestione: string | null; frase: string }>;
     in_corso: Array<{ gestione_id: number; nome: string }>;
     senza_piano: Array<{ gestione_id: number; nome: string; perche: string; importo: number; persone: number; href: string }>;
+    /** I saldi del nuovo esercizio scritti a mano per l'intera unità, che il riporto non conta: un avviso con la strada per guardarli. */
+    dell_unita?: Array<{ saldo_id: number; frase: string; href: string }>;
     blocco: { dal: string | null; perche: string | null; frase: string };
     pulsante: string;
     rinviato_prima: boolean;
@@ -214,6 +223,8 @@ export interface ColonnaDelRiporto {
     acconto?: number;
     /** Il credito passato a un'altra gestione (Coda 1057): più nella colonna che lo dà, meno in quella che lo prende; c'è solo se qualche colonna non è zero. */
     compensato?: number;
+    /** Il conguaglio che il nuovo esercizio ha già in un saldo scritto a mano (Coda 1227), con il segno opposto: si toglie dal totale. Assente se non c'è. */
+    gia_scritto?: number;
 }
 
 /** «Chi sono» (cassetto del passo «Rate non pagate»): una persona con le sue rate non pagate, per totale dal più alto. */
@@ -274,7 +285,8 @@ export function scelteIniziali(date: Record<string, unknown>, carte: Carta[]): S
         if (c.chiave === 'accordo' && c.scelta) s.accordi[c.accordo_id] = c.scelta;
         if (c.chiave === 'saldo' && c.scelta) s.saldi[c.saldo_id] = c.scelta;
         if (c.chiave === 'inquilino') {
-            s.inquilini[chiaveDellInquilino(c)] = { scelta: c.scelta, importo: c.importo_inquilino === null ? '' : inEuro(c.importo_inquilino), nota: c.nota ?? '' };
+            // Su un credito l'importo salvato ha il meno, che il campo non fa scrivere: il segno è quello della parte, e lo rimette il server (Coda 1220).
+            s.inquilini[chiaveDellInquilino(c)] = { scelta: c.scelta, importo: c.importo_inquilino === null ? '' : inEuro(Math.abs(c.importo_inquilino)), nota: c.nota ?? '' };
         }
         // Il server rimanda la scelta che ha letto (quelle rifatte con «Rifai le scelte»): «Per unità» è di serie e non si scrive.
         if (c.chiave === 'compensa') {
@@ -373,7 +385,7 @@ export function eUnImporto(scritto: string | null | undefined): boolean {
     return Number.isFinite(Number(numero));
 }
 
-/** Una carta ha la sua scelta? Quella dell'inquilino con «Due importi» vuole anche l'importo. */
+/** Una carta ha la sua scelta? Quella dell'inquilino con «Due importi» vuole anche l'importo, che non può essere più della sua parte. */
 export function haLaScelta(c: Carta, s: Scelte): boolean {
     switch (c.chiave) {
         case 'riparto': return s.riparto !== null;
@@ -388,7 +400,7 @@ export function haLaScelta(c: Carta, s: Scelte): boolean {
         case 'inquilino': {
             const x = s.inquilini[chiaveDellInquilino(c)];
 
-            return !!x && x.scelta !== null && (x.scelta !== 'due_importi' || eUnImporto(x.importo));
+            return !!x && x.scelta !== null && (x.scelta !== 'due_importi' || dueImporti(c.parte, x.importo) !== null);
         }
     }
 }
@@ -502,7 +514,7 @@ export function paroleDellInquilino(c: DellInquilino, nuovo: string, euro: Euro)
 
         return {
             proprietario_rimborsa: { cosa: `Il credito di ${credito} è compreso nel saldo di ${p}, ma spetta a ${c.nome}.`, nota: `Il foglio di ${p} lo scrive: «comprende un credito di ${credito} che spetta a ${c.nome}».` },
-            inquilino: { cosa: `Il credito di ${credito} va nel saldo di ${c.nome}, che ha un saldo suo nel ${nuovo}.`, nota: `${p} non c'entra.` },
+            inquilino: { cosa: `Il credito di ${credito} va nel saldo di ${c.nome}, che ha un saldo suo ${annoDetto(nuovo, 'nel')}.`, nota: `${p} non c'entra.` },
             fra_loro: { cosa: `Il credito di ${credito} è compreso nel saldo di ${p}, regolato fra voi.`, nota: `Il foglio di ${p} dice «regolato fra voi».` },
             due_importi: { cosa: `Una parte del credito va nel saldo di ${c.nome}, il resto resta compreso in quello di ${p}.`, nota: `Scrivi la parte di ${c.nome}: quella di ${p} si calcola.` },
         };
@@ -510,27 +522,37 @@ export function paroleDellInquilino(c: DellInquilino, nuovo: string, euro: Euro)
 
     return {
         proprietario_rimborsa: { cosa: `Il condominio chiede ${parte} a ${p}. ${c.nome} glieli rimborsa, fuori dal condominio.`, nota: `Il foglio di ${p} e il prospetto degli oneri accessori lo scrivono.` },
-        inquilino: { cosa: `Il condominio chiede ${parte} a ${c.nome}, con un saldo suo nel ${nuovo}.`, nota: `${p} non c'entra.` },
+        inquilino: { cosa: `Il condominio chiede ${parte} a ${c.nome}, con un saldo suo ${annoDetto(nuovo, 'nel')}.`, nota: `${p} non c'entra.` },
         fra_loro: { cosa: `Il condominio chiede ${parte} a ${p}, e ${c.nome} non glieli rimborsa.`, nota: `Il foglio di ${p} dice «regolati fra voi».` },
         due_importi: { cosa: `Una parte la paga ${c.nome} al condominio, il resto lo paga ${p} e se lo fa rimborsare.`, nota: `Scrivi la parte di ${c.nome}: quella di ${p} si calcola.` },
     };
 }
 
-/** «Due importi»: la parte dell'inquilino come l'ha scritta l'amministratore e quella del proprietario, che si calcola. `null` se la cifra non c'è o è più della parte. */
+/**
+ * «Due importi»: la parte dell'inquilino come l'ha scritta l'amministratore e quella del proprietario, che si calcola. Le due cifre hanno il segno della parte: su un credito
+ * l'importo vale anche scritto senza il meno, come in «Conguaglio» (Code 865 e 1220). `null` se la cifra non c'è, non è un importo o è più della parte: la scelta resta da fare.
+ */
 export function dueImporti(parte: number, scritto: string): { inquilino: number; proprietario: number } | null {
-    if (scritto.trim() === '') return null;
-    const inquilino = centesimiDaImporto(scritto);
-    if (!Number.isFinite(inquilino) || inquilino < 0 || inquilino > parte) return null;
+    if (!eUnImporto(scritto)) return null;
+    const centesimi = centesimiDaImporto(scritto);
+    const quanto = parte < 0 ? Math.abs(centesimi) : centesimi;
+    if (quanto < 0 || quanto > Math.abs(parte)) return null;
+    const inquilino = parte < 0 ? 0 - quanto : quanto;
 
     return { inquilino, proprietario: parte - inquilino };
 }
 
 /** «La rata 2 del 2025», «Le rate 2 e 3 del 2025»: i numeri delle rate mai emesse, senza ripetere quelli di piani diversi. */
+/** «risulta «portata nel 2027»», e con più rate «risultano «portate nel 2027»»: l'etichetta che hanno poi le rate (`anni` è «2027» o «2026/2027»). */
+export function risultanoPortate(quante: number, anni: string): string {
+    return quante === 1 ? `risulta «portata nel ${anni}»` : `risultano «portate nel ${anni}»`;
+}
+
 export function fraseDelleRate(rate: Array<{ numero: number }>, anno: string): string {
     const numeri = [...new Set(rate.map((r) => r.numero))].sort((a, b) => a - b);
-    if (numeri.length === 1) return `La rata ${numeri[0]} del ${anno}`;
+    if (numeri.length === 1) return `La rata ${numeri[0]} ${annoDetto(anno, 'del')}`;
 
-    return `Le rate ${numeri.slice(0, -1).join(', ')} e ${numeri[numeri.length - 1]} del ${anno}`;
+    return `Le rate ${numeri.slice(0, -1).join(', ')} e ${numeri[numeri.length - 1]} ${annoDetto(anno, 'del')}`;
 }
 
 /** «Rata 4 del 2025» per la riga del mini prospetto: la frase del server senza l'articolo. */

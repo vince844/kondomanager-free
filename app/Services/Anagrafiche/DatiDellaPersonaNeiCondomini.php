@@ -15,6 +15,8 @@ use Illuminate\Support\Facades\DB;
  *
  * - `fraseDelCondominioConDati`: la frase che rifiuta di togliere i condomini dati (quote con un residuo, titolarità non
  *   chiusa, saldi che nessun piano ha assorbito), o `null`. La scheda la mostra com'è; il blocco la usa per dire «no».
+ * - `tieneIlCondominio` e `condominiConDati`: la condizione di quella frase, da sola; la finestra di «Togli da un condominio» in blocco la
+ *   riceve già calcolata (Coda 1125), così la riga «Resta» e il messaggio del server non si contraddicono.
  * - `fraseDellEliminazioneConDati`: la frase che rifiuta l'eliminazione, o `null`.
  */
 final class DatiDellaPersonaNeiCondomini
@@ -147,6 +149,38 @@ final class DatiDellaPersonaNeiCondomini
     }
 
     /**
+     * Se quello che la persona ha in un condominio (una voce di `cheCosaHaNeiCondomini`) la tiene lì: una quota con un debito o un credito da usare,
+     * una titolarità non chiusa, un saldo che nessun piano ha assorbito. È la condizione della frase che rifiuta (`fraseDelCondominioConDati`) e
+     * della riga «Resta» della finestra di «Togli da un condominio» in blocco (`condominiConDati`, Coda 1125): una sola, perché dicano lo stesso.
+     *
+     * @param  array{da_pagare: int, a_credito: int, unita_titolarita: list<string>, saldi_aperti: int}  $d
+     */
+    public static function tieneIlCondominio(array $d): bool
+    {
+        return $d['da_pagare'] > 0 || $d['a_credito'] > 0 || $d['unita_titolarita'] !== [] || $d['saldi_aperti'] > 0;
+    }
+
+    /**
+     * I condomini dove la persona ha ancora quote, saldi o una titolarità non chiusa (`tieneIlCondominio`): quelli da cui la scheda e il blocco
+     * non la tolgono. Senza `$soloQuesti`, tutti i suoi. Esempio: Anna ha venduto l'Interno 4 di «Aurora» e ha ancora una quota da € 120,00
+     * da pagare; qui c'è «Aurora», e la finestra di «Togli da un condominio» la mette fra chi resta prima che il server risponda.
+     *
+     * @param  list<int>|null  $soloQuesti
+     * @return list<int>
+     */
+    public static function condominiConDati(Anagrafica $anagrafica, ?array $soloQuesti = null): array
+    {
+        $condomini = [];
+        foreach (self::cheCosaHaNeiCondomini($anagrafica, $soloQuesti) as $condominioId => $d) {
+            if (self::tieneIlCondominio($d)) {
+                $condomini[] = (int) $condominioId;
+            }
+        }
+
+        return $condomini;
+    }
+
+    /**
      * La frase che rifiuta di togliere dalla scheda i condomini dati, o `null` se non c'è niente che li tenga. Per ogni condominio il motivo più forte:
      * le quote che hanno ancora un debito o un credito da usare, poi la titolarità non chiusa, poi un saldo che nessun piano ha assorbito. Con la titolarità
      * chiusa e tutto pagato passa: chi ha venduto può uscire dal condominio. Chi ha venduto con il passaggio registrato e ha ancora quote non si
@@ -166,6 +200,9 @@ final class DatiDellaPersonaNeiCondomini
         $conUscita = DB::table('subentri')->where('anagrafica_uscente_id', $anagrafica->id)->whereNull('annullato_il')->whereIn('condominio_id', $condominiTolti)
             ->pluck('condominio_id')->map(fn ($id) => (int) $id)->flip()->all();
         foreach (self::cheCosaHaNeiCondomini($anagrafica, $condominiTolti) as $condominioId => $d) {
+            if (! self::tieneIlCondominio($d)) {
+                continue;
+            }
             $perChe = null;
             if ($d['da_pagare'] > 0 || $d['a_credito'] > 0) {
                 $diCui = array_filter([

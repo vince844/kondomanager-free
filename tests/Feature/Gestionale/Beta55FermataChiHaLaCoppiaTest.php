@@ -195,7 +195,7 @@ it('Coda 347 (l\'erede vende a chi ha la coppia) — Ugo muore (Bruno ed Elsa, a
     expect(fer55Frase($pannello, 'Con questo passaggio'))->toBe('La fine locazione di Ines del 1 luglio 2026 ha scritto il conguaglio: dei giorni dopo la sua uscita Ugo ha preso € 136,11 sulla gestione Ordinaria 2026 (Interno 1). '
         . 'Con la successione del 15 ottobre 2026 una parte, € 68,06, è passata a Bruno. '
         . 'Con questo passaggio la parte di quei giorni dal 1 dicembre 2026 tocca ad Anna, ma il programma non la sposta: € 11,47 restano a carico di Bruno. '
-        . 'Se vanno ad Anna, registra dal Wallet i saldi legati a questo passaggio, sulla stessa gestione: € 11,47 a credito di Bruno e € 11,47 a debito di Anna. '
+        . 'Se vanno ad Anna, registra in «Saldi iniziali» i saldi legati a questo passaggio, sulla stessa gestione: € 11,47 a credito di Bruno e € 11,47 a debito di Anna. '
         . 'Un saldo legato non occupa il posto di un riporto, e si toglie se annulli il passaggio.');
     expect(sl53Errori(sl53Posta($this, $s, 'Bruno', -1147, (int) $p2->id)))->toBe([])
         ->and(sl53Errori(sl53Posta($this, $s, 'Anna', 1147, (int) $p2->id)))->toBe([])
@@ -220,7 +220,7 @@ it('Coda 347 (l\'erede che ricompra vende a chi ha la coppia) — Ugo vende la m
     expect(fer55Frase($pannello, 'Con questo passaggio'))->toBe('La fine locazione di Ines del 1 luglio 2026 ha scritto il conguaglio: dei giorni dopo la sua uscita Ugo ha preso € 90,74 sulla gestione Ordinaria 2026 (Interno 1). '
         . 'Con la successione del 15 ottobre 2026 una parte, € 90,74, è passata a Bruno. '
         . 'Con questo passaggio la parte di quei giorni dal 1 dicembre 2026 tocca a Zeno, ma il programma non la sposta: € 15,29 restano a carico di Bruno. '
-        . 'Se vanno a Zeno, registra dal Wallet i saldi legati a questo passaggio, sulla stessa gestione: € 15,29 a credito di Bruno e € 15,29 a debito di Zeno. '
+        . 'Se vanno a Zeno, registra in «Saldi iniziali» i saldi legati a questo passaggio, sulla stessa gestione: € 15,29 a credito di Bruno e € 15,29 a debito di Zeno. '
         . 'Un saldo legato non occupa il posto di un riporto, e si toglie se annulli il passaggio.');
     expect(sl53Errori(sl53Posta($this, $s, 'Bruno', -1529, (int) $p4->id)))->toBe([])
         ->and(sl53Errori(sl53Posta($this, $s, 'Zeno', 1529, (int) $p4->id)))->toBe([])

@@ -35,6 +35,8 @@ class MandaSegnalazioneDalPortaleRequest extends FormRequest
             'titolo' => ['required', 'string', 'max:120'],
             'descrizione' => ['required', 'string', 'max:5000'],
             'dove' => ['required', 'string', Rule::in(array_keys(SegnalazioniDelPortale::DOVE))],
+            // «Altro» in «Dove» chiede il posto a parole (decisione 1601); con le altre parti il testo non conta e non si salva.
+            'dove_altro' => ['nullable', 'required_if:dove,altro', 'string', 'max:60'],
             'urgente' => ['required', 'boolean'],
             'pubblica' => ['required', 'boolean'],
         ] + RegoleAllegati::regoleValidazioneFile(obbligatorio: false);
@@ -56,7 +58,7 @@ class MandaSegnalazioneDalPortaleRequest extends FormRequest
     /** Il testo passa dalla stessa pulizia di quello dello studio: lo legge anche l'editor del pannello. */
     protected function prepareForValidation(): void
     {
-        foreach (['titolo', 'descrizione'] as $campo) {
+        foreach (['titolo', 'descrizione', 'dove_altro'] as $campo) {
             if (is_string($this->input($campo))) {
                 $this->merge([$campo => trim($this->input($campo))]);
             }
@@ -73,6 +75,7 @@ class MandaSegnalazioneDalPortaleRequest extends FormRequest
             'titolo' => __('validation.attributes.segnalazioni.subject'),
             'descrizione' => __('validation.attributes.segnalazioni.description'),
             'dove' => mb_strtolower(__('portale.segnalazioni.finestra.gruppi.dove')),
+            'dove_altro' => mb_strtolower(__('portale.segnalazioni.finestra.dove_altro_etichetta')),
             'urgente' => mb_strtolower(__('portale.segnalazioni.finestra.gruppi.urgente')),
             'pubblica' => mb_strtolower(__('portale.segnalazioni.finestra.gruppi.chi')),
         ];

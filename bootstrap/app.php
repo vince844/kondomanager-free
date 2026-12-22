@@ -19,6 +19,7 @@ use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\PianificatoreAlleRichieste;
 use App\Http\Middleware\RimandaIlCondominoAlPortale;
 use App\Http\Middleware\IntestazioniDiSicurezza;
+use App\Http\Middleware\SenzaCopieNelBrowser;
 use App\Http\Middleware\SetAppNameMiddleware;
 use App\Http\Middleware\SetLocaleMiddleware;
 use App\Http\Middleware\SitoFermoDuranteLAggiornamento;
@@ -100,6 +101,9 @@ return Application::configure(basePath: dirname(__DIR__))
         // nessuno. La guardia `Auth::check()` interna lo rende innocuo su rotte per ospiti e
         // installer.
         $middleware->web(append: [
+            // Il primo dopo quelli di Laravel, così vede la risposta com'esce da tutti gli altri: niente copie nel browser di ciò che riceve chi ha
+            // fatto l'accesso, e di nessun file (Code 1205 e 1206).
+            SenzaCopieNelBrowser::class,
             CheckSuspendedUser::class,
             // La pagina di attesa a chi non è amministratore mentre un aggiornamento non è finito (Coda 760 (2)).
             SitoFermoDuranteLAggiornamento::class,

@@ -45,7 +45,7 @@ export interface SerieDellaParte {
   cifra_formattata: string;
   /** I nomi degli esercizi delle sue righe, in ordine di data. */
   esercizi: string[];
-  /** Tutte le sue righe stanno nell'esercizio che il Wallet mostra, e da lì si toglie. */
+  /** Tutte le sue righe si tolgono in «Saldi iniziali» (`DefuntoNelPiano::siTolgonoDalWallet`): nessuna viene da un riporto, e quelle fuori dall'esercizio in corso la pagina le mostra e nessun piano le ha prese; quelle dell'esercizio in corso anche se un piano le ha prese. */
   nel_wallet: boolean;
 }
 
@@ -268,7 +268,7 @@ const esempioNota = computed(() => {
                   <dt class="text-xs text-slate-500">Esercizio</dt>
                   <dd class="text-slate-700">{{ r.esercizio }}</dd>
                 </template>
-                <dt class="text-xs text-slate-500">Nel Wallet</dt>
+                <dt class="text-xs text-slate-500">Si toglie in «Saldi iniziali»</dt>
                 <dd class="text-slate-700">{{ nelWallet(r) }}</dd>
               </dl>
             </li>
@@ -281,7 +281,7 @@ const esempioNota = computed(() => {
                   <th class="px-4 py-2 text-right">Legata alla successione</th>
                   <th class="px-4 py-2 text-right">Non legata</th>
                   <th v-if="esercizioPerRiga(d)" class="px-4 py-2">Esercizio</th>
-                  <th class="px-4 py-2">Nel Wallet</th>
+                  <th class="px-4 py-2">Si toglie in «Saldi iniziali»</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-amber-100 bg-white/50">

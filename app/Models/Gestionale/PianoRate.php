@@ -80,7 +80,7 @@ class PianoRate extends Model
     protected $casts = [
         'regole_rate' => 'array',
         'stato'                   => StatoPianoRate::class,
-        // NULL = «parte dall'inizio della gestione», che è il comportamento di sempre.
+        // NULL = «parte dall'inizio della gestione, o dell'esercizio se viene dopo»: `dataPartenzaCalendario()`.
         'data_prima_scadenza'     => 'date',
         'data_delibera_assemblea' => 'date',      // Cast automatico a Carbon per formattazione agevole
         'giorno_dei_lavori'       => 'date',
@@ -1208,12 +1208,13 @@ class PianoRate extends Model
      * dell'annullamento (`QuoteNateDopoIlPassaggio`), una sola per tutte e due. Le quote di un ricalcolo fatto dopo l'annullamento hanno
      * già la titolarità di prima e non contano: lo dice la chiave `annullamento.quota_max_id` del registro, in congiunzione con l'ora;
      * per gli annullamenti di prima della .51 vale la sola ora e nel dubbio la guardia scatta. La locazione resta fuori (decisione 32).
-     * Chiamata solo da `passaggiDaSeguire()`, dopo il controllo delle rate a giornale.
+     * La chiama `passaggiDaSeguire()`, dopo il controllo delle rate a giornale, e l'estratto conto, per sapere se le quote dicono ancora di chi è il saldo
+     * dell'unità (`GenerateSaldiAction::personeDelSaldoDellUnita()`, Coda 1246).
      *
      * @param list<int> $unitaDelPiano le unità che hanno quote nel piano
      * @return list<Subentro> i passaggi padre, ognuno con `annullato()` vero, nell'ordine in cui sono stati registrati
      */
-    private function passaggiAnnullatiDaSeguire(array $unitaDelPiano, \DateTimeInterface|string|null $fine = null): array
+    public function passaggiAnnullatiDaSeguire(array $unitaDelPiano, \DateTimeInterface|string|null $fine = null): array
     {
         $righe = Subentro::conAnnullati()->whereNotNull('annullato_il')->whereIn('immobile_id', $unitaDelPiano)
             ->whereIn('tipo_passaggio', ['vendita', 'usufrutto', 'successione'])->get(['id', 'subentro_padre_id']);
@@ -1390,17 +1391,41 @@ class PianoRate extends Model
         return $this->regole_rate['pregresso'][$segno] ?? ['modo' => $this->metodo_distribuzione];
     }
 
+    /** Le scelte dei saldi degli anni prima con i nomi dei due menu del nuovo piano (`PianiRateNew.vue`, `sceltePregresso`), senza «(consigliata)». */
+    public const PAROLE_PREGRESSO = ['rata_zero' => 'Rata 0 separata', 'prima_rata' => 'Prima rata', 'rata' => 'Una rata a scelta',
+        'tutte_rate' => 'Tutte le rate in parti uguali', 'esaurimento' => 'A esaurimento'];
+
+    /**
+     * Le due regole dei saldi degli anni prima (PR 86, Coda 782) in parole, per il registro delle modifiche e per la scheda del piano: «Debiti pregressi:
+     * «Una rata a scelta», la rata 3 · Crediti pregressi: «A esaurimento»». Null per un piano senza le due regole, che ha il solo metodo di una volta.
+     *
+     * @param  mixed  $regole  `regole_rate`, come array o come il JSON della colonna
+     */
+    public static function regolePregressoInParole(mixed $regole): ?string
+    {
+        $regole = is_string($regole) ? (json_decode($regole, true) ?: []) : (array) $regole;
+        if (! is_array($regole['pregresso'] ?? null)) {
+            return null;
+        }
+        $parti = [];
+        foreach (['debiti' => 'Debiti pregressi', 'crediti' => 'Crediti pregressi'] as $segno => $nome) {
+            $regola = (array) ($regole['pregresso'][$segno] ?? []);
+            $modo = (string) ($regola['modo'] ?? 'rata_zero');
+            $parti[] = $nome . ': «' . (self::PAROLE_PREGRESSO[$modo] ?? $modo) . '»' . ($modo === 'rata' ? ', la rata ' . (int) ($regola['rata'] ?? 0) : '');
+        }
+
+        return implode(' · ', $parti);
+    }
+
     /**
      * La data da cui parte il calendario delle rate.
      *
-     * È `data_prima_scadenza` se l'amministratore l'ha scelta, altrimenti l'inizio della
-     * gestione — che è il comportamento di sempre, e resta il default proprio perché nella
-     * grande maggioranza dei casi è quello giusto.
+     * È `data_prima_scadenza` se l'amministratore l'ha scelta, altrimenti l'inizio della gestione, o quello dell'esercizio del piano se viene dopo
+     * (1.13.0-beta.6, Coda 1235, decisione 1697). La gestione ordinaria resta la stessa di anno in anno: con «Apri il 2027» continua a cominciare il
+     * 01/01/2026, e un piano del 2027 nasceva con le rate del 2026. Una gestione che comincia dopo l'esercizio (il riscaldamento da ottobre) comanda ancora lei.
      *
-     * `NULL` in colonna non è un dato mancante: **è la scelta di seguire la gestione**. Un
-     * piano che non ha una data propria si sposta se l'inizio della gestione si sposta, e chi
-     * lo vuole fermo mette una data. È la ragione per cui questa colonna non è stata
-     * riempita all'indietro sui piani esistenti.
+     * `NULL` in colonna non è un dato mancante: **è la scelta di seguire la gestione e l'esercizio**. Un piano che non ha una data propria si sposta se
+     * uno dei due si sposta, e chi lo vuole fermo mette una data. È la ragione per cui questa colonna non è stata riempita all'indietro sui piani esistenti.
      *
      * ⚠️ La controparte TypeScript è `partenzaCalendario()` in
      * `resources/js/lib/gestionale/pianiRate/calendario.ts`, che l'interfaccia usa per dire
@@ -1415,8 +1440,13 @@ class PianoRate extends Model
         }
 
         $inizioGestione = $this->gestione?->data_inizio;
+        if (! $inizioGestione) {
+            return null;
+        }
+        $inizioGestione = \Carbon\CarbonImmutable::parse($inizioGestione);
+        $inizioEsercizio = app(\App\Services\Riparto\CompetenzaDelPiano::class)->esercizioDelPiano($this)?->data_inizio;
 
-        return $inizioGestione ? \Carbon\CarbonImmutable::parse($inizioGestione) : null;
+        return $inizioEsercizio === null ? $inizioGestione : $inizioGestione->max(\Carbon\CarbonImmutable::parse($inizioEsercizio));
     }
 
 

@@ -377,7 +377,7 @@ final class ChiusuraDellEsercizio
                 $accordo = AccordoRientro::findOrFail($a['accordo_id']);
                 $tolto['accordi'][] = ['id' => (int) $accordo->id] + array_intersect_key($accordo->getAttributes(), array_flip(['chiuso_il', 'nota_chiusura', 'chiuso_da']));
                 $accordo->update(['chiuso_il' => $oggi, 'chiuso_da' => $utente?->id, 'chiusura_id' => $chiusura->id,
-                    'nota_chiusura' => 'Rate portate nel ' . AggancioDellaGestione::anni($nuovo) . ' con la chiusura del ' . AggancioDellaGestione::anni($esercizio)]);
+                    'nota_chiusura' => self::notaDellAccordo($nuovo, $esercizio)]);
             }
         }
         foreach ($riporto->aMano as $s) {
@@ -407,9 +407,11 @@ final class ChiusuraDellEsercizio
         $portati = (int) RataQuote::where('chiusura_id', $chiusura->id)->whereIn('id', array_keys($riporto->quote) ?: [0])->sum('riportato');
         $conguagli = $riporto->conguagliRiportati();
         $acconti = $riporto->accontiRiportati();
-        if ($scritti !== $conguagli + $portati + $acconti || ! $riporto->torna()) {
+        // Ciò che il nuovo esercizio ha già in un saldo scritto a mano, «È già questo conguaglio» (Coda 1227): i saldi della chiusura sono la differenza.
+        $giaScritti = $riporto->giaScritti();
+        if ($scritti !== $conguagli + $portati + $acconti - $giaScritti || ! $riporto->torna()) {
             throw new ChiusuraRifiutataException('non_torna', 'Le cifre del riporto non tornano: i saldi sono ' . MoneyHelper::format($scritti) . ', i conguagli ' . MoneyHelper::format($conguagli)
-                . ', le rate portate ' . MoneyHelper::format($portati) . ' e gli acconti ' . MoneyHelper::format($acconti) . '. È un errore del programma, non dei tuoi dati: non è cambiato niente.');
+                . ', le rate portate ' . MoneyHelper::format($portati) . ', gli acconti ' . MoneyHelper::format($acconti) . ' e i saldi già scritti a mano ' . MoneyHelper::format($giaScritti) . '. È un errore del programma, non dei tuoi dati: non è cambiato niente.');
         }
 
         ScrittureDiChiusura::delRiporto($chiusura, $nuovo, $righe, $riporto->quote, $riporto->acconti, $riporto->compensazione?->movimenti ?? []);
@@ -429,6 +431,12 @@ final class ChiusuraDellEsercizio
         ])->save();
 
         self::promemoria($riporto->quote);
+    }
+
+    /** La nota che «Approva» scrive su un accordo di rientro chiuso: la pagina la dice prima del clic con le stesse parole. */
+    public static function notaDellAccordo(Esercizio $nuovo, Esercizio $approvato): string
+    {
+        return 'Rate portate nel ' . AggancioDellaGestione::anni($nuovo) . ' con la chiusura del ' . AggancioDellaGestione::anni($approvato);
     }
 
     /** @return array{prima: ?array<string,mixed>, id: int} la riga com'era, o niente se la scelta non c'era */

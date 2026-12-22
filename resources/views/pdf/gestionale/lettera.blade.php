@@ -18,6 +18,11 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
   sinistra «Amministratore del Condominio …». Il layout non
   scrive la sua intestazione né «Documento emesso il …»: la data sta sotto la testata. La firma: l'immagine per promemoria e sollecito; per diffida e messa in mora lo spazio per firmare a mano.
   `etichetta` ('ANTEPRIMA' o 'PROVA') dice in testa che il PDF non è una lettera mandata.
+
+  Le gestioni che si pagano a parte (1.13.0-beta.6, decisione 1611 (4)): le loro righe stanno in un blocco loro, con il nome della gestione in testa e il
+  loro totale, e il riquadro «Per i bonifici» dice una riga per bonifico, con la sua cifra e il suo IBAN (quello della gestione, o quello scelto se la
+  gestione non ha un conto suo). Il totale della lettera resta quello di tutte le righe. Rossi: «€ 200,00 sull'IBAN IT60… (Intesa Sanpaolo)» e
+  «Lavori facciata 2026: € 250,00 sull'IBAN IT12… (BCC)». Una lettera senza gestioni a parte (`a_parte` vuoto) è quella di prima, riga per riga.
 --}}
 @php
     $firmaLettera = $firma_stampe_absolute_path ?? null;
@@ -48,6 +53,43 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
         $termine = $l['riga_del_termine'] ?? null;
         $luogoData = trim(($l['luogo'] ? $l['luogo'] . ', ' : '') . $l['emessa_il']);
         $ibanTesto = filled($l['iban'] ?? null) ? 'IBAN ' . $l['iban'] . (filled($l['intestatario'] ?? null) ? ', intestato a ' . $l['intestatario'] : '') : null;
+        // Le gestioni a parte: un gruppo di righe per bonifico. Senza, un gruppo solo con tutte le righe, senza testa né totale suo: la tabella di prima.
+        $blocchi = array_values((array) ($l['a_parte'] ?? []));
+        $gruppi = [];
+        if ($blocchi === []) {
+            $gruppi[] = ['righe' => $l['righe'], 'testa' => null, 'totale' => null];
+        } else {
+            $gestioniAParte = array_map(fn ($b) => (int) $b['gestione_id'], $blocchi);
+            $altre = array_values(array_filter($l['righe'], fn ($r) => ! in_array((int) ($r['a_parte'] ?? 0), $gestioniAParte, true)));
+            if ($altre !== []) {
+                $gruppi[] = ['righe' => $altre, 'testa' => null, 'totale' => ['Da versare con un bonifico', (int) ($l['totale_altre'] ?? 0)]];
+            }
+            foreach ($blocchi as $b) {
+                $gruppi[] = ['righe' => array_values(array_filter($l['righe'], fn ($r) => (int) ($r['a_parte'] ?? 0) === (int) $b['gestione_id'])),
+                    'testa' => $b['nome'] . ': si paga a parte, con un bonifico suo', 'totale' => ['Da versare con il bonifico a parte', (int) $b['totale']]];
+            }
+            // Con un gruppo solo (tutte le righe di una gestione a parte) il suo totale è il totale della lettera: non si ripete.
+            if (count($gruppi) === 1) {
+                $gruppi[0]['totale'] = null;
+            }
+            // Una riga per bonifico: le altre righe sull'IBAN scelto, ogni gestione a parte sul suo, o sull'IBAN scelto se non ne ha uno suo.
+            $coordinate = function (?string $iban, ?string $banca, ?string $intestatario): ?string {
+                return filled($iban) ? "sull'IBAN " . $iban . (filled($banca) ? ' (' . $banca . ')' : '') . (filled($intestatario) ? ', intestato a ' . $intestatario : '') : null;
+            };
+            $bonifici = [];
+            if ($altre !== [] && filled($l['iban'] ?? null)) {
+                $bonifici[] = $euro((int) ($l['totale_altre'] ?? 0)) . ' ' . $coordinate($l['iban'], $l['banca'] ?? null, $l['intestatario'] ?? null);
+            }
+            foreach ($blocchi as $b) {
+                $proprio = filled($b['iban'] ?? null);
+                $dove = $proprio ? $coordinate($b['iban'], $b['banca'] ?? null, $b['intestatario'] ?? null)
+                    : $coordinate($l['iban'] ?? null, $l['banca'] ?? null, $l['intestatario'] ?? null);
+                $bonifici[] = $b['nome'] . ': ' . $euro((int) $b['totale']) . ($dove !== null ? ' ' . $dove : '') . ($proprio ? '' : ', con un bonifico a parte');
+            }
+            // Il riquadro c'è se almeno un bonifico ha l'IBAN, come prima senza gestioni a parte.
+            $conIban = filled($l['iban'] ?? null) || collect($blocchi)->contains(fn ($b) => filled($b['iban'] ?? null));
+            $ibanTesto = $conIban ? $bonifici : null;
+        }
     @endphp
 
     @if(!empty($l['etichetta']))
@@ -68,7 +110,10 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
                         @include('pdf._carta.mittente')
                     @endif
                     <div style="font-size: 9pt; color: #333; line-height: 1.4;">
-                        Amministratore del <strong>{{ \App\Services\Gestionale\Lettere\TestiLettere::condominioConNome((string) $condominio->nome) }}</strong>
+                        {{-- Il nome del condominio va sotto «Amministratore del» solo quando non ci sta sulla stessa riga (decisione 1627), invece di spezzarsi a metà. --}}
+                        Amministratore del
+                        @if(\App\Services\PDF\Carta::nomeACapo($carta, \App\Services\Gestionale\Lettere\TestiLettere::condominioConNome((string) $condominio->nome)))<br>@endif
+                        <strong>{{ \App\Services\Gestionale\Lettere\TestiLettere::condominioConNome((string) $condominio->nome) }}</strong>
                         @if($condominioVia !== '')<br>{{ $condominioVia }}@endif
                         @if($condominioCitta !== '')<br>{{ $condominioCitta }}@endif
                         @if(filled($condominio->codice_fiscale ?? null))<br>C.F. {{ $condominio->codice_fiscale }}@endif
@@ -116,7 +161,13 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
             </tr>
         </thead>
         <tbody>
-            @foreach($l['righe'] as $r)
+            @foreach($gruppi as $gruppo)
+            @if($gruppo['testa'] !== null)
+                <tr>
+                    <td colspan="{{ $promemoria ? 4 : 5 }}" style="padding: 6px 4px 3px; font-weight: bold; color: #1e3a5f; border-bottom: 1px solid #c0ccd8;">{{ $gruppo['testa'] }}</td>
+                </tr>
+            @endif
+            @foreach($gruppo['righe'] as $r)
                 @php
                     $nomeRata = ((int) ($r['numero_rata'] ?? 0)) === 0 ? 'Rata 0 (pregresso)' : 'Rata ' . $r['numero_rata'];
                     $nomeRata .= filled($r['piano'] ?? null) ? ' — ' . $r['piano'] : '';
@@ -133,6 +184,14 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
                     @endif
                 </tr>
             @endforeach
+            @if($gruppo['totale'] !== null)
+                <tr>
+                    <td colspan="3" style="padding: 3px 4px; text-align: right;">{{ $gruppo['totale'][0] }}</td>
+                    <td style="padding: 3px 4px; text-align: right; white-space: nowrap;">{{ $euro($gruppo['totale'][1]) }}</td>
+                    @if(!$promemoria)<td></td>@endif
+                </tr>
+            @endif
+            @endforeach
             <tr>
                 <td colspan="3" style="padding: 4px; text-align: right; font-weight: bold;">Totale</td>
                 <td style="padding: 4px; text-align: right; font-weight: bold; white-space: nowrap;">{{ $euro((int) $l['totale']) }}</td>
@@ -146,7 +205,18 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
         <div style="font-size: 9.5pt; margin-bottom: 6px;">Termine per il versamento: <strong>{{ $termine }}</strong>.</div>
     @endif
 
-    @if($ibanTesto !== null)
+    @if(is_array($ibanTesto))
+        <table style="width: 100%; border-collapse: collapse; font-size: 9pt; margin-top: 4px;">
+            <tr>
+                <td style="padding: 6px 8px; border: 1px solid #d1dbe8; background: #f9fafb;">
+                    <span style="font-size: 7pt; font-weight: bold; text-transform: uppercase; color: #888;">{{ count($ibanTesto) === 1 ? 'Per il bonifico' : 'Per i bonifici' }}</span>
+                    @foreach($ibanTesto as $bonifico)
+                        <br>{{ $bonifico }}
+                    @endforeach
+                </td>
+            </tr>
+        </table>
+    @elseif($ibanTesto !== null)
         <table style="width: 100%; border-collapse: collapse; font-size: 9pt; margin-top: 4px;">
             <tr>
                 <td style="padding: 6px 8px; border: 1px solid #d1dbe8; background: #f9fafb;">

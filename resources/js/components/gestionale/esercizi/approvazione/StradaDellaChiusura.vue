@@ -22,6 +22,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { CONTENUTO, CORPO, GRUPPO, PIEDE, PULSANTI, RIEPILOGO, TESTA, TITOLO_GRUPPO, AIUTO, ARANCIO, scelta } from '@/components/assemblee/verbale/finestra';
 import { giornoItaliano } from '@/lib/giorno';
 import { righeDiChiLHaRicevuta } from '@/lib/gestionale/esercizi/invioDellaStampaDelRiporto';
+import { delDaIl } from '@/lib/gestionale/esercizi/nomeDellEsercizio';
 import { MOTIVI_DELL_ANNULLAMENTO, type StradaDellaChiusura } from '@/lib/gestionale/esercizi/stradaDellaChiusura';
 import { PULSANTE_CHIARO } from '@/components/impostazioni/caselle/classi';
 
@@ -89,7 +90,7 @@ const nomeDelRifiuto = computed(() => errori.value.rifiuto ?? errori.value.data_
 <template>
     <section class="rounded-xl border border-border bg-card shadow-2xs" :class="compatta ? 'p-3' : 'p-4'" data-testid="strada-della-chiusura">
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3" data-testid="testa-della-strada">
-            <h2 class="text-[13px] font-semibold text-foreground" data-testid="titolo-della-strada">La chiusura {{ strada.esercizio.il.replace(/^il /, 'del ') }}</h2>
+            <h2 class="text-[13px] font-semibold text-foreground" data-testid="titolo-della-strada">La chiusura {{ delDaIl(strada.esercizio.il) }}</h2>
             <div class="flex flex-wrap items-center gap-2" data-testid="pulsanti-della-strada">
                 <button v-for="s in strada.secondarie" :key="s.chiave" type="button" :class="PULSANTE_CHIARO" :data-azione="s.chiave" @click="apri(s.chiave)">{{ s.etichetta }}</button>
                 <Link v-if="strada.azione.tipo === 'link'" :href="strada.azione.href ?? '#'" prefetch :class="PULSANTE_NERO" data-azione="passo-di-adesso">{{ strada.azione.etichetta }}</Link>
@@ -121,7 +122,7 @@ const nomeDelRifiuto = computed(() => errori.value.rifiuto ?? errori.value.data_
         <DialogContent :class="CONTENUTO" data-testid="finestra-riparto">
             <DialogHeader :class="TESTA">
                 <DialogTitle class="text-base">Registra l'approvazione del riparto</DialogTitle>
-                <DialogDescription class="text-xs">Il giorno in cui l'assemblea ha approvato lo stato di riparto {{ strada.esercizio.il.replace(/^il /, 'del ') }}. Non cambia una cifra.</DialogDescription>
+                <DialogDescription class="text-xs">Il giorno in cui l'assemblea ha approvato lo stato di riparto {{ delDaIl(strada.esercizio.il) }}. Non cambia una cifra.</DialogDescription>
             </DialogHeader>
             <div :class="CORPO">
                 <div :class="GRUPPO">

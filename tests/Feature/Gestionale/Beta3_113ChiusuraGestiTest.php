@@ -235,7 +235,7 @@ it('«Annulla» sgancia la gestione che il clic aveva agganciato, anche con un i
 // --- «Blocca» --------------------------------------------------------------------------------------------------------------------------------
 
 it('il condòmino che prova a segnalare il pagamento di una rata riportata legge dov\'è andata, e non «Già pagata»', function () {
-    $s = chiCaso($this);
+    $s = chiCaso($this, ['visibili' => true]);
     $utente = \App\Models\User::factory()->create(['email_verified_at' => now()]);
     $utente->givePermissionTo(\Spatie\Permission\Models\Permission::findOrCreate(\App\Enums\Permission::VIEW_EVENTS->value));
     $s['persone']['bianchi']->update(['user_id' => $utente->id]);

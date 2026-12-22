@@ -224,9 +224,10 @@ final class StampeDellaChiusura
         $versione = $c->versione_id === null ? null : RendicontoVersione::find($c->versione_id);
         $letta = $versione === null ? null : VersioniDelRendiconto::dellaVersione($versione);
         $vecchio = AperturaDellEsercizio::detto($esercizio, 'del');
-        $anno = AperturaDellEsercizio::anno($esercizio);
+        // «origine 2025/2026»: l'anno senza articolo; le frasi usano `del_vecchio` e `nel_nuovo`.
+        $anno = AggancioDellaGestione::anni($esercizio);
         $nelNuovo = $nuovo === null ? 'nel nuovo esercizio' : AperturaDellEsercizio::detto($nuovo, 'nel');
-        $annoNuovo = $nuovo === null ? 'il nuovo esercizio' : AperturaDellEsercizio::anno($nuovo);
+        $annoNuovo = $nuovo === null ? 'il nuovo esercizio' : AggancioDellaGestione::anni($nuovo);
         $giorno = fn (?string $d) => $d === null || $d === '' ? '' : \Carbon\CarbonImmutable::parse(substr($d, 0, 10))->format('d/m/Y');
         $approvata = $c->approvata_il?->copy()->setTimezone(config('app.user_timezone', 'Europe/Rome'));
         $persone = (array) ($c->righe['persone'] ?? []);
@@ -234,7 +235,7 @@ final class StampeDellaChiusura
 
         $delibera = $letta === null ? null : self::dellaDelibera($letta, $alClic);
         $totale = (int) array_sum(array_column($persone, 'totale'));
-        $quante = count(array_unique(array_column($persone, 'anagrafica_id')));
+        $quante = RiportoDellaChiusura::quantePersone($persone);
         $ruoli = StampaDelRiporto::ruoli(array_values(array_unique(array_map('intval', array_column($persone, 'anagrafica_id')))),
             array_values(array_unique(array_map('intval', array_column($persone, 'immobile_id')))));
         usort($persone, fn (array $a, array $b) => [(int) $a['immobile_id'], mb_strtolower((string) $a['nome']), (int) $a['gestione_id']] <=> [(int) $b['immobile_id'], mb_strtolower((string) $b['nome']), (int) $b['gestione_id']]);
@@ -252,9 +253,11 @@ final class StampeDellaChiusura
         foreach ($persone as $r) {
             $nomiDelVerbale[(int) $r['anagrafica_id']] ??= (string) $r['nome'];
         }
+        // Chi ha il conguaglio già scritto a mano ha la sua colonna: non è fra chi non ha niente (Coda 1227).
+        $conIlGiaScritto = array_fill_keys(array_map(fn (array $r) => (int) $r['anagrafica_id'], array_filter($persone, fn (array $r) => (int) ($r['gia_scritto'] ?? 0) !== 0)), true);
         $senzaNiente = [];
         foreach ($nomiDelVerbale as $id => $nome) {
-            if (($perPersona[$id] ?? 0) === 0) {
+            if (($perPersona[$id] ?? 0) === 0 && ! isset($conIlGiaScritto[(int) $id])) {
                 $senzaNiente[] = $nome;
             }
         }
@@ -300,10 +303,10 @@ final class StampeDellaChiusura
                 'rinviato' => $rinviato,
                 'passa' => ['totale' => $rinviato ? null : $totale, 'persone' => $quante, 'proposta' => (array) ($alClic['conferma']['proposta'] ?? [])],
                 'scelte' => self::scelte($c, $alClic, $letta, $persone, $nelNuovo, $vecchio, $nuovo === null ? 'il nuovo esercizio' : AperturaDellEsercizio::detto($nuovo, 'il'), $euro),
-                'persone' => $righe, 'senza_niente' => $senzaNiente, 'fuori' => (array) ($c->righe['fuori'] ?? []),
+                'persone' => $righe, 'con_gia_scritto' => $conIlGiaScritto !== [], 'senza_niente' => $senzaNiente, 'fuori' => (array) ($c->righe['fuori'] ?? []),
                 'totali' => [
                     'conguaglio' => (int) array_sum(array_column($persone, 'conguaglio')), 'mai_emesse' => (int) array_sum(array_column($persone, 'mai_emesse')),
-                    'non_pagate' => (int) array_sum(array_column($persone, 'non_pagate')), 'passa' => $totale,
+                    'non_pagate' => (int) array_sum(array_column($persone, 'non_pagate')), 'gia_scritto' => (int) array_sum(array_column($persone, 'gia_scritto')), 'passa' => $totale,
                     'a_debito' => (int) array_sum(array_filter($perPersona, fn (int $x) => $x > 0)), 'n_debito' => count(array_filter($perPersona, fn (int $x) => $x > 0)),
                     'a_credito' => (int) array_sum(array_filter($perPersona, fn (int $x) => $x < 0)), 'n_credito' => count(array_filter($perPersona, fn (int $x) => $x < 0)),
                 ],
@@ -412,7 +415,7 @@ final class StampeDellaChiusura
             $righe[] = ['passo' => 'Accordo di rientro', 'scelta' => str_contains($x['frase'], 'si chiude') ? '«Nel saldo»' : '«Resta»', 'cosa' => $x['chi'] . ': ' . $x['frase']];
         }
         foreach ($saldi as $x) {
-            $righe[] = ['passo' => 'Saldo scritto a mano', 'scelta' => str_contains($x['frase'], 'si toglie') ? '«Solo il riporto»' : '«Tienili tutti e due»', 'cosa' => $x['chi'] . ': ' . $x['frase']];
+            $righe[] = ['passo' => 'Saldo scritto a mano', 'scelta' => str_contains($x['frase'], 'è già questo conguaglio') ? '«È già questo conguaglio»' : (str_contains($x['frase'], 'si toglie') ? '«Solo il riporto»' : '«Tienili tutti e due»'), 'cosa' => $x['chi'] . ': ' . $x['frase']];
         }
         if ($accordi === []) {
             $nonCerano[] = 'accordi di rientro';

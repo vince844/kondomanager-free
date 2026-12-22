@@ -8,6 +8,7 @@ namespace App\Events\Comunicazioni;
 use App\Models\Comunicazione;
 use Illuminate\Foundation\Events\Dispatchable;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Arr;
 
 class NotifyAdminOfCreatedComunicazione
 {
@@ -18,7 +19,8 @@ class NotifyAdminOfCreatedComunicazione
 
     public function __construct(array $validated, Comunicazione $comunicazione)
     {
-        $this->validated = $validated;
+        // I file caricati restano fuori: l'ascoltatore gira in coda, e un file non ci si può mettere (Coda 1252).
+        $this->validated = Arr::except($validated, ['allegati']);
         $this->comunicazione = $comunicazione;
     }
 

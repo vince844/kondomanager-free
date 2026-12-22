@@ -26,6 +26,7 @@ import { euro as euroIntero } from '@/lib/gestionale/fatture/fatturaRettificata'
 import { giornoItaliano } from '@/lib/giorno';
 import RigheDelleRegistrazioni from '@/components/gestionale/esercizi/approvazione/RigheDelleRegistrazioni.vue';
 import { quanteRegistrazioni, registrazioniDopoLAssemblea, tornaA, type Cassetto, type ChiHaRateNonPagate, type Delibera, type VoceDellaPila } from '@/lib/gestionale/esercizi/approvazione';
+import { annoDetto } from '@/lib/gestionale/esercizi/nomeDellEsercizio';
 import { PULSANTE_CHIARO } from '@/components/impostazioni/caselle/classi';
 
 const props = defineProps<{
@@ -72,7 +73,7 @@ const totaleChi = computed(() => props.chi.reduce((somma, p) => somma + p.totale
 const nomeUnita = (p: ChiHaRateNonPagate) => (p.unita.length ? `${p.nome}, ${p.unita.join(' e ')}` : p.nome);
 
 const titolo = computed(() => {
-    if (vista.value === 'chi') return `Chi ha rate non pagate del ${props.anno}`;
+    if (vista.value === 'chi') return `Chi ha rate non pagate ${annoDetto(props.anno, 'del')}`;
     if (vista.value === 'verbale') return props.delibera?.versione.verbale ? `Il verbale ${props.delibera.versione.verbale}` : 'Il verbale';
     if (vista.value === 'registrazioni') return 'Le registrazioni dopo l\'approvazione';
 
@@ -95,7 +96,6 @@ const esito = (e: string) => ESITI_DEL_CONTROLLO[e] ?? { testo: e, classi: GRIGI
 const MESI = ['G', 'F', 'M', 'A', 'M', 'G', 'L', 'A', 'S', 'O', 'N', 'D'];
 /** Un mese del tratteggio giallo: c'era una fattura l'anno prima e quest'anno no. */
 const manca = (anni: Array<{ mesi: number[] }>, i: number, m: number) => i > 0 && (anni[i - 1].mesi[m] ?? 0) > 0 && (anni[i].mesi[m] ?? 0) === 0;
-const ultimaDellElenco = computed(() => (props.cassetto?.tipo === 'fatture_voce' ? props.cassetto.anni[props.cassetto.anni.length - 1]?.anno : ''));
 
 const ESITO_DEL_RIPARTO: Record<string, { testo: string; classi: string }> = {
     si: { testo: 'Approvato', classi: VERDE }, no: { testo: 'Non approvato', classi: AMBRA }, non_detto: { testo: 'Il verbale non lo dice', classi: AMBRA },
@@ -220,7 +220,7 @@ const collegamentoInFondo = computed<{ testo: string; href: string } | null>(() 
                         </div>
                         <p class="text-xs text-muted-foreground">Nero: c'è una fattura. Tratteggio giallo: c'era l'anno prima, quest'anno no.</p>
                         <table class="w-full text-xs tabular-nums" data-testid="fatture-della-voce">
-                            <thead><tr class="text-left text-muted-foreground"><th class="py-1 pr-2 font-medium">Le fatture del {{ ultimaDellElenco }}</th><th class="py-1 pr-2 text-right font-medium">Importo</th><th /></tr></thead>
+                            <thead><tr class="text-left text-muted-foreground"><th class="py-1 pr-2 font-medium">Le fatture {{ annoDetto(anno, 'del') }}</th><th class="py-1 pr-2 text-right font-medium">Importo</th><th /></tr></thead>
                             <tbody>
                                 <tr v-for="f in cassetto.fatture" :key="f.fattura_id" class="border-t border-border" :data-fattura="f.fattura_id">
                                     <td class="py-1.5 pr-2 break-words">{{ giornoItaliano(f.data) }} · Ft. {{ f.numero }}<span class="block text-muted-foreground">{{ f.fornitore }}</span></td>
@@ -229,7 +229,7 @@ const collegamentoInFondo = computed<{ testo: string; href: string } | null>(() 
                                 </tr>
                             </tbody>
                         </table>
-                        <p :class="NOTA">Se una fattura manca davvero, registrala prima di approvare: dopo il {{ ultimaDellElenco }} non si scrive più. Se il fornitore ha cambiato il modo di fatturare, non c'è niente da fare.</p>
+                        <p :class="NOTA">Se una fattura manca davvero, registrala prima di approvare: dopo {{ annoDetto(anno, 'il') }} non si scrive più. Se il fornitore ha cambiato il modo di fatturare, non c'è niente da fare.</p>
                     </template>
 
                     <!-- Una fattura; dal passo «La delibera» anche quando è stata registrata, la registrazione e che cosa puoi fare -->

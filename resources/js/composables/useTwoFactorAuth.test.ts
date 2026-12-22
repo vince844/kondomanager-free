@@ -45,17 +45,20 @@ const chiamate: [string, boolean, (c: Composable) => Promise<void>, Record<strin
         expect(c.qrCodeSvg.value).toBe('<svg />');
         expect(c.secretKey.value).toBe('SEGRETO');
     }],
-    ['confirm', false, (c) => { c.passcode.value = '123456'; return c.confirm(); }, { status: 'ok', recovery_codes: ['nuovo-codice'] }, (c) => {
+    ['confirm', false, (c) => { c.passcode.value = '123456'; return c.confirm(); }, { status: 'ok', recovery_codes: ['nuovo-codice', 'altro-codice'] }, (c) => {
         expect(c.confirmed.value).toBe(true);
-        expect(c.recoveryCodesList.value).toEqual(['nuovo-codice']);
+        expect(c.recoveryCodesList.value).toEqual(['nuovo-codice', 'altro-codice']);
+        expect(c.codiciRimasti.value).toBe(2);
         expect(c.passcode.value).toBe('');
     }],
     ['regenerateRecoveryCodes', true, (c) => c.regenerateRecoveryCodes(), { recovery_codes: ['rigenerato'] }, (c) => {
         expect(c.recoveryCodesList.value).toEqual(['rigenerato']);
+        expect(c.codiciRimasti.value).toBe(1);
     }],
     ['disable', true, (c) => c.disable(), {}, (c) => {
         expect(c.confirmed.value).toBe(false);
         expect(c.recoveryCodesList.value).toEqual([]);
+        expect(c.codiciRimasti.value).toBe(0);
     }],
 ];
 
@@ -68,23 +71,24 @@ describe('useTwoFactorAuth', () => {
 
     test.each(chiamate)('Coda 404 — %s con il 423 apre la finestra della conferma, senza lasciare la pagina e senza cambiarla', async (_nome, iniziaConfermata, chiama) => {
         globalThis.fetch = vi.fn(async () => risposta(423, CONFERMA_RICHIESTA)) as unknown as typeof fetch;
-        const c = useTwoFactorAuth(iniziaConfermata, ['codice']);
+        const c = useTwoFactorAuth(iniziaConfermata, 8);
 
         await chiama(c);
 
         expect(confermaPasswordAperta.value).toBe(true);
         expect(visit).not.toHaveBeenCalled();
         expect(globalThis.fetch).toHaveBeenCalledTimes(1);
-        // Niente è cambiato nella pagina: la 2FA è com'era, i codici sono quelli di prima.
+        // Niente è cambiato nella pagina: la 2FA è com'era, i codici rimasti sono quelli di prima e nessun codice è in pagina.
         expect(c.confirmed.value).toBe(iniziaConfermata);
-        expect(c.recoveryCodesList.value).toEqual(['codice']);
+        expect(c.codiciRimasti.value).toBe(8);
+        expect(c.recoveryCodesList.value).toEqual([]);
     });
 
     test.each(chiamate)('Coda 404 — %s, dopo la conferma, rifà la stessa chiamata con lo stesso corpo', async (_nome, iniziaConfermata, chiama, rispostaGiusta, verifica) => {
         globalThis.fetch = vi.fn()
             .mockResolvedValueOnce(risposta(423, CONFERMA_RICHIESTA))
             .mockResolvedValueOnce(risposta(200, rispostaGiusta)) as unknown as typeof fetch;
-        const c = useTwoFactorAuth(iniziaConfermata, ['codice']);
+        const c = useTwoFactorAuth(iniziaConfermata, 8);
         await chiama(c);
 
         confermaRiuscita();
@@ -99,7 +103,7 @@ describe('useTwoFactorAuth', () => {
 
     test('Coda 404 — con «Annulla» la chiamata non riparte, e il codice a sei cifre resta dov\'era', async () => {
         globalThis.fetch = vi.fn(async () => risposta(423, CONFERMA_RICHIESTA)) as unknown as typeof fetch;
-        const c = useTwoFactorAuth(false, []);
+        const c = useTwoFactorAuth(false, 0);
         c.passcode.value = '123456';
         await c.confirm();
 
@@ -113,7 +117,7 @@ describe('useTwoFactorAuth', () => {
 
     test('Coda 404 — con «Annulla» nella finestra della password la modale dell\'attivazione si chiude, senza QR vuoto', async () => {
         globalThis.fetch = vi.fn(async () => risposta(423, CONFERMA_RICHIESTA)) as unknown as typeof fetch;
-        const c = useTwoFactorAuth(false, []);
+        const c = useTwoFactorAuth(false, 0);
 
         c.showModal.value = true;
         await flushPromises();
@@ -134,7 +138,7 @@ describe('useTwoFactorAuth', () => {
         globalThis.fetch = vi.fn()
             .mockResolvedValueOnce(risposta(423, CONFERMA_RICHIESTA))
             .mockResolvedValueOnce(risposta(200, { qrCode: '<svg />', secret: 'SEGRETO' })) as unknown as typeof fetch;
-        const c = useTwoFactorAuth(false, []);
+        const c = useTwoFactorAuth(false, 0);
         c.showModal.value = true;
         await flushPromises();
 
@@ -150,7 +154,7 @@ describe('useTwoFactorAuth', () => {
         globalThis.fetch = vi.fn()
             .mockResolvedValueOnce(risposta(423, CONFERMA_RICHIESTA))
             .mockResolvedValueOnce(risposta(200, { qrCode: '<svg />', secret: 'SEGRETO' })) as unknown as typeof fetch;
-        const c = useTwoFactorAuth(false, []);
+        const c = useTwoFactorAuth(false, 0);
         c.showModal.value = true;
         await flushPromises();
         annullaConferma();
@@ -167,7 +171,7 @@ describe('useTwoFactorAuth', () => {
 
     test.each(chiamate.slice(1))('Coda 404 — %s con «Annulla» non tocca la modale: il codice e i pulsanti restano com\'erano', async (_nome, iniziaConfermata, chiama) => {
         globalThis.fetch = vi.fn(async () => risposta(423, CONFERMA_RICHIESTA)) as unknown as typeof fetch;
-        const c = useTwoFactorAuth(iniziaConfermata, ['codice']);
+        const c = useTwoFactorAuth(iniziaConfermata, 8);
         c.showModal.value = true;
         c.verifyStep.value = true;
         await flushPromises();
@@ -178,14 +182,15 @@ describe('useTwoFactorAuth', () => {
 
         expect(c.showModal.value).toBe(true);
         expect(c.verifyStep.value).toBe(true);
-        expect(c.recoveryCodesList.value).toEqual(['codice']);
+        expect(c.codiciRimasti.value).toBe(8);
+        expect(c.recoveryCodesList.value).toEqual([]);
     });
 
     test('Coda 404 — alla conferma rifatta un codice nel frattempo scaduto è un errore della pagina, come sempre', async () => {
         globalThis.fetch = vi.fn()
             .mockResolvedValueOnce(risposta(423, CONFERMA_RICHIESTA))
             .mockResolvedValueOnce(risposta(422, { message: 'codice non valido' })) as unknown as typeof fetch;
-        const c = useTwoFactorAuth(false, []);
+        const c = useTwoFactorAuth(false, 0);
         c.passcode.value = '123456';
         await c.confirm();
 
@@ -198,7 +203,7 @@ describe('useTwoFactorAuth', () => {
 
     test('Coda 261 — un codice sbagliato alla conferma resta un errore della pagina, senza aprire la finestra della password', async () => {
         globalThis.fetch = vi.fn(async () => risposta(422, { message: 'codice non valido' })) as unknown as typeof fetch;
-        const c = useTwoFactorAuth(false, []);
+        const c = useTwoFactorAuth(false, 0);
         c.passcode.value = '123456';
 
         await c.confirm();
@@ -206,6 +211,103 @@ describe('useTwoFactorAuth', () => {
         expect(visit).not.toHaveBeenCalled();
         expect(confermaPasswordAperta.value).toBe(false);
         expect(c.error.value).toBe('codice non valido');
+    });
+});
+
+describe('Coda 1184 — i codici di recupero si vedono una volta', () => {
+    beforeEach(() => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+    });
+
+    test('all\'apertura la pagina ha solo il numero dei codici rimasti, nessun codice e niente da «mostrare»', () => {
+        const c = useTwoFactorAuth(true, 8);
+
+        expect(c.codiciRimasti.value).toBe(8);
+        expect(c.recoveryCodesList.value).toEqual([]);
+        expect('showingRecoveryCodes' in c).toBe(false);
+    });
+
+    test('i codici arrivano solo dalla risposta di «Nuovi codici di recupero», e il numero diventa il loro', async () => {
+        globalThis.fetch = vi.fn(async () => risposta(200, { recovery_codes: ['uno', 'due', 'tre'] })) as unknown as typeof fetch;
+        const c = useTwoFactorAuth(true, 1);
+
+        await c.regenerateRecoveryCodes();
+
+        expect(c.recoveryCodesList.value).toEqual(['uno', 'due', 'tre']);
+        expect(c.codiciRimasti.value).toBe(3);
+    });
+});
+
+describe('copia negli appunti, memoria della pagina e stato della richiesta', () => {
+    beforeEach(() => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+    });
+
+    test('senza gli appunti del browser (pagina in http su un indirizzo della rete) la copia non lancia e non dice «copiata»', async () => {
+        Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+        const c = useTwoFactorAuth(true, 8);
+
+        await expect(c.copyToClipboard('ABC')).resolves.toBe(false);
+        expect(c.copied.value).toBe(false);
+    });
+
+    test('se il browser rifiuta la copia, non dice «copiata»; se la accetta sì', async () => {
+        const writeText = vi.fn().mockRejectedValueOnce(new Error('negato')).mockResolvedValueOnce(undefined);
+        Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+        const c = useTwoFactorAuth(true, 8);
+
+        await expect(c.copyToClipboard('ABC')).resolves.toBe(false);
+        expect(c.copied.value).toBe(false);
+        await expect(c.copyToClipboard('ABC')).resolves.toBe(true);
+        expect(c.copied.value).toBe(true);
+        expect(writeText).toHaveBeenLastCalledWith('ABC');
+    });
+
+    test('«dimentica» toglie codici, chiave e QR, chiude la finestra e torna al passo 1', () => {
+        const c = useTwoFactorAuth(true, 8);
+        c.recoveryCodesList.value = ['uno', 'due'];
+        c.secretKey.value = 'SEGRETO';
+        c.qrCodeSvg.value = 'QR';
+        c.showModal.value = true;
+        c.verifyStep.value = true;
+        c.passcode.value = '123';
+
+        c.dimentica();
+
+        expect(c.recoveryCodesList.value).toEqual([]);
+        expect(c.secretKey.value).toBe('');
+        expect(c.qrCodeSvg.value).toBe('');
+        expect(c.showModal.value).toBe(false);
+        expect(c.verifyStep.value).toBe(false);
+        expect(c.passcode.value).toBe('');
+    });
+
+    test('«Nuovi codici di recupero»: in corso finché la richiesta non risponde; se fallisce (non per la password) lo segna, e il clic dopo lo toglie', async () => {
+        let rispondi!: (r: unknown) => void;
+        globalThis.fetch = vi.fn(() => new Promise((fine) => { rispondi = fine; })) as unknown as typeof fetch;
+        const c = useTwoFactorAuth(true, 8);
+
+        const chiamata = c.regenerateRecoveryCodes();
+        expect(c.rigenerazioneInCorso.value).toBe(true);
+        rispondi(risposta(500));
+        await chiamata;
+        expect(c.rigenerazioneInCorso.value).toBe(false);
+        expect(c.rigenerazioneFallita.value).toBe(true);
+        expect(c.codiciRimasti.value).toBe(8);
+
+        globalThis.fetch = vi.fn(async () => risposta(200, { recovery_codes: ['nuovo'] })) as unknown as typeof fetch;
+        await c.regenerateRecoveryCodes();
+        expect(c.rigenerazioneFallita.value).toBe(false);
+    });
+
+    test('con la password scaduta (423) non è un fallimento: si apre la finestra della password', async () => {
+        globalThis.fetch = vi.fn(async () => risposta(423, CONFERMA_RICHIESTA)) as unknown as typeof fetch;
+        const c = useTwoFactorAuth(true, 8);
+
+        await c.regenerateRecoveryCodes();
+
+        expect(c.rigenerazioneFallita.value).toBe(false);
+        expect(confermaPasswordAperta.value).toBe(true);
     });
 });
 
@@ -220,7 +322,7 @@ describe('Coda 412 (g) — il doppio clic non manda due volte', () => {
     ])('%s: due volte di fila, una richiesta sola; finita la prima, si può rifare', async (_nome, chiama) => {
         let rispondi!: () => void;
         globalThis.fetch = vi.fn(() => new Promise((fine) => { rispondi = () => fine(risposta(200, { recovery_codes: ['nuovo'] })); })) as unknown as typeof fetch;
-        const c = useTwoFactorAuth(true, ['codice']);
+        const c = useTwoFactorAuth(true, 8);
 
         const prima = chiama(c);
         const seconda = chiama(c);

@@ -87,7 +87,7 @@ it('il bonifico è «segnalato il» giorno di Roma in cui il condòmino l\'ha se
     $s = lcdScenario(['A' => ['ugo', 1000]], 12, 'prima_rata');
     \App\Events\Gestionale\PianoRateStatusUpdated::dispatch($s['c'], $s['e'], $s['piano'], $this->admin, \App\Enums\StatoPianoRate::BOZZA,
         \App\Enums\StatoPianoRate::APPROVATO);
-    lcdEmetti($this, $s, [1, 2, 3], '2026-01-02');
+    lcdEmetti($this, $s, [1, 2, 3], '2026-01-02', visibili: true);
     $condomino = User::factory()->create(['email_verified_at' => now()]);
     $condomino->assignRole(Role::UTENTE->value);
     $s['persone']['ugo']->update(['user_id' => $condomino->id]);

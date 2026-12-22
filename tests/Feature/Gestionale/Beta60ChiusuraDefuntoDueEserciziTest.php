@@ -187,8 +187,8 @@ it('Coda 332 — il piano del 2026 creato quando il 2027 è l\'esercizio aperto:
         ->and($voce['con_un_saldo'])->toBe(['Ugo', 'Anna', 'Bruno'])
         ->and($voce['frase'])->toEndWith('I saldi ci sono già: Ugo, Anna e Bruno hanno un saldo su quella gestione e quell\'unità, e questo piano li assorbe nelle loro quote con questa generazione. Non serve registrare altro.')
         // Il 2027 è l'esercizio aperto: il Wallet li mostra, e la frase non dice altro.
-        ->and($voce['frase'])->not->toContain('non compaiono nel Wallet')
-        ->and($voce['frase'])->not->toContain('registra dal Wallet');
+        ->and($voce['frase'])->not->toContain('non compaiono in «Saldi iniziali»')
+        ->and($voce['frase'])->not->toContain('registra in «Saldi iniziali»');
 });
 
 it('Coda 332 — la parte nel 2027 con tutti e due gli esercizi aperti: il Wallet mostra un solo esercizio aperto, il più recente (il 2027), e la frase non dice che quei saldi mancano', function () {
@@ -199,7 +199,7 @@ it('Coda 332 — la parte nel 2027 con tutti e due gli esercizi aperti: il Walle
 
     $voce = Beta51Scenario::voceDelDefunto($s->cancello($piano));
     expect($voce['frase'])->toEndWith('I saldi ci sono già: Ugo, Anna e Bruno hanno un saldo su quella gestione e quell\'unità, e questo piano li assorbe nelle loro quote con questa generazione. Non serve registrare altro.')
-        ->and($voce['frase'])->not->toContain('non compaiono nel Wallet')
+        ->and($voce['frase'])->not->toContain('non compaiono in «Saldi iniziali»')
         ->and($voce['frase'])->not->toContain('mostra solo l\'esercizio aperto');
 });
 
@@ -231,7 +231,7 @@ it('Coda 332 — la parte registrata nel 2026 quando era l\'esercizio aperto, po
 
     $voce = Beta51Scenario::voceDelDefunto($s->cancello($piano));
     expect($voce['frase'])->toContain('I saldi ci sono già: Ugo, Anna e Bruno hanno un saldo su quella gestione e quell\'unità, e questo piano li assorbe nelle loro quote con questa generazione. Non serve registrare altro.')
-        ->and($voce['frase'])->toEndWith(' I saldi dell\'esercizio «Esercizio 2026» non compaiono nel Wallet, che mostra l\'esercizio in corso e, a scelta, i terminati: il piano li assorbe lo stesso, perché prende i saldi della gestione di ogni esercizio.');
+        ->and($voce['frase'])->toEndWith(' I saldi dell\'esercizio «Esercizio 2026» non compaiono in «Saldi iniziali», che mostra l\'esercizio in corso e, a scelta, i terminati: il piano li assorbe lo stesso, perché prende i saldi della gestione di ogni esercizio.');
 });
 
 it('Coda 332 — le righe legate alla successione scritte nel 2026, poi chiuso: il cancello le legge come prima e dice che il Wallet non le mostra', function () {
@@ -248,7 +248,7 @@ it('Coda 332 — le righe legate alla successione scritte nel 2026, poi chiuso: 
 
     $voce = Beta51Scenario::voceDelDefunto($s->cancello($piano));
     expect($voce['frase'])->toContain('I saldi ci sono già: Ugo, Anna e Bruno hanno saldi legati alla successione del 1 maggio 2026 su quella gestione e quell\'unità, e questo piano li assorbe nelle loro quote con questa generazione. Non serve registrare altro.')
-        ->and($voce['frase'])->toEndWith(' I saldi dell\'esercizio «Esercizio 2026» non compaiono nel Wallet, che mostra l\'esercizio in corso e, a scelta, i terminati: il piano li assorbe lo stesso, perché prende i saldi della gestione di ogni esercizio.');
+        ->and($voce['frase'])->toEndWith(' I saldi dell\'esercizio «Esercizio 2026» non compaiono in «Saldi iniziali», che mostra l\'esercizio in corso e, a scelta, i terminati: il piano li assorbe lo stesso, perché prende i saldi della gestione di ogni esercizio.');
 });
 
 it('Coda 332 — la parte divisa fra due esercizi che non sono quello aperto: la frase li nomina tutti e due, e non nomina quello aperto', function () {
@@ -264,7 +264,7 @@ it('Coda 332 — la parte divisa fra due esercizi che non sono quello aperto: la
 
     $voce = Beta51Scenario::voceDelDefunto($s->cancello($piano));
     expect($voce['frase'])->toContain('I saldi ci sono già: Ugo, Anna e Bruno hanno un saldo')
-        ->and($voce['frase'])->toEndWith(' I saldi degli esercizi «Esercizio 2025» e «Esercizio 2026» non compaiono nel Wallet, che mostra l\'esercizio in corso e, a scelta, i terminati: il piano li assorbe lo stesso, perché prende i saldi della gestione di ogni esercizio.');
+        ->and($voce['frase'])->toEndWith(' I saldi degli esercizi «Esercizio 2025» e «Esercizio 2026» non compaiono in «Saldi iniziali», che mostra l\'esercizio in corso e, a scelta, i terminati: il piano li assorbe lo stesso, perché prende i saldi della gestione di ogni esercizio.');
 });
 
 it('Coda 332 — un saldo solo della parte fuori dall\'esercizio aperto: la frase lo dice al singolare', function () {
@@ -278,7 +278,7 @@ it('Coda 332 — un saldo solo della parte fuori dall\'esercizio aperto: la fras
     b60dWallet($this, $s, 'bruno', 15781);
 
     $voce = Beta51Scenario::voceDelDefunto($s->cancello($piano));
-    expect($voce['frase'])->toEndWith('Non serve registrare altro. Il saldo dell\'esercizio «Esercizio 2026» non compare nel Wallet, che mostra l\'esercizio in corso e, a scelta, i terminati: il piano lo assorbe lo stesso, perché prende i saldi della gestione di ogni esercizio.');
+    expect($voce['frase'])->toEndWith('Non serve registrare altro. Il saldo dell\'esercizio «Esercizio 2026» non compare in «Saldi iniziali», che mostra l\'esercizio in corso e, a scelta, i terminati: il piano lo assorbe lo stesso, perché prende i saldi della gestione di ogni esercizio.');
 });
 
 it('Coda 332 — solo Ugo ha la sua riga legata, nel 2026 chiuso: il cancello chiede quelle che mancano, dice che la sua c\'è già e che il Wallet non la mostra', function () {
@@ -294,8 +294,8 @@ it('Coda 332 — solo Ugo ha la sua riga legata, nel 2026 chiuso: il cancello ch
 
     $voce = Beta51Scenario::voceDelDefunto($s->cancello($piano));
     // Chi cerca nel Wallet la riga di Ugo non la trova, e la porta ne accetta una nuova nell'esercizio aperto: la frase lo dice.
-    expect($voce['frase'])->toContain('registra dal Wallet i saldi legati alla successione del 1 maggio 2026 che mancano, sulla stessa gestione: € 236,71 a debito di Anna e € 157,81 a debito di Bruno')
-        ->and($voce['frase'])->toEndWith('Quello di Ugo c\'è già. Il saldo dell\'esercizio «Esercizio 2026» non compare nel Wallet, che mostra l\'esercizio in corso e, a scelta, i terminati: il piano lo assorbe lo stesso, perché prende i saldi della gestione di ogni esercizio.');
+    expect($voce['frase'])->toContain('registra in «Saldi iniziali» i saldi legati alla successione del 1 maggio 2026 che mancano, sulla stessa gestione: € 236,71 a debito di Anna e € 157,81 a debito di Bruno')
+        ->and($voce['frase'])->toEndWith('Quello di Ugo c\'è già. Il saldo dell\'esercizio «Esercizio 2026» non compare in «Saldi iniziali», che mostra l\'esercizio in corso e, a scelta, i terminati: il piano lo assorbe lo stesso, perché prende i saldi della gestione di ogni esercizio.');
 });
 
 it('controprova — il piano che non applica i saldi non assorbe le righe legate del 2026: la frase non dice che le assorbe', function () {
@@ -309,8 +309,8 @@ it('controprova — il piano che non applica i saldi non assorbe le righe legate
 
     $voce = Beta51Scenario::voceDelDefunto($s->cancello($piano));
     expect($voce['piano_applica_saldi'])->toBeFalse()
-        ->and($voce['frase'])->toContain('Questo piano non applica i saldi del Wallet')
-        ->and($voce['frase'])->not->toContain('non compaiono nel Wallet');
+        ->and($voce['frase'])->toContain('Questo piano non applica i saldi:')
+        ->and($voce['frase'])->not->toContain('non compaiono in «Saldi iniziali»');
 });
 
 // --- Nessuna cifra cambia ---------------------------------------------------------------------------------------------------
@@ -334,7 +334,7 @@ it('Coda 332 — nessuna cifra cambia: accettato il cancello, il piano del 2026 
  * La V5 con un riporto non legato di Ugo (€ 100,00 a debito, non la sua parte): il programma non sa se comprende la parte, chiede le righe di Anna e
  * Bruno e, al condizionale, quella di Ugo.
  */
-const B60D_V5_UGO = 'Ugo ha su quella gestione e quell\'unità saldi non legati alla successione, e il programma non sa se comprendono la parte: registra dal Wallet i saldi legati alla successione del 1 maggio 2026 che mancano (€ 236,71 a debito di Anna e € 157,81 a debito di Bruno) e, se quelli non legati non la comprendono, anche € 394,52 a credito di Ugo; il piano li assorbe alla prossima generazione.';
+const B60D_V5_UGO = 'Ugo ha su quella gestione e quell\'unità saldi non legati alla successione, e il programma non sa se comprendono la parte: registra in «Saldi iniziali» i saldi legati alla successione del 1 maggio 2026 che mancano (€ 236,71 a debito di Anna e € 157,81 a debito di Bruno) e, se quelli non legati non la comprendono, anche € 394,52 a credito di Ugo; il piano li assorbe alla prossima generazione.';
 
 it('Coda 332 — un riporto non legato nel 2027 che non è la parte, e che la generazione del piano del 2026 assorbe: il cancello dice che non sa se comprende la parte; il posto del Wallet resta per esercizio', function () {
     [$s, $es] = b60dScenario($this);
@@ -349,7 +349,7 @@ it('Coda 332 — un riporto non legato nel 2027 che non è la parte, e che la ge
     expect($voce['con_un_saldo'])->toBe(['Ugo'])
         ->and($voce['wallet'])->toBeFalse()
         ->and($voce['frase'])->toEndWith(' '.B60D_V5_UGO)
-        ->and($voce['frase'])->not->toContain('non compare nel Wallet');
+        ->and($voce['frase'])->not->toContain('non compare in «Saldi iniziali»');
 });
 
 it('Coda 332 — un riporto non legato importato nel 2025 chiuso: il cancello dice che non sa se comprende la parte, e che il Wallet non lo mostra', function () {
@@ -361,7 +361,7 @@ it('Coda 332 — un riporto non legato importato nel 2025 chiuso: il cancello di
 
     $voce = Beta51Scenario::voceDelDefunto($s->cancello($piano));
     expect($voce['con_un_saldo'])->toBe([])
-        ->and($voce['frase'])->toEndWith(' '.B60D_V5_UGO.' Il saldo dell\'esercizio «Esercizio 2025» non compare nel Wallet, che mostra l\'esercizio in corso e, a scelta, i terminati: il piano lo assorbe lo stesso, perché prende i saldi della gestione di ogni esercizio.');
+        ->and($voce['frase'])->toEndWith(' '.B60D_V5_UGO.' Il saldo dell\'esercizio «Esercizio 2025» non compare in «Saldi iniziali», che mostra l\'esercizio in corso e, a scelta, i terminati: il piano lo assorbe lo stesso, perché prende i saldi della gestione di ogni esercizio.');
 });
 
 it('controprova — il piano che non applica i saldi non assorbe il riporto del 2027; il riporto occupa il posto del Wallet (l\'esercizio aperto, Coda 286): il cancello chiede i saldi legati di Anna e Bruno e, al condizionale, quello di Ugo', function () {
@@ -372,6 +372,6 @@ it('controprova — il piano che non applica i saldi non assorbe il riporto del 
     b60dWallet($this, $s, 'ugo', 10000);
 
     $voce = Beta51Scenario::voceDelDefunto($s->cancello($piano));
-    expect($voce['frase'])->toEndWith('Ugo ha su quella gestione e quell\'unità saldi non legati alla successione, e il programma non sa se comprendono la parte. Questo piano non applica i saldi del Wallet: quelli già registrati non entrano nelle sue quote. Per passare la parte agli eredi registra dal Wallet i saldi legati alla successione del 1 maggio 2026 che mancano (€ 236,71 a debito di Anna e € 157,81 a debito di Bruno) e, se quelli non legati non la comprendono, anche € 394,52 a credito di Ugo; poi crea di nuovo il piano. Senza un piano nuovo la parte si regola fra le parti.')
+    expect($voce['frase'])->toEndWith('Ugo ha su quella gestione e quell\'unità saldi non legati alla successione, e il programma non sa se comprendono la parte. Questo piano non applica i saldi: quelli già registrati non entrano nelle sue quote. Per passare la parte agli eredi registra in «Saldi iniziali» i saldi legati alla successione del 1 maggio 2026 che mancano (€ 236,71 a debito di Anna e € 157,81 a debito di Bruno) e, se quelli non legati non la comprendono, anche € 394,52 a credito di Ugo; poi crea di nuovo il piano. Senza un piano nuovo la parte si regola fra le parti.')
         ->and($voce['con_un_saldo'])->toBe(['Ugo']);
 });

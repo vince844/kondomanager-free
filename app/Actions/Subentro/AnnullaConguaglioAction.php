@@ -45,7 +45,7 @@ final class AnnullaConguaglioAction
             ->orderBy('data_inizio')->orderBy('id')->first();
 
         return $chiuso === null ? null : sprintf('Il conguaglio non si annulla: le sue righe sono nell\'esercizio %s, che non cambia più. Una differenza si '
-            . 'registra dal Wallet dell\'esercizio in corso, con un saldo legato al passaggio.', $chiuso->nomeEStato());
+            . 'registra in «Saldi iniziali», nell\'esercizio in corso, con un saldo legato al passaggio.', $chiuso->nomeEStato());
     }
 
     public function execute(Subentro $subentro, string $nota): int
@@ -127,7 +127,9 @@ final class AnnullaConguaglioAction
 
             // Rilievo X8 della Fase 1-bis: con l'arretrato a nome del defunto la cifra che resta a lui era la sua posizione meno la coppia;
             // tolta la coppia, torna a contare anche quella parte. Dalle righe tolte, non ricostruita.
-            $registro = array_replace($padre->registro ?? [], ['regolato_fuori' => $regolato]);
+            // Coda 1217: accanto, le righe tolte esercizio per esercizio, perché il conguaglio di ogni anno conti la sua parte.
+            $registro = array_replace($padre->registro ?? [], ['regolato_fuori' => $regolato, 'regolato_per_esercizio' => $righe->sortBy('id')
+                ->map(fn (Saldo $r) => Subentro::rigaRegolata((int) $r->gestione_id, (int) $r->immobile_id, $r->esercizio_id, $r->esercizio_origine_id, (int) $r->anagrafica_id, (int) $r->saldo_iniziale))->values()->all()]);
             if (($registro['arretrato']['scelta'] ?? null) === Subentro::ARRETRATO_AL_DEFUNTO) {
                 $registro['arretrato']['resta'] = (int) ($registro['arretrato']['resta'] ?? 0)
                     - (int) $righe->filter(fn (Saldo $r) => (int) $r->anagrafica_id === $uscenteId)->sum('saldo_iniziale');
@@ -166,7 +168,7 @@ final class AnnullaConguaglioAction
             : sprintf('Annulla prima %s%s, poi la successione dallo storico dell\'unità, poi questo conguaglio, e registra di nuovo la successione e %s', $elenco, count($dopo) > 1 ? ' (dall\'ultimo)' : '', $elenco);
 
         // Le righe degli eredi possono essere un credito, e conta la riga del defunto, non tutte e due.
-        return sprintf('Una riga di questo conguaglio è fra le cifre da cui è calcolato l\'arretrato di %s, passato agli eredi con la successione del %s: annullarlo lascerebbe sbagliate le righe degli eredi. %s; se la successione non si può più annullare, il conguaglio resta, e un accordo diverso fra le parti si scrive con un saldo manuale legato al passaggio di questo conguaglio, dal Wallet.',
+        return sprintf('Una riga di questo conguaglio è fra le cifre da cui è calcolato l\'arretrato di %s, passato agli eredi con la successione del %s: annullarlo lascerebbe sbagliate le righe degli eredi. %s; se la successione non si può più annullare, il conguaglio resta, e un accordo diverso fra le parti si scrive in «Saldi iniziali», con un saldo manuale legato al passaggio di questo conguaglio.',
             $successione->uscente?->nome ?? 'questa persona', \Carbon\CarbonImmutable::instance($successione->dataDellAtto())->locale('it')->translatedFormat('j F Y'), $strada);
     }
 
@@ -195,7 +197,7 @@ final class AnnullaConguaglioAction
             $perche = $piano->fraseDelFermo() ?? 'non si riscrive più';
             $inMano = in_array('scrittura', $piano->ragioniDelFermo(), true) ? ': le quote sono in mano ai condòmini' : '';
             if (! $perIlPassaggio) {
-                $frase .= sprintf(' Il piano «%s» %s%s, e la correzione passa da un saldo manuale di segno opposto sulla stessa gestione, legato a quel passaggio dal Wallet: non occupa il posto di un riporto.', $piano->nome, $perche, $inMano);
+                $frase .= sprintf(' Il piano «%s» %s%s, e la correzione passa da un saldo manuale di segno opposto in «Saldi iniziali», sulla stessa gestione e legato a quel passaggio: non occupa il posto di un riporto.', $piano->nome, $perche, $inMano);
                 continue;
             }
             // Decisione 50 (rilievo W6): per l'annullamento del passaggio il saldo manuale non sblocca niente. Due strade, prima la

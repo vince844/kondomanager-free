@@ -53,21 +53,21 @@ function b51dComune(): string
  */
 function b51dV2(string $ugo = '€ 394,52', string $anna = '€ 236,71', string $bruno = '€ 157,81'): string
 {
-    return 'registra dal Wallet i saldi legati alla successione ('
+    return 'registra in «Saldi iniziali» i saldi legati alla successione ('
         . $ugo . ' a credito di Ugo, ' . $anna . ' a debito di Anna e ' . $bruno . ' a debito di Bruno) e crea di nuovo il piano';
 }
 
 /** V2 alla creazione: il piano non esiste ancora (il cancello annulla la richiesta), e i saldi legati si registrano prima di rimandare il modulo. */
 function b51dV2Creazione(string $ugo = '€ 394,52', string $anna = '€ 236,71', string $bruno = '€ 157,81'): string
 {
-    return 'adesso dal Wallet i saldi legati alla successione ('
+    return 'adesso in «Saldi iniziali» i saldi legati alla successione ('
         . $ugo . ' a credito di Ugo, ' . $anna . ' a debito di Anna e ' . $bruno . ' a debito di Bruno) e rimandi il modulo, il piano li assorbe';
 }
 
 /** V1: nessuno ha un saldo e il piano li applica: i saldi dal Wallet legati alla successione. */
 function b51dV1(): string
 {
-    return 'Per passare la parte agli eredi registra dal Wallet i saldi legati alla successione del 1 maggio 2026, sulla stessa gestione: € 394,52 a credito di Ugo, € 236,71 a debito di Anna e € 157,81 a debito di Bruno; il piano li assorbe alla prossima generazione.';
+    return 'Per passare la parte agli eredi registra in «Saldi iniziali» i saldi legati alla successione del 1 maggio 2026, sulla stessa gestione: € 394,52 a credito di Ugo, € 236,71 a debito di Anna e € 157,81 a debito di Bruno; il piano li assorbe alla prossima generazione.';
 }
 
 /**
@@ -92,7 +92,7 @@ function b51dV4(string $chi): string
 /** La ragione che si aggiunge a V3 quando il piano non applica i saldi: i saldi già nel Wallet non entrano nelle sue quote. */
 function b51dNonApplica(): string
 {
-    return 'Questo piano non applica i saldi del Wallet: quelli già registrati non entrano nelle sue quote.';
+    return 'Questo piano non applica i saldi: quelli già registrati non entrano nelle sue quote.';
 }
 
 // --- Gli scenari ------------------------------------------------------------------------------------------------------------
@@ -256,6 +256,24 @@ it('O-62-2, creazione — dalla rotta di creazione con «genera subito» il canc
         ->and(PianoRate::where('nome', 'Preventivo 2026')->count())->toBe(0);
 });
 
+// 1.13.0-beta.6, Coda 1177: la frase intera della V2 alla creazione. Alla creazione il piano applica i saldi se nella gestione ce ne sono di liberi
+// (`PianoRateController::store`, `SaldoEsercizioService::calcolaSaldoApplicabile`): non è una scelta dell'amministratore, e la frase dice lo stato dei
+// saldi, non una pagina che decide. Il caso: nessun saldo nella gestione, la successione di Ugo con l'arretrato ad Anna e Bruno.
+it('V2 alla creazione, la frase intera: nella gestione non ci sono saldi liberi, il piano non li applica e non è ancora stato creato', function () {
+    $s = b51dOrdinaria($this, conPiano: false);
+    $r = $this->actingAs($s->admin)->post(route('admin.gestionale.esercizi.piani-rate.store', [$s->c, $s->e]), [
+        'tipo' => 'ordinario', 'gestione_id' => $s->gestioni['Ordinaria 2026']['g']->id, 'nome' => 'Preventivo 2026', 'metodo_distribuzione' => 'prima_rata',
+        'numero_rate' => 12, 'giorno_scadenza' => 5, 'data_prima_scadenza' => '2026-01-05', 'genera_subito' => true,
+    ]);
+
+    $voce = Beta51Scenario::voceDelDefunto($r->getSession()->get('destinatari_warning') ?? []);
+    expect($voce['piano_applica_saldi'])->toBeFalse()
+        ->and($voce['frase'])->toContain(' Nella gestione adesso non ci sono saldi liberi, e il piano non li applica; non è ancora stato creato: se registri adesso '
+            . 'in «Saldi iniziali» i saldi legati alla successione (€ 394,52 a credito di Ugo, € 236,71 a debito di Anna e € 157,81 a debito di Bruno) e rimandi '
+            . 'il modulo, il piano li assorbe; altrimenti la parte si regola fra le parti.')
+        ->and($voce['frase'])->not->toContain('Con la pagina');
+});
+
 it('O-62-2, togli una voce — la rotta che toglie una voce dal piano generato porta la voce del defunto, con la cifra del piano senza quella voce', function () {
     $s = b51dOrdinaria($this, conPiano: false);
     // Una seconda voce da € 240,00 e un piano che nomina le sue voci (si può togliere): generato prima del decesso non si può,
@@ -316,7 +334,7 @@ it('O-62-5 (a) — nessun saldo di Ugo, Anna o Bruno e il piano applica i saldi:
         ->and($voce['cifra'])->toBe(39452)
         ->and($voce['frase'])->toContain(b51dV1())
         // V1 non dice «non applica»: il piano il saldo lo assorbe.
-        ->and($voce['frase'])->not->toContain('non applica i saldi del Wallet');
+        ->and($voce['frase'])->not->toContain('non applica i saldi:');
 });
 
 it('O-62-5 (b) — Ugo ha già un saldo manuale sulla stessa gestione, unità ed esercizio: la parte si regola fra le parti (V3), e il pregresso non cambia la cifra', function () {
@@ -328,7 +346,7 @@ it('O-62-5 (b) — Ugo ha già un saldo manuale sulla stessa gestione, unità ed
     // La cifra è la quota pura del motore, prima dei saldi: il pregresso di Ugo lo assorbe già l'arretrato (rischio dichiarato).
     expect($voce['wallet'])->toBeFalse()->and($voce['con_un_saldo'])->toBe(['Ugo'])->and($voce['cifra'])->toBe(39452)
         ->and($voce['frase'])->toContain(b51dV3('Ugo ha già un saldo'))
-        ->and($voce['frase'])->not->toContain('registra un saldo manuale dal Wallet');
+        ->and($voce['frase'])->not->toContain('registra un saldo manuale in «Saldi iniziali»');
 });
 
 it('O-62-5 (c) — solo Anna, un\'erede, ha già un saldo: stessa strada fra le parti, e la frase nomina lei', function () {
@@ -526,7 +544,7 @@ it('O-62-15 — due successioni non annullate dello stesso defunto sulla stessa 
             . 'la competenza è anteriore al decesso e le rate nascono ora, fuori dall\'arretrato. '
             . 'La cifra è divisa per ruolo, come nel riparto del piano: € 197,26 per la proprietà e € 197,26 per la nuda proprietà. '
             . 'Ne rispondono gli eredi, ciascuno per la sua quota (art. 754 c.c.): Anna € 118,36, Bruno € 78,90 e Carla € 197,26. '
-            . 'Per passare la parte agli eredi registra dal Wallet i saldi legati')
+            . 'Per passare la parte agli eredi registra in «Saldi iniziali» i saldi legati')
         // Dalla 1.11.0-beta.53 la strada sono i saldi dal Wallet legati alla successione, con le righe di ognuno.
         ->and($voci[0]['frase'])->toContain('sulla stessa gestione: € 394,52 a credito di Ugo, € 118,36 a debito di Anna, € 78,90 a debito di Bruno e € 197,26 a debito di Carla; il piano li assorbe alla prossima generazione.');
 })->with(['la proprietà e poi la nuda' => [false], 'la nuda e poi la proprietà' => [true]]);
@@ -569,7 +587,7 @@ it('O-62-15, la divisione da decidere — se un pezzo della cifra non si attribu
         ->and($voce['frase'])->toBe('Le successioni di Ugo (decesso del 1 maggio 2026) hanno passato l\'arretrato agli eredi, ma questo piano calcola ancora per Ugo € 394,52 su Interno A: '
             . 'la competenza è anteriore al decesso e le rate nascono ora, fuori dall\'arretrato. '
             . 'Ugo ha su quest\'unità più di una successione (la proprietà, con gli eredi Anna e Bruno; la nuda proprietà, con l\'erede Carla) e il programma non sa quale parte della cifra spetti a ciascuna: '
-            . 'la divisione fra gli eredi la decide l\'amministratore, e il programma non ne propone le parti né le righe del Wallet.');
+            . 'la divisione fra gli eredi la decide l\'amministratore, e il programma non ne propone le parti né i saldi da scrivere in «Saldi iniziali».');
 })->with([
     'una riga senza la riga di titolarità' => [[['tipo' => 'riparto', 'anagrafica_immobile_id' => 1, 'ruolo_risolto' => 'proprietario', 'importo' => 19726], ['tipo' => 'ad_personam', 'anagrafica_immobile_id' => null, 'ruolo_risolto' => null, 'importo' => 19726]]],
     'nessun dettaglio del riparto' => [null],
@@ -600,7 +618,7 @@ it('O-62-12 — straordinaria dell\'O15: i tre saldi registrati DOPO la generazi
         ->and($voce['wallet'])->toBeFalse()->and($voce['con_un_saldo'])->toBe(['Ugo', 'Anna', 'Bruno'])
         ->and($voce['frase'])->toContain(b51dV3('Ugo, Anna e Bruno hanno già un saldo'))->toContain(b51dNonApplica())
         ->and($voce['frase'])->not->toContain('il piano lo assorbe alla prossima generazione')
-        ->and($voce['frase'])->not->toContain('registra un saldo manuale dal Wallet');
+        ->and($voce['frase'])->not->toContain('registra un saldo manuale in «Saldi iniziali»');
     $s->ricalcola('Lavori 2026');
     expect($s->somme('Lavori 2026', ['ugo', 'anna', 'bruno']))->toBe(['ugo' => 100000, 'anna' => 0, 'bruno' => 0])
         ->and(Saldo::where('gestione_id', $s->gestioni['Straordinaria']['g']->id)->pluck('is_applicato')->map(fn ($x) => (bool) $x)->all())->toBe([false, false, false]);
@@ -697,7 +715,7 @@ it('86.4 — dopo i tre saldi manuali assorbiti dal piano il cancello ritorna a 
         ->and($voce['frase'])->toContain(b51dComune())->toContain(b51dV4('Ugo, Anna e Bruno'))
         ->and($voce['frase'])->not->toContain('intesta')
         ->and($voce['frase'])->not->toContain('si regola fra le parti')
-        ->and($voce['frase'])->not->toContain('registra un saldo manuale dal Wallet')
+        ->and($voce['frase'])->not->toContain('registra un saldo manuale in «Saldi iniziali»')
         ->and($voce['frase'])->not->toContain('il piano lo assorbe alla prossima generazione')
         ->and($voce['frase'])->not->toContain('non applica i saldi');
 
@@ -741,7 +759,7 @@ it('86.4 — i tre saldi sono nel Wallet ma registrati dopo la generazione, libe
     expect($voce['con_un_saldo'])->toBe(['Ugo', 'Anna', 'Bruno'])
         ->and($voce['frase'])->toContain(b51dV4('Ugo, Anna e Bruno'))
         ->and($voce['frase'])->not->toContain('si regola fra le parti')
-        ->and($voce['frase'])->not->toContain('registra un saldo manuale dal Wallet');
+        ->and($voce['frase'])->not->toContain('registra un saldo manuale in «Saldi iniziali»');
 
     // E dice il vero: accettato il cancello, il ricalcolo li porta nelle quote. Conto a mano: 39452 − 39452 = 0; 48329 + 23671 = 72000; 32219 + 15781 = 48000.
     $s->ricalcola('Preventivo 2026')->assertSessionHasNoErrors();

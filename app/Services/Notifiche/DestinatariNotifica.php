@@ -70,6 +70,13 @@ class DestinatariNotifica
                 return collect();
             }
 
+            // Coda 1204: il documento di un soggetto (un'unità, una persona, un fornitore) non sta nell'archivio del
+            // portale, che lo lascia fuori dall'elenco. «Nuovo documento in archivio» sarebbe falso, e porterebbe il nome
+            // e la descrizione di una carta dell'unità a tutto il palazzo: il condominio è collegato, i destinatari no.
+            if ($modello->documentable_type !== null) {
+                return collect();
+            }
+
             $esplicite = $modello->anagrafiche()->get()->pluck('id');
 
             if ($esplicite->isNotEmpty()) {

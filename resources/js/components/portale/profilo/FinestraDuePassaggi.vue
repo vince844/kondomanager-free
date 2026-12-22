@@ -4,7 +4,7 @@ Copyright (C) Vincenzo Vecchio — KondoManager, https://github.com/vince844/kon
 Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 -->
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { ArrowLeft, ArrowRight, Check, X } from 'lucide-vue-next';
 import { trans } from 'laravel-vue-i18n';
 import CifreDelCodice from '@/components/accesso/CifreDelCodice.vue';
@@ -164,6 +164,35 @@ watch(
     },
     { immediate: true },
 );
+
+// La Coda 1196: lasciando la pagina e tornandoci dalla memoria del browser i codici di recupero, la chiave e il QR non ricompaiono (come nella pagina
+// «Sicurezza 2FA» dello studio): si svuota tutto, si scarta la richiesta ancora in corso e la finestra si chiude. Contano solo la pagina che entra nella
+// memoria del browser (`pagehide` con `persisted`) e quella che ne torna (`pageshow` con `persisted`): una pagina nuova non cancella niente, e al telefono
+// chi copia la chiave e passa all'app dell'autenticatore ritrova la finestra com'era (sul telefono `pagehide` può arrivare anche senza che la pagina entri
+// nella memoria). Una pagina che si scarica davvero non torna: il server la manda con `no-store`.
+function dimentica(): void {
+    generazione++;
+    svuotaStato();
+    if (props.open) {
+        emit('update:open', false);
+    }
+}
+
+function allaPaginaInMemoria(evento: Event): void {
+    if ((evento as PageTransitionEvent).persisted) {
+        dimentica();
+    }
+}
+
+onMounted(() => {
+    window.addEventListener('pagehide', allaPaginaInMemoria);
+    window.addEventListener('pageshow', allaPaginaInMemoria);
+});
+
+onBeforeUnmount(() => {
+    window.removeEventListener('pagehide', allaPaginaInMemoria);
+    window.removeEventListener('pageshow', allaPaginaInMemoria);
+});
 
 const titoloFinestra = computed(() => {
     if (modoEffettivo.value === 'codici') {

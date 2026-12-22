@@ -176,10 +176,10 @@ describe('PassaggioProprietaGuide — la seconda vendita dell\'erede e le righe 
         inOrdine(testo, [
             'Se chi rivende è l\'unico erede di chi gli aveva venduto, e nella catena della sua riga non c\'è la fermata di un altro passaggio (l\'estinzione di un usufrutto che aveva fatto tornare pieno '
                 + 'chi gli aveva venduto, una quota che questi aveva comprato da un\'altra persona):',
-            'la seconda vendita è la sua, con il Wallet, come la fermata dell\'erede che non ha comprato niente, e lo storico della prima non dice quanto è passato;',
-            'se c\'è, resta a carico anche di chi aveva lasciato quella fermata, senza il Wallet.',
+            'la seconda vendita è la sua, con la strada di «Saldi iniziali», come la fermata dell\'erede che non ha comprato niente, e lo storico della prima non dice quanto è passato;',
+            'se c\'è, resta a carico anche di chi aveva lasciato quella fermata, senza la strada di «Saldi iniziali».',
         ]);
-        expect(testo).toContain('Se gli eredi sono più d\'uno, resta a carico di tutti loro insieme, o di chi rivende se la fermata della prima vendita è già stata regolata, senza il Wallet.');
+        expect(testo).toContain('Se gli eredi sono più d\'uno, resta a carico di tutti loro insieme, o di chi rivende se la fermata della prima vendita è già stata regolata, senza la strada di «Saldi iniziali».');
     });
 
     test('controprova — non dice più, senza la condizione, che la seconda vendita dell\'unico erede è la sua', () => {
@@ -250,7 +250,7 @@ describe('PassaggioProprietaGuide — il coinquilino che resta e i passaggi dopo
             'Scrive la differenza di ognuno, come la prima fine, quando tutti possono avere una riga in saldi;',
             'quando qualcuno era già uscito (di norma chi è uscito con la fine di prima), o chi riceve i giorni non ha quote del piano, scrive solo la sua coppia, verso chi riceve i suoi giorni, e la '
                 + 'parte che la regola del piano cambierebbe agli altri la dice il pannello, con la persona e la cifra, e chiede la spunta;',
-            'la strada a mano sono i saldi dal Wallet legati al passaggio.',
+            'la strada a mano sono i saldi legati al passaggio, in «Saldi iniziali».',
             'Se una di quelle persone non ha né quote del piano né righe in saldi è un\'informazione, e si regola con il prospetto.',
         ]);
         expect(testo).not.toContain('la fine di un altro conduttore scrive solo la sua coppia, verso chi riceve i suoi giorni');
@@ -302,7 +302,7 @@ describe('PassaggioProprietaGuide — il prospetto con la regola del piano (Coda
         expect(testo).toContain('Dove la locazione è continuata con un coinquilino divide con la regola del piano le voci che un passaggio ha cambiato (le altre restano come nelle rate), per quota e '
             + 'per giorni sull\'intera voce, e accanto a ogni conduttore '
             + 'dice ciò che ne ha nelle sue rate, «con il conguaglio della fine locazione del …» ciò che un passaggio ha scritto in saldi e, con il nome e il passaggio, chi rimborsa chi; '
-            + 'per le fini registrate da una versione più vecchia dice ancora che chi paga i giorni dopo l\'uscita lo decidono le parti, con i saldi del Wallet legati a quella fine.');
+            + 'per le fini registrate da una versione più vecchia dice ancora che chi paga i giorni dopo l\'uscita lo decidono le parti, con i saldi legati a quella fine.');
         expect(testo).not.toContain('Dove la locazione continua con un coinquilino non indica chi paga quei giorni, che lo decidono le parti.');
     });
 
@@ -323,8 +323,8 @@ describe('PassaggioProprietaGuide — la successione di chi aveva ricevuto e chi
         // Caso 4: «a carico di» è chi ha i giorni nella sua riga e va rimborsato; qui la riga è di Ugo e i giorni di Elsa li deve la defunta, «da regolare» come dice il programma.
         expect(testo).not.toContain('restano a carico di chi è morto i suoi giorni fino al decesso');
         expect(testo).toContain('Se chi vende ha anche una sua riga della coppia e la riga che vende ha una quota che una fermata gli aveva lasciato nella riga di un altro (la nuda '
-            + 'comprata e poi tornata piena con l\'estinzione dell\'usufrutto), la parte di chi compra si divide: quella della sua riga è a suo carico, con il Wallet; quella della '
-            + 'quota resta a carico di chi era a carico di quella fermata, o di chi vende se è già stata regolata, senza il Wallet.');
+            + 'comprata e poi tornata piena con l\'estinzione dell\'usufrutto), la parte di chi compra si divide: quella della sua riga è a suo carico, con la strada di «Saldi iniziali»; quella della '
+            + 'quota resta a carico di chi era a carico di quella fermata, o di chi vende se è già stata regolata, senza la strada di «Saldi iniziali».');
     });
 });
 
@@ -403,9 +403,15 @@ describe('PassaggioProprietaGuide — il conduttore entrato dopo un cambio d\'in
         // Senza un'uscita di chi ha le quote nessuno rimborsa: «Un piano emesso in ottobre, che il cambio del 1/7 non aveva preso, con la fine di Sara» (`Beta59ProspettoAccordoTest`, «Coda 413 — dopo
         // il cambio Ines → Sara annullato…» e «…le guardie del secondo piano…»). La forma di prima faceva rimborsare chi entra dopo l'uscita di chi ha le quote anche dove quell'uscita non c'è.
         expect(testoDellaGuida()).not.toContain('come se il cambio non ci fosse, e chi entra dopo l\'uscita di chi ha quelle quote rimborsa');
-        // Il credito di chi ha ceduto i giorni si chiama «a suo credito nel Wallet» e, dove un'entrata supera la spesa, «a suo debito nel Wallet» (la stampa dice le due cose).
-        expect(testoDellaGuida()).toContain('«a suo credito nel Wallet»come sopra, se chi era entrato aveva ceduto quei giorni con un cambio e li aveva ripresi con «Non scriverlo»: la coppia '
-            + 'della sua uscita gli ha scritto a credito i giorni che rimborsa a chi li ha pagati. Se in quei giorni un\'entrata supera la spesa la riga dice «a suo debito nel Wallet».');
+        // Il credito di chi ha ceduto i giorni: nella colonna «Come» solo «a suo credito» o, dove un'entrata supera la spesa, «a suo debito»; da dove viene lo dice la
+        // nota della riga (Coda 1192, decisione 1603 (1); `Beta59ProspettoAccordoTest`, «Coda 413 — chi riprende i giorni…»).
+        expect(testoDellaGuida()).toContain('«a suo credito»come sopra, se chi era entrato aveva ceduto quei giorni con un cambio e li aveva ripresi con «Non scriverlo»: la coppia '
+            + 'della sua uscita gli ha scritto a credito i giorni che rimborsa a chi li ha pagati. La nota della voce dice il conguaglio e la data dell\'uscita. '
+            + 'Se in quei giorni un\'entrata supera la spesa la riga dice «a suo debito».');
+        // Il divieto vale per la riga della colonna «Come»: il piede della stampa dice ancora «a suo credito, con il conguaglio della sua uscita», e va bene così.
+        const rigaCome = testoDellaGuida().split('«a suo credito»come sopra')[1]?.split('«a suo debito».')[0] ?? '';
+        expect(rigaCome).not.toBe('');
+        expect(rigaCome).not.toContain('con il conguaglio della sua uscita');
     });
 });
 

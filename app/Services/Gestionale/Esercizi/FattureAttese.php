@@ -89,7 +89,7 @@ final class FattureAttese
                 continue;
             }
             $righe[] = ['voce_id' => (int) $voceId, 'voce' => (string) $nome, 'prima' => $totalePrima, 'adesso' => $totaleAdesso,
-                'frase' => $nome . ': ' . self::fatture($totalePrima) . ' nel ' . $vuoto['anno_prima'] . ', ' . $totaleAdesso . ' nel ' . $anno,
+                'frase' => $nome . ': ' . self::fatture($totalePrima) . ' ' . AperturaDellEsercizio::detto($prima, 'nel') . ', ' . $totaleAdesso . ' ' . AperturaDellEsercizio::detto($esercizio, 'nel'),
                 'fornitori' => $fornitori, 'href' => $href];
         }
 

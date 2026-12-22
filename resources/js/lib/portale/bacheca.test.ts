@@ -83,6 +83,14 @@ describe('le date e il peso degli allegati', () => {
         expect(pesoDelFile(1153434)).toBe('1,1 MB');
         expect(pesoDelFile(2097152)).toBe('2 MB');
     });
+
+    test('pesoDelFile per eccesso: un file appena sopra il limite di 10 MB non pesa «10 MB»', () => {
+        expect(pesoDelFile(10485761)).toBe('10 MB');
+        expect(pesoDelFile(10485761, true)).toBe('10,1 MB');
+        expect(pesoDelFile(10485760, true)).toBe('10 MB');
+        expect(pesoDelFile(22 * 1024 * 1024, true)).toBe('22 MB');
+        expect(pesoDelFile(512 * 1024 + 1, true)).toBe('513 KB');
+    });
 });
 
 describe('i parametri dei filtri', () => {

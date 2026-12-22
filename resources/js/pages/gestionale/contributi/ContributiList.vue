@@ -15,7 +15,7 @@ import { Input } from '@/components/ui/input';
 import { useCurrencyFormatter } from '@/composables/useCurrencyFormatter';
 import { usePermission } from '@/composables/permissions';
 import type { Building } from '@/types/buildings';
-import { Wallet, Search, ArrowRight, CheckCircle2, Circle, ListFilter, Scale } from 'lucide-vue-next';
+import { AlertTriangle, Wallet, Search, ArrowRight, CheckCircle2, Circle, ListFilter, Scale } from 'lucide-vue-next';
 
 interface Voce {
   id: number;
@@ -27,6 +27,8 @@ interface Voce {
   unita_coperte: number;
   /** Coda 438: per quale esercizio vale il già versato, a parole («Tutti gli esercizi», il nome di un esercizio); nullo senza già versato. */
   vale_per: string | null;
+  /** Coda 1234: una cassa ha più o meno del già versato della voce, per un salvataggio di una versione di prima. */
+  cassa_diversa?: boolean;
 }
 
 const props = defineProps<{
@@ -158,6 +160,10 @@ const guide = [
                       <div v-else class="flex items-center gap-2 text-xs text-slate-400">
                         <Circle class="w-3.5 h-3.5 shrink-0" />
                         Nessun versamento registrato
+                      </div>
+                      <div v-if="v.cassa_diversa" class="mt-1 flex items-center gap-1.5 text-xs text-amber-700 dark:text-amber-300" data-testid="cassa-non-corrisponde">
+                        <AlertTriangle class="w-3.5 h-3.5 shrink-0" />
+                        La cassa non corrisponde: apri la voce
                       </div>
                     </td>
                     <td class="px-6 py-3 text-right">

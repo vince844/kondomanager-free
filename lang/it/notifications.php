@@ -98,9 +98,11 @@ return [
         'subject'   => 'Comunicazione da confermare',
         'greeting'  => 'Salve :name',
         'line_1'    => 'L\'utente :user ha pubblicato una comunicazione nella bacheca del condominio e chiede di confermare di averla letta.',
+        // Chiesta dopo la pubblicazione (Coda 1251).
+        'line_1_gia_in_bacheca' => 'L\'utente :user chiede di confermare di aver letto una comunicazione che è già nella bacheca del condominio.',
         'object'    => 'Oggetto',
         'priority'  => 'Priorità',
-        'line_2'    => 'Apri la comunicazione e premi «Confermo di aver letto».',
+        'line_2'    => 'Apri la comunicazione e premi «Ho letto».',
         'action'    => 'Apri la comunicazione',
     ],
 
@@ -113,6 +115,12 @@ return [
         'line_rifiutato'     => 'Lo studio non ha trovato il bonifico che hai segnalato per «:rata».',
         'motivo'             => 'Motivo',
         'line_di_nuovo'      => 'Quando hai fatto il bonifico, puoi segnalarlo di nuovo dall\'agenda del portale.',
+        // La richiesta «Usa il credito» (rilievo V1 della tappa 5): non è un bonifico.
+        'subject_registrato_credito' => 'Lo studio ha usato il tuo credito',
+        'subject_rifiutato_credito'  => 'Lo studio non ha usato il tuo credito',
+        'line_registrato_credito'    => 'Lo studio ha usato il tuo credito per «:rata».',
+        'line_rifiutato_credito'     => 'Lo studio non ha usato il tuo credito per «:rata».',
+        'line_di_nuovo_credito'      => 'Puoi chiederlo di nuovo da «La mia posizione» del portale.',
         'action'             => 'Apri l\'agenda',
     ],
 
@@ -189,6 +197,7 @@ return [
         'line_1'      => "L'utente :user ha creato una nuova segnalazione guasto per il condominio.",
         'line_2'      => "La segnalazione guasto è in attesa di approvazione perché l'utente che l'ha inviato non ha permessi sufficienti per pubblicarlo.",
         'object'      => 'Oggetto',
+        'where'       => 'Dove',
         'priority'    => 'Priorità',
         'status'      => 'Stato',
         'action'      => 'Visualizza segnalazione',
@@ -200,6 +209,7 @@ return [
         'greeting'    => 'Salve :name',
         'line_1'      => "L'utente :user ha creato una nuova segnalazione guasto.",
         'object'      => 'Oggetto',
+        'where'       => 'Dove',
         'priority'    => 'Priorità',
         'status'      => 'Stato',
         'action'      => 'Visualizza segnalazione',

@@ -3,7 +3,7 @@
 // Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 
 import { describe, expect, test } from 'vitest';
-import { etichettaRuolo, formattaChiaveSegreta, raggruppaNotifiche } from './profilo';
+import { etichettaRuolo, raggruppaNotifiche } from './profilo';
 
 describe('raggruppaNotifiche', () => {
     test('raggruppa i tipi reali per area operativa e omette i gruppi vuoti', () => {
@@ -32,16 +32,6 @@ describe('raggruppaNotifiche', () => {
 
     test('restituisce un elenco vuoto se non ci sono preferenze', () => {
         expect(raggruppaNotifiche([])).toEqual([]);
-    });
-});
-
-describe('formattaChiaveSegreta', () => {
-    test('spezza la chiave in blocchi da quattro caratteri ignorando gli spazi', () => {
-        expect(formattaChiaveSegreta('jbsw y3dp ehpk 3pxp')).toEqual(['JBSW', 'Y3DP', 'EHPK', '3PXP']);
-    });
-
-    test('restituisce un elenco vuoto su stringa vuota', () => {
-        expect(formattaChiaveSegreta('   ')).toEqual([]);
     });
 });
 

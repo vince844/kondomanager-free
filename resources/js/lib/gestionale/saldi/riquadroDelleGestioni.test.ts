@@ -56,7 +56,7 @@ describe('il riquadro che somma le gestioni (Coda 1104)', () => {
     test('solo crediti: niente «da incassare», li scala la prima rata, e il gruppo del cassetto senza cifra', () => {
         const r = riquadroDelleGestioni([libero(1, 0, 0, 1, 1200), libero(2, 0, 0, 2, 3000)], [], euro);
         expect(r.principale).toBe('In 2 gestioni ci sono 3 saldi a credito non ancora in un piano rate: € 42,00.');
-        expect(r.crediti).toBe('Li scala la prima rata.');
+        expect(r.crediti).toBe('In ogni gestione li scala il piano che applica i saldi, quando lo crei o al prossimo «Ricalcola», nelle rate che sceglie per i crediti.');
         expect(r.gruppoIncassabili).toBe('Da rendere incassabili');
     });
 
@@ -77,6 +77,6 @@ describe('il riquadro che somma le gestioni (Coda 1104)', () => {
     test('un saldo a credito solo, al singolare', () => {
         const r = riquadroDelleGestioni([libero(1, 0, 0, 1, 1200)], [{ gestione_id: 2, numero: 1, totale: 500 }], euro);
         expect(r.principale).toBe('In 1 gestione c\'è 1 saldo a credito non ancora in un piano rate: € 12,00.');
-        expect(r.crediti).toBe('Lo scala la prima rata.');
+        expect(r.crediti).toBe('Lo scala il piano della gestione che applica i saldi, quando lo crei o al prossimo «Ricalcola», nelle rate che sceglie per i crediti.');
     });
 });

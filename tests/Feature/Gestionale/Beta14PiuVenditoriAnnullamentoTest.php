@@ -333,6 +333,8 @@ it('(3) lo storico: una voce con due parti, la quota e il conguaglio di ciascuna
             'La quota di una rata passata a Luca Toscani torna a Cecilia Angeli, con le regole di prima.',
             'La quota di una rata passata a Luca Toscani torna a Marta Acciaioli, con le regole di prima.',
             'Le 4 righe del conguaglio si tolgono dai saldi della gestione.',
+            'Luca Toscani resta fra le persone del condominio, senza nessuna unità.',
+            'La copia autentica del titolo, ricevuta il 16 novembre 2026, resta scritta sui passaggi annullati: se li registri di nuovo, indicala anche lì.',
         ]);
 });
 
@@ -464,6 +466,8 @@ it('(7) l\'esito dell\'annullamento dice quanti passaggi ha annullato, quali, ch
             'La quota di una rata passata a Luca Toscani è tornata a Cecilia Angeli, con le regole di prima.',
             'La quota di una rata passata a Luca Toscani è tornata a Marta Acciaioli, con le regole di prima.',
             'Le 4 righe del conguaglio sono state tolte dai saldi della gestione.',
+            'Luca Toscani resta fra le persone del condominio, senza nessuna unità.',
+            'La copia autentica del titolo, ricevuta il 16 novembre 2026, resta scritta sui passaggi annullati: se li registri di nuovo, indicala anche lì.',
         ]);
 
     // Un passaggio da solo, su un'altra unità: uno, e nessun insieme.

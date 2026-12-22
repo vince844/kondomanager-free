@@ -19,7 +19,7 @@ class ControllaImputazioneRequest extends StoreIncassoRateRequest
     public function rules(): array
     {
         $regole = parent::rules();
-        unset($regole['cassa_id'], $regole['descrizione'], $regole['related_task_id'], $regole['quota_parte_in_piu_id'],
+        unset($regole['cassa_id'], $regole['descrizione'], $regole['related_task_id'], $regole['dal_compito_id'], $regole['quota_parte_in_piu_id'],
             $regole['imputazione_scelta'], $regole['imputazione_nota']);
         $regole['credito_prima'] = ['nullable', 'boolean'];
         $regole['data_pagamento'] = ['nullable', 'date', 'before_or_equal:' . \App\Helpers\DateHelper::oggiUtente()];

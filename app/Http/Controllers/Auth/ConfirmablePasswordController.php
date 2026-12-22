@@ -51,7 +51,7 @@ class ConfirmablePasswordController extends Controller
             return response()->json(['confermata' => true]);
         }
 
-        return redirect()->intended(RedirectHelper::userHomeRoute());
+        return RedirectHelper::versoLaPaginaChiesta(RedirectHelper::userHomeRoute());
     }
 
     /**

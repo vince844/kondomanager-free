@@ -47,12 +47,13 @@ const SCHEDE = computed<Array<{ chiave: 'stati' | 'fine' | 'dopo'; nome: string;
                     [{ badge: 'Terminato', classi: GRIGIO }, ' riceve ancora ciò che è datato nel suo periodo, fino alla chiusura dell\'esercizio.'],
                     [{ badge: 'Approvato', classi: GRIGIO }, ' ', { badge: 'Bloccato', classi: GRIGIO }, ' in sola lettura: una correzione va nell\'in corso, al suo primo giorno.'],
                 ] },
-                // La 1226: come cambia lo stato, letto nel codice (l'apertura termina l'uscente; «Registra l'approvazione» non cambia lo stato).
+                // La 1226 e la Coda 1200: come cambia lo stato, letto nel codice (l'apertura termina l'uscente; «Registra l'approvazione» del rendiconto non cambia lo
+                // stato, lo cambia «Approva il …»; «Blocca» ferma un approvato, `ChiusuraDellEsercizio::blocca`).
                 { titolo: 'Come cambia lo stato', icona: TriangleAlert, frasi: [
                     'Lo stato non si cambia a mano: lo cambiano i passaggi dell\'anno.',
                     [{ badge: 'In corso', classi: VERDE }, ' → ', { badge: 'Terminato', classi: GRIGIO }, ' con «Apri il …», dal giorno dopo la fine dell\'anno: il nuovo diventa in corso.'],
-                    [{ badge: 'Terminato', classi: GRIGIO }, ' → ', { badge: 'Approvato', classi: GRIGIO }, ' con la chiusura dell\'esercizio, dopo l\'approvazione del rendiconto. In questa versione la chiusura non c\'è ancora: «Registra l\'approvazione» del rendiconto non cambia lo stato.'],
-                    [{ badge: 'Bloccato', classi: GRIGIO }, ' lo diventano gli esercizi chiusi con le versioni di prima e finiti da più di 180 giorni.'],
+                    [{ badge: 'Terminato', classi: GRIGIO }, ' → ', { badge: 'Approvato', classi: GRIGIO }, ' con «Approva il …», dopo la delibera dell\'assemblea. «Registra l\'approvazione» del rendiconto da sola non cambia lo stato.'],
+                    [{ badge: 'Approvato', classi: GRIGIO }, ' → ', { badge: 'Bloccato', classi: GRIGIO }, ' con «Blocca», quando sono passati i trenta giorni per impugnare. Bloccati sono anche gli esercizi chiusi con le versioni di prima e finiti da più di 180 giorni.'],
                 ] },
             ],
         },

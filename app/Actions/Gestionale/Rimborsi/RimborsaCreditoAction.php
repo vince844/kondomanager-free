@@ -119,9 +119,9 @@ final class RimborsaCreditoAction
             if ($tetto < $rimborsabile && $importoCents > $tetto) {
                 $chi = $quota->anagrafica?->nome ?? 'La persona';
                 $gestione = $piano->gestione?->nome ? sprintf('nella gestione «%s»', $piano->gestione->nome) : 'in questa gestione';
-                // Il conguaglio di un passaggio si cita solo a chi ne ha uno da versare in questa gestione.
-                $dovuto = in_array((int) ($piano->gestione_id ?? 0), $crediti->gestioniConConguaglioDaVersare((int) $condominio->id, (int) $quota->anagrafica_id), true)
-                    ? 'fra rate non pagate e conguaglio di un passaggio' : 'in rate non pagate';
+                // Il conguaglio di un passaggio e un saldo non ancora in un piano rate si citano solo a chi ne ha uno da versare in questa gestione.
+                $oltre = $crediti->dovutoOltreLeRate((int) $condominio->id, (int) $quota->anagrafica_id, [(int) ($piano->gestione_id ?? 0)]);
+                $dovuto = $oltre === [] ? 'in rate non pagate' : 'fra rate non pagate' . (count($oltre) > 1 ? ', ' : ' e ') . implode(' e ', $oltre);
                 throw ValidationException::withMessages(['importo' => $tetto <= 0
                     ? sprintf('Non puoi rimborsare questo credito: %s %s ha da versare almeno altrettanto, %s.', $chi, $gestione, $dovuto)
                     : sprintf('Puoi rimborsare al massimo %s: è il credito di %s %s, tolto quello che ha ancora da versare lì.', MoneyHelper::format($tetto), $chi, $gestione)]);

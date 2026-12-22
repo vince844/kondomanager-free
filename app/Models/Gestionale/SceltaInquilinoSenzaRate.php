@@ -61,6 +61,20 @@ class SceltaInquilinoSenzaRate extends Model
     }
 
     /**
+     * L'importo di «Due importi» come vale per una parte (Code 865 e 1220): ha il segno della parte, quindi su un credito vale anche scritto senza il meno, e in
+     * valore assoluto non va oltre la parte. `null` se non sta fra € 0,00 e la parte. Lo leggono «Conguaglio» e «Approva il …», perché la stessa cifra scritta
+     * nelle due pagine valga lo stesso.
+     *
+     * @param  int  $parte  la parte dell'inquilino, in centesimi: negativa se è un credito
+     */
+    public static function importoNellaParte(int $importo, int $parte): ?int
+    {
+        $importo = $parte < 0 ? 0 - abs($importo) : $importo;
+
+        return $importo < min($parte, 0) || $importo > max($parte, 0) ? null : $importo;
+    }
+
+    /**
      * Le scelte salvate di un esercizio: `[gestione][immobile][anagrafica] => SceltaInquilinoSenzaRate`.
      *
      * @return array<int, array<int, array<int, self>>>

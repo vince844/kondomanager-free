@@ -269,7 +269,7 @@ it('P1: in una richiesta di «Rate scadute» il debito ereditato si legge una vo
     expect($pagina['successioni_lette'])->toBe(1);
 });
 
-it('PR 80 attribuisce agli eredi il debito nella rata 3, anche quando la prima e gia emessa', function () {
+it('PR 80 attribuisce agli eredi il debito nella rata 3, anche quando la prima è già emessa', function () {
     $s = ideCaso($this);
     $successione = ideRegistra($this, $s, ideSuccessione($s));
     $piano = idePianoNuovo($this, $s, rate: 3, pregresso: [

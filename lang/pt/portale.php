@@ -36,8 +36,6 @@ return [
         'da_pagare_adesso' => [
             'titolo'           => 'A pagar agora',
             'descrizione'      => 'As quotas em atraso e a próxima, com o que falta de cada uma.',
-            'scadute'          => '{1} :count em atraso · :importo|[2,*] :count em atraso · :importo',
-            'nessuna_scaduta'  => 'Nenhuma em atraso',
             'scaduta_il'       => '{1} vencida em :giorno, há um dia|[2,*] vencida em :giorno, há :count dias',
             'scaduta_il_solo'  => 'vencida em :giorno',
             'entro_il'         => 'a pagar até :giorno',
@@ -49,12 +47,23 @@ return [
             'in_tutto'         => 'No total',
             'vuoto_titolo'     => 'Nada a pagar agora',
             'vuoto_testo'      => 'Nenhuma quota em atraso nem a vencer.',
-            'mostra_altre' => '{1} Mostrar a outra prestação|[2,*] Mostrar as outras :count prestações',
-            'mostra_meno' => 'Mostrar menos',
+            'vuoto_senza_giorno' => 'Restam :importo sem dia de vencimento: estão mais abaixo, entre as quotas. Quando e como pagar é a administração que lhe diz.',
+            // Il bollettino (1.13.0-beta.6, decisione 1630): «Che cosa paghi» sotto il modulo, divisa per interno, e il cassetto con tutte le rate.
+            'che_cosa_paghi' => 'O que paga',
+            'una_riga_per_rata' => 'Uma linha por prestação',
+            'da_giorni' => '{1} há um dia|[2,*] há :count dias',
+            'vedi_tutte' => '{1} Ver a prestação|[2,*] Ver todas as :count prestações',
+            'ne_mancano' => '{1} falta uma, :importo|[2,*] faltam :count, :importo',
+            'totale_del_gruppo' => 'No total para :unita: :importo',
+            'senza_unita' => 'Sem fração',
+            'cassetto_titolo' => '{1} A prestação a pagar agora|[2,*] As :count prestações a pagar agora',
+            'cassetto_descrizione' => 'De todos os exercícios, por fração.',
+            'iban_se_serve' => 'O IBAN do condomínio, se precisar',
         ],
         'scadenze' => [
             'titolo'      => 'Os vencimentos do ano',
-            'descrizione' => 'Para cada dia, quanto vence no total: todos os exercícios e planos juntos.',
+            'descrizione' => 'Para cada dia, quanto vence: todos os exercícios e planos juntos.',
+            'descrizione_a_parte' => 'Para cada dia, quanto vence. As prestações dos exercícios pagos à parte estão no detalhe do dia, fora do total do prédio.',
             'nessuna'     => 'Nenhum vencimento no ano',
         ],
     ],
@@ -78,6 +87,10 @@ return [
         'credito'                  => 'Crédito',
         'ritardo'                  => '{1} Em atraso há 1 dia|[2,*] Em atraso há :giorni dias',
         'segnala'                  => 'Fiz a transferência',
+        'pagata_col_credito_il'    => 'Paga com crédito em :giorno',
+        'pagata_anche_col_credito' => 'Paga em :giorno, :importo do seu crédito',
+        'credito_gia_tolto' => 'O seu crédito já está descontado do valor a pagar de «A minha situação».',
+        'credito_lo_usa_lo_studio' => 'A administração decide como usá-lo.',
         'dettaglio'                => 'Detalhe',
         'titolo_unita'             => 'As quotas · :unita',
         'titolo_accorpate'         => 'As quotas do edifício',
@@ -98,9 +111,17 @@ return [
         'segnalazione_da_rivedere'=> 'Aviso de pagamento a rever',
         'istruzioni_reinvio'      => 'Se já fez a transferência, confirme os dados antes de voltar a enviar o aviso.',
         'invia_di_nuovo'          => 'Voltar a enviar o aviso',
+        'credito_chiesto_il'      => 'crédito pedido em :giorno, a administração está a verificar',
+        'credito_chiesto'         => 'crédito pedido, a administração está a verificar',
+        'credito_in_verifica'     => 'Pedido do crédito em verificação',
+        'credito_in_verifica_testo' => 'Pediu à administração que use o seu crédito para esta prestação: é ela que a regista. O resultado vê-o aqui, ao abrir de novo este vencimento.',
+        'credito_non_usato'       => 'A administração não usou o seu crédito',
+        'istruzioni_credito'      => 'Pode pedi-lo de novo a partir de «A minha posição».',
         'coperta'                 => 'Coberta pelo seu crédito',
         'coperta_testo'           => 'O seu crédito de :importo cobre-a: a administração compensa-a, não precisa de fazer mais nada.',
         'coperta_testo_gestione'  => 'O seu crédito de :importo no exercício «:gestione» cobre-a: a administração compensa-a, não precisa de fazer mais nada.',
+        // La parte della rata già pagata dal credito degli anni prima (decisione 1537 (2)): «€ 17,00 già scalati dal tuo credito».
+        'dal_credito'             => ':importo já descontados do seu crédito',
         'mostra_altre'             => '{1} Mostrar a outra|[2,*] Mostrar as outras :count',
         'tutte_titolo'             => 'Todas as quotas',
         'tutte_descrizione'        => 'Um plano por linha: abra-o para ver as suas quotas, fração a fração.',
@@ -124,21 +145,99 @@ return [
     'segnalazione' => [
         'in_verifica' => 'Transferência em verificação',
         'rifiutata'   => 'A rever',
+        'credito_in_verifica' => 'Pedido do crédito em verificação',
     ],
     'come_pagare' => [
-        'titolo'         => 'Como pagar',
-        'spiegazione'    => 'Faça a transferência e comunique-a na quota.',
         'intestatario'   => 'Titular',
         'iban'           => 'IBAN',
-        'banca'          => 'Banco',
         'copia'          => 'Copiar IBAN',
         'copiato'        => 'IBAN copiado',
         'non_copiato'    => 'Não foi possível copiar: selecione o IBAN e copie-o manualmente.',
+        'solo_a_parte' => 'As prestações de agora pagam-se na conta do seu exercício, aqui em baixo.',
         'conto_mancante' => 'O administrador ainda não indicou a conta bancária para efetuar o pagamento.',
         'causale'        => 'Descrição',
         'causale_aiuto'  => 'A descrição é uma sugestão: copie-a tal como está.',
     ],
+    'bonifico' => [
+        'descrizione'        => 'As prestações vencidas e as do próximo dia de vencimento, numa só transferência.',
+        'in_verifica'        => 'A sua transferência de :importo de :giorno está em verificação: a administração regista-a.',
+        'in_verifica_badge'  => 'Em verificação',
+        'da_rivedere'        => 'A rever',
+        'poi_entro'          => 'Depois, até :giorno: :rata, :importo.',
+        'poi_entro_piu'      => 'Depois, até :giorno: :count prestações, :importo.',
+        'poi_la_puoi_aggiungere' => '{1} Pode adicioná-la à transferência.|[2,*] Pode adicioná-las à transferência.',
+        'coperta'            => 'Coberta pelo seu crédito',
+        'titolo'             => 'Fiz a transferência',
+        'spiegazione'        => 'Marque as prestações que a sua transferência paga. A administração verifica-a no extrato bancário e regista-a.',
+        'entro'              => 'Até :giorno',
+        'scadute'            => 'Vencidas',
+        'puoi_aggiungere'    => 'Pode adicionar',
+        'hai_versato'        => 'Pagou',
+        'invia'              => 'Enviar o aviso · :importo',
+        'invia_senza_cifra'  => 'Enviar o aviso',
+        'annulla'            => 'Cancelar',
+        'nessuna_scelta'     => 'Marque pelo menos uma prestação.',
+        'a_parte'            => 'À parte',
+        'a_parte_testo'      => 'Esta gestão paga-se à parte, com uma transferência própria.',
+        'cifre_cambiate'     => 'Os valores mudaram entretanto: recarregue a página.',
+        'copia'              => 'Copiar',
+        'entro_il_minuscolo' => 'até :giorno',
+        'importo'            => 'Valor',
+        'dal_credito_da_versare' => ':credito do seu crédito: a pagar :importo',
+        'gia_segnalati_da_versare' => ':segnalato já comunicados: a pagar :importo',
+        'dal_credito_e_segnalati_da_versare' => ':credito do seu crédito, :segnalato já comunicados: a pagar :importo',
+        'credito_dalla_posizione' => 'O seu crédito já está descontado do valor de «A minha situação»: comunique a transferência a partir daí.',
+        'credito_paga' => '{1} Não tem nada a pagar: o seu crédito paga a prestação :rate.|[2,*] Não tem nada a pagar: o seu crédito paga as prestações :rate.',
+        'credito_paga_senza_richiesta' => '{1} O seu crédito paga a prestação :rate: não tem nada a pagar agora.|[2,*] O seu crédito paga as prestações :rate: não tem nada a pagar agora.',
+        'chiedi_il_credito' => 'Pedir à administração que use o crédito',
+        'credito_in_verifica' => '{1} Pediu à administração que use o seu crédito para a prestação :rate: é ela que a regista.|[2,*] Pediu à administração que use o seu crédito para as prestações :rate: é ela que as regista.',
+        'titolo_credito' => 'Usar o seu crédito',
+        'spiegazione_credito' => 'A administração usa o seu crédito e fecha as prestações que marcar.',
+        'segnalazioni_spente' => 'Neste condomínio as transferências não se comunicam pelo portal: a administração regista-as a partir do extrato bancário.',
+        'credito_a_parte' => 'O seu crédito: :importo em «:gestione». A administração decide como usá-lo.',
+        'credito_a_parte_semplice' => 'O seu crédito: :importo. A administração decide como usá-lo.',
+        'importo_copiato' => 'Valor copiado',
+        'causale_copiata' => 'Descrição copiada',
+        'importo_non_copiato' => 'Não foi possível copiar: selecione o valor e copie-o à mão.',
+        'causale_non_copiata' => 'Não foi possível copiar: selecione a descrição e copie-a à mão.',
+        'spiegazione_del_link' => 'Abre-se «A minha situação» com esta prestação já marcada.',
+        // Il bollettino del bonifico (1.13.0-beta.6, decisione 1630): la matrice con la cifra, i dati da copiare nell'ordine della banca, il fondo.
+        'etichetta_da_versare' => 'A transferir',
+        'etichetta_entro' => 'A transferir até :giorno',
+        'matrice_rate' => '{1} :count prestação|[2,*] :count prestações',
+        'matrice_scadute' => '{1} vencida em :giorno|[2,*] vencidas desde :giorno',
+        'matrice_alcune_scadute' => '{1} uma vencida em :giorno|[2,*] :count vencidas desde :giorno',
+        'matrice_fra' => '{0} até hoje|{1} até amanhã|[2,*] daqui a :count dias',
+        'matrice_credito_paga' => '{1} o seu crédito paga a prestação|[2,*] o seu crédito paga as :count prestações',
+        'matrice_segnalate' => 'as prestações já foram comunicadas à administração',
+        'matrice_in_verifica_del' => 'Em verificação, de :giorno',
+        'le_rate' => 'As prestações',
+        'conto_dal_credito' => 'Do seu crédito',
+        'conto_gia_segnalati' => 'Já comunicados',
+        'interni' => '{1} fração :interni|[2,*] frações :interni',
+        'modulo' => 'Transferência',
+        'modulo_palazzo' => 'Transferência · o condomínio',
+        'modulo_gestione' => 'Transferência · :gestione',
+        'niente_bonifico' => 'Nenhuma transferência',
+        'beneficiario' => 'Beneficiário',
+        'conto_presso' => 'Conta em :banca',
+        'beneficiario_copiato' => 'Beneficiário copiado',
+        'beneficiario_non_copiato' => 'Não foi possível copiar: selecione o beneficiário e copie-o à mão.',
+        'dopo_la_registrazione' => 'Quando a administração a regista, as prestações ficam pagas.',
+        'dopo_la_richiesta' => 'Depois do pedido, na página lê «:stato».',
+        'aggiungile' => '{1} Adicione-a|[2,*] Adicione-as',
+        'non_si_segnala' => 'Não se comunica no portal',
+        'fuori_dalla_cifra' => '{1} :rata, :importo, não está no valor a pagar: não se pode comunicar no portal. Para a pagar, pergunte à administração.|[2,*] :count prestações, :importo, não estão no valor a pagar: não se podem comunicar no portal. Para as pagar, pergunte à administração.',
+        'solo_fuori' => '{1} Esta prestação não se pode comunicar no portal: para a pagar, pergunte à administração.|[2,*] Estas prestações não se podem comunicar no portal: para as pagar, pergunte à administração.',
+        // Il credito paga le rate che si segnalano, e ne resta una fuori dalla cifra.
+        'credito_paga_e_fuori' => '{1} O seu crédito paga a prestação :rate.|[2,*] O seu crédito paga as prestações :rate.',
+        // Una gestione a parte già segnalata insieme alle rate del palazzo: il giorno e la cifra li dice il bonifico del palazzo.
+        'gia_segnalate' => '{1} Já comunicou a prestação :rate: a administração regista a transferência.|[2,*] Já comunicou as prestações :rate: a administração regista a transferência.',
+        'credito_copre_a_parte' => '{1} O seu crédito cobre a prestação :rate: a administração compensa-a, não tem de fazer mais nada.|[2,*] O seu crédito cobre as prestações :rate: a administração compensa-as, não tem de fazer mais nada.',
+        'copia_il_campo' => 'Copiar: :campo',
+    ],
     'non_disponibile' => [
+        'titoli' => ['spenta' => 'Situação não ativa', 'senza_piano' => 'Ainda sem quotas'],
         'spenta'      => 'O administrador não ativou a consulta da situação contabilística para este edifício.',
         'senza_piano' => 'Ainda não existem quotas em seu nome para este edifício.',
     ],
@@ -188,6 +287,10 @@ return [
         'ricevuta'    => 'Recibo',
         'nessuno'     => 'A administração ainda não registou pagamentos em seu nome.',
         'nessuno_titolo' => 'Nenhum pagamento ainda',
+        'compensazione'       => 'Compensação',
+        'compensazione_aiuto' => 'A administração pagou estas prestações com o seu crédito: não é um pagamento novo.',
+        'avviso'              => 'Aviso',
+        'dal_credito'         => 'mais :importo do seu crédito',
     ],
     'mesi' => [
         'titolo'      => 'Mês a mês',
@@ -262,12 +365,14 @@ return [
             'quante'       => '{0} nada|{1} :count item|[2,*] :count itens',
             'altre'        => '{1} Mostrar o outro|[2,*] Mostrar os outros :count',
             'niente'       => 'Nada pendente para si',
-            'niente_adesso' => 'Nada a fazer agora',
-            'niente_testo' => 'Aqui aparecem as quotas vencidas e os avisos por confirmar.',
+            'niente_adesso' => 'Não tem ações pendentes',
+            'niente_testo' => 'Aqui aparecem as quotas a pagar e os avisos por confirmar.',
             'niente_testo_spenta' => 'Não há assembleias próximas.',
             'niente_testo_spenta_assemblea' => 'Avisaremos quando for necessário.',
             'nei_palazzi'  => '{2} nos seus dois edifícios|[3,*] nos seus :count edifícios',
             'mostra_meno'  => 'Mostrar menos',
+            'da_versare'   => 'A pagar',
+            'spaccato'     => ':scaduto já vencidos, :resto até :giorno',
         ],
         'azioni' => [
             'come_pagare'      => 'Como pagar',
@@ -381,6 +486,7 @@ return [
             'saldo_parziale' => ":versato pagos · :residuo por pagar",
             'oggi'      => 'hoje, :giorno',
             'pagata_il' => 'paga em :giorno',
+            'pagata_col_credito_il' => 'paga com o seu crédito em :giorno',
             'stati'     => [
                 'pagata'     => 'paga',
                 'parziale'   => 'parcialmente paga',
@@ -398,6 +504,11 @@ return [
             'scaduta_da' => '{1} vencida há um dia|[2,*] vencida há :count dias',
             'versati' => ':importo pagos',
             'da_pagare' => ':importo por pagar',
+            // Il credito degli anni prima già nella rata (decisione 1537 (2)).
+            'coperta' => 'coberta pelo seu crédito',
+            'dal_credito' => ':importo já descontados do seu crédito',
+            'a_parte' => 'paga-se à parte, não está no total do dia',
+            'fuori_dal_totale' => 'não está no total do dia',
             'nota_segno' => 'Na linha o ponto assume a marca da prestação que pede mais atenção, aqui «:rata».',
             'nota_credito' => 'O seu crédito de :importo cobre-as: a administração compensa-as com as próximas prestações.',
             'nota_non_emesse' => 'As prestações ainda não pedidas pagam-se quando a administração as emite.',
@@ -479,7 +590,7 @@ return [
             'descrizione' => 'O que precisa de saber hoje sobre o seu condomínio, numa só página.',
             'da_fare'     => [
                 'titolo' => 'Para fazer por si',
-                'testo'  => 'Apenas o que aguarda uma ação sua, da mais urgente, com o respetivo estado. Exemplo: «Vencida · 15/08».',
+                'testo'  => 'Apenas o que aguarda uma ação sua, a começar pelo mais urgente. A parte escura é a transferência a fazer, com o valor; o resto está em linhas ao lado. «Fiz a transferência» abre a janela com as quotas já marcadas. Exemplo: «A pagar até 31/01 · 200,00 €».',
             ],
             'situazione' => [
                 'titolo' => 'A sua situação',
@@ -502,52 +613,409 @@ return [
                 'testo'  => 'Uma quota que não reconhece ou um documento que não encontra: escreva à administração com «Nova ocorrência».',
             ],
         ],
+        // La guida della pagina a schede (1.13.0-beta.6, decisione 1630): una scheda per argomento, ogni voce a che cosa serve, una riga per caso con
+        // l'esempio di Tobia Cecchino, e quando conta. Gli importi (:totale, :scaduto, …) li scrive la pagina con euro(), da centesimi interi.
         'posizione' => [
-            'titolo'      => 'A minha situação',
-            'descrizione' => 'As suas quotas neste edifício: quanto pagou, quanto falta e como pagar.',
-            'cifre'       => [
-                'titolo' => 'Os quatro valores',
-                'testo'  => 'Quanto falta pagar, o valor em atraso, o crédito e o pago no ano, segundo a administração. Exemplo: «€ 312,00, até 31/12».',
+            'titolo' => 'A minha situação',
+            'descrizione' => 'O que diz cada parte da página e o que pode fazer, um tema por separador.',
+            'esempio' => 'Nos exemplos está Tobia Cecchino, frações 1B e 1C: :totale a pagar, dos quais :scaduto em atraso em 5 prestações.',
+            'schede' => [
+                'etichetta' => 'Temas do guia',
+                'cifre' => 'Os valores',
+                'pagare' => 'Pagar',
+                'credito' => 'O crédito',
+                'a_parte' => 'À parte',
+                'rate' => 'Prestações',
+                'versamenti' => 'Pagamentos',
             ],
-            'rate_anno' => [
-                'titolo' => 'As quotas do ano',
-                'testo'  => 'Uma barra por quota: a verde o que pagou, a laranja o que falta, a cinzento as quotas ainda não solicitadas.',
+            'cifre' => [
+                'schema_versato' => 'a soma dos pagamentos que a administração registou',
+                'resta' => [
+                    'serve' => 'O que a administração já lhe pediu e que não consta como pago, de todas as suas frações e de todos os exercícios do condomínio.',
+                    'casi' => [
+                        'scaduto' => [
+                            'caso' => 'Com prestações em atraso',
+                            'esempio' => ':totale e, por baixo, «dos quais :scaduto em atraso» com os dias de atraso.',
+                        ],
+                        'prossima' => [
+                            'caso' => 'Nada em atraso',
+                            'esempio' => 'Por baixo do valor aparece a próxima prestação, com o dia em que vence.',
+                        ],
+                        'conguaglio' => [
+                            'caso' => 'Um acerto a pagar',
+                            'esempio' => 'Dos :totale de Tobia, :conguaglio são o acerto de uma transferência da fração, por exemplo uma venda. Não tem dia de vencimento e não está em «A pagar agora»: encontra-o em «Todas as quotas», e a administração diz-lhe como pagar. O mesmo vale para «Saldo del 2026», o que resta de um ano já aprovado e que nenhuma quota pede ainda.',
+                        ],
+                        'niente' => [
+                            'caso' => 'Tudo pago',
+                            'esempio' => ':zero e «Nenhuma quota a pagar».',
+                        ],
+                    ],
+                    'conta' => 'O crédito não se subtrai deste valor: tem a sua própria caixa ao lado. Depois de «Fiz a transferência» o valor não muda até a administração registar o pagamento.',
+                ],
+                'credito' => [
+                    'serve' => 'O que pagou a mais, por exemplo uma transferência maior do que a prestação. Por baixo, quanto sobra depois do valor em atraso.',
+                    'casi' => [
+                        'netto' => [
+                            'caso' => 'Cobre o valor em atraso',
+                            'esempio' => 'Com :credito no ordinário: «:netto a seu favor, descontado o valor em atraso».',
+                        ],
+                        'in_parte' => [
+                            'caso' => 'Cobre uma parte',
+                            'esempio' => 'Com :poco no ordinário: «cobre só uma parte dos :scaduto em atraso».',
+                        ],
+                        'da_usare' => [
+                            'caso' => 'Nada em atraso',
+                            'esempio' => '«compensa-se nas próximas quotas»; onde decide a administração, «A administração decide como usá-lo.»',
+                        ],
+                        'niente' => [
+                            'caso' => 'Sem crédito',
+                            'esempio' => ':zero e «nada a compensar».',
+                        ],
+                    ],
+                    'conta' => 'O crédito é de um exercício e só cobre o valor em atraso desse exercício. Com :credito no ordinário, Tobia cobre os :scaduto em atraso, que são todos do ordinário. Com uma prestação em atraso também noutro exercício leria «descontado o valor em atraso de cada exercício».',
+                ],
+                'versato' => [
+                    'serve' => 'A soma dos pagamentos que a administração registou no ano. Por baixo, quantos são e a data do último.',
+                    'casi' => [
+                        'segnalato' => [
+                            'caso' => 'Uma transferência que avisou',
+                            'esempio' => 'Conta aqui quando a administração a regista, não quando carrega em «Fiz a transferência».',
+                        ],
+                        'compensazione' => [
+                            'caso' => 'Prestações pagas com o crédito',
+                            'esempio' => 'Não contam: é o seu crédito, não dinheiro novo.',
+                        ],
+                    ],
+                ],
+                'palazzi' => [
+                    'titolo' => 'Vários condomínios',
+                    'serve' => 'No topo está o menu com o nome do condomínio: escolha aí qual quer ver.',
+                    'casi' => [
+                        'cifre' => [
+                            'caso' => 'Os valores',
+                            'esempio' => 'São do condomínio escolhido: cada condomínio tem as suas contas, e os valores não se somam.',
+                        ],
+                        'credito' => [
+                            'caso' => 'O crédito',
+                            'esempio' => 'Só vale no seu condomínio.',
+                        ],
+                    ],
+                ],
             ],
-            'come_pagare' => [
-                'titolo' => 'Como pagar',
-                'testo'  => 'O IBAN do condomínio, para copiar com um toque, e a descrição sugerida pela administração: copie-a tal como está.',
+            // La causale e le descrizioni dei versamenti le scrive il server in italiano, in ogni lingua: negli esempi restano in italiano.
+            'pagare' => [
+                'esempio_beneficiario' => 'Condominio via roma',
+                'esempio_causale' => 'Tobia Cecchino, int. 1B e 1C, rate situazione a inizio gestione, 1, A1, A2 e A5',
+                'bollettino' => [
+                    'serve' => 'As prestações em atraso e as do próximo dia de vencimento, de todos os exercícios do condomínio, numa só transferência: o valor e os dados a copiar para o seu banco.',
+                    'casi' => [
+                        'cifra' => [
+                            'caso' => 'O valor',
+                            'esempio' => '«A transferir» :scaduto, «5 prestações, vencidas desde 05/01/2026».',
+                        ],
+                        'entro' => [
+                            'caso' => 'Nada em atraso',
+                            'esempio' => 'No topo, «A transferir até» com o dia do próximo vencimento, e daqui a quantos dias.',
+                        ],
+                        'dati' => [
+                            'caso' => 'Os dados',
+                            'esempio' => 'Beneficiário, IBAN, valor e descrição, cada um com o seu «Copiar».',
+                        ],
+                        'causale' => [
+                            'caso' => 'A descrição',
+                            'esempio' => 'É uma proposta da administração, com o seu nome, as frações e as prestações: copie-a tal como está. Está sempre em italiano.',
+                        ],
+                        'vuoto' => [
+                            'caso' => 'Nada a pagar',
+                            'esempio' => '«Nada a pagar agora», e por baixo o IBAN do condomínio, se precisar.',
+                        ],
+                    ],
+                    'conta' => 'Os exercícios que se pagam à parte não estão nesta transferência: têm a sua, no separador «À parte».',
+                ],
+                'righe' => [
+                    'serve' => 'Por baixo do boletim, uma linha por prestação: o nome, o exercício, há quantos dias está vencida e quanto falta.',
+                    'casi' => [
+                        'unita' => [
+                            'caso' => 'Várias frações',
+                            'esempio' => 'As linhas dividem-se por fração, cada uma com o seu total: :interno_c da 1C, :interno_b da 1B.',
+                        ],
+                        'tante' => [
+                            'caso' => 'Mais de 6 prestações',
+                            'esempio' => 'Com 8 prestações vê 6, com «faltam 2» e a sua soma; «Ver todas as 8 prestações» abre-as todas.',
+                        ],
+                        'conto' => [
+                            'caso' => 'No fim',
+                            'esempio' => '«No total», depois o crédito e as transferências em verificação, até «A transferir».',
+                        ],
+                        'poi' => [
+                            'caso' => 'O vencimento seguinte',
+                            'esempio' => 'Por baixo da tabela, «Depois, até» com as prestações do vencimento seguinte: «Adicione-as» abre a janela, onde as marca entre as que pode adicionar.',
+                        ],
+                    ],
+                ],
+                'segnala' => [
+                    'serve' => 'Feita a transferência no seu banco, diga-o à administração a partir daqui: a administração confirma-a no extrato bancário e regista-a.',
+                    'passo_banca' => 'A transferência no seu banco',
+                    'casi' => [
+                        'finestra' => [
+                            'caso' => 'A janela',
+                            'esempio' => 'Três grupos: «Vencidas», as prestações do próximo dia de vencimento e «Pode adicionar». As do valor já estão marcadas.',
+                        ],
+                        'spunte' => [
+                            'caso' => 'Tire ou adicione',
+                            'esempio' => '«Pagou», o valor e a descrição mudam com as marcas.',
+                        ],
+                        'una' => [
+                            'caso' => 'Uma só prestação',
+                            'esempio' => 'A partir da sua linha em «Todas as quotas» a janela abre só com essa prestação marcada.',
+                        ],
+                        'dopo' => [
+                            'caso' => 'Depois do envio',
+                            'esempio' => 'Tobia avisa :verifica pelas duas prestações de 05/01/2026: passam a «Em verificação», na conta aparece «Em verificação, de 20/12» e ficam a transferir :addebiti de 3 prestações.',
+                        ],
+                        'tutte' => [
+                            'caso' => 'Tudo avisado',
+                            'esempio' => ':zero, «Em verificação» no topo e nenhum botão: «Quando a administração a regista, as prestações ficam pagas.»',
+                        ],
+                        'rivedere' => [
+                            'caso' => 'A rever',
+                            'esempio' => 'A administração não aceitou o aviso. A prestação volta ao valor; em «Todas as quotas» encontra o motivo, se o escreveu, e «Rever o aviso».',
+                        ],
+                    ],
+                    'conta' => 'Em alguns condomínios as transferências não se avisam pelo portal: não há botão, e a administração regista-as a partir do extrato bancário.',
+                ],
+            ],
+            'credito' => [
+                'gestione' => [
+                    'titolo' => 'O crédito é de um exercício',
+                    'serve' => 'Só paga as prestações do seu exercício, da mais antiga, e salta as que já estão em verificação.',
+                    'casi' => [
+                        'poco' => [
+                            'caso' => ':poco no ordinário',
+                            'esempio' => 'Paga uma parte da «Situazione a inizio gestione», o saldo inicial: «:poco do seu crédito: a pagar :resto».',
+                        ],
+                        'tanto' => [
+                            'caso' => ':credito no ordinário',
+                            'esempio' => 'Cobre as cinco prestações, :scaduto: também a A1, a A2 e a A5, despesas individuais do mesmo exercício. A T1 do telhado não: é de outro exercício.',
+                        ],
+                    ],
+                ],
+                'conto' => [
+                    'titolo' => 'No boletim',
+                    'serve' => 'O crédito usado agora subtrai-se do valor a transferir.',
+                    'casi' => [
+                        'parte' => [
+                            'caso' => 'Paga uma parte',
+                            'esempio' => 'Com :poco no ordinário, Tobia transfere :versare em vez de :scaduto.',
+                        ],
+                        'tutte' => [
+                            'caso' => 'Paga todas as prestações',
+                            'esempio' => '«Não tem nada a pagar»: em vez dos dados da transferência está «Pedir à administração que use o crédito».',
+                        ],
+                        'coperta' => [
+                            'caso' => 'Cobre todas as prestações já pedidas do seu exercício',
+                            'esempio' => '«Coberta pelo seu crédito» e sem botão: a administração compensa-a, não tem de fazer mais nada.',
+                        ],
+                    ],
+                ],
+                'richiesta' => [
+                    'serve' => 'Quando o crédito paga as prestações não há transferência a fazer: pede-o à administração, que usa o crédito e fecha as prestações.',
+                    'casi' => [
+                        'finestra' => [
+                            'caso' => 'A janela',
+                            'esempio' => '«Usar o seu crédito»: marca as prestações e envia o pedido.',
+                        ],
+                        'attesa' => [
+                            'caso' => 'Depois do pedido',
+                            'esempio' => 'As prestações dizem «Pedido do crédito em verificação».',
+                        ],
+                        'fatto' => [
+                            'caso' => 'Quando a administração o regista',
+                            'esempio' => 'A prestação diz «Paga com crédito em» e a data; nos pagamentos aparece uma compensação.',
+                        ],
+                        'no' => [
+                            'caso' => 'Se a administração não o usar',
+                            'esempio' => 'Na janela da prestação lê «A administração não usou o seu crédito»: pode pedi-lo de novo.',
+                        ],
+                    ],
+                ],
+                'studio' => [
+                    'titolo' => 'Quando decide a administração',
+                    'serve' => 'Em alguns condomínios o crédito não se usa pelo portal: a administração decide como usá-lo.',
+                    'casi' => [
+                        'cifra' => [
+                            'caso' => 'O valor',
+                            'esempio' => 'Fica inteiro: :scaduto mesmo com :poco de crédito.',
+                        ],
+                        'frase' => [
+                            'caso' => 'Por baixo do boletim',
+                            'esempio' => 'O seu crédito com o seu exercício, e «A administração decide como usá-lo.»',
+                        ],
+                    ],
+                ],
+                'prima' => [
+                    'titolo' => 'O crédito dos anos anteriores',
+                    'serve' => 'Quando a administração já o pôs nas prestações, a prestação é mais baixa e di-lo.',
+                    'casi' => [
+                        'parte' => [
+                            'caso' => 'Paga uma parte',
+                            'esempio' => '«:diciassette já descontados do seu crédito».',
+                        ],
+                        'tutta' => [
+                            'caso' => 'Paga-a toda',
+                            'esempio' => ':zero e «Coberta pelo seu crédito».',
+                        ],
+                    ],
+                ],
+            ],
+            'a_parte' => [
+                'gestione' => 'Obras do telhado',
+                'modulo' => [
+                    'titolo' => 'Um exercício com a sua própria transferência',
+                    'serve' => 'A administração pode decidir que um exercício, como umas obras, se pague com uma transferência à parte.',
+                    'casi' => [
+                        'dove' => [
+                            'caso' => 'Onde está',
+                            'esempio' => 'Por baixo de «A pagar agora», num boletim mais pequeno com a etiqueta «À parte»: «Transferência · Obras do telhado».',
+                        ],
+                        'conto' => [
+                            'caso' => 'A sua conta',
+                            'esempio' => 'O IBAN do exercício, :iban; se o exercício não tiver, o do condomínio.',
+                        ],
+                        'causale' => [
+                            'caso' => 'A sua descrição',
+                            'esempio' => 'Só com as suas prestações: «Tobia Cecchino, int. 1C, rata T1».',
+                        ],
+                        'cifra' => [
+                            'caso' => 'Fora do valor do condomínio',
+                            'esempio' => 'A prestação T1, :tetto até 05/01/2027, não está nos :scaduto: são duas transferências.',
+                        ],
+                    ],
+                    'conta' => 'Cada boletim tem o seu «Fiz a transferência»: as prestações do condomínio e as à parte avisam-se cada uma com a sua transferência.',
+                ],
+                'scadenze' => [
+                    'titolo' => 'Nos vencimentos do ano',
+                    'serve' => 'A prestação à parte está na linha, mas não se soma às prestações do condomínio.',
+                    'casi' => [
+                        'insieme' => [
+                            'caso' => 'No mesmo dia de uma prestação do condomínio',
+                            'esempio' => 'O total do dia conta só o condomínio; no detalhe, a prestação à parte diz «paga-se à parte, não está no total do dia».',
+                        ],
+                        'sola' => [
+                            'caso' => 'Um dia só com prestações à parte',
+                            'esempio' => 'Tem o seu próprio ponto: 05/01/2027, a T1 de :tetto.',
+                        ],
+                    ],
+                ],
             ],
             'rate' => [
-                'titolo' => 'As quotas',
-                'testo'  => 'Divididas por exercício. Feita a transferência, prima «Fiz a transferência» na linha da quota para que a administração verifique.',
+                'linea' => [
+                    'serve' => 'Um ponto por cada dia de vencimento, com quanto vence nesse dia de todos os exercícios e planos, exceto os que se pagam à parte. Num dia com algo a pagar, o valor conta só as prestações já pedidas: as outras estão no detalhe do dia. No telemóvel é uma lista.',
+                    // Le righe della linea prendono il nome dagli stati della rata (portale.stati): qui c'è solo l'esempio.
+                    'casi' => [
+                        'pagata' => 'As prestações do dia estão pagas.',
+                        'parziale' => 'Pagou uma parte: o arco verde mostra quanto.',
+                        'scaduta' => 'Para Tobia, 05/01/2026 com a prestação 1, e 18/11/2026 com a A1, a A2 e a A5.',
+                        'da_pagare' => 'Já pedida, e o dia ainda não passou.',
+                        'non_emessa' => 'A administração ainda não a emitiu: paga-a quando ela a pedir.',
+                    ],
+                    'conta' => 'O ponto toma a cor da prestação que pede mais atenção: um dia com uma prestação vencida e uma paga é vermelho. O saldo inicial não tem ponto: encontra-o em «A pagar agora».',
+                ],
+                'giorno' => [
+                    'titolo' => 'O detalhe do dia',
+                    'serve' => 'Toque num ponto: abre-se o dia, com o total, quanto pagou, quanto falta e uma linha por prestação.',
+                    'casi' => [
+                        'testa' => [
+                            'caso' => 'No topo',
+                            'esempio' => 'O 18/11/2026 de Tobia: 3 prestações, :addebiti no total, com a barra do que está pago.',
+                        ],
+                        'righe' => [
+                            'caso' => 'As linhas',
+                            'esempio' => 'Para cada prestação o nome, a fração, o valor, o plano e o estado.',
+                        ],
+                        'frecce' => [
+                            'caso' => 'As setas',
+                            'esempio' => '«Dia anterior» e «Dia seguinte» passam de um vencimento para outro.',
+                        ],
+                    ],
+                ],
+                'tutte' => [
+                    'serve' => 'Um plano por linha, todos fechados: abra um para ver as suas prestações, com vencimento, valor, pago, em falta e estado. Com várias frações pode haver uma lista para cada uma, como para Tobia: «As quotas · Interno 1B».',
+                    'casi' => [
+                        'segnala' => [
+                            'caso' => 'Uma prestação a pagar',
+                            'esempio' => '«Fiz a transferência» na sua linha abre a janela só com essa prestação marcada.',
+                        ],
+                        'credito' => [
+                            'caso' => 'Uma prestação que o seu crédito paga',
+                            'esempio' => '«Pedir à administração que use o crédito».',
+                        ],
+                        'rivedi' => [
+                            'caso' => 'Um aviso não aceite',
+                            'esempio' => '«Rever o aviso».',
+                        ],
+                        'dettaglio' => [
+                            'caso' => 'As outras',
+                            'esempio' => '«Detalhe» abre a janela da prestação.',
+                        ],
+                        'quote' => [
+                            'caso' => 'Várias frações com as mesmas prestações',
+                            'esempio' => 'As quotas da mesma prestação ficam juntas, para as pagar com uma só transferência.',
+                        ],
+                    ],
+                    'conta' => 'Um pagamento numa prestação ainda não emitida não é crédito: fica nos pagamentos, e por baixo das prestações lê quanto pagou em prestações que aqui ainda não estão.',
+                ],
             ],
             'versamenti' => [
-                'titolo' => 'Os pagamentos',
-                'testo'  => 'Os registados pela administração, com recibo quando disponível; «Mês a mês» mostra os últimos doze meses.',
-            ],
-            'tre_cifre' => [
-                'titolo' => 'Os três valores',
-                'testo'  => 'O que falta pagar, com a parte em atraso; o crédito a seu favor, descontado o valor em atraso; o que pagou no ano. Exemplo: «€ 1,09, dos quais € 1,09 em atraso, há 30 dias».',
-            ],
-            'da_pagare_adesso' => [
-                'titolo' => 'A pagar agora',
-                'testo'  => 'As quotas em atraso e a próxima, com o que falta de cada uma. Feita a transferência, carregue em «Fiz a transferência»: a administração verifica-a. Se o seu crédito as cobrir, a administração compensa-o.',
-            ],
-            'scadenze' => [
-                'titolo' => 'Os vencimentos do ano',
-                'testo'  => 'Um ponto por cada dia de vencimento: cheio se está paga, laranja a pagar, vermelho em atraso, tracejado se ainda não foi pedida.',
-            ],
-            'tutte_le_rate' => [
-                'titolo' => 'Todas as quotas',
-                'testo'  => 'Um plano por linha: abra-o para ver as suas quotas, fração a fração. O plano com uma quota em atraso já está aberto.',
-            ],
-            'palazzi' => [
-                'titolo' => 'Mais edifícios',
-                'testo'  => 'No topo, ao lado de «Guia», o menu com o nome do edifício: escolha aí qual ver. Os valores são do edifício escolhido; o crédito fica no edifício onde o pagou.',
-            ],
-            'manca' => [
-                'titolo' => 'Falta alguma coisa?',
-                'testo'  => 'Um pagamento que não vê ou uma quota que não reconhece: escreva à administração abrindo uma nova ocorrência.',
+                'elenco' => [
+                    'serve' => 'Os que a administração registou, do mais recente: como pagou e que prestações. As descrições estão sempre em italiano.',
+                    'casi' => [
+                        'bonifico' => [
+                            'caso' => 'Uma transferência',
+                            'esempio' => '«Bonifico · rata 3».',
+                        ],
+                        'acconto' => [
+                            'caso' => 'Um pagamento por conta',
+                            'esempio' => '«Contanti · acconto sulla rata 2».',
+                        ],
+                        'misto' => [
+                            'caso' => 'Dinheiro e crédito',
+                            'esempio' => '«Bonifico · rate 2 e 3 · più :cinquanta dal tuo credito».',
+                        ],
+                        'compensazione' => [
+                            'caso' => 'Só crédito',
+                            'esempio' => 'Uma compensação: a administração pagou as prestações com o seu crédito, não é um pagamento novo.',
+                        ],
+                        'ricevuta' => [
+                            'caso' => 'O recibo',
+                            'esempio' => '«Recibo» aparece quando a administração o emitiu; para uma compensação, «Aviso».',
+                        ],
+                    ],
+                ],
+                'mesi' => [
+                    'serve' => 'Os últimos doze meses, um a um: só o dinheiro pago, sem as compensações.',
+                ],
+                'estratto' => [
+                    'serve' => 'O PDF do ano só com as suas linhas: abre-se num separador novo.',
+                ],
+                'manca' => [
+                    'titolo' => 'Falta alguma coisa?',
+                    'serve' => 'Um pagamento que não encontra, caso a caso.',
+                    'casi' => [
+                        'segnalato' => [
+                            'caso' => 'Uma transferência que avisou',
+                            'esempio' => 'Até a administração a registar, as prestações ficam «Em verificação» e aqui não aparece.',
+                        ],
+                        'non_segnalato' => [
+                            'caso' => 'Uma transferência que não avisou',
+                            'esempio' => 'Carregue em «Fiz a transferência» em «A pagar agora».',
+                        ],
+                        'altro' => [
+                            'caso' => 'Um pagamento que não bate certo ou uma prestação que não reconhece',
+                            'esempio' => 'Escreva à administração com «Nova ocorrência».',
+                        ],
+                    ],
+                ],
             ],
         ],
         'assemblee' => [
@@ -653,7 +1121,7 @@ return [
             'solo_per_te' => ['titolo' => 'Apenas para si', 'testo' => 'Uma comunicação enviada apenas para si: só você e a administração a leem.'],
             'commenti'    => ['titolo' => 'Os comentários', 'testo' => 'Os condóminos do edifício veem-nos, após a administração. A administração abre-os ou encerra-os.'],
             'allegati'    => ['titolo' => 'Os anexos', 'testo' => 'PDF e fotografias, até cinco. «Descarregar» guarda-os no telemóvel ou no computador.'],
-            'email'       => ['titolo' => 'Os e-mails', 'testo' => 'Recebe um e-mail por cada comunicação nova. Escolhe-os em «Avisos por e-mail».'],
+            'email'       => ['titolo' => 'Os e-mails', 'testo' => 'Quando a administração lhe pede para confirmar a leitura, recebe um e-mail. Para o receber em todas as comunicações, ative «Nova comunicação» em «Avisos por e-mail».'],
             'aperture'    => ['titolo' => 'As aberturas', 'testo' => 'Se a administração as registar, vê o dia e a hora em que abre uma comunicação. Não é uma confirmação: para isso existe «Já li».'],
         ],
         'agenda'       => [
@@ -662,7 +1130,7 @@ return [
             'date'        => ['titolo' => 'As próximas datas', 'testo' => 'Agrupadas por mês, da mais próxima para a mais distante. Cada entrada mostra a ação adequada.'],
             'filtri'      => ['titolo' => 'Filtros e calendário do mês', 'testo' => 'Alterne entre tudo, as suas quotas ou o condomínio. No computador, clique num dia com ponto para o destacar.'],
             'caselle'     => ['titolo' => 'As caixas e a pesquisa', 'testo' => '«Próximos» mostra as datas a partir de hoje; «As minhas prestações» também as vencidas, com o seu estado. A pesquisa procura no título e na descrição. Exemplo: «limpeza».'],
-            'rate'        => ['titolo' => 'As suas quotas', 'testo' => 'Abra a janela da quota diretamente daqui para ver os detalhes e comunicar uma transferência.'],
+            'rate'        => ['titolo' => 'As suas quotas', 'testo' => 'Abra a janela da quota daqui para ver os detalhes: «Fiz a transferência» leva-o a «A minha posição», com a janela já aberta nessa quota.'],
             'calendario'  => ['titolo' => 'No meu calendário', 'testo' => 'Descarregue um ficheiro .ics com as próximas datas para importar no Apple Calendar, Google Calendar ou Outlook.'],
         ],
     ],
@@ -1064,7 +1532,7 @@ return [
             'lavori_ordinati'      => 'Trabalhos adjudicados',
             'chiusa'               => 'Encerrada pela administração',
         ],
-        'foto'            => '{1} Com uma fotografia|[2,*] Com :count fotografias',
+        'foto'            => '{1} Com um anexo|[2,*] Com :count anexos',
         'apri_assemblea'  => 'Abrir a assembleia',
         'sottotitoli'     => [
             'segnalata'       => 'Enviada à administração',
@@ -1111,7 +1579,7 @@ return [
         'apri'         => 'Abrir',
         'dal'          => 'Desde :giorno',
         'dal_di'       => 'Desde :giorno, por :nome',
-        'foto'         => '{1} :count fotografia|[2,*] :count fotografias',
+        'foto'         => '{1} :count anexo|[2,*] :count anexos',
         'commenti'     => '{1} :count comentário|[2,*] :count comentários',
         'oggi'         => 'hoje',
         'nota_risolte' => '{1} A resolvida está no filtro «Resolvidas».|[2,*] As resolvidas (:count) estão no filtro «Resolvidas».',
@@ -1228,6 +1696,8 @@ return [
             'nessun_file' => 'Ainda não há fotos nem documentos.',
             'scatta'                        => 'Tirar uma fotografia',
             'aggiungi_file'                 => 'Adicionar fotografias ou documentos',
+            'file_troppo_grande'            => '«:nome» não foi adicionado: tem :peso e o limite é :limite.',
+            'file_di_un_altro_tipo'         => '«:nome» não foi adicionado: pode adicionar fotografias JPG, PNG ou WebP, e PDF.',
             'ancora'                        => 'Faltam :rimaste · fotografias ou PDF, até :limite',
             'documento_tuo'                 => 'PDF · adicionado por si em :giorno',
             'documento'                     => 'PDF · adicionado em :giorno',
@@ -1428,7 +1898,7 @@ return [
             'comunicazione_da_confermare' => ['titolo' => 'Comunicação por confirmar', 'testo' => 'Recebe uma notificação quando a administração pede a confirmação de leitura de uma comunicação'],
             'commento_comunicazione'      => ['titolo' => 'Novo comentário (comunicações)', 'testo' => 'Recebe uma notificação quando é adicionado um comentário a uma comunicação em que participou'],
             'studio_risponde'             => ['titolo' => 'Resposta da administração', 'testo' => 'Recebe uma notificação quando a administração adiciona um comentário a uma das suas ocorrências'],
-            'a_che_punto'                 => ['titolo' => 'Atualização de ocorrência', 'testo' => 'Recebe uma notificação quando muda o estado de uma das suas ocorrências (em curso, em assembleia ou resolvida)'],
+            'a_che_punto'                 => ['titolo' => 'Atualização de ocorrência', 'testo' => 'Recebe uma notificação quando a administração aprova uma das suas ocorrências, ou quando a atualiza e decide avisar'],
             'commento_vicino'             => ['titolo' => 'Comentário de um vizinho', 'testo' => 'Recebe uma notificação quando outro condómino comenta uma das suas ocorrências públicas'],
             'assemblea_nel_portale'       => ['titolo' => 'Nova assembleia no portal', 'testo' => 'Recebe uma notificação quando a administração coloca no portal uma assembleia para a qual está convocado, com as datas e a ordem de trabalhos'],
             // Che cosa la voce governa (decisione 1554 (2)): l'email al delegato, quando la delega nasce e quando non vale più. A chi delega non parte un'email.
@@ -1651,7 +2121,7 @@ return [
         ],
         'vuoti'         => [
             'nessuna_titolo'       => 'Ainda sem comunicações',
-            'nessuna_testo'        => 'Quando a administração publicar um aviso para o seu edifício, encontra-o aqui e recebe-o também por e-mail.',
+            'nessuna_testo'        => 'Quando a administração publicar um aviso para o seu edifício, encontra-o aqui. Se lhe pedir para confirmar a leitura, recebe também um e-mail.',
             'avvisi'               => 'Escolher os avisos por e-mail',
             'altro_palazzo'        => '{1} No :palazzo existe :count comunicação.|[2,*] No :palazzo existem :count comunicações.',
             'vai_a'                => 'Ir para :palazzo',
@@ -1697,6 +2167,8 @@ return [
             'scaduta'     => 'Em atraso',
             'in_verifica' => 'Transferência em verificação',
             'rifiutata'   => 'Transferência por rever',
+            'credito_in_verifica' => 'Pedido do crédito em verificação',
+            'credito_rifiutato'   => 'Pedido do crédito por rever',
             'non_emessa'  => 'Ainda não solicitada',
             'parziale'    => 'Paga parcialmente',
             'pagata'      => 'Paga',

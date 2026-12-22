@@ -34,8 +34,9 @@ import ApprovaEsercizioGuide from '@/components/guides/ApprovaEsercizioGuide.vue
 import { euro as euroIntero } from '@/lib/gestionale/fatture/fatturaRettificata';
 import { euroConMeno } from '@/lib/gestionale/euroConMeno';
 import {
-  daScegliere, divisioneCheNonTorna, eDellaPagina, passoDopo, rigaDelleRate, scelteDaMandare, scelteIniziali, type Carta, type Cassetto, type Conferma, type RataMaiEmessa, type FattureAttese, type Delibera, type Passo, type RateNonPagate, type RigaDelControllo, type Livello, type VoceDellaPila,
+  daScegliere, divisioneCheNonTorna, eDellaPagina, passoDopo, rigaDelleRate, risultanoPortate, scelteDaMandare, scelteIniziali, type Carta, type Cassetto, type Conferma, type RataMaiEmessa, type FattureAttese, type Delibera, type Passo, type RateNonPagate, type RigaDelControllo, type Livello, type VoceDellaPila,
 } from '@/lib/gestionale/esercizi/approvazione';
+import { annoDetto } from '@/lib/gestionale/esercizi/nomeDellEsercizio';
 import { usePermission } from '@/composables/permissions';
 import type { Building } from '@/types/buildings';
 import type { Flash } from '@/types/flash';
@@ -48,7 +49,7 @@ const props = defineProps<{
   condomini?: Building[];
   modo: 'approva' | 'riporta';
   oggetto: { id: number; nome: string; il: string; anno: string };
-  nuovo: { id: number; nome: string; anno: string };
+  nuovo: { id: number; nome: string; anno: string; anni?: string };
   passi: Passo[];
   riparto: 'si' | 'no' | 'non_detto';
   scelte: Record<string, unknown>;
@@ -294,8 +295,10 @@ const esempio = computed(() => {
   const gestione = e.gestione ?? null;
 
   return {
+    // «La rata 4 …» o «Le rate 2, 3 e 4 …»: il server manda già la frase, e da lei viene il numero dei verbi.
+    quante: rate?.startsWith('Le ') ? 2 : 1,
     nome: e.nome, rate, riga: rate ? rigaDelleRate(rate) : null, gestione, nonPagate: e.non_pagate, restano: e.restano, nelSaldo: e.nel_saldo,
-    saldo: (e.saldo_gestione ?? gestione) ? `Saldo del ${props.nuovo.anno}, ${e.saldo_gestione ?? gestione}` : `Saldo del ${props.nuovo.anno}`,
+    saldo: (e.saldo_gestione ?? gestione) ? `Saldo ${annoDetto(props.nuovo.anno, 'del')}, ${e.saldo_gestione ?? gestione}` : `Saldo ${annoDetto(props.nuovo.anno, 'del')}`,
     minuscola: rate ? rate.charAt(0).toLowerCase() + rate.slice(1) : null,
   };
 });
@@ -426,7 +429,7 @@ const dopoLEmissione = () => { for (const k of Object.keys(arrivati)) delete arr
 
         <!-- ── Da decidere ──────────────────────────────────────────────── -->
         <CarteDaDecidere v-else-if="passo.chiave === 'decidere' && decidere" :carte="carteDaDecidere" :scelte="scelte" :emissione="decidere.indirizzo_emissione"
-          :riallinea-fondi="indirizzi.riallinea_fondi" :nuovo="nuovo.anno" :vecchio="oggetto.anno" :condominio-id="condominio.id" @guida="apriLaGuida" @emetti="apriLaFinestraDelleRate" />
+          :riallinea-fondi="indirizzi.riallinea_fondi" :nuovo="nuovo.anno" :nuovo-anni="nuovo.anni" :vecchio="oggetto.anno" :condominio-id="condominio.id" @guida="apriLaGuida" @emetti="apriLaFinestraDelleRate" />
 
         <!-- ── Rate non pagate ──────────────────────────────────────────── -->
         <div v-else-if="passo.chiave === 'rate' && rate_non_pagate" data-testid="passo-rate">
@@ -445,7 +448,7 @@ const dopoLEmissione = () => { for (const k of Object.keys(arrivati)) delete arr
           </div>
           <div class="grid gap-2 sm:grid-cols-2" data-testid="esempio-delle-rate">
             <SchedaDellaScelta valore="restano" gruppo="rate-non-pagate" nome="Restano sulle loro rate" :attiva="scelte.rate_non_pagate === 'restano'"
-              :frase="esempio?.minuscola ? `${esempio.nome} paga ${esempio.minuscola} dove è, con la sua scadenza. Il saldo del ${nuovo.anno} è solo il conguaglio.` : 'Le rate non pagate si pagano dove sono; il saldo non le conta.'"
+              :frase="esempio?.minuscola ? `${esempio.nome} paga ${esempio.minuscola} ${esempio.quante === 1 ? 'dove è, con la sua scadenza' : 'dove sono, con le loro scadenze'}. Il saldo ${annoDetto(nuovo.anno, 'del')} è solo il conguaglio.` : 'Le rate non pagate si pagano dove sono; il saldo non le conta.'"
               @scegli="scelte.rate_non_pagate = 'restano'">
               <table v-if="esempio?.riga" class="mt-2 w-full text-xs tabular-nums" data-testid="prima-e-dopo-restano">
                 <tbody>
@@ -456,11 +459,11 @@ const dopoLEmissione = () => { for (const k of Object.keys(arrivati)) delete arr
               <span class="mt-1.5 block text-xs text-muted-foreground">Quando: c'è già un sollecito o un decreto ingiuntivo su quella rata, e vuoi che resti lei.</span>
             </SchedaDellaScelta>
             <SchedaDellaScelta valore="nel_saldo" gruppo="rate-non-pagate" nome="Vanno nel saldo" :attiva="scelte.rate_non_pagate === 'nel_saldo'"
-              :frase="esempio?.rate ? `${esempio.rate} risulta «portata nel ${nuovo.anno}», e i ${euro(esempio.nonPagate)} entrano nel saldo del ${nuovo.anno}: un numero solo, chiesto con le rate del ${nuovo.anno}.` : 'Ognuno ha un solo saldo, con dentro ciò che non ha pagato.'"
+              :frase="esempio?.rate ? `${esempio.rate} ${risultanoPortate(esempio.quante, nuovo.anni ?? nuovo.anno)}, e i ${euro(esempio.nonPagate)} entrano nel saldo ${annoDetto(nuovo.anno, 'del')}: un numero solo, chiesto con le rate ${annoDetto(nuovo.anno, 'del')}.` : 'Ognuno ha un solo saldo, con dentro ciò che non ha pagato.'"
               @scegli="scelte.rate_non_pagate = 'nel_saldo'">
               <table v-if="esempio?.riga" class="mt-2 w-full text-xs tabular-nums" data-testid="prima-e-dopo-nel-saldo">
                 <tbody>
-                  <tr><td class="py-0.5 pr-2 text-muted-foreground">{{ esempio.riga }}</td><td class="py-0.5 text-right">portata nel {{ nuovo.anno }}</td></tr>
+                  <tr><td class="py-0.5 pr-2 text-muted-foreground">{{ esempio.riga }}</td><td class="py-0.5 text-right">{{ esempio.quante === 1 ? 'portata' : 'portate' }} nel {{ nuovo.anni ?? nuovo.anno }}</td></tr>
                   <tr><td class="py-0.5 pr-2 text-muted-foreground">{{ esempio.saldo }}</td><td class="py-0.5 text-right">{{ euro(esempio.nelSaldo) }}</td></tr>
                 </tbody>
               </table>
@@ -472,7 +475,7 @@ const dopoLEmissione = () => { for (const k of Object.keys(arrivati)) delete arr
           <!-- L'accordo di rientro: nasce dopo «Vanno nel saldo», e si sceglie qui sotto le due schede -->
           <div v-if="carteDelleRate.length" class="border-t border-border" data-testid="carte-delle-rate">
             <CarteDaDecidere :carte="carteDelleRate" :scelte="scelte" :emissione="decidere?.indirizzo_emissione ?? indirizzi.piani_del_nuovo" :riallinea-fondi="indirizzi.riallinea_fondi"
-              :nuovo="nuovo.anno" :vecchio="oggetto.anno" :condominio-id="condominio.id" @guida="apriLaGuida" @emetti="apriLaFinestraDelleRate" />
+              :nuovo="nuovo.anno" :nuovo-anni="nuovo.anni" :vecchio="oggetto.anno" :condominio-id="condominio.id" @guida="apriLaGuida" @emetti="apriLaFinestraDelleRate" />
           </div>
         </div>
 

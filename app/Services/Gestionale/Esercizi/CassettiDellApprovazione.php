@@ -158,9 +158,10 @@ final class CassettiDellApprovazione
             return null;
         }
         $prima = self::esercizioPrima($esercizio);
-        $anni = ['adesso' => [(int) $esercizio->id, AperturaDellEsercizio::anno($esercizio)]];
+        // «2026», o «2025/2026»: è l'etichetta di una riga del disegno dei mesi, senza un articolo davanti.
+        $anni = ['adesso' => [(int) $esercizio->id, AggancioDellaGestione::anni($esercizio)]];
         if ($prima !== null) {
-            $anni = ['prima' => [(int) $prima->id, AperturaDellEsercizio::anno($prima)]] + $anni;
+            $anni = ['prima' => [(int) $prima->id, AggancioDellaGestione::anni($prima)]] + $anni;
         }
         $righe = DB::table('righe_fattura as r')->join('fatture_passive as f', 'f.id', '=', 'r.fattura_passiva_id')->join('fornitori as fo', 'fo.id', '=', 'f.fornitore_id')
             ->where('f.condominio_id', $condominio->id)->whereIn('f.esercizio_id', array_column($anni, 0))->where('f.tipo_documento', 'fattura')->where('f.stato_pagamento', '!=', 'stornata')
@@ -196,10 +197,9 @@ final class CassettiDellApprovazione
             }
         }
         $dettaglio = collect($attesa['fornitori'])->map(fn (array $f) => $f['nome'] . ' ' . $f['prima'] . ' → ' . $f['adesso'])->implode(', ');
-        $annoPrima = $prima === null ? null : AperturaDellEsercizio::anno($prima);
 
-        return ['tipo' => 'fatture_voce', 'titolo' => $attesa['voce'] . ': le fatture ' . ($annoPrima === null ? AperturaDellEsercizio::detto($esercizio, 'del')
-            : 'del ' . $annoPrima . ' e ' . AperturaDellEsercizio::detto($esercizio, 'del')), 'sotto' => $dettaglio, 'anni' => $elenco, 'fatture' => $fatture,
+        return ['tipo' => 'fatture_voce', 'titolo' => $attesa['voce'] . ': le fatture ' . ($prima === null ? '' : AperturaDellEsercizio::detto($prima, 'del') . ' e ')
+            . AperturaDellEsercizio::detto($esercizio, 'del'), 'sotto' => $dettaglio, 'anni' => $elenco, 'fatture' => $fatture,
             'href' => $attesa['href'] ?? route('admin.gestionale.fatture.index', ['condominio' => $condominio->id], false)];
     }
 

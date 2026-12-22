@@ -532,7 +532,7 @@ it('sentinella — O-252.7c — la costituzione d\'usufrutto a Elsa l\'1/10 con 
     expect(b51aFermate($a))->toBe([['Ugo', -20926, ['Elsa']]]);
     $frasi = b51aFrasiConCifra($a, '209,26');
     expect(collect($frasi)->contains(fn ($t) => str_contains($t, '€ 209,26 di credito') && str_contains($t, 'Ugo')))->toBeTrue('Nessuna frase dice «€ 209,26 di credito» a Ugo: ' . implode(' | ', $frasi))
-        ->and(collect($frasi)->contains(fn ($t) => str_contains($t, 'Wallet') && preg_match('/debito[^.|]{0,20}Ugo/u', $t) === 1 && preg_match('/credito[^.|]{0,20}Elsa/u', $t) === 1))->toBeTrue('Il Wallet non è nel verso giusto: ' . implode(' | ', $frasi))
+        ->and(collect($frasi)->contains(fn ($t) => str_contains($t, 'Saldi iniziali') && preg_match('/debito[^.|]{0,20}Ugo/u', $t) === 1 && preg_match('/credito[^.|]{0,20}Elsa/u', $t) === 1))->toBeTrue('Il Wallet non è nel verso giusto: ' . implode(' | ', $frasi))
         ->and(b51aFrasiConMenoEuro(['f' => b51aTestiDelleFermate($a)]))->toBe([], 'Il pannello dice la fermata con una cifra «€ -».');
 });
 

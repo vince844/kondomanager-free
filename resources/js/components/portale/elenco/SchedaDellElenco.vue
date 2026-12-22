@@ -87,9 +87,9 @@ const chiuso = computed(() => props.piedeAlTelefono === 'chiuso');
                 class="mt-2.5 flex basis-full items-center justify-between gap-2 md:mt-0 md:shrink-0 md:basis-auto"
             >
                 <div class="flex flex-wrap items-center gap-1.5 md:flex-nowrap">
-                    <BadgeElenco v-for="voce in badge" :key="voce.chiave" :data-badge="voce.chiave" :class="voce.classi">
+                    <BadgeElenco v-for="voce in badge" :key="voce.chiave" :data-badge="voce.chiave" :class="voce.classi" :title="voce.titolo">
                         <span v-if="voce.pallino" class="size-1.5 shrink-0 rounded-full" :class="voce.pallino" aria-hidden="true" />
-                        <span>{{ voce.testo }}</span>
+                        <span :class="voce.titolo ? 'truncate' : ''">{{ voce.testo }}</span>
                     </BadgeElenco>
                 </div>
                 <button

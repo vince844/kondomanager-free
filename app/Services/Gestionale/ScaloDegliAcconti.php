@@ -42,8 +42,13 @@ final class ScaloDegliAcconti
     /**
      * Le persone della gestione del piano che hanno un acconto, con quanto lo scalo coprirebbe sulle rate scelte.
      *
+     * Per la frase sotto la casella tolta (Coda 1193, decisione 1603 (2)) ogni riga dice anche i numeri delle rate scelte che chiedono qualcosa alla persona
+     * (`rate`), quanto di quelle rate è già pagato (`pagato`) e se l'acconto, non scalato, andrebbe ancora a una rata da emettere (`rata_dopo`, letto come la
+     * stampa «Solo quanto resta»: {@see QuantoRestaDaPagare::personeConUnaRataDopo()}). Il caso: Rossi ha € 100,00 di acconto e la 3ª chiede € 250,00;
+     * se la casella si toglie la 3ª resta € 250,00, e l'acconto resta per la 4ª.
+     *
      * @param  list<int>  $rateIds
-     * @return list<array{anagrafica_id:int, nome:string, acconto:int, acconto_formattato:string, data:?string, data_formattata:?string, chiede:int, chiede_formattato:string, scalato:int, resta:int, resta_formattato:string}>
+     * @return list<array{anagrafica_id:int, nome:string, acconto:int, acconto_formattato:string, data:?string, data_formattata:?string, chiede:int, chiede_formattato:string, scalato:int, resta:int, resta_formattato:string, rate:list<int>, pagato:int, rata_dopo:bool}>
      */
     public function proposte(PianoRate $piano, array $rateIds): array
     {
@@ -53,17 +58,23 @@ final class ScaloDegliAcconti
             return [];
         }
         $persone = array_keys($acconti);
+        // Nell'ordine in cui le prende l'emissione: il numero della rata, poi la quota (`EmissioneRateController::store`, poi `scala()`).
         $quote = RataQuote::query()->join('rate', 'rate.id', '=', 'rate_quote.rata_id')
             ->where('rate.piano_rate_id', $piano->id)->whereIn('rate.id', $rateIds)->whereIn('rate_quote.anagrafica_id', $persone)
             ->whereNull('rate_quote.scrittura_contabile_id')->where('rate_quote.importo', '>', 0)
-            ->get(['rate_quote.anagrafica_id', 'rate_quote.importo', 'rate_quote.importo_pagato'])
+            ->orderBy('rate.numero_rata')->orderBy('rate_quote.id')
+            ->get(['rate_quote.id', 'rate_quote.anagrafica_id', 'rate_quote.importo', 'rate_quote.importo_pagato', 'rate.numero_rata'])
             ->groupBy('anagrafica_id');
         $nomi = DB::table('anagrafiche')->whereIn('id', $persone)->pluck('nome', 'id');
+        $conRataDopo = app(QuantoRestaDaPagare::class)->personeConUnaRataDopo($piano, array_map('intval', $rateIds));
+        // I numeri delle rate delle quote date, senza doppioni (una persona con due unità ha due quote nella stessa rata), nell'ordine dato.
+        $numeri = fn (iterable $qq) => array_values(array_unique(array_map(fn ($q) => (int) $q->numero_rata, [...$qq])));
 
         $righe = [];
         foreach ($acconti as $persona => $perGestione) {
             $l = $perGestione[(int) $piano->gestione_id] ?? null;
-            $chiede = (int) ($quote[$persona] ?? collect())->sum(fn ($q) => max(0, (int) $q->importo - (int) $q->importo_pagato));
+            $sue = $quote[$persona] ?? collect();
+            $chiede = (int) $sue->sum(fn ($q) => max(0, (int) $q->importo - (int) $q->importo_pagato));
             if ($l === null || $chiede <= 0) {
                 continue;
             }
@@ -74,6 +85,9 @@ final class ScaloDegliAcconti
                 'data' => $l['data'], 'data_formattata' => $l['data'] === null ? null : \Carbon\CarbonImmutable::parse($l['data'])->format('d/m/Y'),
                 'chiede' => $chiede, 'chiede_formattato' => MoneyHelper::format($chiede),
                 'scalato' => $scalato, 'resta' => $chiede - $scalato, 'resta_formattato' => MoneyHelper::format($chiede - $scalato),
+                'rate' => $numeri($sue->filter(fn ($q) => (int) $q->importo - (int) $q->importo_pagato > 0)),
+                'pagato' => (int) $sue->filter(fn ($q) => (int) $q->importo - (int) $q->importo_pagato > 0)->sum(fn ($q) => (int) $q->importo_pagato),
+                'rata_dopo' => in_array((int) $persona, $conRataDopo, true),
             ];
         }
         usort($righe, fn ($a, $b) => strcmp($a['nome'], $b['nome']));
@@ -106,15 +120,7 @@ final class ScaloDegliAcconti
             if ($rimasto <= 0) {
                 continue;
             }
-            foreach ($quoteEmesse->where('anagrafica_id', $persona)->where('importo', '>', 0)->sortBy('id') as $quota) {
-                if ($rimasto <= 0) {
-                    break;
-                }
-                $chiede = (int) $quota->importo - (int) $quota->importo_pagato;
-                $x = min($rimasto, $chiede);
-                if ($x <= 0) {
-                    continue;
-                }
+            foreach (self::passiDelloScalo($rimasto, $quoteEmesse->where('anagrafica_id', $persona)->sortBy('id')) as ['quota' => $quota, 'importo' => $x]) {
                 $scrittura ??= ScritturaContabile::create([
                     'condominio_id'      => $piano->condominio_id,
                     'esercizio_id'       => $esercizioId,
@@ -131,12 +137,63 @@ final class ScaloDegliAcconti
                     'note' => 'Acconto scalato dalla rata n. ' . $rata->numero_rata,
                 ]);
                 $this->scriviLaQuota($scrittura, $contoCrediti, $quota, $rata, $x, $persona, $dataCompetenza, 'Acconto scalato sulla rata n. ' . $rata->numero_rata);
-                $rimasto -= $x;
                 $totale += $x;
             }
         }
 
         return $totale;
+    }
+
+    /**
+     * La regola dello scalo, una sola per chi scala ({@see scala()}) e per chi dice prima dove lo scalo andrà (la stampa «Solo quanto resta» dello
+     * scadenziario, {@see QuantoRestaDaPagare}): l'acconto va sulle quote nell'ordine dato, solo su quelle sopra zero, per `min(rimasto, importo −
+     * importo_pagato)`; quel che avanza aspetta la rata dopo. Non scrive niente: dice i passi.
+     *
+     * @param  iterable<RataQuote>  $quote  le quote della persona, nell'ordine in cui lo scalo le prende
+     * @return list<array{quota: RataQuote, importo: int}>
+     */
+    public static function passiDelloScalo(int $acconto, iterable $quote): array
+    {
+        $passi = [];
+        $rimasto = $acconto;
+        foreach ($quote as $quota) {
+            if ($rimasto <= 0) {
+                break;
+            }
+            if ((int) $quota->importo <= 0) {
+                continue;
+            }
+            $x = min($rimasto, (int) $quota->importo - (int) $quota->importo_pagato);
+            if ($x <= 0) {
+                continue;
+            }
+            $passi[] = ['quota' => $quota, 'importo' => $x];
+            $rimasto -= $x;
+        }
+
+        return $passi;
+    }
+
+    /**
+     * Gli acconti che lo scalo userebbe per le rate del piano, persona per persona: il saldo per l'esercizio del piano nella sua gestione, lo stesso di
+     * {@see scala()} e di {@see proposte()} (gli acconti «per l'esercizio dopo» solo per un piano di un esercizio seguente, decisione 1352 (2)).
+     *
+     * @return array<int, array{saldo:int, data:?string, quanti:int}>  persona => lettura di {@see AccontiDellePersone::saldi()}
+     */
+    public function accontiDelPiano(PianoRate $piano): array
+    {
+        if ($piano->gestione_id === null) {
+            return [];
+        }
+        $gestione = (int) $piano->gestione_id;
+        $esito = [];
+        foreach ($this->acconti->saldiPerLEmissione((int) $piano->condominio_id, $this->esercizioDelPiano($piano), $gestione) as $persona => $perGestione) {
+            if (isset($perGestione[$gestione]) && (int) $perGestione[$gestione]['saldo'] > 0) {
+                $esito[(int) $persona] = $perGestione[$gestione];
+            }
+        }
+
+        return $esito;
     }
 
     /**

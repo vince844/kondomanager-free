@@ -13,7 +13,7 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * La password ridigitata da poco, sulle azioni che valgono l'account (Coda 261, decisione 127.7).
  *
- * Le azioni: le cinque della 2FA (anche la pagina, che mostra i codici di recupero), lo scarico di un
+ * Le azioni: le cinque della 2FA (anche la pagina, che avvia l'attivazione), lo scarico di un
  * backup, la password dei backup, le impostazioni della posta (salvataggio e prova); e, dalla decisione
  * 134.1, quelle che danno poteri, chieste dai loro controller solo quando l'azione lo vuole: concedere un
  * ruolo diverso da `utente` e `fornitore` o un permesso aggiuntivo che non è sui propri contenuti, cambiare

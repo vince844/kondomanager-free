@@ -88,13 +88,13 @@ return [
     ],
     'confirm_delete' => [
         'title' => 'Eliminar comentário',
-        'description' => 'Quer eliminar o comentário de :autore? O autor recebe um email a dizer que o seu comentário foi eliminado, salvo se tiver desligado o aviso «Comentário eliminado». A operação não pode ser anulada.',
+        'description' => 'Quer eliminar o comentário de :autore? O autor recebe um email a dizer que o seu comentário foi eliminado, se tiver ligado o aviso «Comentário eliminado». A operação não pode ser anulada.',
         'bulk_title' => 'Eliminar os comentários selecionados',
-        'bulk_description' => 'Quer eliminar os comentários selecionados? Os que a ficha não lhe permite eliminar ficam onde estão. Os autores recebem um email por cada comentário eliminado, salvo quem tiver desligado o aviso «Comentário eliminado». A operação não pode ser anulada.',
+        'bulk_description' => 'Quer eliminar os comentários selecionados? Os que a ficha não lhe permite eliminar ficam onde estão. Os autores recebem um email por cada comentário eliminado, se tiverem ligado o aviso «Comentário eliminado». A operação não pode ser anulada.',
     ],
     'confirm_hide' => [
         'title' => 'Ocultar comentário',
-        'description' => 'Quer ocultar o comentário de :autore? O autor recebe o aviso previsto para os comentários ocultos.',
+        'description' => 'Quer ocultar o comentário de :autore? O autor recebe um email, se tiver ligado o aviso «Comentário oculto».',
         'bulk_title' => 'Ocultar os comentários selecionados',
         'bulk_description' => 'Quer ocultar os comentários selecionados? Os que a ficha não lhe permite ocultar ficam onde estão.',
     ],

@@ -94,6 +94,21 @@ it('il caso della decisione: la luce passa da Enel a Iren, 12 fatture e 11 — l
         ->and($riga['frase'])->not->toContain('manca');
 });
 
+it('due esercizi che stanno in due anni: «nell\'«Esercizio 2024/2025»», e nel cassetto «2024/2025» accanto ai mesi (Coda 1243)', function () {
+    $s = fatCaso();
+    foreach (['e25' => ['Esercizio 2024/2025', '2024-10-01', '2025-09-30'], 'e26' => ['Esercizio 2025/2026', '2025-10-01', '2026-09-30']] as $chiave => [$nome, $dal, $al]) {
+        DB::table('esercizi')->where('id', $s[$chiave]->id)->update(['nome' => $nome, 'data_inizio' => $dal, 'data_fine' => $al]);
+        $s[$chiave] = $s[$chiave]->fresh();
+    }
+    fatMolte($s, $s['e25'], 'Enel', 'Luce', 12);
+    fatMolte($s, $s['e26'], 'Enel', 'Luce', 6);
+    $cassetto = \App\Services\Gestionale\Esercizi\CassettiDellApprovazione::per('fatture_voce:' . $s['voci']['Luce']->id, $s['c'], $s['e26'], []);
+
+    expect(fatRiga(FattureAttese::per($s['e26']), 'Luce')['frase'])->toBe('Luce: 12 fatture nell\'«Esercizio 2024/2025», 6 nell\'«Esercizio 2025/2026»')
+        ->and($cassetto['titolo'])->toBe('Luce: le fatture dell\'«Esercizio 2024/2025» e dell\'«Esercizio 2025/2026»')
+        ->and(array_column($cassetto['anni'], 'anno'))->toBe(['2024/2025', '2025/2026']);
+});
+
 it('il totale è uguale ma un fornitore scende senza che ce ne sia uno nuovo: la riga esce; con un fornitore nuovo no', function () {
     $s = fatCaso();
     fatMolte($s, $s['e25'], 'Acqua Spa', 'Utenze', 4);

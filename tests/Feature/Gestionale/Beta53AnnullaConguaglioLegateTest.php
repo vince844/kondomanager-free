@@ -59,7 +59,7 @@ function sl53kCorrezioneLegata($test, bool $terzoPiano = false, array $dopoIlTer
         'tipo' => 'ordinario', 'numero_rate' => 2, 'giorno_scadenza' => 5, 'data_prima_scadenza' => '2026-11-05', 'metodo_distribuzione' => 'prima_rata', 'applica_saldi' => true]);
     fds50Genera($s, $p2);
     fds50Emetti($test, $s, '2026-12-31', $p2);
-    expect(sl53Errori(sl53AnnullaConguaglio($test, $s, $vendita))['conguaglio'][0] ?? '')->toContain('legato a quel passaggio dal Wallet');
+    expect(sl53Errori(sl53AnnullaConguaglio($test, $s, $vendita))['conguaglio'][0] ?? '')->toContain('di segno opposto in «Saldi iniziali», sulla stessa gestione e legato a quel passaggio');
 
     $correggi = function (array $chi) use ($test, $s, $coppia, $vendita, $senza) {
         foreach (array_diff_key($coppia, array_flip($senza)) as $nome => $cents) {
@@ -92,15 +92,15 @@ function sl53kCorrezioneLegata($test, bool $terzoPiano = false, array $dopoIlTer
 }
 
 /** L'apertura dell'avviso: annullata la coppia, una correzione legata conta da sola. */
-const SL53K_APRE = 'Annullato il conguaglio, un saldo del Wallet legato a questo passaggio che lo correggeva conta da solo. ';
+const SL53K_APRE = 'Annullato il conguaglio, un saldo legato a questo passaggio che lo correggeva conta da solo. ';
 /** I fatti della correzione della coppia della vendita del 1/9 (€ 0,77), senza fermata. */
-const SL53K_CORREZIONE = SL53K_APRE . 'I saldi del Wallet legati a questo passaggio sulla gestione Ordinaria 2026 sommano oggi € 0,77 a credito di Elsa e € 0,77 a debito di Ugo; la parte da regolare a mano con questo passaggio è € 0,00: non ha una fermata su questa gestione.';
+const SL53K_CORREZIONE = SL53K_APRE . 'I saldi legati a questo passaggio sulla gestione Ordinaria 2026 sommano oggi € 0,77 a credito di Elsa e € 0,77 a debito di Ugo; la parte da regolare a mano con questo passaggio è € 0,00: non ha una fermata su questa gestione.';
 /** I fatti delle righe della fermata della vendita del 1/11 (€ 60,16). */
-const SL53K_FERMATA = SL53K_APRE . 'I saldi del Wallet legati a questo passaggio sulla gestione Ordinaria 2026 sommano oggi € 60,16 a credito di Ugo e € 60,16 a debito di Elsa';
+const SL53K_FERMATA = SL53K_APRE . 'I saldi legati a questo passaggio sulla gestione Ordinaria 2026 sommano oggi € 60,16 a credito di Ugo e € 60,16 a debito di Elsa';
 
 it('la correzione legata della coppia di una vendita senza fermata: «Annulla il conguaglio» dice quanto somma e che la parte è € 0,00, prima di confermare e nel messaggio, e non la tocca; seguito, le righe sommano zero', function () {
     [$s, $vendita] = sl53kCorrezioneLegata($this);
-    $atteso = SL53K_CORREZIONE . ' L\'annullamento del conguaglio non li cambia: correggi dal Wallet i saldi che si modificano.';
+    $atteso = SL53K_CORREZIONE . ' L\'annullamento del conguaglio non li cambia: correggi in «Saldi iniziali» i saldi che si modificano.';
 
     $voce = fds50Storico($s, $vendita->fresh());
     expect($voce['conguaglio']['stato'] ?? null)->toBe('proposto')
@@ -140,7 +140,7 @@ it('le righe della fermata legate alla vendita, con il conguaglio della fine ann
     $this->travel(1)->minutes();
     expect(sl53Errori(sl53AnnullaConguaglio($this, $s, $s['fine'])))->toBe([]);
 
-    $atteso = SL53K_FERMATA . '; la parte della fermata di questo passaggio è € 0,00: il conguaglio su cui si era fermata è stato annullato. L\'annullamento del conguaglio non li cambia: correggi dal Wallet i saldi che si modificano.';
+    $atteso = SL53K_FERMATA . '; la parte della fermata di questo passaggio è € 0,00: il conguaglio su cui si era fermata è stato annullato. L\'annullamento del conguaglio non li cambia: correggi in «Saldi iniziali» i saldi che si modificano.';
     expect(fds50Storico($s, $s['vendita']->fresh())['conguaglio']['avvisi'] ?? null)->toBe([$atteso]);
     expect(sl53SeguiIFatti($this, $s, $s['vendita'], ['Ugo' => 0, 'Elsa' => 0], $atteso))->toBe([]);
     expect(sl53Legate($s, $s['vendita']))->toBe(['Elsa' => 0, 'Ugo' => 0]);
@@ -154,7 +154,7 @@ it('le righe della fermata legate alla vendita, con l\'inizio di Luca che azzera
     $inizio = fds50Registra($this, $s, fds50ModuloInizio($s, 'Luca', '2026-11-01'))['subentro'];
     expect(collect(\App\Models\Gestionale\Subentro::find($inizio->id)->registro['fermata_ridotta'] ?? [])->map(fn ($f) => [(int) $f['prima'], (int) $f['residuo']])->all())->toBe([[6016, 0]]);
     $this->travel(1)->minutes();
-    $atteso = SL53K_FERMATA . '; la parte della fermata di questo passaggio è € 0,00: l\'inizio della locazione di Luca del 1 novembre 2026 l\'ha azzerata. L\'annullamento del conguaglio non li cambia: correggi dal Wallet i saldi che si modificano.';
+    $atteso = SL53K_FERMATA . '; la parte della fermata di questo passaggio è € 0,00: l\'inizio della locazione di Luca del 1 novembre 2026 l\'ha azzerata. L\'annullamento del conguaglio non li cambia: correggi in «Saldi iniziali» i saldi che si modificano.';
 
     expect(fds50Storico($s, $s['vendita']->fresh())['conguaglio']['avvisi'] ?? [])->toBe([$atteso]);
     $r = sl53AnnullaConguaglio($this, $s, $s['vendita']);
@@ -169,7 +169,7 @@ it('le righe della fermata legate alla vendita, con l\'inizio di Luca che azzera
 it('le correzioni legate in un piano che non si riscrive più: l\'avviso dice che non si modificano più e di registrare la differenza; seguito, le righe sommano zero', function () {
     [$s, $vendita] = sl53kCorrezioneLegata($this, terzoPiano: true);
 
-    $atteso = SL53K_CORREZIONE . ' Non si modificano più quelli nel piano «Rate di dicembre», che non si riscrive più (€ 0,77 a credito di Elsa, € 0,77 a debito di Ugo). L\'annullamento del conguaglio non li cambia: registra dal Wallet la differenza con un saldo legato alla vendita del 1 settembre 2026.';
+    $atteso = SL53K_CORREZIONE . ' Non si modificano più quelli nel piano «Rate di dicembre», che non si riscrive più (€ 0,77 a credito di Elsa, € 0,77 a debito di Ugo). L\'annullamento del conguaglio non li cambia: registra in «Saldi iniziali» la differenza con un saldo legato alla vendita del 1 settembre 2026.';
     expect(fds50Storico($s, $vendita->fresh())['conguaglio']['avvisi'] ?? null)->toBe([$atteso]);
     expect(sl53Errori(sl53AnnullaConguaglio($this, $s, $vendita)))->toBe([]);
     expect(sl53SeguiIFatti($this, $s, $vendita, ['Elsa' => 0, 'Ugo' => 0], $atteso))->toBe([]);
@@ -179,13 +179,13 @@ it('le correzioni legate in un piano che non si riscrive più: l\'avviso dice ch
 it('una correzione legata sola, libera: l\'avviso la dice al singolare', function () {
     [$s, $vendita] = sl53kCorrezioneLegata($this, senza: ['Ugo']);
 
-    expect(fds50Storico($s, $vendita->fresh())['conguaglio']['avvisi'] ?? null)->toBe([SL53K_APRE . 'Il saldo del Wallet legato a questo passaggio sulla gestione Ordinaria 2026 è oggi di € 0,77 a credito di Elsa; la parte da regolare a mano con questo passaggio è € 0,00: non ha una fermata su questa gestione. L\'annullamento del conguaglio non lo cambia: correggilo dal Wallet.']);
+    expect(fds50Storico($s, $vendita->fresh())['conguaglio']['avvisi'] ?? null)->toBe([SL53K_APRE . 'Il saldo legato a questo passaggio sulla gestione Ordinaria 2026 è oggi di € 0,77 a credito di Elsa; la parte da regolare a mano con questo passaggio è € 0,00: non ha una fermata su questa gestione. L\'annullamento del conguaglio non lo cambia: correggilo in «Saldi iniziali».']);
 });
 
 it('una correzione legata in un piano che non si riscrive più e l\'altra libera: l\'avviso nomina quella ferma e dice le due strade; seguito, le righe sommano zero', function () {
     [$s, $vendita] = sl53kCorrezioneLegata($this, terzoPiano: true, dopoIlTerzo: ['Ugo']);
 
-    $atteso = SL53K_CORREZIONE . ' Non si modifica più quello nel piano «Rate di dicembre», che non si riscrive più (€ 0,77 a credito di Elsa). L\'annullamento del conguaglio non li cambia: correggi dal Wallet i saldi che si modificano, e per chi non ne ha uno registra la differenza con un saldo legato alla vendita del 1 settembre 2026.';
+    $atteso = SL53K_CORREZIONE . ' Non si modifica più quello nel piano «Rate di dicembre», che non si riscrive più (€ 0,77 a credito di Elsa). L\'annullamento del conguaglio non li cambia: correggi in «Saldi iniziali» i saldi che si modificano, e per chi non ne ha uno registra la differenza con un saldo legato alla vendita del 1 settembre 2026.';
     expect(fds50Storico($s, $vendita->fresh())['conguaglio']['avvisi'] ?? null)->toBe([$atteso]);
     expect(sl53Errori(sl53AnnullaConguaglio($this, $s, $vendita)))->toBe([]);
     expect(sl53SeguiIFatti($this, $s, $vendita, ['Elsa' => 0, 'Ugo' => 0], $atteso))->toBe([]);
@@ -200,7 +200,7 @@ it('la fine «Scrivi» con un saldo legato a lei e la vendita fermata sulla sua 
 
     expect($avvisi)->toHaveCount(2)
         ->and($avvisi[0])->toStartWith('La vendita del 1 novembre 2026 si è fermata su questo conguaglio')
-        ->and($avvisi[1])->toBe(SL53K_APRE . 'Il saldo del Wallet legato a questo passaggio sulla gestione Ordinaria 2026 è oggi di € 10,00 a credito di Ines; la parte da regolare a mano con questo passaggio è € 0,00: non ha una fermata su questa gestione. L\'annullamento del conguaglio non lo cambia: correggilo dal Wallet.');
+        ->and($avvisi[1])->toBe(SL53K_APRE . 'Il saldo legato a questo passaggio sulla gestione Ordinaria 2026 è oggi di € 10,00 a credito di Ines; la parte da regolare a mano con questo passaggio è € 0,00: non ha una fermata su questa gestione. L\'annullamento del conguaglio non lo cambia: correggilo in «Saldi iniziali».');
 });
 
 /** L'esercizio 2026 si chiude e si apre il 2027, con la stessa gestione: i saldi dell'unità mostrano solo l'esercizio aperto. */
@@ -242,7 +242,7 @@ it('le correzioni legate libere in un esercizio che non è quello aperto: l\'avv
     sl53kChiudiIl2026($this, $s);
     expect(array_intersect($ids, sl53kNelWallet($this, $s)))->toBe([]);
 
-    $atteso = SL53K_CORREZIONE . ' Quelli nell\'esercizio «Esercizio 2026», terminato (€ 0,77 a credito di Elsa, € 0,77 a debito di Ugo), si vedono nella pagina dei saldi scegliendo «Esercizio 2026, terminato». L\'annullamento del conguaglio non li cambia: registra dal Wallet la differenza con un saldo legato alla vendita del 1 settembre 2026.';
+    $atteso = SL53K_CORREZIONE . ' Quelli nell\'esercizio «Esercizio 2026», terminato (€ 0,77 a credito di Elsa, € 0,77 a debito di Ugo), si vedono in «Saldi iniziali» scegliendo «Esercizio 2026, terminato». L\'annullamento del conguaglio non li cambia: registra in «Saldi iniziali» la differenza con un saldo legato alla vendita del 1 settembre 2026.';
     expect(fds50Storico($s, $vendita->fresh())['conguaglio']['avvisi'] ?? null)->toBe([$atteso]);
     expect(sl53Errori(sl53AnnullaConguaglio($this, $s, $vendita)))->toBe([]);
     expect(sl53SeguiIFatti($this, $s, $vendita, ['Elsa' => 0, 'Ugo' => 0], $atteso))->toBe([]);
@@ -257,7 +257,7 @@ it('una riga legata nell\'esercizio aperto e una in quello chiuso: l\'avviso dic
     // Nel 2027 la porta accetta un'altra riga legata alla vendita per Elsa: il doppione si guarda nell'esercizio aperto.
     expect(sl53Errori(sl53Posta($this, $s, 'Elsa', -400, (int) $s['vendita']->id)))->toBe([]);
 
-    $atteso = SL53K_APRE . 'I saldi del Wallet legati a questo passaggio sulla gestione Ordinaria 2026 sommano oggi € 6,00 a debito di Elsa, e Ugo non ne ha; la parte della fermata di questo passaggio è € 60,16 a debito di Elsa e € 60,16 a credito di Ugo. Quello nell\'esercizio «Esercizio 2026», terminato (€ 10,00 a debito di Elsa), si vede nella pagina dei saldi scegliendo «Esercizio 2026, terminato». L\'annullamento del conguaglio non li cambia: correggi dal Wallet i saldi che si modificano, e per chi non ne ha uno registra la differenza con un saldo legato alla vendita del 1 novembre 2026.';
+    $atteso = SL53K_APRE . 'I saldi legati a questo passaggio sulla gestione Ordinaria 2026 sommano oggi € 6,00 a debito di Elsa, e Ugo non ne ha; la parte della fermata di questo passaggio è € 60,16 a debito di Elsa e € 60,16 a credito di Ugo. Quello nell\'esercizio «Esercizio 2026», terminato (€ 10,00 a debito di Elsa), si vede in «Saldi iniziali» scegliendo «Esercizio 2026, terminato». L\'annullamento del conguaglio non li cambia: correggi in «Saldi iniziali» i saldi che si modificano, e per chi non ne ha uno registra la differenza con un saldo legato alla vendita del 1 novembre 2026.';
     expect(fds50Storico($s, $s['vendita']->fresh())['conguaglio']['avvisi'] ?? null)->toBe([$atteso]);
     // Conto a mano: la riga di Elsa del 2027 −400 + 6016 − 600 = 5016; Ugo −6016 dalla porta.
     expect(sl53SeguiIFatti($this, $s, $s['vendita'], ['Elsa' => 6016, 'Ugo' => -6016], $atteso))->toBe([]);
@@ -268,7 +268,7 @@ it('le correzioni legate in un piano che non si riscrive più, in un esercizio c
     [$s, $vendita] = sl53kCorrezioneLegata($this, terzoPiano: true);
     sl53kChiudiIl2026($this, $s);
 
-    $atteso = SL53K_CORREZIONE . ' Non si modificano più quelli nel piano «Rate di dicembre», che non si riscrive più (€ 0,77 a credito di Elsa, € 0,77 a debito di Ugo). L\'annullamento del conguaglio non li cambia: registra dal Wallet la differenza con un saldo legato alla vendita del 1 settembre 2026.';
+    $atteso = SL53K_CORREZIONE . ' Non si modificano più quelli nel piano «Rate di dicembre», che non si riscrive più (€ 0,77 a credito di Elsa, € 0,77 a debito di Ugo). L\'annullamento del conguaglio non li cambia: registra in «Saldi iniziali» la differenza con un saldo legato alla vendita del 1 settembre 2026.';
     expect(fds50Storico($s, $vendita->fresh())['conguaglio']['avvisi'] ?? null)->toBe([$atteso]);
     $r = sl53AnnullaConguaglio($this, $s, $vendita);
     expect(sl53Errori($r))->toBe([])
@@ -318,8 +318,8 @@ it('le righe legate alla vendita di Anna sono la parte della sua fermata, ma le 
     $this->travel(1)->minutes();
 
     $euro = \App\Helpers\MoneyHelper::format($cents);
-    $atteso = SL53K_APRE . sprintf('I saldi del Wallet legati a questo passaggio sulla gestione Ordinaria 2026 sommano oggi %s a credito di Anna e %s a debito di Elsa. ', $euro, $euro)
-        . 'L\'annullamento del conguaglio non li cambia: se non sono la parte della fermata di questo passaggio, correggi dal Wallet i saldi che si modificano.';
+    $atteso = SL53K_APRE . sprintf('I saldi legati a questo passaggio sulla gestione Ordinaria 2026 sommano oggi %s a credito di Anna e %s a debito di Elsa. ', $euro, $euro)
+        . 'L\'annullamento del conguaglio non li cambia: se non sono la parte della fermata di questo passaggio, correggi in «Saldi iniziali» i saldi che si modificano.';
     expect(fds50Storico($s, $s['vendita_anna']->fresh())['conguaglio']['avvisi'] ?? null)->toBe([$atteso]);
 
     $r = sl53AnnullaConguaglio($this, $s, $s['vendita_anna']);
@@ -338,9 +338,9 @@ it('le righe sulla gestione del box di una vendita che ha una fermata solo sull\
     }
     $this->travel(1)->minutes();
 
-    $atteso = SL53K_APRE . 'I saldi del Wallet legati a questo passaggio sulla gestione Ordinaria 2026 (Interno 1) sommano oggi € 60,16 a credito di Ugo e € 60,16 a debito di Elsa: sono già la parte della fermata di questo passaggio. '
-        . 'I saldi del Wallet legati a questo passaggio sulla gestione Ordinaria 2026 (Box 1) sommano oggi € 5,00 a credito di Ugo e € 5,00 a debito di Elsa; la parte da regolare a mano con questo passaggio è € 0,00: non ha una fermata su questa gestione e su questa unità. '
-        . 'L\'annullamento del conguaglio non li cambia: correggi dal Wallet i saldi che si modificano.';
+    $atteso = SL53K_APRE . 'I saldi legati a questo passaggio sulla gestione Ordinaria 2026 (Interno 1) sommano oggi € 60,16 a credito di Ugo e € 60,16 a debito di Elsa: sono già la parte della fermata di questo passaggio. '
+        . 'I saldi legati a questo passaggio sulla gestione Ordinaria 2026 (Box 1) sommano oggi € 5,00 a credito di Ugo e € 5,00 a debito di Elsa; la parte da regolare a mano con questo passaggio è € 0,00: non ha una fermata su questa gestione e su questa unità. '
+        . 'L\'annullamento del conguaglio non li cambia: correggi in «Saldi iniziali» i saldi che si modificano.';
     expect(fds50Storico($s, $s['vendita']->fresh())['conguaglio']['avvisi'] ?? null)->toBe([$atteso]);
 });
 
@@ -351,9 +351,9 @@ it('le righe legate solo sul box di una vendita con una pertinenza: la frase dic
     }
     $this->travel(1)->minutes();
 
-    $atteso = SL53K_APRE . 'I saldi del Wallet legati a questo passaggio sulla gestione Ordinaria 2026 (Box 1) sommano oggi € 5,00 a credito di Ugo e € 5,00 a debito di Elsa; '
+    $atteso = SL53K_APRE . 'I saldi legati a questo passaggio sulla gestione Ordinaria 2026 (Box 1) sommano oggi € 5,00 a credito di Ugo e € 5,00 a debito di Elsa; '
         . 'la parte da regolare a mano con questo passaggio è € 0,00: non ha una fermata su questa gestione e su questa unità. '
-        . 'L\'annullamento del conguaglio non li cambia: correggi dal Wallet i saldi che si modificano.';
+        . 'L\'annullamento del conguaglio non li cambia: correggi in «Saldi iniziali» i saldi che si modificano.';
     expect(fds50Storico($s, $s['vendita']->fresh())['conguaglio']['avvisi'] ?? null)->toBe([$atteso]);
 
     // Seguito: le due righe del box vanno a zero dal Wallet, senza rifiuti.
@@ -368,7 +368,7 @@ it('con il 2026 bloccato il conguaglio della vendita non si annulla più: lo sto
     sl53kChiudiIl2026($this, $s);
     $s['e']->update(['stato' => 'bloccato']);
     $frase = 'Il conguaglio non si annulla: le sue righe sono nell\'esercizio «Esercizio 2026», bloccato, che non cambia più. Una differenza si registra '
-        . 'dal Wallet dell\'esercizio in corso, con un saldo legato al passaggio.';
+        . 'in «Saldi iniziali», nell\'esercizio in corso, con un saldo legato al passaggio.';
 
     $voce = fds50Storico($s, $vendita->fresh());
     expect($voce['conguaglio']['annullabile'] ?? null)->toBeFalse()

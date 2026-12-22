@@ -239,6 +239,8 @@ const dataBreve = (iso: string) => iso.split('-').reverse().join('/');
               <tr v-for="(r, i) in righeVisibili" :key="i" class="align-top">
                 <td class="px-3 py-1.5 text-slate-700 dark:text-slate-300 truncate">
                   Rata {{ r.rata }}
+                  <!-- Con una pertinenza spuntata la stessa rata compare una volta per unità (Coda 1248). -->
+                  <span v-if="r.unita" class="block text-[11px] text-slate-500 dark:text-slate-400 font-normal truncate" :title="r.unita">{{ r.unita }}</span>
                   <span v-if="dati.rate.piani_distinti > 1" class="block text-[10px] text-slate-400 font-normal truncate" :title="r.piano">{{ r.piano }}</span>
                 </td>
                 <td class="px-3 py-1.5 text-slate-500 dark:text-slate-400 truncate">scad. {{ dataBreve(r.scadenza) }}</td>

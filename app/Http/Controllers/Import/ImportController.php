@@ -42,6 +42,7 @@ use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use Spatie\Permission\Exceptions\PermissionDoesNotExist;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -131,6 +132,11 @@ class ImportController extends Controller
                 // trascinato. Segnalato da Vincenzo il 30/08/2026 guardando la schermata: «qui non
                 // mi dice per quale condominio, come faccio a saperlo?».
                 'file_nomi' => $b->files->pluck('nome_originale')->all(),
+                // Coda 1203: due lotti con gli stessi primi file si leggevano uguali. Il file dei saldi, che è quello che si ricarica più spesso, e le scelte
+                // già fatte nella conferma li distinguono; e con delle scelte «Riprendi» torna alla conferma, dove sono state fatte.
+                'file_dei_saldi' => $b->files->firstWhere('report_type', ReportType::RipartoConsuntivo->value)?->nome_originale,
+                'con_scelte' => self::conScelte($b),
+                'riprendi' => self::doveSiRiprende($b),
                 'posizione' => $this->posizione($b->livello_corrente),
                 'livelli_totali' => count(ImportRunner::livelli()),
                 // Un lotto «parziale» ha già scritto qualcosa: scartarlo chiude la sessione,
@@ -277,6 +283,30 @@ class ImportController extends Controller
         );
 
         return $batch;
+    }
+
+    /**
+     * Nella conferma si è già scelto qualcosa? Il condominio scelto a mano non conta, perché si sceglie prima, nella verifica; e con lui non contano le due
+     * decisioni che ne vengono da sole, sul condominio e sul suo esercizio, che sono sempre «salta» ({@see ImportVerificaService::decisioniImplicite()}):
+     * un altro valore su quelle chiavi l'ha scelto l'amministratore. Quante, l'elenco non lo dice: nel lotto restano anche le scelte su cose che la
+     * conferma non chiede più, e il numero non tornerebbe con il suo «12 decise su 13».
+     */
+    private static function conScelte(ImportBatch $batch): bool
+    {
+        $decisioni = $batch->decisioni ?? [];
+        if (isset($decisioni[ImportVerificaService::DESTINAZIONE_CONDOMINIO])) {
+            $implicite = [LivelloCondominio::CHIAVE.':', LivelloEsercizi::CHIAVE.':'];
+            $decisioni = array_filter($decisioni, fn (mixed $v, string $k) => $k !== ImportVerificaService::DESTINAZIONE_CONDOMINIO
+                && ! ($v === 'salta' && Str::startsWith($k, $implicite)), ARRAY_FILTER_USE_BOTH);
+        }
+
+        return $decisioni !== [];
+    }
+
+    /** La pagina di «Riprendi», dall'elenco delle importazioni ferme e dall'esito: la conferma se lì si era già scelto qualcosa, altrimenti dall'inizio. */
+    private static function doveSiRiprende(ImportBatch $batch): string
+    {
+        return route(self::conScelte($batch) ? 'import.anteprima' : 'import.riconoscimento', $batch->uuid);
     }
 
     /**
@@ -1183,6 +1213,7 @@ class ImportController extends Controller
         return Inertia::render('import/ImportEsito', [
             'lotto' => [
                 'uuid' => $batch->uuid,
+                'riprendi' => self::doveSiRiprende($batch),
                 'stato' => $batch->stato,
                 'condominio' => $batch->condominio?->nome,
                 'condominio_id' => $batch->condominio_id,

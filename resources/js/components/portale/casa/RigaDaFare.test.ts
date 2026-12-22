@@ -5,23 +5,17 @@
 // @vitest-environment jsdom
 
 /**
- * Una cosa da fare (compito 1, fase 3): `resources/js/components/portale/casa/CardDaFare.vue`.
+ * Una cosa da fare come riga del biglietto (decisione 1658; prima era una card, compiti 1 e 9): `resources/js/components/portale/casa/RigaDaFare.vue`.
  *
- * Riceve `cosa` (una `CosaDaFare`); emette `promemoria` con l'id del promemoria quando si preme un'azione che apre la
- * finestra della rata (la finestra è una sola, nella pagina, come in «La mia posizione»).
- * - Radice `[data-da-fare="<id>"]` con `data-tipo`.
- * - L'icona in un quadrato 34×34 (`h-[34px] w-[34px]` o `size-[34px]`) con le classi di
- *   `classiDelTonoDelDaFare(tonoDelDaFare(tipo))`.
- * - `[data-campo="titolo"]`, `[data-campo="importo"]` (con `ImportoEuro`, solo se `importo` non è nullo),
- *   `[data-campo="testo"]`, `[data-campo="palazzo"]` solo se `palazzo` c'è.
- * - Le azioni, nell'ordine ricevuto ma con la principale per ultima (giro di correzioni 1), tutte `[data-azione-da-fare]` con il testo `trans(etichetta)` (il bonifico ha la chiave
- *   della riga della rata, `portale.rate.segnala`, «Ho fatto il bonifico»): una con `href` è un
- *   collegamento (`Link`), una con `promemoria` è un `button[type="button"]`. La `principale` è il pulsante nero, le altre
- *   bianche.
- * - Compito 9 (decisione 724, la bozza della Casa rivista, scena 1): in cima alla card una riga `[data-testa]`
- *   (`flex items-center justify-between`) con il palazzo a sinistra (`[data-campo="palazzo"]`, solo se c'è) e il badge dello
- *   stato a destra (`[data-campo="stato"]`, il `Badge` con il testo e le classi di `statoDellaCosa`, solo se c'è); senza né
- *   palazzo né stato la riga non c'è. L'icona prende il tono di `tonoDellaCosa(cosa)`.
+ * Riceve `cosa` (una `CosaDaFare`) e `accantoAlBonifico`; emette `promemoria` con l'id del promemoria quando si preme un'azione che apre la finestra
+ * della rata (la finestra è una sola, nella pagina).
+ * - Radice `[data-da-fare="<id>"]` con `data-tipo`; sul telefono i pulsanti sotto il testo, da `sm:` accanto, e a capo se non ci stanno.
+ * - L'icona in un quadrato di 34 px con le classi di `classiDelTonoDelDaFare(tonoDellaCosa(cosa))`.
+ * - `[data-campo="titolo"]`, `[data-campo="importo"]` (con `ImportoEuro`, solo se `importo` non è nullo), accanto al titolo `[data-campo="stato"]` (il
+ *   `Badge` di `statoDellaCosa`, solo se c'è), sotto `[data-campo="palazzo"]` (solo se c'è) e `[data-campo="testo"]`.
+ * - Con `spaccato` (Coda 1232) il titolo è «Da versare» e sopra il testo c'è `[data-campo="spaccato"]`.
+ * - Le azioni sono di `AzioniDaFare.vue`: tutte `[data-azione-da-fare]` con `trans(etichetta)`, la principale per ultima; una con `href` è un
+ *   collegamento, una con `promemoria` è un `button`. La principale è nera; accanto alla parte scura sono tutte bianche.
  */
 
 import { describe, expect, test, vi } from 'vitest';
@@ -43,15 +37,15 @@ vi.mock('@inertiajs/vue3', async (importOriginal) => ({
 }));
 (globalThis as Record<string, unknown>).route = (nome: string) => `/${nome}`;
 
-const CardDaFare = (await import('./CardDaFare.vue')).default;
+const RigaDaFare = (await import('./RigaDaFare.vue')).default;
 const { classiDelBadge, classiDelTonoDelDaFare, statoDellaCosa, tonoDelDaFare, tonoDellaCosa } = await import('@/lib/portale/casa');
 
 const cosaDi = (caso: string, id: string): CosaDaFare => casaDelCaso(caso).da_fare.find((c) => c.id === id)!;
-const monta = (cosa: CosaDaFare) => mount(CardDaFare, { props: { cosa } as never });
+const monta = (cosa: CosaDaFare) => mount(RigaDaFare, { props: { cosa } as never });
 const testo = (w: { text: () => string }) => w.text().split(String.fromCharCode(160)).join(' ');
 const NERO = /^bg-(primary|slate-900|black|foreground)$/;
 
-describe('CardDaFare — la card', () => {
+describe('RigaDaFare — la riga', () => {
     test('la rata di Mario: titolo, importo e testo, senza il palazzo', () => {
         const w = monta(cosaDi('con_assemblea', 'rata-990604'));
         const radice = w.find('[data-da-fare="rata-990604"]');
@@ -72,7 +66,7 @@ describe('CardDaFare — la card', () => {
         expect(w.text()).not.toContain('€');
     });
 
-    test('con più palazzi la card dice di quale palazzo si parla', () => {
+    test('con più palazzi la riga dice di quale palazzo si parla', () => {
         const w = monta(cosaDi('due_palazzi', 'rata-990204'));
 
         expect(w.find('[data-campo="palazzo"]').text()).toBe('Condominio delle Magnolie');
@@ -95,7 +89,29 @@ describe('CardDaFare — la card', () => {
     });
 });
 
-describe('CardDaFare — le azioni', () => {
+describe('RigaDaFare — il bonifico con una parte già scaduta (Coda 1232)', () => {
+    const verdi: CosaDaFare = {
+        id: 'bonifico-2-palazzo', tipo: 'rata', palazzo: 'Condominio delle Magnolie', titolo: 'Da versare entro il 15/12', testo: 'Rate 2 e 3, in un bonifico solo.',
+        importo: 46000, spaccato: { scaduto: 23000, resto: 23000, entro: '2026-12-15' }, stato: 'scaduta', giorno: '2026-11-15', azioni: [], bonifico: 'palazzo',
+    };
+
+    test('«Da versare, € 460,00» e sotto quanto è scaduto e quanto no, come nella parte scura', () => {
+        const w = monta(verdi);
+
+        expect(w.find('[data-campo="titolo"]').text()).toBe('portale.casa.da_fare.da_versare');
+        expect(testo(w.find('[data-campo="spaccato"]'))).toBe('portale.casa.da_fare.spaccato {"scaduto":"€ 230,00","resto":"€ 230,00","giorno":"15/12"}');
+        expect(w.find('[data-campo="testo"]').text()).toBe('Rate 2 e 3, in un bonifico solo.');
+    });
+
+    test('senza lo spaccato resta il titolo del server, e nessuna riga in più', () => {
+        const w = monta({ ...verdi, spaccato: null });
+
+        expect(w.find('[data-campo="titolo"]').text()).toBe('Da versare entro il 15/12');
+        expect(w.find('[data-campo="spaccato"]').exists()).toBe(false);
+    });
+});
+
+describe('RigaDaFare — le azioni', () => {
     test('con il loro nome: «Come pagare» porta a «La mia posizione», «Ho fatto il bonifico» è un pulsante', () => {
         const w = monta(cosaDi('con_assemblea', 'rata-990604'));
         const azioni = w.findAll('[data-azione-da-fare]');
@@ -154,19 +170,25 @@ describe('CardDaFare — le azioni', () => {
     });
 });
 
-describe('CardDaFare — il palazzo e il badge in cima (compito 9)', () => {
-    test('con più palazzi: il palazzo a sinistra e il badge a destra, nella riga in cima, prima del titolo', () => {
+describe('RigaDaFare — il palazzo, il badge e i colori', () => {
+    test('con più palazzi: il badge accanto al titolo, il palazzo sotto, davanti alla frase', () => {
         const cosa = cosaDi('due_palazzi', 'rata-990200');
         const w = monta(cosa);
-        const testa = w.find('[data-testa]');
-        const badge = testa.find('[data-campo="stato"]');
+        const badge = w.find('[data-campo="stato"]');
 
-        expect(testa.classes()).toEqual(expect.arrayContaining(['flex', 'items-center', 'justify-between']));
-        expect(testa.find('[data-campo="palazzo"]').text()).toBe('Condominio delle Magnolie');
         expect(badge.text()).toBe(statoDellaCosa(cosa)!.testo);
         expect(classiDelBadge('critico').split(/\s+/).every((c) => badge.classes().includes(c))).toBe(true);
         expect(badge.classes()).toContain('rounded-md');
-        expect(Boolean(testa.element.compareDocumentPosition(w.find('[data-campo="titolo"]').element) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+        expect(w.find('h3').element.nextElementSibling).toBe(badge.element);
+        expect(w.find('p').text()).toBe(`Condominio delle Magnolie · ${cosa.testo}`);
+    });
+
+    test('accanto alla parte scura nessun pulsante è nero: il nero è del bonifico', () => {
+        const w = mount(RigaDaFare, { props: { cosa: cosaDi('con_assemblea', 'delega-990801'), accantoAlBonifico: true } as never });
+        const azioni = w.findAll('[data-azione-da-fare]');
+
+        expect(azioni.map((a) => a.text())).toEqual(['portale.casa.azioni.apri_assemblea', 'portale.casa.azioni.dai_la_delega']);
+        expect(azioni.some((a) => a.classes().some((c) => NERO.test(c)))).toBe(false);
     });
 
     test('il bonifico da rivedere: il badge arancio e «Segnala di nuovo» nero', () => {
@@ -178,17 +200,14 @@ describe('CardDaFare — il palazzo e il badge in cima (compito 9)', () => {
         expect(nera.text()).toBe('portale.rate.segnala_di_nuovo');
     });
 
-    test('con un palazzo solo: niente palazzo, il badge resta in cima a destra', () => {
+    test('con un palazzo solo: niente palazzo; un verbale nuovo non ha nemmeno il badge', () => {
         const w = monta(cosaDi('con_assemblea', 'delega-990801'));
+        expect(w.find('[data-campo="palazzo"]').exists()).toBe(false);
+        expect(w.find('[data-campo="stato"]').text()).toBe('portale.casa.stato.entro {"giorno":"15/12"}');
 
-        expect(w.find('[data-testa] [data-campo="palazzo"]').exists()).toBe(false);
-        expect(w.find('[data-testa] [data-campo="stato"]').text()).toBe('portale.casa.stato.entro {"giorno":"15/12"}');
-        expect(w.find('[data-testa]').classes()).toContain('justify-between');
-    });
-
-    test('un verbale nuovo con un palazzo solo: né palazzo né badge, e niente riga in cima', () => {
-        const verbale = { ...cosaDi('scaduto', 'verbale-990803'), palazzo: null };
-        expect(monta(verbale).find('[data-testa]').exists()).toBe(false);
+        const verbale = monta({ ...cosaDi('scaduto', 'verbale-990803'), palazzo: null });
+        expect(verbale.find('[data-campo="stato"]').exists()).toBe(false);
+        expect(verbale.find('p').text()).toBe(cosaDi('scaduto', 'verbale-990803').testo);
     });
 
     test('l\'icona prende il colore dello stato: rosa per la rata scaduta, ambra per quella da pagare', () => {

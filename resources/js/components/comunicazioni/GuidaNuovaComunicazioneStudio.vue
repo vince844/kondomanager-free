@@ -91,6 +91,10 @@ defineEmits<{
                                     <ChevronRight class="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                                     <span><strong>Commenti e moderazione:</strong> se abiliti i commenti, la moderazione trattiene le risposte dei condòmini finché non le approvi.</span>
                                 </li>
+                                <li class="flex gap-2">
+                                    <ChevronRight class="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                                    <span><strong>Chiedi la presa visione:</strong> il condòmino trova «Ho letto» nel portale e riceve l’email «Comunicazione da confermare», se non ha spento quell’avviso. Se la accendi modificando una comunicazione già pubblicata, l’email parte quando salvi a chi la vede già e non ha ancora confermato.</span>
+                                </li>
                             </ul>
                         </div>
                     </section>

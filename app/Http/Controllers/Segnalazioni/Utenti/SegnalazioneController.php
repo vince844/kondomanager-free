@@ -98,6 +98,8 @@ class SegnalazioneController extends Controller
                 'subject' => $dati['titolo'],
                 'description' => $dati['descrizione'],
                 'dove' => $dati['dove'],
+                // Il posto a parole solo con «Altro» (decisione 1601).
+                'dove_altro' => $dati['dove'] === 'altro' ? trim((string) ($dati['dove_altro'] ?? '')) : null,
                 'priority' => $dati['urgente'] ? 'urgente' : 'media',
                 'stato' => 'aperta',
                 'is_private' => $privata,

@@ -192,7 +192,12 @@ it('1008 — il 2025 e il 2026 chiusi con il passaggio nel 2027: una coppia per 
     expect(array_column($g['esercizi'], 'importo'))->toBe([75288, 120000])
         ->and($g['importo'])->toBe(195288)
         ->and($g['titolo'])->toBe('Il 2025 e il 2026 dell\'ordinaria restano a Galli')
-        ->and($g['etichetta_pareggia'])->toBe('Pareggia i giorni del 2025 e del 2026 nel 2027');
+        ->and($g['etichetta_pareggia'])->toBe('Pareggia i giorni del 2025 e del 2026 nel 2027')
+        // Con più anni i verbi sono al plurale (dicevano «I rendiconti 2025 e 2026 non cambia» e «Il 2025 e il 2026 dell'ordinaria resta a Galli»).
+        ->and($g['frase'])->toContain('. I rendiconti 2025 e 2026 non cambiano; se il rogito')
+        ->and($g['frase_cosa_cambia'])->toEndWith(' I rendiconti 2025 e 2026 non cambiano.');
+    expect(b3pgAnteprima($this, $s, '2025-06-15')['rate']['giorni_dell_anno_chiuso']['frase_cosa_cambia'])
+        ->toStartWith('Il 2025 e il 2026 dell\'ordinaria restano a Galli: le spese approvate del 2025 e del 2026')->toEndWith(', e i rendiconti non cambiano.');
 
     $p = b3pgRegistra($this, $s, ['giorni_dell_anno_chiuso' => 'pareggia']);
     $righe = Saldo::where('subentro_id', $p->id)->get();
@@ -408,4 +413,13 @@ it('1008 ripiego — le quote che non tornano con il rendiconto approvato, e una
     DB::table('righe_scritture')->where('voce_spesa_id', $s->voci['Cancello']['conto']->id)->update(['tipo_riga' => 'avere']);
     $g = b3pgAnteprima($this, $s, '2025-06-15', ['giorni_dell_anno_chiuso' => 'pareggia'])['rate']['giorni_dell_anno_chiuso'];
     expect($g['righe_spese'])->toBe([])->and($g['spese_ripiego'])->toBe('Le spese una per una non si possono mostrare: una voce del 2025 ha più note di credito che spese. La cifra è divisa a giorni sul totale.');
+});
+
+it('l\'anno approvato che sta in due anni: «L\'«Esercizio 2024/2025» dell\'ordinaria resta a Paola Galli» (Coda 1243)', function () {
+    $s = b3pgScenario($this);
+    Esercizio::where('nome', 'Esercizio 2025')->update(['nome' => 'Esercizio 2024/2025', 'data_inizio' => '2024-07-01', 'data_fine' => '2025-12-31']);
+    $g = b3pgAnteprima($this, $s)['rate']['giorni_dell_anno_chiuso'];
+
+    expect($g['titolo'])->toStartWith('L\'«Esercizio 2024/2025» dell\'ordinaria resta a ')
+        ->and(json_encode($g, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES))->toContain('l rendiconto dell\'«Esercizio 2024/2025»')->not->toMatch('/\b(il|nel|del|rendiconto) «Esercizio/iu');
 });

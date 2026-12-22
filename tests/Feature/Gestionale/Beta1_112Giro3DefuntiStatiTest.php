@@ -189,11 +189,11 @@ function g3dAtteso(string $q, string $d, array $stati, array $nonLegati): string
     $frase = match (true) {
         $incerti !== [] => sprintf('%s %s su quella gestione e quell\'unità saldi non legati alla successione, e il programma non sa se comprendono la parte', $elenco($incerti), count($incerti) > 1 ? 'hanno' : 'ha')
             . ($mancanti === []
-                ? sprintf(': se la comprendono non serve registrare altro; altrimenti registra dal Wallet %s %s (%s), che il piano assorbe alla prossima generazione.', count($incerti) > 1 ? 'i saldi legati' : 'il saldo legato', $succ, $righe($incerti))
-                : sprintf(': registra dal Wallet %s (%s) e, se quelli non legati non la comprendono, anche %s; il piano li assorbe alla prossima generazione.', $cheMancano, $righe($mancanti), $righe($incerti)))
+                ? sprintf(': se la comprendono non serve registrare altro; altrimenti registra in «Saldi iniziali» %s %s (%s), che il piano assorbe alla prossima generazione.', count($incerti) > 1 ? 'i saldi legati' : 'il saldo legato', $succ, $righe($incerti))
+                : sprintf(': registra in «Saldi iniziali» %s (%s) e, se quelli non legati non la comprendono, anche %s; il piano li assorbe alla prossima generazione.', $cheMancano, $righe($mancanti), $righe($incerti)))
             . $ciSonoGia,
-        count($mancanti) === 3 => sprintf('Per passare la parte agli eredi registra dal Wallet i saldi legati %s, sulla stessa gestione: %s; il piano li assorbe alla prossima generazione.', $succ, $righe($mancanti)),
-        $mancanti !== [] => sprintf('Per passare la parte agli eredi registra dal Wallet %s, sulla stessa gestione: %s; il piano %s assorbe alla prossima generazione.', $cheMancano, $righe($mancanti), count($mancanti) > 1 ? 'li' : 'lo') . $ciSonoGia,
+        count($mancanti) === 3 => sprintf('Per passare la parte agli eredi registra in «Saldi iniziali» i saldi legati %s, sulla stessa gestione: %s; il piano li assorbe alla prossima generazione.', $succ, $righe($mancanti)),
+        $mancanti !== [] => sprintf('Per passare la parte agli eredi registra in «Saldi iniziali» %s, sulla stessa gestione: %s; il piano %s assorbe alla prossima generazione.', $cheMancano, $righe($mancanti), count($mancanti) > 1 ? 'li' : 'lo') . $ciSonoGia,
         count($legati) === 3 => "I saldi ci sono già: {$tutti} hanno saldi legati {$succ} su quella gestione e quell'unità, e questo piano li assorbe nelle loro quote con questa generazione. Non serve registrare altro.",
         default => sprintf('I saldi ci sono già: %s hanno un saldo su quella gestione e quell\'unità (%s di %s %s %s), e questo piano li assorbe nelle loro quote con questa generazione. Non serve registrare altro.',
             $tutti, count($legati) > 1 ? 'quelli' : 'quello', $elenco($legati), count($legati) > 1 ? 'legati' : 'legato', $succ),
@@ -335,7 +335,7 @@ it('Coda 463 — la tabella degli stati estesa: con due defunti sulla stessa uni
 /** La V5 della voce del defunto `$d` con Anna sola fra gli incerti e nessuno che manca: «… Quelli di {D} e Bruno ci sono già.». */
 function g3dV5Anna(string $d, string $parte): string
 {
-    return sprintf('Anna ha su quella gestione e quell\'unità saldi non legati alla successione, e il programma non sa se comprendono la parte: se la comprendono non serve registrare altro; altrimenti registra dal Wallet il saldo legato alla successione del 1 maggio 2026 (%s a debito di Anna), che il piano assorbe alla prossima generazione. Quelli di %s e Bruno ci sono già.', $parte, $d);
+    return sprintf('Anna ha su quella gestione e quell\'unità saldi non legati alla successione, e il programma non sa se comprendono la parte: se la comprendono non serve registrare altro; altrimenti registra in «Saldi iniziali» il saldo legato alla successione del 1 maggio 2026 (%s a debito di Anna), che il piano assorbe alla prossima generazione. Quelli di %s e Bruno ci sono già.', $parte, $d);
 }
 
 it('Coda 463, N1 — una riga non legata di Anna con la sua parte di una successione e un riporto (€ 168,36): la voce di Ada dice che sono gli stessi saldi della voce di Ugo e che comprendono le due parti solo se le comprendono insieme (€ 236,72); seguita, Anna € 770,01 e Bruno € 479,99', function () {
@@ -369,7 +369,7 @@ it('Coda 463, N2 — con le quote diverse la riga non legata di Anna (€ 142,03
 
     $frasi = g3dFrasi(g3dGenera($this, $s));
     expect($frasi['Ugo'])->toEndWith('I saldi ci sono già: Ugo, Anna e Bruno hanno un saldo su quella gestione e quell\'unità (quelli di Ugo e Bruno legati alla successione del 1 maggio 2026), e questo piano li assorbe nelle loro quote con questa generazione. Non serve registrare altro.')
-        ->and($frasi['Ada'])->toEndWith('Per passare la parte agli eredi registra dal Wallet il saldo legato alla successione del 1 maggio 2026 che manca, sulla stessa gestione: € 94,69 a debito di Anna; il piano lo assorbe alla prossima generazione. Quelli di Ada e Bruno ci sono già.'
+        ->and($frasi['Ada'])->toEndWith('Per passare la parte agli eredi registra in «Saldi iniziali» il saldo legato alla successione del 1 maggio 2026 che manca, sulla stessa gestione: € 94,69 a debito di Anna; il piano lo assorbe alla prossima generazione. Quelli di Ada e Bruno ci sono già.'
             . ' Il saldo non legato di Anna (€ 142,03 a debito) è già la sua parte per Ugo: per quella di Ada serve il saldo legato.')
         ->and($frasi['Ada'])->not->toContain('il programma non sa');
 
@@ -385,7 +385,7 @@ it('Coda 440 e 463, N3 — nella voce che tiene la parte a Bruno manca la riga: 
     [$s, $sub] = g3dStato($this, 'U', ['anna' => 11836], ['ugo' => ['ugo'], 'ada' => ['ada', 'bruno']]);
 
     $frasi = g3dFrasi(g3dGenera($this, $s));
-    expect($frasi['Ugo'])->toEndWith('Anna ha su quella gestione e quell\'unità saldi non legati alla successione, e il programma non sa se comprendono la parte: registra dal Wallet il saldo legato alla successione del 1 maggio 2026 che manca (€ 78,90 a debito di Bruno) e, se quelli non legati non la comprendono, anche € 118,36 a debito di Anna; il piano li assorbe alla prossima generazione. Quello di Ugo c\'è già.')
+    expect($frasi['Ugo'])->toEndWith('Anna ha su quella gestione e quell\'unità saldi non legati alla successione, e il programma non sa se comprendono la parte: registra in «Saldi iniziali» il saldo legato alla successione del 1 maggio 2026 che manca (€ 78,90 a debito di Bruno) e, se quelli non legati non la comprendono, anche € 118,36 a debito di Anna; il piano li assorbe alla prossima generazione. Quello di Ugo c\'è già.')
         ->and($frasi['Ada'])->toEndWith('Il saldo non legato di Anna (€ 118,36 a debito) è già la sua parte per Ugo: per quella di Ada serve il saldo legato.');
 
     // La strada: Bruno per Ugo, Anna per Ada; con «non la comprendono» anche Anna per Ugo, e la voce di Ugo dice poi la parte due volte.
@@ -407,7 +407,7 @@ it('Coda 440, B2 — l\'ordine delle righe che la voce chiede è quello delle pe
     [$s, $sub] = g3dStato($this, 'U', $nonLegati, isset($nonLegati['bruno']) ? ['ugo' => ['ugo'], 'ada' => ['ada']] : ['ugo' => ['ugo', 'bruno'], 'ada' => ['ada']]);
 
     $frasi = g3dFrasi(g3dGenera($this, $s));
-    expect($frasi['Ada'])->toContain('Per passare la parte agli eredi registra dal Wallet i saldi legati alla successione del 1 maggio 2026 che mancano, sulla stessa gestione: ' . $righe . '; il piano li assorbe alla prossima generazione. Quello di Ada c\'è già.');
+    expect($frasi['Ada'])->toContain('Per passare la parte agli eredi registra in «Saldi iniziali» i saldi legati alla successione del 1 maggio 2026 che mancano, sulla stessa gestione: ' . $righe . '; il piano li assorbe alla prossima generazione. Quello di Ada c\'è già.');
 })->with([
     // Anna ha la parte nella voce di Ugo, a Bruno manca la riga per Ada.
     'Anna la parte altrove, Bruno niente' => [['anna' => 11836], '€ 118,36 a debito di Anna e € 78,90 a debito di Bruno'],
@@ -420,14 +420,14 @@ it('Coda 463 — la parte due volte in una voce e la V5 nell\'altra (quote diver
     [$s, $sub] = g3dStato($this, 'D', ['anna' => 9469], ['ugo' => ['ugo', 'bruno'], 'ada' => ['ada', 'bruno', 'anna']]);
 
     $frasi = g3dFrasi(g3dGenera($this, $s));
-    expect($frasi['Ada'])->toEndWith('La parte di Anna entra due volte. Togline una dal Wallet: il piano assorbe quella che resta alla prossima generazione. Le parti di Ada e Bruno entrano una volta sola.')
+    expect($frasi['Ada'])->toEndWith('La parte di Anna entra due volte. Togline una in «Saldi iniziali»: il piano assorbe quella che resta alla prossima generazione. Le parti di Ada e Bruno entrano una volta sola.')
         ->and($frasi['Ugo'])->toEndWith(g3dV5Anna('Ugo', '€ 142,03'));
 
     // Si toglie la serie legata (la frase lascia la scelta all'amministratore): il saldo non legato resta, ed è la parte di Anna per Ada.
     g3dTogli($this, $s, 'anna', $sub['ada']);
     $frasi = g3dFrasi(g3dGenera($this, $s));
     expect($frasi['Ada'])->toEndWith('Non serve registrare altro.')
-        ->and($frasi['Ugo'])->toEndWith('Per passare la parte agli eredi registra dal Wallet il saldo legato alla successione del 1 maggio 2026 che manca, sulla stessa gestione: € 142,03 a debito di Anna; il piano lo assorbe alla prossima generazione. Quelli di Ugo e Bruno ci sono già.'
+        ->and($frasi['Ugo'])->toEndWith('Per passare la parte agli eredi registra in «Saldi iniziali» il saldo legato alla successione del 1 maggio 2026 che manca, sulla stessa gestione: € 142,03 a debito di Anna; il piano lo assorbe alla prossima generazione. Quelli di Ugo e Bruno ci sono già.'
             . ' Il saldo non legato di Anna (€ 94,69 a debito) è già la sua parte per Ada: per quella di Ugo serve il saldo legato.');
 
     g3dWallet($this, $s, 'anna', 14203, $sub['ugo']);
@@ -511,7 +511,7 @@ it('Coda 463 — con il piano che non applica i saldi le due voci non leggono i 
     }
 
     $frasi = g3dFrasi(g3dGenera($this, $s));
-    $v2 = fn (string $d) => sprintf('Anna ha su quella gestione e quell\'unità saldi non legati alla successione, e il programma non sa se comprendono la parte. Questo piano non applica i saldi del Wallet: quelli già registrati non entrano nelle sue quote. Le parti di %s e Bruno ci sono già, nei saldi legati alla successione. Se quelli non legati comprendono la parte, crea di nuovo il piano, che assorbe quelli ancora liberi nel Wallet, e non registrare altro; se non la comprendono, registra dal Wallet il saldo legato alla successione (€ 118,36 a debito di Anna) e crea di nuovo il piano. Senza un piano nuovo la parte si regola fra le parti, e allora i saldi legati alla successione ancora liberi nel Wallet si tolgono: altrimenti li assorbe il prossimo piano della stessa gestione che applica i saldi.', $d);
+    $v2 = fn (string $d) => sprintf('Anna ha su quella gestione e quell\'unità saldi non legati alla successione, e il programma non sa se comprendono la parte. Questo piano non applica i saldi: quelli già registrati non entrano nelle sue quote. Le parti di %s e Bruno ci sono già, nei saldi legati alla successione. Se quelli non legati comprendono la parte, crea di nuovo il piano, che assorbe quelli ancora liberi, e non registrare altro; se non la comprendono, registra in «Saldi iniziali» il saldo legato alla successione (€ 118,36 a debito di Anna) e crea di nuovo il piano. Senza un piano nuovo la parte si regola fra le parti, e allora i saldi legati alla successione ancora liberi si tolgono in «Saldi iniziali»: altrimenti li assorbe il prossimo piano della stessa gestione che applica i saldi.', $d);
     expect($frasi['Ugo'])->toEndWith($v2('Ugo'))
         ->and($frasi['Ada'])->toEndWith($v2('Ada') . ' Il saldo non legato di Anna è lo stesso anche per Ugo: comprende la sua parte per Ugo e per Ada solo se comprende le due parti insieme, € 236,72 a debito; se ne comprende una sola, per l\'altra serve il saldo legato.');
 });
@@ -540,7 +540,7 @@ it('Coda 463 — alla creazione del piano (il piano nell\'esercizio aperto, la r
     $frasi = g3dFrasi($crea(false));
     expect(\App\Models\Gestionale\PianoRate::where('condominio_id', $s->c->id)->count())->toBe(0)
         ->and($frasi['Ugo'])->toEndWith('I saldi ci sono già: Ugo, Anna e Bruno hanno un saldo su quella gestione e quell\'unità (quelli di Ugo e Bruno legati alla successione del 1 maggio 2026), e questo piano li assorbe nelle loro quote con questa generazione. Non serve registrare altro.')
-        ->and($frasi['Ada'])->toEndWith('Per passare la parte agli eredi registra dal Wallet il saldo legato alla successione del 1 maggio 2026 che manca, sulla stessa gestione: € 94,69 a debito di Anna; il piano lo assorbe alla prossima generazione. Quelli di Ada e Bruno ci sono già.'
+        ->and($frasi['Ada'])->toEndWith('Per passare la parte agli eredi registra in «Saldi iniziali» il saldo legato alla successione del 1 maggio 2026 che manca, sulla stessa gestione: € 94,69 a debito di Anna; il piano lo assorbe alla prossima generazione. Quelli di Ada e Bruno ci sono già.'
             . ' Il saldo non legato di Anna (€ 142,03 a debito) è già la sua parte per Ugo: per quella di Ada serve il saldo legato.');
 
     g3dWallet($this, $s, 'anna', 9469, $sub['ada']);
@@ -585,9 +585,9 @@ it('Coda 463, N1 con tre defunti e due eredi incerti in voci diverse — le fras
     g3dWallet($this, $s, 'anna', 5918, $sub['ugo']);
 
     $frasi = g3dFrasi(g3dGenera($this, $s));
-    $v5 = fn (string $d) => sprintf('Anna e Bruno hanno su quella gestione e quell\'unità saldi non legati alla successione, e il programma non sa se comprendono la parte: se la comprendono non serve registrare altro; altrimenti registra dal Wallet i saldi legati alla successione del 1 maggio 2026 (€ 59,18 a debito di Anna e € 39,45 a debito di Bruno), che il piano assorbe alla prossima generazione. Quello di %s c\'è già.', $d);
+    $v5 = fn (string $d) => sprintf('Anna e Bruno hanno su quella gestione e quell\'unità saldi non legati alla successione, e il programma non sa se comprendono la parte: se la comprendono non serve registrare altro; altrimenti registra in «Saldi iniziali» i saldi legati alla successione del 1 maggio 2026 (€ 59,18 a debito di Anna e € 39,45 a debito di Bruno), che il piano assorbe alla prossima generazione. Quello di %s c\'è già.', $d);
     $bruno = fn (string $altri) => sprintf(' Il saldo non legato di Bruno è lo stesso anche per %s: comprende la sua parte per Ugo, per Ada e per Eva solo se le comprende tutte insieme, € 118,35 a debito; per ogni parte che non comprende serve il saldo legato.', $altri);
-    expect($frasi['Ugo'])->toEndWith('Bruno ha su quella gestione e quell\'unità saldi non legati alla successione, e il programma non sa se comprendono la parte: se la comprendono non serve registrare altro; altrimenti registra dal Wallet il saldo legato alla successione del 1 maggio 2026 (€ 39,45 a debito di Bruno), che il piano assorbe alla prossima generazione. Quelli di Ugo e Anna ci sono già.')
+    expect($frasi['Ugo'])->toEndWith('Bruno ha su quella gestione e quell\'unità saldi non legati alla successione, e il programma non sa se comprendono la parte: se la comprendono non serve registrare altro; altrimenti registra in «Saldi iniziali» il saldo legato alla successione del 1 maggio 2026 (€ 39,45 a debito di Bruno), che il piano assorbe alla prossima generazione. Quelli di Ugo e Anna ci sono già.')
         ->and($frasi['Ada'])->toEndWith($v5('Ada') . $bruno('Ugo ed Eva'))
         ->and($frasi['Eva'])->toEndWith($v5('Eva') . ' Il saldo non legato di Anna è lo stesso anche per Ada: comprende la sua parte per Ada e per Eva solo se comprende le due parti insieme, € 118,36 a debito; se ne comprende una sola, per l\'altra serve il saldo legato.' . $bruno('Ugo e Ada'));
 

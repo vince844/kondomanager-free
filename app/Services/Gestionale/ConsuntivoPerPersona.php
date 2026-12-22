@@ -10,6 +10,7 @@ use App\Enums\RuoloAnagraficaImmobile;
 use App\Helpers\DateHelper;
 use App\Helpers\MoneyHelper;
 use App\Models\Esercizio;
+use App\Models\Gestionale\ChiusuraEsercizio;
 use App\Models\Gestionale\PianoRate;
 use App\Models\Gestionale\RataQuote;
 use App\Models\Gestionale\RigaRiparto;
@@ -562,7 +563,7 @@ class ConsuntivoPerPersona
             return true;
         }
         $padre = $sub->subentro_padre_id === null ? $sub : (Subentro::find($sub->subentro_padre_id) ?? $sub);
-        $conLaCoppia = DB::table('saldi')->where('subentro_id', $sub->id)->where('gestione_id', $g)->exists()
+        $conLaCoppia = DB::table('saldi')->where('subentro_id', $sub->id)->where('gestione_id', $g)->whereNotIn('id', $sub->saldiFuoriDalleQuote() ?: [0])->exists()
             || collect((array) ($padre->registro['regolato_fuori'] ?? []))->contains(fn ($v) => is_array($v) && (int) ($v['gestione_id'] ?? 0) === $g);
         if (! $conLaCoppia) {
             return false;
@@ -864,8 +865,10 @@ class ConsuntivoPerPersona
             }
         }
 
-        // I saldi dell'esercizio: le coppie dei passaggi (in B) e quelli non ancora in un piano (fuori dalle rate). Le righe dell'arretrato agli eredi che
-        // vengono dagli addebiti del defunto non sono quote: fuori da B, come l'addebito da cui vengono, e fuori dalle rate finché un piano non le prende.
+        // I saldi dell'esercizio: le coppie dei passaggi (in B) e quelli non ancora in un piano (fuori dalle rate). In B solo le righe del conguaglio del
+        // passaggio: l'arretrato passato agli eredi (con gli addebiti del defunto) e i giorni di un anno già approvato («Pareggia i giorni», «Passano agli
+        // eredi») portano da uno all'altro ciò che è rimasto aperto, non rate dell'esercizio, e in B il conguaglio li renderebbe a chi li ha presi (Code 1215
+        // e 1216, `Subentro::saldiFuoriDalleQuote()`). Restano fuori dalle rate finché un piano non le prende.
         $coppie = [];
         $liberi = [];
         // I saldi scritti a mano con l'origine dichiarata in un altro esercizio, applicati o no, per gestione, persona e unità: se la stessa persona ha
@@ -878,7 +881,7 @@ class ConsuntivoPerPersona
         $saldiDellEsercizio = DB::table('saldi')->where('condominio_id', $condominioId)->whereIn('gestione_id', $gestioniIds)->whereNotNull('anagrafica_id')
             ->where(fn ($q) => $q->where('esercizio_id', $esercizio->id)->orWhere(fn ($o) => $o->whereNotNull('subentro_id')->where('esercizio_origine_id', $esercizio->id)))
             ->get(['id', 'anagrafica_id', 'immobile_id', 'gestione_id', 'subentro_id', 'saldo_iniziale', 'is_applicato', 'esercizio_id', 'esercizio_origine_id', 'chiusura_id']);
-        $degliAddebiti = Subentro::righeDegliAddebiti($saldiDellEsercizio->pluck('subentro_id')->all());
+        $fuoriDalleQuote = Subentro::righeFuoriDalleQuote($saldiDellEsercizio->pluck('subentro_id')->all());
         // Una stagione conta le coppie dei passaggi che riguardano le sue rate (Coda 984): anche una vendita di prima dell'inizio o di dopo la fine, se ha
         // spostato rate della stagione; non quella che riguarda le rate di un'altra stagione della stessa gestione. Lo stesso dopo la fine di un'opera (Coda
         // 1038): conta la coppia del passaggio che ha preso un piano contato qui, non quella delle rate già conguagliate con l'opera.
@@ -899,7 +902,7 @@ class ConsuntivoPerPersona
             $scrittaQui = (int) $r->esercizio_id === (int) $esercizio->id;
             if ($r->subentro_id !== null && $dellEsercizioDi($r) === (int) $esercizio->id) {
                 $coppieSue->push($r);
-                if (! isset($degliAddebiti[(int) $r->id]) && ! $fuoriStagione($k[0], (int) $r->subentro_id)) {
+                if (! isset($fuoriDalleQuote[(int) $r->id]) && ! $fuoriStagione($k[0], (int) $r->subentro_id)) {
                     $coppie[$k[0]][$k[1]][$k[2]] = ($coppie[$k[0]][$k[1]][$k[2]] ?? 0) + (int) $r->saldo_iniziale;
                 }
             }
@@ -920,16 +923,17 @@ class ConsuntivoPerPersona
         // La parte delle coppie che viene da spese di una sola unità (la spesa data a una persona nel piano, o con il periodo scritto sulla fattura): la
         // spesa personale chiesta da un piano non è né in A né nelle quote di B, e la sua parte della coppia nemmeno. Senza, il rendiconto restituiva a chi
         // entra ciò che il passaggio gli ha fatto pagare. Il registro del passaggio la conserva (`coppie_personali`); un passaggio registrato prima non la ha.
-        $conCoppia = $coppieSue->filter(fn ($r) => ! isset($degliAddebiti[(int) $r->id]))->pluck('subentro_id')->map(fn ($id) => (int) $id)
+        $conCoppia = $coppieSue->filter(fn ($r) => ! isset($fuoriDalleQuote[(int) $r->id]))->pluck('subentro_id')->map(fn ($id) => (int) $id)
             ->unique()->mapWithKeys(fn (int $id) => [$id => array_fill_keys(array_map('intval', $gestioniIds), true)])->all();
         // Un'opera o una stagione finita in questo esercizio conta anche le coppie, e i piani, dei suoi esercizi prima: la loro parte personale si toglie come quella di qui.
         foreach ($opere['esercizi_prima'] ?? [] as $g => $esercizi) {
             $coppiePrima = DB::table('saldi')->where('condominio_id', $condominioId)->whereIn('gestione_id', $gestioniIds)->whereNotNull('anagrafica_id')->whereNotNull('subentro_id')
                 ->where(fn ($q) => $q->whereIn('esercizio_id', $esercizi)->orWhereIn('esercizio_origine_id', $esercizi))
-                ->get(['subentro_id', 'esercizio_id', 'esercizio_origine_id']);
+                ->get(['id', 'subentro_id', 'esercizio_id', 'esercizio_origine_id']);
             $diChi = self::diChiEraLaCoppia($coppiePrima);
+            $fuoriPrima = Subentro::righeFuoriDalleQuote($coppiePrima->pluck('subentro_id')->all());
             foreach ($coppiePrima as $r) {
-                if (in_array($diChi($r), array_map('intval', $esercizi), true)) {
+                if (! isset($fuoriPrima[(int) $r->id]) && in_array($diChi($r), array_map('intval', $esercizi), true)) {
                     $conCoppia[(int) $r->subentro_id][(int) $g] = true;
                 }
             }
@@ -951,12 +955,12 @@ class ConsuntivoPerPersona
             $prima = DB::table('saldi')->where('condominio_id', $condominioId)->where('gestione_id', $g)->whereNotNull('anagrafica_id')->whereNotNull('subentro_id')
                 ->where(fn ($q) => $q->whereIn('esercizio_id', $esercizi)->orWhereIn('esercizio_origine_id', $esercizi))
                 ->get(['id', 'anagrafica_id', 'immobile_id', 'subentro_id', 'saldo_iniziale', 'is_applicato', 'esercizio_id', 'esercizio_origine_id']);
-            $degliAddebitiPrima = Subentro::righeDegliAddebiti($prima->pluck('subentro_id')->all());
+            $fuoriPrima = Subentro::righeFuoriDalleQuote($prima->pluck('subentro_id')->all());
             $diChi = self::diChiEraLaCoppia($prima);
             foreach ($prima as $r) {
                 // Come per l'esercizio: la coppia è dell'esercizio d'origine, se il passaggio decorre lì (tappa 4a, 3.9).
                 if (in_array($diChi($r), array_map('intval', $esercizi), true)
-                    && ! isset($degliAddebitiPrima[(int) $r->id]) && ! $fuoriStagione((int) $g, (int) $r->subentro_id)) {
+                    && ! isset($fuoriPrima[(int) $r->id]) && ! $fuoriStagione((int) $g, (int) $r->subentro_id)) {
                     $coppie[$g][(int) $r->anagrafica_id][(int) $r->immobile_id] = ($coppie[$g][(int) $r->anagrafica_id][(int) $r->immobile_id] ?? 0) + (int) $r->saldo_iniziale;
                 }
                 if (! (bool) $r->is_applicato && ! isset($liberiContati[(int) $r->id])) {
@@ -1073,6 +1077,7 @@ class ConsuntivoPerPersona
             }
         }
         $nomiEsercizi = $conOrigine === [] ? [] : Esercizio::where('condominio_id', $condominioId)->pluck('nome', 'id')->all();
+        $successioni = $this->successioniConLaPosizioneAgliEredi($esercizio);
 
         $vuota = ['voci' => [], 'righe' => []];
         $senzaRatePer = [];
@@ -1105,6 +1110,19 @@ class ConsuntivoPerPersona
                 foreach ($fonte as $aid => $perGestione) {
                     foreach ($perGestione[$g] ?? [] as $iid => $_) {
                         $chiavi[$aid][$iid] = true;
+                    }
+                }
+            }
+
+            // Gli eredi a cui passa il conguaglio del defunto hanno una riga anche in un esercizio prima del decesso, dove non hanno spese né rate.
+            $soloEredi = [];
+            foreach ($successioni as $x) {
+                foreach (array_intersect($x['unita'], array_keys($chiavi[$x['defunto']] ?? [])) as $iid) {
+                    foreach (array_keys($x['pesi']) as $erede) {
+                        if (! isset($chiavi[$erede][$iid])) {
+                            $chiavi[$erede][$iid] = true;
+                            $soloEredi[] = [$erede, $iid];
+                        }
                     }
                 }
             }
@@ -1219,6 +1237,19 @@ class ConsuntivoPerPersona
                 }
             }
 
+            // Di un'opera in corso il conguaglio non si propone: passa agli eredi quando l'opera è finita, per tutti i suoi esercizi.
+            if ($successioni !== [] && (! isset($inCorso[$g]) || isset($opere['stagioni'][$g]))) {
+                $risultato['persone'][$g] = $this->passaAgliEredi($risultato['persone'][$g] ?? [], $successioni, $totali);
+            }
+            foreach ($soloEredi as [$erede, $iid]) {
+                $riga = $risultato['persone'][$g][$erede][$iid] ?? null;
+                if ($riga !== null && ! isset($riga['agli_eredi']) && $riga['a'] === 0 && ($riga['conguaglio'] ?? 0) === 0 && $riga['posizione'] === 0 && $riga['fuori_dalle_rate'] === 0) {
+                    $totali['non_disponibili'] -= $riga['non_disponibile'] === null ? 0 : 1;
+                    unset($risultato['persone'][$g][$erede][$iid]);
+                    $risultato['persone'][$g] = array_filter($risultato['persone'][$g]);
+                }
+            }
+
             unset($risultato['gestioni'][$g]['competenze_scritte']);
             $risultato['gestioni'][$g] = ($risultato['gestioni'][$g] ?? []) + [
                 'passaggi' => $passaggi[$g] ?? [],
@@ -1250,6 +1281,81 @@ class ConsuntivoPerPersona
         $risultato['passaggi_non_registrati'] = $nonRegistrati;
 
         return $risultato;
+    }
+
+    /**
+     * Le successioni con «Arretrato agli eredi» (decisione 1664), dalla prima: chi è morto, le unità del passaggio con le pertinenze, gli eredi con la quota.
+     * Non quelle registrate quando l'esercizio era già approvato: il suo conguaglio era già un saldo del defunto nel nuovo anno, e l'arretrato lo ha già
+     * passato agli eredi. Lo stesso per un anno finito prima del decesso e chiuso senza «Approva», con una versione che non l'aveva.
+     *
+     * @return list<array{defunto: int, unita: list<int>, pesi: array<int, float>}>
+     */
+    private function successioniConLaPosizioneAgliEredi(Esercizio $esercizio): array
+    {
+        $fine = substr((string) $esercizio->data_fine, 0, 10);
+        $chiusura = ChiusuraEsercizio::dellEsercizio((int) $esercizio->id);
+        $chiusoSenza = $chiusura === null && $esercizio->chiusoAllaScrittura();
+
+        return Subentro::conLaPosizioneAgliEredi((int) $esercizio->condominio_id)
+            ->reject(fn (Subentro $s) => ($chiusura !== null && $chiusura->created_at < $s->created_at) || ($chiusoSenza && substr((string) $s->decorrenza, 0, 10) > $fine))
+            ->map(fn (Subentro $s) => ['defunto' => (int) $s->anagrafica_uscente_id, 'unita' => $s->unitaDelPassaggio(), 'pesi' => $s->pesiDegliEredi()])->values()->all();
+    }
+
+    /**
+     * Con «Arretrato agli eredi» la posizione del defunto si chiude (decisione 1664): il suo conguaglio sull'unità, anche quello dei giorni in cui era vivo, passa
+     * agli eredi per quota. In B del defunto `agli_eredi` chiude la riga a zero, in quella di ogni erede c'è la sua parte con il segno opposto: i totali non
+     * cambiano. La chiave c'è solo dove c'è qualcosa, così le cifre degli altri e le versioni conservate restano come sono.
+     *
+     * Le successioni vanno in ordine di data: se un erede muore a sua volta, passa anche ciò che ha ricevuto. Se la riga di un erede non ha una cifra nemmeno
+     * quella del defunto ce l'ha: metà conguaglio passato e metà no non si potrebbe controllare.
+     *
+     * @param  array<int, array<int, array<string,mixed>>>  $persone  persona => unità => riga, già calcolate
+     * @param  list<array{defunto: int, unita: list<int>, pesi: array<int, float>}>  $successioni
+     * @param  array<string, int>  $totali
+     * @return array<int, array<int, array<string,mixed>>>
+     */
+    private function passaAgliEredi(array $persone, array $successioni, array &$totali): array
+    {
+        $sposta = function (int $aid, int $iid, int $cifra) use (&$persone): void {
+            $r = &$persone[$aid][$iid];
+            $r['b']['agli_eredi'] = ($r['b']['agli_eredi'] ?? 0) + $cifra;
+            $r['b']['totale'] += $cifra;
+            $r['conguaglio'] -= $cifra;
+            $r['saldo'] -= $cifra;
+        };
+        foreach ($successioni as $x) {
+            foreach ($x['unita'] as $iid) {
+                $sua = $persone[$x['defunto']][$iid] ?? null;
+                if (($sua['conguaglio'] ?? 0) === 0) {
+                    continue;
+                }
+                $senzaCifra = collect(array_keys($x['pesi']))->map(fn (int $erede) => $persone[$erede][$iid]['non_disponibile'] ?? null)->filter()->first();
+                if ($senzaCifra !== null) {
+                    foreach (['a' => $sua['a'], 'personali' => $sua['personali']['non_chieste'], 'b' => $sua['b']['totale'], 'conguaglio' => $sua['conguaglio'],
+                        'posizione' => $sua['posizione'], 'fuori_dalle_rate' => $sua['fuori_dalle_rate'], 'saldo' => $sua['saldo']] as $k => $v) {
+                        $totali[$k] -= $v;
+                    }
+                    $totali['non_disponibili']++;
+                    $totali['a_non_disponibili'] += $sua['a'];
+                    $persone[$x['defunto']][$iid] = ['non_disponibile' => $senzaCifra, 'conguaglio' => null, 'saldo' => null, 'b' => ['totale' => null] + $sua['b']] + $sua;
+
+                    continue;
+                }
+                $passa = (int) $sua['conguaglio'];
+                $sposta($x['defunto'], $iid, $passa);
+                $persone[$x['defunto']][$iid]['agli_eredi']['passa'] = ($persone[$x['defunto']][$iid]['agli_eredi']['passa'] ?? 0) + $passa;
+                foreach (MoneyHelper::ripartisciPerQuote($passa, $x['pesi']) as $erede => $parte) {
+                    if ($parte !== 0) {
+                        $sposta((int) $erede, $iid, -$parte);
+                        $da = &$persone[$erede][$iid]['agli_eredi']['riceve'][$x['defunto']];
+                        $da = ($da ?? 0) + $parte;
+                        unset($da);
+                    }
+                }
+            }
+        }
+
+        return $persone;
     }
 
     /**
@@ -1569,7 +1675,7 @@ class ConsuntivoPerPersona
     private function tabelleCambiateNellEsercizio(array $piani, MillesimiDellEsercizio $lettore): array
     {
         $usati = DB::table('righe_riparto')->whereIn('piano_rate_id', $piani)->whereNotNull('tabella_id')->whereNotNull('immobile_id')
-            ->distinct()->get(['tabella_id', 'tabella_nome', 'immobile_id', 'valore_millesimo', 'somma_valori']);
+            ->distinct()->get(['tipo', 'tabella_id', 'tabella_nome', 'immobile_id', 'valore_millesimo', 'somma_valori']);
         if ($usati->isEmpty()) {
             return [];
         }
@@ -1599,15 +1705,22 @@ class ConsuntivoPerPersona
                 $coeffCambiati[(int) $r->tabella_id] = ['prima' => (float) $r->coefficiente, 'oggi' => $adesso];
             }
         }
+        // La somma della tabella nel piano, dalle righe che la portano: la riga a quota zero non ce l'ha.
+        $sommeDelPiano = $usati->whereNotNull('somma_valori')->pluck('somma_valori', 'tabella_id');
         $cambiate = [];
         foreach ($usati as $u) {
             $t = (int) $u->tabella_id;
             $iid = (int) $u->immobile_id;
             $adesso = $oggi[$t][$iid] ?? null;
+            // Un'unità che nel piano era a zero, o non compilata, e che oggi lo è ancora non paga niente su quella tabella, né prima né adesso: la sua riga non
+            // ha la somma, e una somma o un coefficiente cambiati per le altre non la toccano (Coda 1201).
+            if ($u->tipo === RigaRiparto::TIPO_QUOTA_ZERO && abs((float) $adesso) <= 0.0001) {
+                continue;
+            }
             $diverso = $u->valore_millesimo === null || $adesso === null || abs($adesso - (float) $u->valore_millesimo) > 0.0001
                 || abs(($somme[$t] ?? 0.0) - (float) $u->somma_valori) > 0.0001 || isset($coeffCambiati[$t]);
             if ($diverso && ! isset($cambiate[$iid][$t])) {
-                $cambiate[$iid][$t] = ['tabella' => (string) $u->tabella_nome, 'prima' => (float) $u->valore_millesimo, 'somma_prima' => (float) $u->somma_valori,
+                $cambiate[$iid][$t] = ['tabella' => (string) $u->tabella_nome, 'prima' => (float) $u->valore_millesimo, 'somma_prima' => (float) ($u->somma_valori ?? $sommeDelPiano[$t] ?? 0.0),
                     'oggi' => $adesso, 'somma_oggi' => (float) ($somme[$t] ?? 0.0),
                     'coefficiente_prima' => $coeffCambiati[$t]['prima'] ?? null, 'coefficiente_oggi' => $coeffCambiati[$t]['oggi'] ?? null];
             }
@@ -1768,13 +1881,15 @@ class ConsuntivoPerPersona
 
 
     /**
-     * I passaggi dell'esercizio (decorrenza dentro l'esercizio, non annullati, l'unità principale): con la coppia scritta la cifra è nei saldi;
-     * con la rinuncia, il conguaglio annullato o «non scritto» la cifra regolata fra le parti si legge dal registro (`regolato_fuori`), per
-     * gestione e persona, come una coppia: positiva per chi entra, il suo opposto per chi esce. Il registro dice la cifra per unità solo nel cambio
-     * d'inquilino (`per_unita`); altrimenti la cifra della gestione, che somma l'unità e le pertinenze del passaggio, va tutta sull'unità del
-     * passaggio: per persona torna, per unità no. Senza la cifra nel registro (i passaggi di
-     * prima che il registro la tenesse, la successione con più eredi senza le cifre di ciascuno) il conguaglio delle persone del passaggio
-     * su quell'unità non è disponibile.
+     * I passaggi dell'esercizio (non annullati, l'unità principale): con la coppia scritta la cifra è nei saldi; con la rinuncia, il conguaglio annullato o
+     * «non scritto» la cifra regolata fra le parti si legge dal registro, per gestione, persona e unità, come una coppia: positiva per chi entra, il suo
+     * opposto per chi esce. Un passaggio può spostare le rate di due anni: ogni esercizio conta le righe sue (`regolato_per_esercizio`, Coda 1217), con la
+     * regola delle coppie scritte ({@see diChiEraLaCoppia()}), anche quando l'atto è di un anno prima.
+     *
+     * Un registro di prima di quelle righe ha la sola cifra della gestione (`regolato_fuori`), che nel cambio d'inquilino è per unità (`per_unita`) e
+     * altrimenti va tutta sull'unità del passaggio: per persona torna, per unità no. Vale nell'esercizio delle rate prese dal passaggio; se sono di più
+     * esercizi non si divide, e il conguaglio di quelle persone su quell'unità non è disponibile. Lo stesso senza la cifra nel registro (i passaggi di prima
+     * che la tenesse, la successione con più eredi senza le cifre di ciascuno).
      *
      * @return array{0: array<int, array<int, array<int, int>>>, 1: array<int, array<int, array{come:string, motivo:?string}>>, 2: array<int, array<int, array<int, string>>>, 3: array<int, array<int, array<int, string>>>}
      */
@@ -1789,32 +1904,55 @@ class ConsuntivoPerPersona
         // Un'opera finita in questo esercizio conta anche i passaggi dei suoi esercizi prima (`$dalPer`, gestione => primo giorno).
         $primo = min([$dal, ...array_values($dalPer)]);
         // Una stagione conta anche le vendite di prima del suo inizio che hanno passato le sue rate (`passaggioDellaStagione`): per lei non c'è un primo giorno.
+        // Una cifra regolata fra le parti può riguardare le rate di questo esercizio qualunque sia il giorno dell'atto: lo dicono le righe del registro.
         $subentri = Subentro::where('condominio_id', $esercizio->condominio_id)->whereNull('subentro_padre_id')
-            ->when($stagioni === [], fn ($q) => $q->whereDate('decorrenza', '>=', $primo))->whereDate('decorrenza', '<=', $al)->orderBy('id')->get();
+            ->where(fn ($q) => $q->where(fn ($d) => $d->when($stagioni === [], fn ($s) => $s->whereDate('decorrenza', '>=', $primo))->whereDate('decorrenza', '<=', $al))
+                ->orWhereNotNull('registro->regolato_fuori'))->orderBy('id')->get();
         foreach ($subentri as $sub) {
             $fuori = $sub->conguaglioRinunciato() || $sub->conguaglioAnnullato();
             $come = ! $fuori ? 'coppia' : ($sub->conguaglioNonScritto() ? 'non_scritto' : 'regolato');
             $uscente = $sub->anagrafica_uscente_id === null ? null : (int) $sub->anagrafica_uscente_id;
             $voci = $sub->registro['regolato_fuori'] ?? null;
+            $righe = $fuori ? self::regolatoPerEsercizio($sub) : null;
             $decorrenza = substr((string) $sub->decorrenza, 0, 10);
             foreach ($gestioniIds as $g) {
                 // Dopo la fine della stagione si conguagliano le sole spese arrivate dopo: le quote e i passaggi sono già nel conguaglio della stagione.
-                $suo = isset($stagioni[$g]) ? $stagioni[$g]['stato'] !== 'finita_prima' && self::passaggioDellaStagione($sub, (int) $g, $stagioni[$g])
-                    : $decorrenza >= ($dalPer[$g] ?? $dal) && (! isset($pianiDopo[$g]) || self::passaggioDeiPiani($sub, $pianiDopo[$g]));
-                if (! $suo) {
+                $sue = isset($stagioni[$g]) ? $stagioni[$g]['stato'] !== 'finita_prima' && self::passaggioDellaStagione($sub, (int) $g, $stagioni[$g])
+                    : ! isset($pianiDopo[$g]) || self::passaggioDeiPiani($sub, $pianiDopo[$g]);
+                if (! $sue) {
                     continue;
                 }
+                $nelPeriodo = $decorrenza <= $al && (isset($stagioni[$g]) || $decorrenza >= ($dalPer[$g] ?? $dal));
                 if (! $fuori) {
-                    $passaggi[$g][(int) $sub->id] = ['come' => $come, 'motivo' => null];
-                    $this->senzaLaPartePersonale($sub, $g, $uscente, $passaggi, $nonDisponibile, conLaCoppia: true);
+                    if ($nelPeriodo) {
+                        $passaggi[$g][(int) $sub->id] = ['come' => $come, 'motivo' => null];
+                        $this->senzaLaPartePersonale($sub, $g, $uscente, $passaggi, $nonDisponibile, conLaCoppia: true);
+                    }
 
                     continue;
                 }
+                $diQui = [(int) $esercizio->id, ...array_map('intval', $eserciziPrima[$g] ?? [])];
                 $motivo = null;
                 if (! is_array($voci)) {
                     $motivo = 'Il passaggio è regolato fra le parti, ma la cifra non è nel registro: si legge dalla nota del passaggio, e il conguaglio di queste persone su questa unità si fa a mano.';
-                } elseif ($sub->successione() && count($sub->eredi()) > 1 && collect($voci)->contains(fn ($v) => (int) ($v['gestione_id'] ?? 0) === $g && ! array_key_exists('persone', $v))) {
-                    $motivo = 'Il passaggio è regolato fra le parti, ma le cifre di ciascun erede non sono nel registro: si leggono dalla nota del passaggio, e il conguaglio di queste persone su questa unità si fa a mano.';
+                } elseif ($righe === null) {
+                    $esercizi = $this->eserciziDelRegolato($sub, (int) $g);
+                    if ($esercizi !== [] && array_intersect($esercizi, $diQui) === []) {
+                        continue;
+                    }
+                    $nelPeriodo = $nelPeriodo || $esercizi !== [];
+                    if ($sub->successione() && count($sub->eredi()) > 1 && collect($voci)->contains(fn ($v) => (int) ($v['gestione_id'] ?? 0) === $g && ! array_key_exists('persone', $v))) {
+                        $motivo = 'Il passaggio è regolato fra le parti, ma le cifre di ciascun erede non sono nel registro: si leggono dalla nota del passaggio, e il conguaglio di queste persone su questa unità si fa a mano.';
+                    } elseif (array_diff($esercizi, $diQui) !== []) {
+                        $motivo = 'Il conguaglio del passaggio è regolato fra le parti e riguarda le rate di più esercizi, ma il registro di questo passaggio, scritto da una versione più vecchia del programma, '
+                            . 'ha una cifra sola: il conguaglio di queste persone su questa unità si fa a mano.';
+                    }
+                } else {
+                    $righeQui = array_filter($righe, fn (array $r) => $r['gestione_id'] === (int) $g && in_array($r['esercizio'], $diQui, true));
+                    $nelPeriodo = $nelPeriodo || $righeQui !== [];
+                }
+                if (! $nelPeriodo) {
+                    continue;
                 }
                 $passaggi[$g][(int) $sub->id] = ['come' => $motivo === null ? $come : 'non_disponibile', 'motivo' => $motivo];
                 if ($motivo !== null) {
@@ -1837,33 +1975,82 @@ class ConsuntivoPerPersona
                     $regolato[$g][(int) $p['anagrafica_entrante_id']][$iid] = ($regolato[$g][(int) $p['anagrafica_entrante_id']][$iid] ?? 0) - (int) $p['importo'];
                     $regolato[$g][(int) $p['anagrafica_uscente_id']][$iid] = ($regolato[$g][(int) $p['anagrafica_uscente_id']][$iid] ?? 0) + (int) $p['importo'];
                 }
-                foreach ($voci as $v) {
-                    if ((int) ($v['gestione_id'] ?? 0) !== $g) {
-                        continue;
-                    }
-                    $gruppi = isset($v['per_unita']) ? $v['per_unita']
-                        : [['immobile_id' => (int) $sub->immobile_id, 'persone' => $v['persone'] ?? [['anagrafica_id' => (int) $sub->anagrafica_entrante_id, 'importo' => (int) ($v['importo'] ?? 0)]]]];
-                    foreach ($gruppi as $gruppo) {
-                        $iid = (int) $gruppo['immobile_id'];
-                        $somma = 0;
-                        $conChiEsce = false;
-                        foreach ($gruppo['persone'] as $p) {
-                            $aid = (int) ($p['anagrafica_id'] ?? 0);
-                            $conChiEsce = $conChiEsce || $aid === $uscente;
-                            $somma += (int) ($p['importo'] ?? 0);
-                            $regolato[$g][$aid][$iid] = ($regolato[$g][$aid][$iid] ?? 0) + (int) ($p['importo'] ?? 0);
-                            $comeDi[$g][$aid][$iid] = $come;
-                        }
-                        if (! $conChiEsce && $uscente !== null) {
-                            $regolato[$g][$uscente][$iid] = ($regolato[$g][$uscente][$iid] ?? 0) - $somma;
-                            $comeDi[$g][$uscente][$iid] = $come;
-                        }
-                    }
+                foreach ($righe === null ? self::righeDellaGestione($sub, (int) $g, $uscente) : $righeQui as $r) {
+                    $regolato[$g][$r['anagrafica_id']][$r['immobile_id']] = ($regolato[$g][$r['anagrafica_id']][$r['immobile_id']] ?? 0) + $r['importo'];
+                    $comeDi[$g][$r['anagrafica_id']][$r['immobile_id']] = $come;
                 }
             }
         }
 
         return [$regolato, $passaggi, $nonDisponibile, $comeDi];
+    }
+
+    /**
+     * Le righe regolate fra le parti con l'esercizio che le conta ({@see diChiEraLaCoppia()}); null con un registro di prima, che ha la sola cifra della gestione.
+     *
+     * @return list<array{gestione_id: int, immobile_id: int, anagrafica_id: int, importo: int, esercizio: int}>|null
+     */
+    private static function regolatoPerEsercizio(Subentro $sub): ?array
+    {
+        $righe = $sub->registro['regolato_per_esercizio'] ?? null;
+        if (! is_array($righe)) {
+            return null;
+        }
+        $righe = array_map(fn (array $r) => (object) ($r + ['subentro_id' => (int) $sub->id]), $righe);
+        $diChi = self::diChiEraLaCoppia(collect($righe));
+
+        return array_map(fn (object $r) => ['gestione_id' => (int) $r->gestione_id, 'immobile_id' => (int) $r->immobile_id, 'anagrafica_id' => (int) $r->anagrafica_id,
+            'importo' => (int) $r->importo, 'esercizio' => $diChi($r)], $righe);
+    }
+
+    /**
+     * Con un registro di prima, gli esercizi delle rate che il passaggio ha preso per la gestione: quelli dei suoi piani che finiscono dopo l'atto e hanno
+     * ancora quote a nome di chi esce, perché le bozze passate a chi entra non fanno una coppia. Vuoto se non si sa: allora vale il giorno dell'atto.
+     *
+     * @return list<int>
+     */
+    private function eserciziDelRegolato(Subentro $sub, int $g): array
+    {
+        $competenza = app(CompetenzaDelPiano::class);
+        $decorrenza = substr((string) $sub->decorrenza, 0, 10);
+        $esercizi = [];
+        foreach (PianoRate::where('gestione_id', $g)->get() as $piano) {
+            $e = $piano->presoNelConguaglioDa($sub) ? $competenza->esercizioDelPiano($piano) : null;
+            if ($e !== null && ! isset($esercizi[(int) $e->id]) && substr((string) $e->data_fine, 0, 10) >= $decorrenza
+                && RataQuote::whereIn('rata_id', DB::table('rate')->where('piano_rate_id', $piano->id)->select('id'))->where('anagrafica_id', $sub->anagrafica_uscente_id)
+                    ->whereIn('immobile_id', $sub->unitaDelPassaggio())->where('importo', '!=', 0)->exists()) {
+                $esercizi[(int) $e->id] = (int) $e->id;
+            }
+        }
+
+        return array_values($esercizi);
+    }
+
+    /**
+     * Le righe di una gestione da `regolato_fuori`, il registro senza gli esercizi: le persone dette, e chi esce per il resto a zero.
+     *
+     * @return list<array{immobile_id: int, anagrafica_id: int, importo: int}>
+     */
+    private static function righeDellaGestione(Subentro $sub, int $g, ?int $uscente): array
+    {
+        $righe = [];
+        foreach ((array) ($sub->registro['regolato_fuori'] ?? []) as $v) {
+            if ((int) ($v['gestione_id'] ?? 0) !== $g) {
+                continue;
+            }
+            $gruppi = $v['per_unita']
+                ?? [['immobile_id' => (int) $sub->immobile_id, 'persone' => $v['persone'] ?? [['anagrafica_id' => (int) $sub->anagrafica_entrante_id, 'importo' => (int) ($v['importo'] ?? 0)]]]];
+            foreach ($gruppi as $gruppo) {
+                $iid = (int) $gruppo['immobile_id'];
+                $sue = array_map(fn (array $p) => ['immobile_id' => $iid, 'anagrafica_id' => (int) ($p['anagrafica_id'] ?? 0), 'importo' => (int) ($p['importo'] ?? 0)], $gruppo['persone']);
+                if ($uscente !== null && ! in_array($uscente, array_column($sue, 'anagrafica_id'), true)) {
+                    $sue[] = ['immobile_id' => $iid, 'anagrafica_id' => $uscente, 'importo' => -array_sum(array_column($sue, 'importo'))];
+                }
+                array_push($righe, ...$sue);
+            }
+        }
+
+        return $righe;
     }
 
     /**

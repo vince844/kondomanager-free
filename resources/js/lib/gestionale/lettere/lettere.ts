@@ -456,8 +456,28 @@ export function testoGestione(g: { id: number; nome: string } | null | undefined
     return g ? `Solo la gestione «${g.nome}»: le rate delle altre gestioni non sono nelle lettere.` : null;
 }
 
+/** Una gestione che si paga a parte nelle lettere dell'anteprima, con il conto del suo blocco (`null` senza un conto suo). */
+export interface GestioneAParteDelleLettere { nome: string; iban: string | null; banca: string | null }
+
+/**
+ * Le gestioni che si pagano a parte (1.13.0-beta.6, decisione 1611 (4)), sopra le persone dell'anteprima: una frase per gestione. Il caso di Mario Rossi:
+ * «Lavori facciata 2026» si paga a parte, con il conto della BCC; senza un conto suo il blocco resta a sé, sull'IBAN scelto nella finestra.
+ */
+export function testiGestioniAParte(gestioni: GestioneAParteDelleLettere[] | null | undefined): string[] {
+    return (gestioni ?? []).map((g) => (g.iban
+        ? `«${g.nome}» si paga a parte: nella lettera le sue rate hanno un blocco loro, con il loro totale e l'IBAN della gestione (${g.banca ? `${g.banca}, ` : ''}${g.iban}).`
+        : `«${g.nome}» si paga a parte, senza un conto suo: nella lettera le sue rate hanno un blocco loro, con il loro totale, da versare con un bonifico a parte sull'IBAN scelto qui.`));
+}
+
+/** Sotto il totale della persona: la parte delle gestioni a parte, che la lettera scrive in un blocco suo. «di cui € 250,00 a parte (Lavori facciata 2026)». */
+export function testoAParteDellaPersona(blocchi: Array<{ nome: string; totale: number }> | null | undefined): string | null {
+    return blocchi && blocchi.length ? `di cui ${blocchi.map((b) => `${euroTesto(b.totale)} a parte (${b.nome})`).join(', ')}` : null;
+}
+
 export interface PersonaDellAnteprima {
     id: number; nome: string; totale: number; righe: number; credito: number; canale: CanaleLettera; canali: CanaleLettera[]; in_accordo?: number;
+    /** Le gestioni che si pagano a parte fra le sue righe: il nome e il totale di ogni blocco, già dentro il totale. */
+    a_parte?: Array<{ nome: string; totale: number }>;
     accordo_passato?: { fino_al: string; importo: number } | null;
     indirizzi: Array<{ tipo: string; indirizzo: string }>; senza_email: boolean; solo_pec: boolean; senza_indirizzo_postale: boolean;
     /** I canali spenti per la persona, con il perché: la PEC senza la casella dello studio, o senza la PEC nella scheda. */

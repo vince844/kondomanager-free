@@ -272,7 +272,7 @@ it('rilievo 4 — con Dora che resta, la frase di riferimento e il blocco 1 non 
 
     // Controlli: le date di Ines si dicono, e il pannello sa che Dora resta («Chi resta obbligato»).
     expect($a['riferimento']['frase'])->toContain('Ines risulterà inquilino fino al 30 giugno 2026 compreso.')
-        ->and($a['anagrafica']['frasi'][0])->toBe('Ines risulterà inquilino fino al 30 giugno 2026.')
+        ->and($a['anagrafica']['frasi'][0])->toBe('Ines risulterà inquilino fino al 30 giugno 2026 compreso.')
         ->and(implode(' ', $a['obbligati']['frasi']))->toContain('la locazione continua con Dora');
 
     expect(cdb50Blocco1($a))->not->toContain('sfitta')

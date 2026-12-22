@@ -38,7 +38,7 @@ final class AnnoPassatoNonSiCreaException extends \DomainException
         $dopoCome = fn (string $come) => $dopoSolare ? $come . ' ' . CarbonImmutable::parse($dopo->data_inizio)->year : AperturaDellEsercizio::nominato((string) $dopo->nome, $come);
 
         return new self(sprintf('%s viene prima %s: un anno passato non si crea a mano. Le fatture rimaste %s si registrano come pregresse %s, i debiti dell\'anno '
-            . 'prima si scrivono nella pagina dei saldi, e la storia degli anni passati entra con l\'importazione.',
+            . 'prima si scrivono in «Saldi iniziali», e la storia degli anni passati entra con l\'importazione.',
             ucfirst($anno('il')), AperturaDellEsercizio::nominato((string) $dopo->nome, 'del'),
             $anno('del'), $dopoCome('nel')), $dopo);
     }

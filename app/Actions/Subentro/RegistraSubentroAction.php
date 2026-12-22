@@ -263,7 +263,9 @@ final class RegistraSubentroAction
                         // dalla .50, nella locazione, anche chi esce, con il segno dei saldi).
                         + ($rinuncia ? ['regolato_fuori' => Subentro::regolatoFuoriDalleCoppie($anteprima['rate']['conguaglio']['coppie'],
                             $tipo === 'fine_locazione' && $uscente !== null ? ['anagrafica_id' => (int) $uscente->anagrafica_id, 'nome' => (string) $uscente->anagrafica?->nome] : null,
-                            $tipo === 'fine_locazione' && $uscente !== null && $entrante !== null)] : [])
+                            $tipo === 'fine_locazione' && $uscente !== null && $entrante !== null),
+                            // Coda 1217: le stesse coppie esercizio per esercizio, come le righe che i saldi avrebbero avuto.
+                            'regolato_per_esercizio' => $this->regolatoPerEsercizio($condominio, $anteprima['rate']['conguaglio'])] : [])
                         // Decisioni 77 (3) e 79 (2): le fermate, perché lo storico le dica e il supporto completo, dopo la 1.11, le ritrovi; e
                         // all'inizio di una locazione quanto resta da regolare di una fermata di prima (`fermata_ridotta`).
                         + (($anteprima['rate']['fermate_dopo_scrivi'] ?? []) !== [] ? ['fermata_dopo_scrivi' => array_map([FermataDopoScrivi::class, 'perIlRegistro'], $anteprima['rate']['fermate_dopo_scrivi'])] : [])
@@ -991,6 +993,29 @@ final class RegistraSubentroAction
         }
 
         return $esito;
+    }
+
+    /**
+     * Le righe che la coppia avrebbe avuto nei saldi, quando le parti la regolano fra loro (Coda 1217): una a credito di chi esce e una a debito di chi entra,
+     * con l'esercizio dove sarebbero state scritte e quello d'origine, come `scriviCoppie`. Con le rate di due anni nello stesso passaggio la cifra della gestione
+     * è una sola, e il conguaglio di ogni anno deve contarne la sua parte.
+     *
+     * @return list<array{gestione_id: int, immobile_id: int, esercizio_id: ?int, esercizio_origine_id: ?int, anagrafica_id: int, importo: int}>
+     */
+    private function regolatoPerEsercizio(Condominio $condominio, array $conguaglio): array
+    {
+        $righe = [];
+        foreach ($conguaglio['coppie'] as $c) {
+            if ((int) $c['importo'] === 0) {
+                continue;
+            }
+            [$esercizioId, $origine] = $this->esercizioDeiSaldi($condominio, $c['esercizio_id'] ?? null);
+            foreach ([[(int) $conguaglio['anagrafica_uscente_id'], -(int) $c['importo']], [(int) ($c['anagrafica_entrante_id'] ?? $conguaglio['anagrafica_entrante_id']), (int) $c['importo']]] as [$anagraficaId, $importo]) {
+                $righe[] = Subentro::rigaRegolata((int) $c['gestione_id'], (int) $c['immobile_id'], $esercizioId ?? $c['esercizio_id'] ?? null, $origine['esercizio_origine_id'] ?? null, $anagraficaId, $importo);
+            }
+        }
+
+        return $righe;
     }
 
     /**

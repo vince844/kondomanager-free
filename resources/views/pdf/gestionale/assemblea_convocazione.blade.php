@@ -50,7 +50,10 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
                         @include('pdf._carta.mittente')
                     @endif
                     <div style="font-size: 9pt; color: #333; line-height: 1.4;">
-                        Amministratore del <strong>{{ \App\Services\Gestionale\Lettere\TestiLettere::condominioConNome((string) $condominio->nome) }}</strong>
+                        {{-- Il nome del condominio va sotto «Amministratore del» solo quando non ci sta sulla stessa riga (decisione 1627), invece di spezzarsi a metà. --}}
+                        Amministratore del
+                        @if(\App\Services\PDF\Carta::nomeACapo($carta, \App\Services\Gestionale\Lettere\TestiLettere::condominioConNome((string) $condominio->nome)))<br>@endif
+                        <strong>{{ \App\Services\Gestionale\Lettere\TestiLettere::condominioConNome((string) $condominio->nome) }}</strong>
                         @if($condominioVia !== '')<br>{{ $condominioVia }}@endif
                         @if($condominioCitta !== '')<br>{{ $condominioCitta }}@endif
                         @if(filled($condominio->codice_fiscale ?? null))<br>C.F. {{ $condominio->codice_fiscale }}@endif

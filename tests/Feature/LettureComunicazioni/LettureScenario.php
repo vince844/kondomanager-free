@@ -102,7 +102,7 @@ function lctApri($test, User $user, Comunicazione $comunicazione, string $porta 
     return $test->actingAs($user)->get(route($porta . '.comunicazioni.show', $comunicazione), $intestazioni);
 }
 
-/** Il condòmino preme «Confermo di aver letto». */
+/** Il condòmino preme «Ho letto». */
 function lctConferma($test, User $user, Comunicazione $comunicazione): TestResponse
 {
     return $test->actingAs($user)->post(route(LCT_ROTTA_PRESA_VISIONE, $comunicazione));

@@ -51,7 +51,7 @@ class SaldoEsercizioService
                 'saldo' => $saldoInCentesimi,
                 'has_movimenti' => true,
                 'applicabile' => true,
-                'motivo' => 'Saldi pregressi rilevati nel wallet per questa gestione.',
+                'motivo' => 'In questa gestione ci sono saldi liberi.',
                 'is_primo_anno' => false,
             ];
         }
@@ -71,7 +71,7 @@ class SaldoEsercizioService
                 'has_movimenti' => false,
                 'applicabile' => false,
                 'motivo' => "I saldi pregressi di questa gestione sono già stati integrati in un piano rate. "
-                          . "Per chiederne altri, registrali prima nei Saldi Iniziali della gestione \"{$gestione->nome}\".",
+                          . "Per chiederne altri, registrali prima in «Saldi iniziali», sulla gestione «{$gestione->nome}».",
                 'is_primo_anno' => false,
             ];
         }

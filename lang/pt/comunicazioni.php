@@ -206,8 +206,9 @@ return [
         'comments'      => 'Quando esta opção é selecionada, os comentários serão ativados para esta comunicação.',
         'commenti_moderati' => 'Os comentários escritos pelos destinatários aguardam a aprovação do gabinete antes de ficarem visíveis.',
         'ask_acknowledgement' => 'Abaixo do comunicado o condómino encontrará o botão «Confirmo que li», e na ficha verá quem confirmou e quem não confirmou. Não tem valor legal.',
+        'ask_acknowledgement_email' => 'Ao guardar, o email «Comunicação por confirmar» é enviado a quem já a vê e ainda não confirmou. Não o recebe quem desativou esse aviso.',
         'featured'      => 'As comunicações em destaque são realçadas no quadro para atrair maior atenção.',
-        'notify_update' => "Envia um email a quem já era destinatário, a dizer que a comunicação mudou. Deixe-a desligada se estiver a corrigir uma gralha: quem for adicionado agora recebe-a de qualquer forma, porque para ele é nova. Enquanto for um rascunho ou estiver a aguardar aprovação não é enviado nada; quando estiver publicada e aprovada, recebem-na todos os destinatários.",
+        'notify_update' => "Envia um email a quem já era destinatário, a dizer que a comunicação mudou. Deixe-a desligada se estiver a corrigir uma gralha: quem for adicionado agora recebe-a de qualquer forma, porque para ele é nova. Enquanto for um rascunho ou estiver a aguardar aprovação não é enviado nada; quando estiver publicada e aprovada, recebem-na todos os destinatários. Cada email só chega a quem ligou esse aviso.",
         'private'       => 'As comunicações privadas podem ser visualizadas apenas pelos administradores e por si.',
     ],
 

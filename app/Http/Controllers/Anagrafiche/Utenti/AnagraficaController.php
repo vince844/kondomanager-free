@@ -132,7 +132,7 @@ class AnagraficaController extends Controller
             // La relazione letta prima del salvataggio era vuota: la Casa si sceglie con l'anagrafica appena salvata.
             $user->setRelation('anagrafica', $anagrafica);
 
-            return redirect()->intended(RedirectHelper::userHomeRoute());
+            return RedirectHelper::versoLaPaginaChiesta(RedirectHelper::userHomeRoute());
         }
 
         return redirect()->route('user.anagrafiche.create')->with($this->flashSuccess(__('portale.benvenuto.dati.salvati_avviso')));

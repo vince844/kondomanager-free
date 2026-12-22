@@ -65,13 +65,18 @@ class ProfiloDelPortaleController extends Controller
         ]);
     }
 
-    /** «Password e accesso». `?attiva=1` (da «Attiva i due passaggi» della sicurezza) apre la finestra, se i due passaggi non sono già attivi. */
-    public function accesso(Request $request): Response
+    /**
+     * «Password e accesso». `?attiva=1` (da «Attiva i due passaggi» della sicurezza) apre la finestra, se i due passaggi non sono già attivi.
+     *
+     * `no-store, private` (1.13.0-beta.6, Coda 1196), come la pagina «Sicurezza 2FA» dello studio: la finestra dei due passaggi mostra la chiave, il
+     * QR e i codici di recupero, e chi torna indietro con il browser sullo stesso computer non deve ritrovare la pagina com'era.
+     */
+    public function accesso(Request $request): \Symfony\Component\HttpFoundation\Response
     {
         $utente = $request->user();
         $attiva = $utente->two_factor_confirmed_at !== null;
 
-        return Inertia::render('portale/profilo/Accesso', [
+        $risposta = Inertia::render('portale/profilo/Accesso', [
             'persona' => $this->persona($request),
             'schede' => $this->schede(),
             'password_url' => route('password.update'),
@@ -88,7 +93,10 @@ class ProfiloDelPortaleController extends Controller
             ],
             'apri_attivazione' => $request->boolean('attiva') && ! $attiva,
             'conteggi' => TelaioDelPortale::conteggi(),
-        ]);
+        ])->toResponse($request);
+        $risposta->headers->set('Cache-Control', 'no-store, private');
+
+        return $risposta;
     }
 
     /** «Avvisi per email». */

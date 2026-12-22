@@ -297,7 +297,7 @@ function submit(): void {
                         <div class="space-y-1.5">
                             <label for="recurrence_interval" class="text-xs font-semibold text-foreground">{{ trans('portale.moduli.evento.ogni') }}</label>
                             <div class="grid grid-cols-[128px_minmax(0,1fr)] gap-2">
-                                <NumberField id="recurrence_interval" v-model="form.recurrence_interval" :min="1" :step="1">
+                                <NumberField id="recurrence_interval" v-model="form.recurrence_interval" :min="1" :step="1" interi>
                                     <NumberFieldContent :class="form.errors.recurrence_interval ? CAMPO_ERRATO : ''">
                                         <NumberFieldDecrement />
                                         <NumberFieldInput />

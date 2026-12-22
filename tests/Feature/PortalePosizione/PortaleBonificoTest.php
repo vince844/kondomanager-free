@@ -38,14 +38,20 @@
  * (`pages/portale/agenda/Agenda.vue`), il profilo ha la sua finestra per chiedere allo studio di correggere i dati
  * (`FinestraCorrezioneDati.vue`) e la richiesta la manda `lib/portale/correzioneDati.ts`, e solo lui (lo guarda
  * `FinestraCorrezioneDati.test.ts`): i moduli autorizzati diventano sette (otto dalla tappa 16 della 1.13.0-beta.5, con `ModuloEventoDelCondomino.vue`).
+ *
+ * La cifra unica (1.13.0-beta.6, Coda 1054, decisione 1611): la finestra «Ho fatto il bonifico» (`FinestraDelBonifico.vue`) è una finestra sua, una sola
+ * per tutto il portale, con le rate di uno stesso bonifico da spuntare; non è la finestra della rata, che resta quella di oggi e non manda più niente
+ * (dalla rata si va a «La mia posizione» con la rata spuntata). Manda una richiesta sola, alla rotta nuova `user.posizione.bonifico`: è il nono modulo
+ * autorizzato, e la sua guardia dice che non manda altro. La rotta di prima (`report_payment`) resta vietata ovunque nel portale, anche lì.
  */
 
-/** Gli otto moduli del portale autorizzati alle richieste generiche di scrittura (ciascuno ha la sua guardia dedicata). */
+/** I nove moduli del portale autorizzati alle richieste generiche di scrittura (ciascuno ha la sua guardia dedicata). */
 // Dalla tappa 16 della 1.13.0-beta.5 il modulo dell'evento del condòmino sta in components/portale/moduli (prima era dentro pages/eventi/user, fuori
-// da queste cartelle): manda il nuovo evento e la modifica, mai il bonifico (la prova della rotta qui sotto vale anche per lui).
-const PORTALE_BONIFICO_MODULI_RICHIESTE = ['esci.ts', 'delega.ts', 'segnalazioni.ts', 'profilo.ts', 'duePassaggi.ts', 'bacheca.ts', 'correzioneDati.ts', 'ModuloEventoDelCondomino.vue'];
+// da queste cartelle): manda il nuovo evento e la modifica, mai il bonifico (la prova della rotta qui sotto vale anche per lui). Dalla 1.13.0-beta.6
+// (decisione 1611, Coda 1054) la finestra «Ho fatto il bonifico» manda la segnalazione alla rotta nuova, e solo quella (la sua guardia è qui sotto).
+const PORTALE_BONIFICO_MODULI_RICHIESTE = ['esci.ts', 'delega.ts', 'segnalazioni.ts', 'profilo.ts', 'duePassaggi.ts', 'bacheca.ts', 'correzioneDati.ts', 'ModuloEventoDelCondomino.vue', 'FinestraDelBonifico.vue'];
 
-/** I file del portale che chiamano la rotta della segnalazione del bonifico (nome o percorso diretto), inclusi gli otto moduli autorizzati. */
+/** I file del portale che chiamano la rotta della segnalazione del bonifico (nome o percorso diretto), inclusi i nove moduli autorizzati. */
 function portaleBonificoFileConLaRotta(array $sorgenti): array
 {
     $trovati = [];
@@ -58,7 +64,7 @@ function portaleBonificoFileConLaRotta(array $sorgenti): array
     return $trovati;
 }
 
-/** I file del portale fuori dagli otto moduli autorizzati che mandano richieste generiche di scrittura. */
+/** I file del portale fuori dai nove moduli autorizzati che mandano richieste generiche di scrittura. */
 function portaleBonificoFileConRichiesteGeneriche(array $sorgenti): array
 {
     $trovati = [];
@@ -100,8 +106,10 @@ function portaleBonificoFinestreDelTelaio(string $percorso): bool
     // Il cassetto del giorno della linea del tempo (decisione 1533 (5)) legge le rate di una scadenza e porta a «La mia posizione»: il bonifico no
     // (la prova sotto lo tiene così). Il visore delle foto della segnalazione (decisione 1534) mostra le foto e basta. Il cassetto dell'ordine del
     // giorno della Casa («+ altri N punti», commit d1fa4a7f2) mostra i punti dell'assemblea e basta. La domanda «Solo quella / Tutta la serie» di
-    // «Modifica» nell'agenda (19/12/2026) sceglie fra due indirizzi e basta.
-    return in_array(basename($percorso), ['FoglioAltro.vue', 'FinestraSerieDellaVoce.vue', 'FinestraAspetto.vue', 'FinestraDelega.vue', 'FinestraNuovaSegnalazione.vue', 'FinestraConfermaEliminazione.vue', 'FinestraEliminaAccount.vue', 'FinestraDuePassaggi.vue', 'FinestraDisattiva.vue', 'FinestraCorrezioneDati.vue', 'CassettoDelGiorno.vue', 'CassettoDellOrdineDelGiorno.vue', 'VisoreDelleFoto.vue'], true)
+    // «Modifica» nell'agenda (19/12/2026) sceglie fra due indirizzi e basta. La finestra «Ho fatto il bonifico» della cifra unica (decisione 1611, Coda
+    // 1054) sceglie le rate di un bonifico e manda la segnalazione alla rotta nuova: non è la finestra della rata (la prova sotto lo tiene così). «Che cosa
+    // paghi» (decisione 1630) ha il cassetto con tutte le rate della cifra: le elenca e basta, e il pulsante lo passa alla pagina.
+    return in_array(basename($percorso), ['FoglioAltro.vue', 'FinestraSerieDellaVoce.vue', 'FinestraAspetto.vue', 'FinestraDelega.vue', 'FinestraNuovaSegnalazione.vue', 'FinestraConfermaEliminazione.vue', 'FinestraEliminaAccount.vue', 'FinestraDuePassaggi.vue', 'FinestraDisattiva.vue', 'FinestraCorrezioneDati.vue', 'CassettoDelGiorno.vue', 'CassettoDellOrdineDelGiorno.vue', 'VisoreDelleFoto.vue', 'FinestraDelBonifico.vue', 'CheCosaPaghi.vue'], true)
         || str_starts_with(basename($percorso), 'Guida');
 }
 
@@ -129,6 +137,38 @@ test('la domanda «Solo quella / Tutta la serie» dell\'agenda sceglie un indiri
     $sorgente = file_get_contents(resource_path('js/components/portale/agenda/FinestraSerieDellaVoce.vue'));
 
     expect($sorgente)->not->toMatch('/promemoria|bonifico|rata|EventDetailsDialog/i');
+});
+
+test('il cassetto con tutte le rate da pagare le elenca e basta: non manda niente e non apre la finestra della rata', function () {
+    // L'esenzione per nome in `portaleBonificoFinestreDelTelaio()` vale finché il cassetto resta così.
+    $sorgente = file_get_contents(resource_path('js/components/portale/CheCosaPaghi.vue'));
+
+    expect($sorgente)->not->toMatch('/EventDetailsDialog|FinestraDelBonifico|\brouter\b|\broute\(|useForm\b|\bfetch\(|axios/');
+    expect(portaleBonificoLettureDelMeta($sorgente))->toBeFalse();
+});
+
+test('la finestra «Ho fatto il bonifico» non è la finestra della rata: non la apre, non legge il meta, e manda una richiesta sola, alla rotta nuova', function () {
+    // L'esenzione per nome in `portaleBonificoFinestreDelTelaio()` e il posto fra i moduli autorizzati valgono finché la finestra resta così.
+    $sorgente = file_get_contents(resource_path('js/components/portale/FinestraDelBonifico.vue'));
+
+    expect($sorgente)->not->toMatch('/EventDetailsDialog|report_payment|segnala-pagamento|useForm\b|\bfetch\(|axios/');
+    expect(portaleBonificoLettureDelMeta($sorgente))->toBeFalse();
+    preg_match_all('/router\s*\.\s*(post|put|patch|delete)\s*\(\s*(route\(\s*\'[^\']*\'\s*\)|[^,)]*)/', $sorgente, $richieste);
+    expect($richieste[2])->toBe(["route('user.posizione.bonifico')"], 'FinestraDelBonifico.vue manda una richiesta sola: router.post(route(\'user.posizione.bonifico\'), …)');
+    foreach (portaleBonificoSorgenti() as $percorso => $altro) {
+        if (basename($percorso) !== 'FinestraDelBonifico.vue') {
+            expect(str_contains($altro, "route('user.posizione.bonifico')"))->toBeFalse(basename($percorso) . ': la segnalazione passa dalla finestra del bonifico');
+        }
+    }
+});
+
+test('la finestra della rata, aperta dal portale, non manda la segnalazione: ha il collegamento a «La mia posizione», e i pulsanti di invio sono dello studio', function () {
+    $finestra = file_get_contents(resource_path('js/components/eventi/EventDetailsDialog.vue'));
+
+    // Nel portale la finestra della rata ha solo il collegamento (cifra unica, decisione 1611); i due invii alla rotta di prima restano dietro `!portale`.
+    expect($finestra)->toContain('<div v-if="portale && bonificoHref" data-bonifico-nel-portale>')
+        ->and($finestra)->toContain('<div v-if="!portale && creditoDisponibile > 0.01" class="mb-5">')
+        ->and($finestra)->toContain('<div v-if="!portale && !(creditoDisponibile > 0.01 && creditoCapiente)">');
 });
 
 test('la finestra di oggi la importano le pagine, una volta ciascuna, e nessun altro file del portale', function () {
@@ -163,16 +203,16 @@ test('nel portale non nasce una seconda finestra della rata', function () {
     expect($trovati)->toBe([], 'La finestra della rata è quella di oggi (EventDetailsDialog.vue): qui non se ne costruisce un\'altra. Trovata in ' . implode(', ', $trovati));
 });
 
-test('la segnalazione la manda la finestra: nel portale nessuno chiama la rotta del bonifico, nemmeno gli otto moduli autorizzati', function () {
+test('la segnalazione la manda la finestra: nel portale nessuno chiama la rotta del bonifico, nemmeno i nove moduli autorizzati', function () {
     $trovati = portaleBonificoFileConLaRotta(portaleBonificoSorgenti());
 
     expect($trovati)->toBe([], 'La rotta della segnalazione la chiama solo la finestra della rata. Trovata in ' . implode(', ', $trovati));
 });
 
-test('nel portale nessuno manda richieste generiche fuori dagli otto moduli autorizzati', function () {
+test('nel portale nessuno manda richieste generiche fuori dai nove moduli autorizzati', function () {
     $trovati = portaleBonificoFileConRichiesteGeneriche(portaleBonificoSorgenti());
 
-    expect($trovati)->toBe([], 'Le richieste di scrittura del portale passano solo dagli otto moduli autorizzati. Trovate in ' . implode(', ', $trovati));
+    expect($trovati)->toBe([], 'Le richieste di scrittura del portale passano solo dai nove moduli autorizzati. Trovate in ' . implode(', ', $trovati));
 });
 
 test('le controprove: la guardia morde nome della rotta e percorso diretto anche nei moduli autorizzati, e ammette le richieste lecite della Bacheca', function () {

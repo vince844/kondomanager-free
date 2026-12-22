@@ -32,7 +32,7 @@ uses(RefreshDatabase::class);
 
 const SL53D_RIGHE = '€ 394,52 a credito di Ugo, € 236,71 a debito di Anna e € 157,81 a debito di Bruno';
 const SL53D_V4_LEGATE = 'I saldi ci sono già: Ugo, Anna e Bruno hanno saldi legati alla successione del 1 maggio 2026 su quella gestione e quell\'unità, e questo piano li assorbe nelle loro quote con questa generazione. Non serve registrare altro.';
-const SL53D_V1_LEGATE = 'Per passare la parte agli eredi registra dal Wallet i saldi legati alla successione del 1 maggio 2026, sulla stessa gestione: ' . SL53D_RIGHE . '; il piano li assorbe alla prossima generazione.';
+const SL53D_V1_LEGATE = 'Per passare la parte agli eredi registra in «Saldi iniziali» i saldi legati alla successione del 1 maggio 2026, sulla stessa gestione: ' . SL53D_RIGHE . '; il piano li assorbe alla prossima generazione.';
 
 /** Il caso O-62-2 con il piano che applica i saldi: restituisce lo scenario e la successione. */
 function sl53dCaso($test): array
@@ -74,7 +74,7 @@ it('righe legate senza riporto: il cancello dice che i saldi ci sono già, con i
     expect($voce)->not->toBeNull();
     expect($voce['cifra'])->toBe(39452)
         ->and($voce['frase'])->toContain(SL53D_V4_LEGATE)
-        ->and($voce['frase'])->not->toContain('registra dal Wallet');
+        ->and($voce['frase'])->not->toContain('registra in «Saldi iniziali»');
 });
 
 it('righe legate con il riporto di Ugo (€ 50,00) accanto: il cancello dice lo stesso che i saldi legati ci sono già', function () {
@@ -98,7 +98,7 @@ it('senza righe il cancello indica i saldi legati alla successione da registrare
     expect($voce)->not->toBeNull();
     expect($voce['wallet'])->toBeTrue()
         ->and($voce['frase'])->toContain(SL53D_V1_LEGATE)
-        ->and($voce['frase'])->not->toContain('registra un saldo manuale dal Wallet');
+        ->and($voce['frase'])->not->toContain('registra un saldo manuale in «Saldi iniziali»');
 });
 
 it('righe di prima, non legate, con il riporto di Ugo: il cancello dice che il programma non sa se comprendono la parte, e indica i saldi legati', function () {
@@ -111,7 +111,7 @@ it('righe di prima, non legate, con il riporto di Ugo: il cancello dice che il p
 
     $frase = (string) (Beta51Scenario::voceDelDefunto($s->cancello('Preventivo 2026'))['frase'] ?? '');
 
-    expect(str_contains($frase, 'Ugo, Anna e Bruno hanno su quella gestione e quell\'unità saldi non legati alla successione, e il programma non sa se comprendono la parte: se la comprendono non serve registrare altro; altrimenti registra dal Wallet i saldi legati alla successione del 1 maggio 2026 ('))->toBeTrue($frase)
+    expect(str_contains($frase, 'Ugo, Anna e Bruno hanno su quella gestione e quell\'unità saldi non legati alla successione, e il programma non sa se comprendono la parte: se la comprendono non serve registrare altro; altrimenti registra in «Saldi iniziali» i saldi legati alla successione del 1 maggio 2026 ('))->toBeTrue($frase)
         ->and(str_contains($frase, SL53D_RIGHE . '), che il piano assorbe alla prossima generazione.'))->toBeTrue($frase)
         ->and(str_contains($frase, 'il programma non ne registra un secondo'))->toBeFalse($frase);
 });
@@ -137,7 +137,7 @@ it('una gamba sola legata (Anna e Bruno, senza la riga di Ugo): la parte non è 
 
     expect($voce)->not->toBeNull();
     expect($voce['frase'])->not->toContain('I saldi ci sono già')
-        ->and($voce['frase'])->toContain('Per passare la parte agli eredi registra dal Wallet il saldo legato alla successione del 1 maggio 2026 che manca, sulla stessa gestione: € 394,52 a credito di Ugo; il piano lo assorbe alla prossima generazione. Quelli di Anna e Bruno ci sono già.')
+        ->and($voce['frase'])->toContain('Per passare la parte agli eredi registra in «Saldi iniziali» il saldo legato alla successione del 1 maggio 2026 che manca, sulla stessa gestione: € 394,52 a credito di Ugo; il piano lo assorbe alla prossima generazione. Quelli di Anna e Bruno ci sono già.')
         ->and($voce['frase'])->not->toContain('€ 236,71 a debito di Anna')
         ->and($voce['frase'])->not->toContain('€ 157,81 a debito di Bruno');
 

@@ -44,7 +44,7 @@ beforeEach(function () {
 });
 
 /** La chiusura delle voci della fermata della Coda 480: la divisione è dell'amministratore, e le righe del Wallet non chiudono la voce. */
-const B14EV_CHIUSURA = ' La divisione fra gli eredi la decide l\'amministratore: il programma non ne propone le parti né le righe del Wallet, e nessuna riga del Wallet chiude questa voce, che torna a ogni generazione.';
+const B14EV_CHIUSURA = ' La divisione fra gli eredi la decide l\'amministratore: il programma non ne propone le parti né i saldi da scrivere in «Saldi iniziali», e nessun saldo scritto lì chiude questa voce, che torna a ogni generazione.';
 
 /**
  * Il caso SF6: Interno A e Interno B da 500 millesimi, «Spese generali» € 3.650,00 sulla gestione ordinaria del 2026 e del 2027 (aperto il 2027), il piano
@@ -107,7 +107,7 @@ const B14EV_VOCE_DI_UGO = 'La successione di Ugo (decesso del 1 marzo 2026) ha p
     . 'il programma non la passa ai suoi eredi, Bruno.' . B14EV_CHIUSURA;
 
 const B14EV_VOCE_DI_ADA_SU_A = 'Il piano calcola ancora per Ada € 263,75 su Interno A, per i giorni in cui ne era titolare. Il decesso è del 1 maggio 2026 e la successione è '
-    . 'registrata su Interno B: quella successione non li passa ai suoi eredi. Decidi tu come dividerli; le righe del Wallet non chiudono questa voce.'
+    . 'registrata su Interno B: quella successione non li passa ai suoi eredi. Decidi tu come dividerli; i saldi scritti in «Saldi iniziali» non chiudono questa voce.'
     . ' Ada è anche erede di Ugo su quest\'unità (decesso del 1 marzo 2026): la sua parte da erede, € 73,75, il programma non la passa ai suoi eredi, Bruno.';
 
 test('Coda 484 — la vendita scrive le righe che il caso vuole: Ada chiusa su A al 31/03, Carlo dal 01/04 con il 75 %, la successione di Ada solo su B', function () {
@@ -132,7 +132,7 @@ test('Coda 484 — la voce di Ugo su A dice che Ada, sua erede, ha la succession
         ->and($voci['Ugo · Interno A']['frase'])->toBe(B14EV_VOCE_DI_UGO)
         ->and($voci['Ugo · Interno A']['parti_da_decidere'])->toBeTrue()
         ->and(array_column($voci['Ugo · Interno A']['eredi'], 'cifra', 'nome'))->toBe(['Ada' => null, 'Anna' => null]);
-    expect($voci['Ugo · Interno A']['frase'])->not->toContain('a debito di Ada')->not->toContain('registra dal Wallet')->not->toContain('Non serve registrare altro');
+    expect($voci['Ugo · Interno A']['frase'])->not->toContain('a debito di Ada')->not->toContain('registra in «Saldi iniziali»')->not->toContain('Non serve registrare altro');
 });
 
 test('Coda 484 — una voce nuova per Ada su A: € 263,75 dei suoi giorni, che la successione su Interno B non passa ai suoi eredi', function () {

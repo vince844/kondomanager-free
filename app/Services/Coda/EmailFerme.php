@@ -376,8 +376,13 @@ final class EmailFerme
                 if ($evento->anagraficaIds === []) {
                     return 0;
                 }
+                if ($evento->motivo === 'da_confermare' && ! \App\Support\Comunicazioni\AvvisoDellaComunicazioneNuova::laConfermaSiChiede($oggetto)) {
+                    return 0;
+                }
 
-                return $filtro->filterByNotificationPreference(\App\Models\Anagrafica::whereIn('id', $evento->anagraficaIds),
+                $ids = $evento->motivo === 'da_confermare' ? \App\Support\Comunicazioni\ConfermaChiestaDopo::chiLaRiceveAdesso($oggetto, $evento->anagraficaIds) : $evento->anagraficaIds;
+
+                return $filtro->filterByNotificationPreference(\App\Models\Anagrafica::whereIn('id', $ids),
                     $evento->motivo === 'aggiornato' ? $aggiornato : $nuovo)->get()->unique('email')->count();
             }
             $platea = \App\Events\Comunicazioni\NotifyUserOfCreatedComunicazione::soloDiAllora($evento, app(DestinatariNotifica::class)->perModello($oggetto));

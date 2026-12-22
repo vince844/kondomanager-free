@@ -743,7 +743,7 @@ const submit = () => {
               <p :class="SPIEGAZIONE_RIGA">{{ trans('impostazioni.dialogs.allegati_massimo_per_elemento_description') }}</p>
             </div>
             <div class="w-full shrink-0 sm:w-[240px]">
-              <NumberField v-model="form.allegati_massimo_per_elemento" :min="1" :max="50" :step="1" @update:model-value="form.clearErrors('allegati_massimo_per_elemento')">
+              <NumberField v-model="form.allegati_massimo_per_elemento" :min="1" :max="50" :step="1" interi @update:model-value="form.clearErrors('allegati_massimo_per_elemento')">
                 <NumberFieldContent :class="form.errors.allegati_massimo_per_elemento ? 'border-red-500 dark:border-red-400' : ''">
                   <NumberFieldDecrement />
                   <NumberFieldInput :aria-label="trans('impostazioni.dialogs.allegati_massimo_per_elemento_title')" />

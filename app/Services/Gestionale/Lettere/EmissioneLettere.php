@@ -23,6 +23,7 @@ use App\Services\Gestionale\Ricevute\LimiteAltroIndirizzo;
 use App\Services\PDF\CartaDiStampa;
 use App\Services\PDF\GruppoCarta;
 use App\Services\PDF\PdfService;
+use App\Support\Portale\PosizioneDelPortale;
 use App\Services\Posta\CasellaPec;
 use App\Services\Posta\CasellaPecNonImpostata;
 use App\Services\Posta\DocumentoPerPec;
@@ -118,14 +119,16 @@ final class EmissioneLettere
 
     /** Le chiavi della lettera nella riga: «PEC e carta» le copia dalla riga gemella, così le due righe dicono la stessa lettera. */
     private const CHIAVI_DELLA_LETTERA = ['lettera', 'persona', 'alla', 'modello', 'modello_id', 'modello_nome', 'singola', 'rifatta_da', 'testo', 'righe', 'totale',
-        'in_accordo', 'anche_in_accordo', 'termine', 'termine_forma', 'termine_data', 'giorni', 'gestione_id', 'cassa_id', 'iban', 'intestatario', 'segnaposti'];
+        'in_accordo', 'anche_in_accordo', 'termine', 'termine_forma', 'termine_data', 'giorni', 'gestione_id', 'cassa_id', 'iban', 'intestatario', 'segnaposti',
+        // Le gestioni che si pagano a parte (decisione 1611 (4)): i blocchi con il loro conto, il totale delle altre righe, la banca del conto scelto.
+        'a_parte', 'totale_altre', 'banca'];
 
     /**
      * Le chiavi che fanno il contenuto di una lettera: con «PEC e carta» la seconda azione prende la riga gemella solo se queste sono uguali (lo stesso testo,
      * lo stesso termine, lo stesso conto, la stessa gestione, le stesse rate e cifre, la stessa persona). Altrimenti è un'altra lettera.
      */
     private const CHIAVI_DEL_CONTENUTO = ['persona', 'testo', 'righe', 'totale', 'in_accordo', 'termine', 'termine_forma', 'termine_data', 'gestione_id', 'cassa_id',
-        'iban', 'intestatario'];
+        'iban', 'intestatario', 'a_parte', 'totale_altre'];
 
     public const TETTO_PDF = 200;
 
@@ -283,13 +286,19 @@ final class EmissioneLettere
         ];
     }
 
-    /** @return list<array{id: int, nome: string, iban: string, intestatario: ?string}> le casse di tipo banca del condominio con un IBAN */
+    /**
+     * Le casse di tipo banca del condominio con un IBAN. `banca` è l'istituto del conto: la lettera lo scrive solo accanto all'IBAN di una lettera con una
+     * gestione che si paga a parte ({@see blocchiAParte()}), dove due IBAN si distinguono meglio con la banca.
+     *
+     * @return list<array{id: int, nome: string, iban: string, intestatario: ?string, banca: ?string}>
+     */
     public function conti(Condominio $condominio): array
     {
         return Cassa::with('contoCorrente')->where('condominio_id', $condominio->id)->where('tipo', 'banca')->where('attiva', true)->orderBy('nome')->get()
             ->filter(fn (Cassa $c) => filled($c->contoCorrente?->iban))
             ->map(fn (Cassa $c) => ['id' => (int) $c->id, 'nome' => (string) $c->nome, 'iban' => (string) $c->contoCorrente->iban,
-                'intestatario' => $c->contoCorrente->intestatario ?: $condominio->nome])
+                'intestatario' => $c->contoCorrente->intestatario ?: $condominio->nome,
+                'banca' => filled($c->contoCorrente->istituto) ? (string) $c->contoCorrente->istituto : null])
             ->values()->all();
     }
 
@@ -498,6 +507,12 @@ final class EmissioneLettere
 
         $persone = Anagrafica::whereIn('id', $righe->keys()->all() ?: [0])->get()->keyBy('id');
         $anche = self::ancheInAccordo($input);
+        // Le gestioni che si pagano a parte (decisione 1611 (4)) e la gestione del piano di ogni riga: le rate di una gestione a parte hanno nella lettera un
+        // blocco loro, con il loro totale e il loro conto ({@see blocchiAParte()}). Senza gestioni a parte non si legge niente e la lettera è quella di prima.
+        $aParte = PosizioneDelPortale::gestioniAParte((int) $condominio->id);
+        $gestioneDelPiano = $aParte === [] ? [] : \App\Models\Gestionale\PianoRate::query()
+            ->whereIn('id', $righe->flatMap(fn ($r) => array_column($r['rate'], 'piano_rate_id'))->filter()->unique()->values()->all() ?: [0])
+            ->pluck('gestione_id', 'id')->mapWithKeys(fn ($g, $piano) => [(int) $piano => (int) $g])->all();
         $contenuti = [];
         $soloInAccordo = [];
         foreach ($righe as $id => $r) {
@@ -555,8 +570,16 @@ final class EmissioneLettere
                     'da_versare'   => $d['parte_in_accordo'] > 0 ? (int) $d['residuo'] - $d['parte_in_accordo'] : null,
                     'giorni_ritardo' => $d['giorni_ritardo'],
                     'ritardo'      => $tipo === 'promemoria' ? null : self::ritardo($d),
+                    // La gestione della riga, solo se si paga a parte: la lettera mette la riga nel blocco della gestione. Le altre righe non hanno la chiave.
+                    'a_parte'      => isset($gestioneDelPiano[(int) ($d['piano_rate_id'] ?? 0)], $aParte[$gestioneDelPiano[(int) ($d['piano_rate_id'] ?? 0)]])
+                        ? $gestioneDelPiano[(int) $d['piano_rate_id']] : null,
                 ], fn ($v, $k) => $v !== null || in_array($k, ['immobile_id', 'unita', 'giorni_ritardo', 'ritardo'], true), ARRAY_FILTER_USE_BOTH), $rate),
             ];
+            $blocchi = self::blocchiAParte($contenuti[(int) $id]['righe'], $aParte, $condominio);
+            if ($blocchi !== []) {
+                $contenuti[(int) $id]['a_parte'] = $blocchi;
+                $contenuti[(int) $id]['totale_altre'] = $contenuti[(int) $id]['totale'] - (int) array_sum(array_column($blocchi, 'totale'));
+            }
         }
         uasort($contenuti, fn ($a, $b) => [mb_strtolower($a['nome']), $a['anagrafica_id']] <=> [mb_strtolower($b['nome']), $b['anagrafica_id']]);
         sort($soloInAccordo);
@@ -571,6 +594,48 @@ final class EmissioneLettere
         }
 
         return ['persone' => $contenuti, 'aggiunte' => $aggiunte, 'uscite' => $uscite, 'senza_niente' => $senzaNiente, 'solo_in_accordo' => $soloInAccordo];
+    }
+
+    /**
+     * I blocchi delle gestioni che si pagano a parte fra le righe di una lettera (decisione 1611 (4)), nell'ordine delle gestioni: per ognuna il nome, il
+     * totale delle sue righe (la parte fuori da un accordo di rientro, come il totale della lettera) e il suo conto, con l'IBAN, l'intestatario e la banca.
+     * Il conto è quello scelto nella sezione «Il portale dei condòmini» delle impostazioni del condominio, se è ancora il conto di una cassa del condominio
+     * ({@see PosizioneDelPortale::gestioniAParte()}, la stessa lettura del portale); senza, l'IBAN è `null` e la lettera scrive per il blocco l'IBAN scelto
+     * nella finestra: il blocco resta a sé, con il suo totale, perché il condòmino lo paga con un bonifico a parte anche sullo stesso conto.
+     *
+     * Il caso: il sollecito di gennaio di Mario Rossi, l'ordinaria € 120,00, il riscaldamento € 80,00 e i lavori della facciata € 250,00 a parte con il conto
+     * BCC. Un blocco: «Lavori facciata 2026», € 250,00, l'IBAN della BCC; le altre righe, € 200,00, restano sull'IBAN scelto (Intesa Sanpaolo).
+     *
+     * @param  list<array<string, mixed>>  $righe  le righe della lettera, con `a_parte` sulle righe di una gestione a parte
+     * @param  array<int, array{nome: string, conto: \App\Models\ContoCorrente|null}>  $aParte
+     * @return list<array{gestione_id: int, nome: string, totale: int, iban: ?string, intestatario: ?string, banca: ?string}>
+     */
+    private static function blocchiAParte(array $righe, array $aParte, Condominio $condominio): array
+    {
+        $totali = [];
+        foreach ($righe as $r) {
+            if (isset($r['a_parte'])) {
+                $totali[(int) $r['a_parte']] = ($totali[(int) $r['a_parte']] ?? 0) + (int) ($r['da_versare'] ?? $r['residuo']);
+            }
+        }
+        $blocchi = [];
+        foreach ($aParte as $gestioneId => $g) {
+            if (! isset($totali[$gestioneId])) {
+                continue;
+            }
+            $conto = $g['conto'];
+            $conIban = $conto !== null && filled($conto->iban);
+            $blocchi[] = [
+                'gestione_id' => (int) $gestioneId,
+                'nome' => $g['nome'],
+                'totale' => $totali[$gestioneId],
+                'iban' => $conIban ? (string) $conto->iban : null,
+                'intestatario' => $conIban ? ((string) $conto->intestatario ?: (string) $condominio->nome) : null,
+                'banca' => $conIban && filled($conto->istituto) ? (string) $conto->istituto : null,
+            ];
+        }
+
+        return $blocchi;
     }
 
     /**
@@ -720,6 +785,9 @@ final class EmissioneLettere
                 // Un accordo di rientro con «fino al» passato: le sue rate sono nella lettera, e l'amministratore la toglie se non deve partire.
                 'accordo_passato' => $p['accordo_passato'],
                 'righe'       => count($p['righe']),
+                // Le gestioni che si pagano a parte fra le sue righe (decisione 1611 (4)): il nome e il totale di ogni blocco, che la lettera scrive a sé con il suo
+                // IBAN. Rossi: € 450,00, di cui € 250,00 dei lavori della facciata a parte.
+                'a_parte'     => array_map(fn (array $b) => ['nome' => $b['nome'], 'totale' => $b['totale']], $p['a_parte'] ?? []),
                 'credito'     => $p['credito'],
                 // I segnaposto della persona: gli interessi e le spese addebitati fra le righe della lettera.
                 'interessi'   => (int) ($p['accessori']['interessi'] ?? 0),
@@ -756,6 +824,9 @@ final class EmissioneLettere
             'modello'            => $modello,
             'alla'               => DateHelper::oggiUtente(),
             'gestione'           => $gestione,
+            // Le gestioni a parte che compaiono nelle lettere, con il conto che la lettera scrive per il loro blocco: il loro IBAN e la banca, o `null` se la
+            // gestione non ha un conto suo (vale l'IBAN scelto nella finestra, in un blocco a sé).
+            'gestioni_a_parte'   => self::gestioniAParteDelleLettere($c['persone']),
             'persone'            => $persone,
             'conteggi'           => $conteggi,
             'messaggi'           => array_sum(array_map(fn ($p) => $p['canale'] === 'email' ? count($p['indirizzi']) : 0, $persone)),
@@ -779,6 +850,26 @@ final class EmissioneLettere
             // Il tetto è del PDF: conta chi si stampa (anche «PEC e carta») o si scarica in un PDF per persona, non chi va per email o per PEC.
             'oltre_tetto'        => max($conteggi['stampa'] + $conteggi['pec_e_carta'], $conteggi['zip']) > self::TETTO_PDF,
         ];
+    }
+
+    /**
+     * Le gestioni a parte delle lettere dell'anteprima, una volta sola, nell'ordine delle gestioni: il nome, l'IBAN e la banca del loro conto (`null` senza un
+     * conto suo). La finestra lo dice sopra le persone: «Lavori facciata 2026» si paga a parte, con il suo IBAN.
+     *
+     * @param  array<int, array<string, mixed>>  $persone
+     * @return list<array{nome: string, iban: ?string, banca: ?string}>
+     */
+    private static function gestioniAParteDelleLettere(array $persone): array
+    {
+        $esito = [];
+        foreach ($persone as $p) {
+            foreach ($p['a_parte'] ?? [] as $b) {
+                $esito[(int) $b['gestione_id']] ??= ['nome' => $b['nome'], 'iban' => $b['iban'], 'banca' => $b['banca']];
+            }
+        }
+        ksort($esito);
+
+        return array_values($esito);
     }
 
     /**
@@ -1893,6 +1984,16 @@ final class EmissioneLettere
         if ($scelte['cassa'] !== null) {
             $dati += ['cassa_id' => $scelte['cassa']['id'], 'iban' => $scelte['cassa']['iban'], 'intestatario' => $scelte['cassa']['intestatario']];
         }
+        // Le gestioni che si pagano a parte (decisione 1611 (4)): i blocchi con il loro totale e il loro conto, il totale delle altre righe (quello dell'IBAN
+        // scelto) e la banca del conto scelto, che accanto a due IBAN li distingue. Rossi: `totale` € 450,00, `totale_altre` € 200,00 sull'IBAN di Intesa
+        // Sanpaolo, il blocco dei lavori € 250,00 sull'IBAN della BCC. Senza gestioni a parte nessuna di queste chiavi: la riga è quella di prima.
+        if (! empty($persona['a_parte'])) {
+            $dati['a_parte'] = $persona['a_parte'];
+            $dati['totale_altre'] = (int) $persona['totale_altre'];
+            if (filled($scelte['cassa']['banca'] ?? null)) {
+                $dati['banca'] = (string) $scelte['cassa']['banca'];
+            }
+        }
         // I segnaposto degli interessi, delle spese e del tasso riempiti, come erano il giorno della lettera, se il testo li usa.
         if (preg_match('/\[(interessi|spese|tasso)\]/', (string) $scelte['modello']) === 1 && isset($persona['accessori'])) {
             $dati['segnaposti'] = $persona['accessori'];
@@ -2005,6 +2106,10 @@ final class EmissioneLettere
             'riga_del_termine' => TestiLettere::rigaDelTermine($dati),
             'iban'         => $dati['iban'] ?? null,
             'intestatario' => $dati['intestatario'] ?? null,
+            // Le gestioni che si pagano a parte (decisione 1611 (4)): vuoto in ogni lettera che non ne ha, e la lettera è quella di prima.
+            'a_parte'      => array_values((array) ($dati['a_parte'] ?? [])),
+            'totale_altre' => isset($dati['totale_altre']) ? (int) $dati['totale_altre'] : null,
+            'banca'        => $dati['banca'] ?? null,
             'alla'         => (string) ($dati['alla'] ?? DateHelper::oggiUtente()),
             'emessa_il'    => $emessa->copy()->setTimezone(self::fuso())->format('d/m/Y'),
             'luogo'        => self::luogo($condominio),

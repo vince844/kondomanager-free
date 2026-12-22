@@ -147,18 +147,6 @@ export function raggruppaNotifiche(preferenze: readonly PreferenzaNotifica[]): G
 }
 
 /**
- * Divide la chiave segreta 2FA in blocchi da 4 caratteri maiuscoli per la trascrizione manuale.
- */
-export function formattaChiaveSegreta(segreto: string): string[] {
-    const pulita = segreto.replace(/\s+/g, '').toUpperCase();
-    if (!pulita) {
-        return [];
-    }
-
-    return pulita.match(/.{1,4}/g) ?? [];
-}
-
-/**
  * Etichetta leggibile per il ruolo dell'account nel riepilogo del profilo.
  */
 export function etichettaRuolo(ruolo: string): string {

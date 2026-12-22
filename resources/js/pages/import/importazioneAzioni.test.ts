@@ -105,7 +105,7 @@ describe('I file', () => {
     test('«Scarta» chiede prima conferma, e «Sì, scartala» scarta quella riga e non un\'altra', async () => {
         const w = monta(Hub, hub({ interrotte: [aMeta(), aMeta({ uuid: 'u-b', condominio: null, file_nomi: ['x.xls', 'y.xls', 'z.xls'], ha_scritto: false })] }));
         expect(w.text()).toContain('x.xls, y.xls e altri 1');
-        expect(link(w, 'Riprendi')!.attributes('href')).toBe('/import.riconoscimento/u-a');
+        expect(link(w, 'Riprendi')!.attributes('href')).toBe('/import/u-a/riconoscimento');
 
         await pulsanti(w, 'Scarta')[1].trigger('click');
         expect(eliminaDelModulo).not.toHaveBeenCalled();
@@ -342,9 +342,9 @@ describe('Esito', () => {
         expect(link(w, 'Riprendi')).toBeUndefined();
     });
 
-    test('un\'importazione interrotta si riprende da qui, e torna al riconoscimento come dalla prima pagina', () => {
+    test('un\'importazione interrotta si riprende da qui, nella pagina che dice il server, come dalla prima pagina', () => {
         const w = monta(Esito, esito([rigaEsito('condominio', 'Condominio'), rigaEsito('unita', 'Unità immobiliari', { creati: 0, riuscito: false })], {}, { stato: 'parziale' }));
-        expect(link(w, 'Riprendi')!.attributes('href')).toBe('/import.riconoscimento/u-1');
+        expect(link(w, 'Riprendi')!.attributes('href')).toBe('/import/u-1/riconoscimento');
     });
 
     test('tornando indietro dopo averla annullata: dice che il condominio non c\'è più, e non propone di riprenderla', () => {

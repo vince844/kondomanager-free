@@ -19,13 +19,13 @@ trait CalculatesFinancialWaterfall
      * Calcola gli arretrati e lo stato dei pagamenti storici.
      * Versione: 1.9.5 (Solo Lettura, NESSUNA alterazione del totale fattura)
      */
-    public function applyFinancialWaterfall($events, $anagraficaId, $condominioIds = null, $pianoRateIds = null)
+    public function applyFinancialWaterfall($events, $anagraficaId, $condominioIds = null, $pianoRateIds = null, array $rateEscluse = [])
     {
         if ($condominioIds !== null && self::idComeLista($condominioIds) === []) {
             return $events;
         }
 
-        $globalRataStatus = $this->storicoDelleRate($anagraficaId, $condominioIds, $pianoRateIds);
+        $globalRataStatus = $this->storicoDelleRate($anagraficaId, $condominioIds, $pianoRateIds, $rateEscluse);
 
         if ($globalRataStatus === []) {
             return $events;
@@ -79,9 +79,11 @@ trait CalculatesFinancialWaterfall
      * Una rata segnalata come pagata e ancora in verifica resta fra gli arretrati, ma dal credito toglie solo la parte che la persona ha chiesto di usare:
      * chi l'ha pagata per intero con un bonifico trova il suo credito sulla rata dopo.
      *
+     * `$rateEscluse`: le rate che la persona non vede (Coda 1218), come se non ci fossero.
+     *
      * @return array<int, array{arretrati_pregressi: int, crediti_pregressi: int, credito_tolto: int, lista_rate_precedenti: string}>
      */
-    public function storicoDelleRate($anagraficaId, $condominioIds = null, $pianoRateIds = null): array
+    public function storicoDelleRate($anagraficaId, $condominioIds = null, $pianoRateIds = null, array $rateEscluse = []): array
     {
         // I palazzi: `null` vuol dire «nessun filtro» (chi chiama senza palazzi, come la dashboard del portale); una
         // lista, anche vuota, sono i palazzi dell'anagrafica, e contano solo le loro quote. Senza palazzi non conta
@@ -96,6 +98,7 @@ trait CalculatesFinancialWaterfall
         $pianoRateIds = self::idComeLista($pianoRateIds);
 
         $tutteLeQuote = RataQuote::where('anagrafica_id', $anagraficaId)
+            ->whereNotIn('rata_id', $rateEscluse)
             ->whereHas('rata.pianoRate', function ($q) use ($condominioIds, $pianoRateIds) {
                 if ($condominioIds !== null) {
                     $q->whereIn('condominio_id', $condominioIds);

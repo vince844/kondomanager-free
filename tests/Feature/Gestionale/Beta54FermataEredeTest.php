@@ -148,7 +148,7 @@ it('Coda 341 — Bruno compra il 25 % di Anna, eredita da Ugo con l\'arretrato a
         . 'Con questo passaggio la parte di quei giorni dal 1 dicembre 2026 tocca a Carlo, ma il programma non la sposta: € 19,11 restano a carico di Bruno e Anna, '
         . 'o di Bruno se la fermata della vendita del 1 ottobre 2026 è già stata regolata. '
         . 'Se vanno a Carlo, la parte si regola fra le parti: chi la restituisce dipende da come è stata regolata la fermata della vendita del 1 ottobre 2026, e il programma non lo sa.');
-    expect($frase)->not->toContain('registra dal Wallet');
+    expect($frase)->not->toContain('registra in «Saldi iniziali»');
 
     // Il motivo del cancello, lo storico e l'avviso di «Annulla il conguaglio» dicono la stessa alternativa.
     expect(fds50Testi($s['pannello']))->toContain('€ 19,11 dei giorni dopo l\'uscita di Ines restano ' . FER54_ALTERNATIVA . ' (gestione Ordinaria 2026): '
@@ -182,13 +182,13 @@ it('Coda 341 (guardia) — l\'erede che non ha comprato niente rivende i suoi 37
     // «Annulla il conguaglio» della fine di Ines: senza saldi legati, la frase della .53 (l'accordo fra le parti), non quella del saldo manuale di prima.
     $avviso = (string) collect(FermataDopoScrivi::avvisiDelConguaglio($s['fine']->fresh()))->first(fn (string $t) => str_contains($t, '11,47'));
     expect($avviso)->toContain('se le parti l\'hanno regolata fra loro, quell\'accordo va rivisto')
-        ->and($avviso)->not->toContain('saldo manuale dal Wallet');
+        ->and($avviso)->not->toContain('saldo manuale in «Saldi iniziali»');
 
     // L'inizio di Luca il 15/12 riduce la fermata: nessun «saldo registrato dal Wallet» di prima da correggere.
     $ridotte = fds50Anteprima($this, $s, fds50ModuloInizio($s, 'Luca', '2026-12-15'))['rate']['fermate_ridotte'] ?? [];
     expect($ridotte)->toHaveCount(1)
         ->and($ridotte[0]['dal_wallet'])->toBe([])
-        ->and(implode(' | ', fds50Con(['r' => $ridotte], 'Wallet')))->not->toContain('Se per quella fermata hai registrato il saldo dal Wallet');
+        ->and(implode(' | ', fds50Con(['r' => $ridotte], 'Saldi iniziali')))->not->toContain('Se per quella fermata hai registrato il saldo in «Saldi iniziali»');
 });
 
 it('Coda 341 (fermata di Anna regolata) — la fermata della vendita del 1/10 regolata con i saldi legati (Anna a credito, Bruno a debito): la fermata di Bruno dice la stessa alternativa, perché il programma non sa quale delle due è la parte regolata', function () {
@@ -252,9 +252,9 @@ it('Coda 341 (righe legate) — con le righe del Wallet legate alla rivendita (B
     $frase = fer54Frase($inizio, 'Con questo inizio');
 
     // Le righe legate sommano € 19,11 a credito di Bruno e a debito di Carlo (non € 38,22: Bruno è fra le persone a carico e chi è uscito).
-    expect($frase)->toContain('I saldi del Wallet legati alla vendita del 1 dicembre 2026 sommano oggi € 19,11 a credito di Bruno e € 19,11 a debito di Carlo, e Anna non ne ha; '
+    expect($frase)->toContain('I saldi legati alla vendita del 1 dicembre 2026 sommano oggi € 19,11 a credito di Bruno e € 19,11 a debito di Carlo, e Anna non ne ha; '
         . 'la parte che resta è € 8,63 a debito di Carlo e € 8,63 a credito di Bruno e Anna insieme, o di Bruno se la fermata della vendita del 1 ottobre 2026 è già stata regolata. '
-        . 'Il programma non li cambia: correggi dal Wallet i saldi che si modificano, e per chi non ne ha uno registra la differenza con un saldo legato alla vendita del 1 dicembre 2026.')
+        . 'Il programma non li cambia: correggi in «Saldi iniziali» i saldi che si modificano, e per chi non ne ha uno registra la differenza con un saldo legato alla vendita del 1 dicembre 2026.')
         ->and($frase)->not->toContain('€ 38,22');
 
     // Seguiti i fatti con la parte a Bruno (la fermata della vendita di Anna regolata): la riga di Bruno da −1911 a −863, quella di Carlo da 1911 a 863.
@@ -274,9 +274,9 @@ it('Coda 341 (righe legate a tutti) — Bruno, Anna e Carlo hanno ognuno una rig
     $frase = fer54Frase(fds50Anteprima($this, $s, fds50ModuloInizio($s, 'Luca', '2026-12-15')), 'Con questo inizio');
 
     // Ognuno ha una riga che si modifica: la strada è correggere dal Wallet, e nessuno è mandato a registrare un saldo nuovo.
-    expect($frase)->toContain('I saldi del Wallet legati alla vendita del 1 dicembre 2026 sommano oggi € 14,11 a credito di Bruno, € 5,00 a credito di Anna e € 19,11 a debito di Carlo; '
+    expect($frase)->toContain('I saldi legati alla vendita del 1 dicembre 2026 sommano oggi € 14,11 a credito di Bruno, € 5,00 a credito di Anna e € 19,11 a debito di Carlo; '
         . 'la parte che resta è € 8,63 a debito di Carlo e € 8,63 a credito di Bruno e Anna insieme, o di Bruno se la fermata della vendita del 1 ottobre 2026 è già stata regolata. '
-        . 'Il programma non li cambia: correggi dal Wallet i saldi che si modificano.')
+        . 'Il programma non li cambia: correggi in «Saldi iniziali» i saldi che si modificano.')
         ->and($frase)->not->toContain('per chi non ne ha uno');
 
     // Seguiti i fatti con la parte a Bruno (Anna a zero): le tre righe si correggono, nessuna rotta rifiuta.
@@ -291,7 +291,7 @@ it('Coda 341 (annullamento) — l\'annullamento della rivendita di Bruno con le 
     $r = sl53Annulla($this, $s, $s['p3']);
 
     expect(sl53Errori($r))->toBe([])
-        ->and(sl53Messaggio($r)['message'])->toContain('I saldi del Wallet legati a questo passaggio sono stati tolti: € 19,11 a credito di Bruno e € 19,11 a debito di Carlo (gestione Ordinaria 2026).')
+        ->and(sl53Messaggio($r)['message'])->toContain('I saldi legati a questo passaggio sono stati tolti: € 19,11 a credito di Bruno e € 19,11 a debito di Carlo (gestione Ordinaria 2026).')
         ->and(sl53Legate($s, $s['p3']))->toBe([]);
 });
 
@@ -477,7 +477,7 @@ it('Coda 341 (fermata di prima a carico del defunto) — Ugo vende la metà pien
     expect(fer54Frase($s['pannello'], 'Con questo passaggio'))->toBe('La fine locazione di Ines del 1 luglio 2026 ha scritto il conguaglio: dei giorni dopo la sua uscita Ugo ha preso € 90,74 sulla gestione Ordinaria 2026 (Interno 1). '
         . 'Con la successione del 15 ottobre 2026 una parte, € 90,74, è passata a Bruno. '
         . 'Con questo passaggio la parte di quei giorni dal 1 dicembre 2026 tocca a Carlo, ma il programma non la sposta: € 15,29 restano a carico di Bruno. '
-        . 'Se vanno a Carlo, registra dal Wallet i saldi legati a questo passaggio, sulla stessa gestione: € 15,29 a credito di Bruno e € 15,29 a debito di Carlo. '
+        . 'Se vanno a Carlo, registra in «Saldi iniziali» i saldi legati a questo passaggio, sulla stessa gestione: € 15,29 a credito di Bruno e € 15,29 a debito di Carlo. '
         . 'Un saldo legato non occupa il posto di un riporto, e si toglie se annulli il passaggio.');
     expect(fds50Testi($s['pannello']))->toContain('€ 15,29 dei giorni dopo l\'uscita di Ines restano a carico di Bruno (gestione Ordinaria 2026): il conguaglio scritto alla fine locazione del 1 luglio 2026 non passa a Carlo con questo passaggio');
     $storico = (string) collect(fds50Testi(fds50Storico($s, $s['p3'])))->first(fn (string $t) => str_starts_with($t, 'Il conguaglio scritto alla fine locazione di Ines'));
@@ -546,9 +546,9 @@ it('Coda 341 (righe legate dopo la fermata del defunto) — con le righe del Wal
     expect($frase)->toBe('La vendita del 1 dicembre 2026 ha lasciato a carico di Bruno € 15,29 dei giorni dopo l\'uscita di Ines, da regolare a mano con Carlo. '
         . 'Con questo inizio i giorni dal 15 dicembre 2026 li rimborsa Luca con il prospetto degli oneri accessori: resta da regolare € 6,90 con Carlo. '
         . 'Se Bruno e Carlo hanno già regolato € 15,29, € 8,39 vanno restituiti a Carlo. '
-        . 'I saldi del Wallet legati alla vendita del 1 dicembre 2026 sommano oggi € 15,29 a credito di Bruno e € 15,29 a debito di Carlo; '
+        . 'I saldi legati alla vendita del 1 dicembre 2026 sommano oggi € 15,29 a credito di Bruno e € 15,29 a debito di Carlo; '
         . 'la parte che resta è € 6,90 a credito di Bruno e € 6,90 a debito di Carlo. '
-        . 'Il programma non li cambia: correggi dal Wallet i saldi che si modificano.');
+        . 'Il programma non li cambia: correggi in «Saldi iniziali» i saldi che si modificano.');
 
     fds50Registra($this, $s, fds50ModuloInizio($s, 'Luca', '2026-12-15'));
     $this->travel(1)->minutes();

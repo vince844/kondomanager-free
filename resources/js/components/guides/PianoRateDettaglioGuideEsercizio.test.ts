@@ -43,7 +43,7 @@ describe('PianoRateDettaglioGuide — l\'esercizio del piano e l\'unità in usuf
         const testo = sezione('guida-esercizio-del-piano');
 
         expect(testo).toContain('Non si sposta in un esercizio dove un altro piano chiede già le stesse voci per intero: il menu lo dice accanto all\'esercizio, con la voce e quanto resta.');
-        expect(testo).toContain('Le scadenze delle rate restano quelle del piano: se servono altre date, rifallo.');
+        expect(testo).toContain('Con una «Prima scadenza» scelta le scadenze restano quelle del piano: se servono altre date, rifallo. Senza, il ricalcolo le fa ripartire dall\'inizio dell\'esercizio nuovo.');
     });
 
     test('la riga dell\'usufrutto dice a chi vanno le voci e come darle all\'usufruttuario, senza bloccare', () => {

@@ -421,6 +421,7 @@ function submit(): void {
                                             v-model="form.recurrence_interval"
                                             :min="1"
                                             :step="1"
+                                            interi
                                             @update:model-value="form.clearErrors('recurrence_interval')"
                                         >
                                             <NumberFieldContent :class="form.errors.recurrence_interval ? 'border-red-500 dark:border-red-400' : ''">

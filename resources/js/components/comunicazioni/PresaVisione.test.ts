@@ -4,7 +4,7 @@
 // @vitest-environment jsdom
 
 /**
- * Sotto la comunicazione, nel portale: che cosa vede lo studio di me, e il pulsante «Confermo di aver letto»
+ * Sotto la comunicazione, nel portale: che cosa vede lo studio di me, e il pulsante «Ho letto»
  * (Coda 594, decisione 310).
  *
  * Il componente riceve `comunicazioneId` e `lettura`, la sola lettura di chi guarda, così come la manda il server:
@@ -76,7 +76,7 @@ describe('PresaVisione — lo studio vede l\'apertura', () => {
     });
 });
 
-describe('PresaVisione — «Confermo di aver letto»', () => {
+describe('PresaVisione — «Ho letto»', () => {
     test('dove è chiesta c\'è il pulsante, con la riga che spiega', () => {
         const w = monta({ puo_confermare: true });
 

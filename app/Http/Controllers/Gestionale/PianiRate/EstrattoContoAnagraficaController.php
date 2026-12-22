@@ -16,6 +16,7 @@ use App\Helpers\MoneyHelper;
 use App\Models\Gestionale\Cassa;
 use App\Services\Gestionale\CreditoService;
 use App\Services\Gestionale\EstrattoContoDellaPersona;
+use App\Services\Gestionale\Esercizi\DaDoveVieneIlRiporto;
 use App\Services\Gestionale\SaldoCassaService;
 use App\Traits\HasEsercizio;
 use App\Services\PDF\PdfService;
@@ -39,6 +40,19 @@ class EstrattoContoAnagraficaController extends Controller
         // L'esercizio in testa: il più recente fra quelli scelti.
         $letto = $diOggi !== null ? app(EstrattoContoDellaPersona::class)->perEsercizi($condominio, $scelti, $diOggi, $anagrafica) : null;
         $esercizio = $letto !== null ? $scelti->firstWhere('id', $letto['esercizi_scelti'][0]) : null;
+        // Coda 1115: le righe «Rata N, riportata nel …» portano al conguaglio dell'anno approvato, sulla persona. Gli indirizzi si aggiungono qui, nella
+        // pagina dello studio: il servizio non li scrive, e il portale e le stampe lo leggono senza.
+        $riportiNelSaldoIniziale = [];
+        if ($letto !== null) {
+            $letto['blocchi'] = array_map(function (array $b) use ($condominio, $anagrafica) {
+                $b['righe'] = DaDoveVieneIlRiporto::nelleRighe($b['righe'], (int) $condominio->id, (int) $anagrafica->id);
+
+                return $b;
+            }, $letto['blocchi']);
+            $letto['timeline'] = DaDoveVieneIlRiporto::nelleRighe($letto['timeline'], (int) $condominio->id, (int) $anagrafica->id);
+            // Il «Saldo iniziale» è l'apertura dell'esercizio più vecchio fra quelli mostrati: sotto la cifra, la scritta di ogni saldo riportato che ci sta.
+            $riportiNelSaldoIniziale = DaDoveVieneIlRiporto::nelSaldoIniziale((int) $condominio->id, (int) $letto['blocchi'][count($letto['blocchi']) - 1]['esercizio']['id'], (int) $anagrafica->id);
+        }
 
         $anagrafica->load(['immobili' => function($q) use ($condominio) {
             $q->where('condominio_id', $condominio->id);
@@ -73,9 +87,10 @@ class EstrattoContoAnagraficaController extends Controller
             'avviso_dopo' => $letto['avviso_dopo'] ?? null,
             // La riga rapida: le rate degli anni prima non pagate e i saldi riportati, solo con l'esercizio in corso in testa.
             'riga_rapida' => fn () => app(\App\Services\Gestionale\RigaRapidaDellEstrattoConto::class)->per($esercizio, $aperto, $anagrafica),
-            // Decisione 1222 (1): il conguaglio di un passaggio rimasto nei saldi di un altro esercizio: la scheda del credito lo conta, il saldo di questo no.
+            // Decisione 1222 (1) e Coda 903: i saldi non ancora in un piano rate rimasti in un altro esercizio (il conguaglio di un passaggio, un saldo scritto a
+            // mano): la scheda del credito li conta, il saldo di questo no.
             'conguaglio_fuori_dal_saldo' => fn () => $esercizio === null ? 0
-                : (int) \App\Services\Gestionale\RigaRapidaDellEstrattoConto::conguagliFuoriDa((int) $condominio->id, (int) $anagrafica->id, (int) $esercizio->id)->sum('saldo_iniziale'),
+                : app(CreditoService::class)->saldiFuoriDallEsercizio((int) $condominio->id, (int) $anagrafica->id, (int) $esercizio->id),
             // La finestra di stampa: le chiusure degli esercizi che la pagina non mostra, calcolate solo quando la finestra le chiede.
             'saldi_per_stampa' => Inertia::optional(fn () => $this->saldiPerLaStampa($condominio, $anagrafica, $scelti, $diOggi)),
             'avviso_esercizio' => match (true) {
@@ -86,6 +101,8 @@ class EstrattoContoAnagraficaController extends Controller
             'anagrafica' => $anagrafica,
             'timeline'   => $timeline,
             'stats'      => $stats,
+            // Coda 1115: le scritte dei saldi riportati che stanno nel «Saldo iniziale», ognuna con l'indirizzo del conguaglio dell'anno prima.
+            'saldo_iniziale_riporti' => $riportiNelSaldoIniziale,
             'rimborso'   => $altroEsercizio
                 ? ['quote' => [], 'casse' => [], 'credito_in_saldi' => 0, 'rate_da_pagare' => 0, 'in_attesa_cents' => 0, 'frase_coperto' => null, 'altro_esercizio' => true]
                 : $this->datiRimborso($condominio, $anagrafica) + ['altro_esercizio' => false],
@@ -178,7 +195,7 @@ class EstrattoContoAnagraficaController extends Controller
             'compensabile' => $credito['compensabile']['importo_formatted'], 'compensabile_raw' => $credito['compensabile']['importo_cents'],
             'compensabile_frase' => $credito['compensabile']['frase'], 'compensabile_rata_id' => $credito['compensabile']['rate_coperte'][0]['rata_id'] ?? null,
             'compensabile_rate' => count($credito['compensabile']['rate_coperte']),
-            'credito_conguaglio_raw' => (int) $credito['conguaglio_cents'], 'credito_conguaglio' => null,
+            'credito_conguaglio_raw' => (int) $credito['conguaglio_cents'], 'credito_conguaglio' => null, 'credito_conguaglio_dei_passaggi' => true,
             'versato_su_bozze_raw' => 0, 'versato_su_bozze_frase' => null,
             'compensazioni_cents' => 0, 'compensazioni_addebiti_cents' => 0, 'rimborsi_cents' => 0, 'addebiti_frase' => 'Rate emesse e addebiti', 'versato_frase' => 'Incassi registrati',
         ];
@@ -336,11 +353,10 @@ class EstrattoContoAnagraficaController extends Controller
         $rateDaPagare = (int) collect(app(\App\Services\Gestionale\Debiti\LetturaDebiti::class)->perPersona((int) $condominio->id, (int) $anagrafica->id)['rate'])
             ->sum(fn ($r) => max(0, (int) $r['residuo']));
 
-        // Il conguaglio si cita solo se in una di quelle gestioni ce n'è uno da versare.
+        // Il conguaglio di un passaggio e i saldi non ancora in un piano si citano solo se in una di quelle gestioni ce n'è uno da versare.
         $fraseCoperto = $coperto > 0
             ? sprintf('%s di credito sulle quote non si rimborsano: coprono quello che %s ha ancora da versare nella stessa gestione (%s).', MoneyHelper::format($coperto), $anagrafica->nome,
-                array_intersect(array_keys(array_filter($coperti)), $crediti->gestioniConConguaglioDaVersare((int) $condominio->id, (int) $anagrafica->id)) !== []
-                    ? 'rate non pagate o conguaglio di un passaggio' : 'rate non pagate')
+                implode(' o ', ['rate non pagate', ...$crediti->dovutoOltreLeRate((int) $condominio->id, (int) $anagrafica->id, array_keys(array_filter($coperti)))]))
             : null;
 
         return ['quote' => $quote, 'casse' => $casse, 'credito_in_saldi' => abs($creditoInSaldi), 'rate_da_pagare' => $rateDaPagare, 'in_attesa_cents' => $inAttesa,

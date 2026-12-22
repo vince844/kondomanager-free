@@ -151,7 +151,7 @@ describe('AnteprimaPassaggio — gli importi delle frasi non vanno a capo (Coda 
 /** Una voce dello storico in cui ogni frase contiene un importo («€ 127,04»); `si` dice se il passaggio si può annullare. */
 function voceConImporti(si = true): any {
     return {
-        id: 9, tipo_passaggio: 'fine_locazione', sottotipo: null, decorrenza: '2026-07-01', decorrenza_a_parole: '1 luglio 2026', registrato_il: '12 ottobre 2026',
+        id: 9, tipo_passaggio: 'fine_locazione', sottotipo: null, decorrenza: '2026-07-01', decorrenza_a_parole: 'dal 1 luglio 2026', registrato_il: '12 ottobre 2026',
         uscente: 'Ines', entrante: null, estremi_titolo: null, copia_autentica_il: null, copia_autentica_a_parole: null, copia_autentica_attesa: false, documento_url: null, pertinenze: [],
         conguaglio: { stato: 'proposto', importo: 12704, importo_formattato: '€ 127,04', per_entrante: [], applicato: false, nota: null, nota_annullamento: null, annullato_il: null, annullabile: true, avvisi: [FRASE] },
         arretrato: { frase: FRASE },

@@ -492,7 +492,7 @@ const submit = (): void => {
                                     <label for="avvisa_destinatari" class="cursor-pointer">
                                         <span class="block text-[13px] font-medium text-foreground">Avvisa via mail chi ha già ricevuto questo documento</span>
                                         <span class="mt-0.5 block text-xs leading-snug text-muted-foreground">
-                                            Lasciala spenta se correggi un refuso. Chi aggiungi adesso lo riceve comunque, perché per lui è nuovo.
+                                            Lasciala spenta se correggi un refuso. Chi aggiungi adesso lo riceve comunque, perché per lui è nuovo. Ogni mail arriva solo a chi ha acceso quell'avviso.
                                         </span>
                                     </label>
                                     <Switch id="avvisa_destinatari" v-model="form.avvisa_destinatari" size="sm" class="mt-0.5 shrink-0" />

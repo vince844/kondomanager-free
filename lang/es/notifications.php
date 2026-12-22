@@ -98,6 +98,8 @@ return [
         'subject'   => 'Comunicación por confirmar',
         'greeting'  => 'Hola :name',
         'line_1'    => 'El usuario :user ha publicado una comunicación en el tablón de la comunidad y pide confirmar que la has leído.',
+        // Chiesta dopo la pubblicazione (Coda 1251).
+        'line_1_gia_in_bacheca' => 'El usuario :user pide confirmar que has leído una comunicación que ya está en el tablón de la comunidad.',
         'object'    => 'Asunto',
         'priority'  => 'Prioridad',
         'line_2'    => 'Abre la comunicación y pulsa «Confirmo que la he leído».',
@@ -113,6 +115,12 @@ return [
         'line_rifiutato'     => 'La administración no ha encontrado la transferencia que comunicaste para «:rata».',
         'motivo'             => 'Motivo',
         'line_di_nuovo'      => 'Cuando hayas hecho la transferencia, puedes comunicarla de nuevo desde la agenda del portal.',
+        // La solicitud «Usar el crédito»: no es una transferencia.
+        'subject_registrato_credito' => 'La administración ha usado tu crédito',
+        'subject_rifiutato_credito'  => 'La administración no ha usado tu crédito',
+        'line_registrato_credito'    => 'La administración ha usado tu crédito para «:rata».',
+        'line_rifiutato_credito'     => 'La administración no ha usado tu crédito para «:rata».',
+        'line_di_nuovo_credito'      => 'Puedes pedirlo de nuevo desde «Mi posición» del portal.',
         'action'             => 'Abrir la agenda',
     ],
 

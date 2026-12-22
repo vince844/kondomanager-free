@@ -7,6 +7,7 @@ namespace App\Models\Gestionale;
 
 use App\Enums\TipoMovimentoContabile;
 use App\Traits\HasProtocolNumber;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -90,6 +91,32 @@ class ScritturaContabile extends Model
         // Il Backed Enum gestisce sia lettura che scrittura.
         'tipo_movimento'     => TipoMovimentoContabile::class,
     ];
+
+    /** I caratteri della colonna `causale` (`string`): oltre, MySQL rifiuta la registrazione con un errore del database. */
+    public const LUNGHEZZA_CAUSALE = 255;
+
+    /**
+     * Coda 1110 (1.13.0-beta.6): una causale che il programma compone (un prefisso davanti a un nome, a una descrizione, a un motivo) può superare i
+     * 255 caratteri della colonna, e su MySQL la registrazione falliva con un errore del database al posto di un messaggio. Si accorcia qui, per ogni
+     * strada che passa dal model, con «…» in fondo perché si veda che è accorciata. Le strade che tagliano già da sé ai 255 (`mb_substr(…, 0, 255)`
+     * nello storno degli incassi, nelle scritture di chiusura, nel giroconto) arrivano qui già dentro e restano senza «…»; la migrazione dell'apertura
+     * delle casse, che scrive con `DB::table()`, accorcia allo stesso modo da sé. Il caso: lo storno di una delega F24 con un motivo di 300 caratteri
+     * («Storno versamento F24 — » davanti) si registra, e la causale finisce con «…». Il testo intero resta dov'era (il motivo sulla delega).
+     */
+    protected function causale(): Attribute
+    {
+        return Attribute::make(set: fn ($valore) => self::causaleNeiLimiti($valore === null ? null : (string) $valore));
+    }
+
+    /** La causale dentro i 255 caratteri: com'è se ci sta, altrimenti i primi 254 e «…». */
+    public static function causaleNeiLimiti(?string $causale): ?string
+    {
+        if ($causale === null || mb_strlen($causale) <= self::LUNGHEZZA_CAUSALE) {
+            return $causale;
+        }
+
+        return mb_substr($causale, 0, self::LUNGHEZZA_CAUSALE - 1) . '…';
+    }
 
     // ── Relazioni ────────────────────────────────────────────────────────────
 

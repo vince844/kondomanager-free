@@ -22,6 +22,7 @@ import { PULSANTE_DELLA_RIGA } from '@/components/gestionale/esercizi/approvazio
 import { euroConMeno, euroConSegno as conSegnoDi } from '@/lib/gestionale/euroConMeno';
 import { euro as euroIntero } from '@/lib/gestionale/fatture/fatturaRettificata';
 import type { Conferma, Delibera, Passo } from '@/lib/gestionale/esercizi/approvazione';
+import { annoDetto } from '@/lib/gestionale/esercizi/nomeDellEsercizio';
 
 const props = defineProps<{
     conferma: Conferma;
@@ -57,10 +58,12 @@ const colonne = computed(() => props.conferma.riporto?.per_gestione ?? []);
 /** L'intestazione di una colonna: il nome della gestione, e dove va se non è la sua («Tetto 2025», sull'ordinaria). */
 const intestazione = (c: { nome: string; dove: string | null }) => (c.dove ? `«${c.nome}», ${c.dove.replace(/\s*«[^»]*»\s*$/, '')}` : c.nome);
 const cifra = (v: number | null | undefined) => (v === null || v === undefined || v === 0 ? '—' : euro(v));
-const somma = (voce: 'conguaglio' | 'non_pagate' | 'mai_emesse' | 'acconto' | 'compensato') => colonne.value.reduce((s, c) => s + (c[voce] ?? 0), 0);
+const somma = (voce: 'conguaglio' | 'non_pagate' | 'mai_emesse' | 'acconto' | 'compensato' | 'gia_scritto') => colonne.value.reduce((s, c) => s + (c[voce] ?? 0), 0);
 /** Il credito passato da una gestione all'altra (Coda 1057): più dove si prende, meno dove arriva; «Insieme» fa € 0,00 e lo si scrive. */
 const conCompensato = computed(() => colonne.value.some((c) => c.compensato));
 const conRatePagate = computed(() => colonne.value.some((c) => c.non_pagate));
+/** Il conguaglio che i saldi del nuovo anno hanno già, scritto a mano (Coda 1227). */
+const conGiaScritti = computed(() => colonne.value.some((c) => c.gia_scritto));
 const conAcconti = computed(() => colonne.value.some((c) => c.acconto));
 const conRateMaiEmesse = computed(() => colonne.value.some((c) => c.mai_emesse));
 const totaleInsieme = computed(() => props.conferma.riporto?.totale ?? colonne.value.reduce((s, c) => s + c.totale, 0));
@@ -92,12 +95,12 @@ const totaleInsieme = computed(() => props.conferma.riporto?.totale ?? colonne.v
                     <span class="text-xs leading-snug text-muted-foreground">{{ primaMaiuscola(oggetto.il) }} non si scrive più, salvo «Rifai le scelte» e «Annulla».</span>
                 </div>
                 <div v-if="conferma.riporto" :class="TESSERA" data-testid="riporto">
-                    <span :class="ETICHETTA">Il conguaglio nel {{ nuovo }}</span>
+                    <span :class="ETICHETTA">Il conguaglio {{ annoDetto(nuovo, 'nel') }}</span>
                     <span class="text-[15px] font-semibold tabular-nums text-foreground">{{ euro(conferma.riporto.totale) }}</span>
-                    <span class="text-xs leading-snug text-muted-foreground">per {{ persone(conferma.riporto.persone) }}, nei saldi iniziali</span>
+                    <span class="text-xs leading-snug text-muted-foreground"><template v-if="conferma.riporto.persone === 0 && conferma.riporto.per_gestione.some((g) => g.gia_scritto)">i conguagli sono già nei saldi scritti a mano</template><template v-else>per {{ persone(conferma.riporto.persone) }}, nei saldi iniziali</template></span>
                 </div>
                 <div v-else-if="conferma.proposta" :class="TESSERA" data-testid="riporto-rinviato">
-                    <span :class="ETICHETTA">Il conguaglio nel {{ nuovo }}</span>
+                    <span :class="ETICHETTA">Il conguaglio {{ annoDetto(nuovo, 'nel') }}</span>
                     <span class="text-[15px] font-semibold tabular-nums text-foreground">{{ euro(conferma.proposta.totale) }}</span>
                     <span class="text-xs leading-snug text-muted-foreground">resta una proposta, per {{ persone(conferma.proposta.persone) }}: si riporta quando il riparto è approvato</span>
                 </div>
@@ -110,7 +113,7 @@ const totaleInsieme = computed(() => props.conferma.riporto?.totale ?? colonne.v
 
             <!-- Come si compone il conguaglio: una colonna per gestione -->
             <section v-if="conferma.riporto && colonne.length" class="space-y-1.5" data-testid="composizione-del-conguaglio">
-                <h3 class="text-[13px] font-semibold text-foreground">Come si compone il conguaglio nel {{ nuovo }}</h3>
+                <h3 class="text-[13px] font-semibold text-foreground">Come si compone il conguaglio {{ annoDetto(nuovo, 'nel') }}</h3>
                 <div class="overflow-x-auto">
                     <table class="w-full min-w-[420px] text-xs tabular-nums">
                         <thead><tr class="text-left text-muted-foreground"><th class="py-1 pr-2 font-medium" /><th v-for="c in colonne" :key="c.gestione_id" class="py-1 pr-2 text-right font-medium" data-testid="colonna-della-gestione">{{ intestazione(c) }}</th>
@@ -136,6 +139,11 @@ const totaleInsieme = computed(() => props.conferma.riporto?.totale ?? colonne.v
                                 <td v-for="c in colonne" :key="c.gestione_id" class="py-1.5 pr-2 text-right whitespace-nowrap">{{ cifra(c.acconto) }}</td>
                                 <td v-if="colonne.length > 1" class="py-1.5 text-right whitespace-nowrap">{{ cifra(somma('acconto')) }}</td>
                             </tr>
+                            <tr v-if="conGiaScritti" class="border-t border-border" data-riga="gia_scritto">
+                                <td class="py-1.5 pr-2">Già scritto a mano {{ annoDetto(nuovo, 'nel') }}<span class="text-muted-foreground"> · resta nei saldi</span></td>
+                                <td v-for="c in colonne" :key="c.gestione_id" class="py-1.5 pr-2 text-right whitespace-nowrap">{{ cifra(c.gia_scritto) }}</td>
+                                <td v-if="colonne.length > 1" class="py-1.5 text-right whitespace-nowrap">{{ cifra(somma('gia_scritto')) }}</td>
+                            </tr>
                             <tr v-if="conCompensato" class="border-t border-border" data-riga="compensato">
                                 <td class="py-1.5 pr-2">Compensato con altre gestioni<span class="text-muted-foreground"> · scelto da te<template v-if="conferma.riporto.persone_compensate">, {{ persone(conferma.riporto.persone_compensate) }}</template></span></td>
                                 <td v-for="c in colonne" :key="c.gestione_id" class="py-1.5 pr-2 text-right whitespace-nowrap">{{ cifra(c.compensato) }}</td>
@@ -144,7 +152,7 @@ const totaleInsieme = computed(() => props.conferma.riporto?.totale ?? colonne.v
                         </tbody>
                         <tfoot>
                             <tr class="border-t border-neutral-300 font-semibold dark:border-border" data-riga="totale">
-                                <td class="py-1.5 pr-2">Nei saldi del {{ nuovo }}<span class="font-normal text-muted-foreground"> · {{ persone(conferma.riporto.persone) }}</span></td>
+                                <td class="py-1.5 pr-2">Nei saldi {{ annoDetto(nuovo, 'del') }}<span class="font-normal text-muted-foreground"> · {{ persone(conferma.riporto.persone) }}</span></td>
                                 <td v-for="c in colonne" :key="c.gestione_id" class="py-1.5 pr-2 text-right whitespace-nowrap">{{ euro(c.totale) }}</td>
                                 <td v-if="colonne.length > 1" class="py-1.5 text-right whitespace-nowrap" data-testid="totale-insieme">{{ euro(totaleInsieme) }}</td>
                             </tr>
@@ -184,6 +192,12 @@ const totaleInsieme = computed(() => props.conferma.riporto?.totale ?? colonne.v
                     <div class="min-w-0 space-y-1">
                         <p>I saldi della gestione «{{ s.nome }}», {{ euro(s.importo) }} per {{ persone(s.persone) }}, non sono in nessun piano rate: {{ s.perche === 'stagione' ? 'la gestione è una stagione in corso' : 'il piano è fermo' }}. Una rata li chiede solo dentro un piano.</p>
                         <Link :href="s.href" prefetch :class="PULSANTE_DELLA_RIGA" data-azione="rendi-incassabili">Rendi incassabili questi saldi<ArrowUpRight class="size-3 shrink-0" aria-hidden="true" /></Link>
+                    </div>
+                </div>
+                <div v-for="s in conferma.dell_unita" :key="'u' + s.saldo_id" :class="AVVISO_DA_FARE" data-testid="saldo-dell-unita">
+                    <div class="min-w-0 space-y-1">
+                        <p>{{ s.frase }}</p>
+                        <Link :href="s.href" prefetch :class="PULSANTE_DELLA_RIGA" data-azione="saldi-iniziali">Apri «Saldi iniziali»<ArrowUpRight class="size-3 shrink-0" aria-hidden="true" /></Link>
                     </div>
                 </div>
                 <div class="grid gap-x-3 gap-y-0.5 py-1.5 text-xs leading-snug sm:grid-cols-[150px_minmax(0,1fr)]" data-testid="blocco">

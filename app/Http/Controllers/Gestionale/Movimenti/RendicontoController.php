@@ -130,19 +130,24 @@ class RendicontoController extends Controller
     /**
      * Il prospetto «chiusura e apertura» stampato da solo, con le cifre di questo momento (il confronto si rifà finché il vecchio esercizio riceve
      * registrazioni). 404 senza un esercizio dopo; senza una versione approvata la tabella dei condòmini non c'è, e il foglio lo dice.
+     *
+     * Coda 1116: `righe=non_tornano|chi_deve|a_credito|tutti` sceglie le righe dei condòmini; i totali e la frase finale restano di tutti, e il riepilogo
+     * della chiusura (che usa lo stesso parziale) resta intero. Senza il parametro, o con un valore che non si riconosce, tutti.
      */
-    public function prospettoStampa(Condominio $condominio, Esercizio $esercizio, \App\Services\PDF\PdfService $pdf)
+    public function prospettoStampa(Request $request, Condominio $condominio, Esercizio $esercizio, \App\Services\PDF\PdfService $pdf)
     {
         abort_unless((int) $esercizio->condominio_id === (int) $condominio->id, 404);
         $prospetto = ProspettoChiusuraApertura::per($esercizio);
         abort_if($prospetto === null, 404);
+        $righe = $prospetto['condomini'] === null ? ProspettoChiusuraApertura::TUTTI : ProspettoChiusuraApertura::sceltaDelleRighe($request->query('righe'));
         $adesso = \App\Helpers\DateHelper::adessoUtente();
         $mpdf = $pdf->generate('pdf.gestionale.prospetto_chiusura_apertura', [
             'condominio' => $condominio, 'esercizio' => $esercizio, 'titoloStampa' => 'Prospetto chiusura e apertura', 'alla' => $adesso->format('Y-m-d'),
-            'data_emissione_stampe' => $adesso, 'stampato' => $adesso, 'prospetto' => $prospetto, 'senza_firma' => true,
+            'data_emissione_stampe' => $adesso, 'stampato' => $adesso, 'prospetto' => $prospetto, 'sceltaDelleRighe' => $righe, 'senza_firma' => true,
             'gruppo_carta' => \App\Services\PDF\GruppoCarta::RENDICONTO_E_ASSEMBLEA,
         ], StatoPatrimonialeController::OPZIONI_STAMPA);
-        $nome = \App\Services\PDF\PdfService::nomeFile('prospetto-chiusura-apertura', (string) $condominio->nome, $esercizio->data_inizio->format('Y'));
+        $nome = \App\Services\PDF\PdfService::nomeFile('prospetto-chiusura-apertura', (string) $condominio->nome, $esercizio->data_inizio->format('Y'),
+            $righe === ProspettoChiusuraApertura::TUTTI ? null : str_replace('_', '-', $righe));
 
         return response($mpdf->Output($nome, \Mpdf\Output\Destination::STRING_RETURN))
             ->header('Content-Type', 'application/pdf')

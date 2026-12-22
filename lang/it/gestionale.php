@@ -1644,7 +1644,7 @@ return [
     'saldi' => [
         'head_title' => 'Saldi iniziali',
         'page_title' => 'Saldi iniziali - :esercizio',
-        'page_subtitle' => 'Configura il wallet finanziario iniziale per ogni unità immobiliare.',
+        'page_subtitle' => 'Registra i debiti e i crediti di partenza di ogni unità immobiliare.',
         'exercise_fallback' => 'Esercizio',
         'breadcrumbs' => [
             'management' => 'Gestionale',
@@ -1662,7 +1662,7 @@ return [
         'table' => [
             'property' => 'Immobile',
             'subjects' => 'Soggetti',
-            'wallet' => 'Wallet saldi',
+            'wallet' => 'Saldi',
         ],
         'labels' => [
             'unit_short' => 'Int.',
@@ -1702,7 +1702,7 @@ return [
         ],
         'search_placeholder' => 'Cerca immobile (es. int 1)...',
         'confirm' => [
-            'remove_balance' => 'Rimuovere questo saldo dal wallet?',
+            'remove_balance' => 'Eliminare questo saldo?',
         ],
         'modal' => [
             'title_add_credit' => 'Aggiungi credito',

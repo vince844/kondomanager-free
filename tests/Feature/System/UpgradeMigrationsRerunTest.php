@@ -607,6 +607,17 @@ it('resta rieseguibile dopo un\'interruzione a metà', function (string $file) {
     // Le aperture dei documenti dal portale (1.13.0-beta.5, decisione 1545): `documento_letture`, una tabella nuova con l'indice unico e le due chiavi
     // esterne, ciascuna con la sua guardia; nessun dato riscritto. Il suo uso lo prova `tests/Feature/Portale/DocumentiApertiNonSonoPiuNuoviTest.php`.
     '2026_12_19_100300_create_documento_letture_table',
+    // «Dove, a parole» di una segnalazione (1.13.0-beta.6, Coda 1179, decisione 1601): `segnalazioni.dove_altro`, una colonna nulla, una guardia; nessun dato
+    // riscritto. Il suo uso lo prova `tests/Feature/Segnalazioni/Beta6_113DoveAlloStudioTest.php`.
+    '2026_12_20_230000_add_dove_altro_to_segnalazioni_table',
+    // «Si paga a parte» (1.13.0-beta.6, Coda 1054, decisione 1611 (3)): due colonne su `gestioni`, spenta di serie e il conto nullo (vale quello del palazzo),
+    // una guardia per colonna e una per la chiave esterna; nessun dato riscritto. L'interruzione dopo la prima colonna la prova la riga in fondo a questo
+    // file, il suo uso `tests/Feature/Portale/Beta6_113CifraUnicaGestioniAParteTest.php`.
+    '2026_12_21_100000_add_portale_a_parte_to_gestioni',
+    // «I condòmini possono usare il loro credito» e «I condòmini possono segnalare i bonifici» (1.13.0-beta.6, decisioni 1614 e 1615): due colonne su
+    // `impostazioni_condominio`, accese di serie, una guardia per colonna e nessuna chiave esterna; nessun dato riscritto. L'interruzione dopo la prima
+    // colonna la prova la riga in fondo a questo file, il loro uso `tests/Feature/Portale/Beta6_113CifraUnicaGiro2Test.php`.
+    '2026_12_21_130000_add_portale_usa_credito_e_segnalazioni_to_impostazioni_condominio',
 ]);
 
 it('la migrazione dei modelli delle lettere interrotta dopo la tabella e prima dell\'indice e delle chiavi si riprende e li mette, uno per nome', function () {
@@ -2111,4 +2122,60 @@ it('la migrazione del portale nelle impostazioni del condominio interrotta dopo 
     // Rieseguita con tutto al suo posto non cambia niente.
     $migrazione->up();
     expect($stato())->toBe($atteso);
+});
+
+it('la migrazione di «Si paga a parte» nelle gestioni interrotta dopo la prima colonna si riprende e mette l\'altra e la chiave, una per nome', function () {
+    $percorso = database_path('migrations/2026_12_21_100000_add_portale_a_parte_to_gestioni.php');
+    expect(file_exists($percorso))->toBeTrue('Migrazione non trovata: 2026_12_21_100000_add_portale_a_parte_to_gestioni');
+    $migrazione = require $percorso;
+    $stato = fn () => [
+        'colonne' => array_values(array_filter(['portale_a_parte', 'portale_conto_corrente_id'], fn ($c) => Schema::hasColumn('gestioni', $c))),
+        'chiavi' => collect(Schema::getForeignKeys('gestioni'))->filter(fn ($k) => $k['columns'] === ['portale_conto_corrente_id'])
+            ->map(fn ($k) => $k['foreign_table'] . ' ' . strtolower((string) $k['on_delete']))->values()->all(),
+    ];
+    $atteso = ['colonne' => ['portale_a_parte', 'portale_conto_corrente_id'], 'chiavi' => ['conti_correnti set null']];
+    expect($stato())->toBe($atteso);
+    // Di serie la gestione entra nella cifra unica e il conto è nullo (vale quello del palazzo).
+    $condominio = \App\Models\Condominio::factory()->create();
+    $id = DB::table('gestioni')->insertGetId(['condominio_id' => $condominio->id, 'nome' => 'Lavori facciata 2026', 'tipo' => 'straordinaria',
+        'created_at' => now(), 'updated_at' => now()]);
+    expect((array) DB::table('gestioni')->where('id', $id)->first(['portale_a_parte', 'portale_conto_corrente_id']))
+        ->toEqual(['portale_a_parte' => 0, 'portale_conto_corrente_id' => null]);
+
+    // Interrotta dopo la prima colonna: il conto e la sua chiave mancano.
+    Schema::table('gestioni', fn ($table) => $table->dropForeign(['portale_conto_corrente_id']));
+    Schema::table('gestioni', fn ($table) => $table->dropColumn('portale_conto_corrente_id'));
+    expect($stato())->toBe(['colonne' => ['portale_a_parte'], 'chiavi' => []]);
+
+    $migrazione->up();
+    expect($stato())->toBe($atteso);
+    // Rieseguita con tutto al suo posto non cambia niente.
+    $migrazione->up();
+    expect($stato())->toBe($atteso);
+});
+
+it('la migrazione del credito e delle segnalazioni del portale interrotta dopo la prima colonna si riprende e mette l\'altra, accese di serie', function () {
+    $percorso = database_path('migrations/2026_12_21_130000_add_portale_usa_credito_e_segnalazioni_to_impostazioni_condominio.php');
+    expect(file_exists($percorso))->toBeTrue('Migrazione non trovata: 2026_12_21_130000_add_portale_usa_credito_e_segnalazioni_to_impostazioni_condominio');
+    $migrazione = require $percorso;
+    $colonne = fn () => array_values(array_filter(['portale_usa_credito', 'portale_segnalazioni'], fn ($c) => Schema::hasColumn('impostazioni_condominio', $c)));
+    $atteso = ['portale_usa_credito', 'portale_segnalazioni'];
+    expect($colonne())->toBe($atteso);
+    // Di serie tutte e due accese: chi aggiorna trova il portale come prima.
+    $condominio = \App\Models\Condominio::factory()->create();
+    DB::table('impostazioni_condominio')->insert(['condominio_id' => $condominio->id, 'created_at' => now(), 'updated_at' => now()]);
+    expect((array) DB::table('impostazioni_condominio')->where('condominio_id', $condominio->id)->first(['portale_usa_credito', 'portale_segnalazioni']))
+        ->toEqual(['portale_usa_credito' => 1, 'portale_segnalazioni' => 1]);
+
+    // Interrotta dopo la prima colonna: manca quella delle segnalazioni.
+    Schema::table('impostazioni_condominio', fn ($table) => $table->dropColumn('portale_segnalazioni'));
+    expect($colonne())->toBe(['portale_usa_credito']);
+
+    $migrazione->up();
+    expect($colonne())->toBe($atteso);
+    // La colonna rimessa vale accesa anche per la riga che c'era già.
+    expect((int) DB::table('impostazioni_condominio')->where('condominio_id', $condominio->id)->value('portale_segnalazioni'))->toBe(1);
+    // Rieseguita con tutto al suo posto non cambia niente.
+    $migrazione->up();
+    expect($colonne())->toBe($atteso);
 });

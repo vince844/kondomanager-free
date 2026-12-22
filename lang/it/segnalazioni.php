@@ -46,6 +46,21 @@ return [
     ],
 
     /* ------------------------------------------------------------------
+     | «Dove» (1.13.0-beta.6, Coda 1179): la parte del palazzo, come la legge lo studio. Le chiavi sono quelle del portale
+     | (`SegnalazioniDelPortale::DOVE`), le parole le stesse tranne «Casa mia», che allo studio si dice «Appartamento».
+     | ------------------------------------------------------------------ */
+    'dove' => [
+        'ingresso'       => 'Ingresso',
+        'scale'          => 'Scale',
+        'ascensore'      => 'Ascensore',
+        'cortile'        => 'Cortile',
+        'tetto_facciata' => 'Tetto e facciata',
+        'box_cantine'    => 'Box e cantine',
+        'casa_mia'       => 'Appartamento',
+        'altro'          => 'Altro',
+    ],
+
+    /* ------------------------------------------------------------------
      | Form Sections (Cards)
      | ------------------------------------------------------------------ */
     'section' => [
@@ -218,9 +233,9 @@ return [
      | Tooltips
      | ------------------------------------------------------------------ */
     'tooltip' => [
-        'assigned_to' => 'Chi nello studio segue la segnalazione. Riceve un\'email quando gliela assegni.',
-        'approval'    => 'Una segnalazione si vede nel portale quando è pubblicata e approvata. Quando la approvi, chi l\'ha scritta riceve un avviso.',
-        'notify_update' => "Manda una mail a chi era già destinatario, per dirgli che la segnalazione è cambiata. Lasciala spenta se stai correggendo un refuso: chi viene aggiunto adesso la riceve comunque, perché per lui è nuova. Finché è una bozza o è in attesa di approvazione non parte niente; quando è pubblicata e approvata, la ricevono tutti i destinatari.",
+        'assigned_to' => 'Chi nello studio segue la segnalazione. Riceve un\'email quando gliela assegni, se ha acceso l\'avviso «Segnalazione guasto assegnata».',
+        'approval'    => 'Una segnalazione si vede nel portale quando è pubblicata e approvata. Quando la approvi, chi l\'ha scritta riceve un\'email, se l\'ha accesa fra i suoi avvisi.',
+        'notify_update' => "Manda una mail a chi era già destinatario, per dirgli che la segnalazione è cambiata. Lasciala spenta se stai correggendo un refuso: chi viene aggiunto adesso la riceve comunque, perché per lui è nuova. Finché è una bozza o è in attesa di approvazione non parte niente; quando è pubblicata e approvata, la ricevono tutti i destinatari. Ogni email arriva solo a chi ha acceso quell'avviso.",
         'visibility' => 'Una bozza, o una segnalazione in attesa di approvazione, non compare ai condòmini; pubblicata e approvata, la vedono i condòmini a cui è indirizzata.',
         'priority'   => 'Imposta il livello di priorità per questa segnalazione in modo da aiutare gli amministratori a gestirla di conseguenza.',
         'status'     => 'Imposta lo stato attuale della segnalazione per tenere traccia dei progressi.',

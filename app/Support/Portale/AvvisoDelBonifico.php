@@ -31,18 +31,37 @@ final class AvvisoDelBonifico
 
     public static function manda(Evento $rata, string $esito, ?string $nota = null): void
     {
-        $anagraficaIds = $rata->anagrafiche()->pluck('anagrafiche.id')->all();
+        self::mandaPerLeRate(collect([$rata]), $esito, $nota);
+    }
+
+    /**
+     * L'avviso di una segnalazione di più rate (1.13.0-beta.6, cifra unica, Coda 1054): **una** email per persona per la segnalazione, non una per rata,
+     * con i titoli delle rate uniti («Scadenza rata 1 - Ordinaria 2027» e «Scadenza rata 3 - Riscaldamento 2026-2027»). Mario Rossi ha segnalato la rata 1
+     * e la R3 con un bonifico; lo studio registra l'incasso, e Mario riceve un «Il tuo bonifico è stato registrato», non due.
+     *
+     * @param  \Illuminate\Support\Collection<int, Evento>  $rate
+     */
+    public static function mandaPerLeRate(\Illuminate\Support\Collection $rate, string $esito, ?string $nota = null): void
+    {
+        if ($rate->isEmpty()) {
+            return;
+        }
+        $anagraficaIds = $rate->flatMap(fn (Evento $r) => $r->anagrafiche()->pluck('anagrafiche.id')->all())->unique()->values()->all();
         if ($anagraficaIds === []) {
             return;
         }
-        $titolo = (string) $rata->title;
+        // La richiesta «Usa il credito» (rilievo V1 della tappa 5): il segno sulle rate, e l'email non parla di un bonifico.
+        $delCredito = $rate->every(fn (Evento $r) => BonificoSegnalabile::richiestaDelCredito(is_array($r->meta) ? $r->meta : []));
+        // La riga dell'email mette il titolo fra «»: con più rate i titoli si chiudono e si riaprono, «A» e «B».
+        $titoli = $rate->map(fn (Evento $r) => (string) $r->title)->unique()->values()->all();
+        $titolo = count($titoli) === 1 ? $titoli[0] : implode('», «', array_slice($titoli, 0, -1)) . '» e «' . $titoli[count($titoli) - 1];
 
-        DB::afterCommit(function () use ($anagraficaIds, $esito, $nota, $titolo) {
-            rescue(function () use ($anagraficaIds, $esito, $nota, $titolo) {
+        DB::afterCommit(function () use ($anagraficaIds, $esito, $nota, $titolo, $delCredito) {
+            rescue(function () use ($anagraficaIds, $esito, $nota, $titolo, $delCredito) {
                 $anagrafiche = (new self)->filterByNotificationPreference(Anagrafica::whereIn('id', $anagraficaIds), NotificationType::TRANSFER_REVIEWED->value)
                     ->get()->values();
                 if ($anagrafiche->isNotEmpty()) {
-                    Notification::send(DestinatariDelPortale::degliAccount($anagrafiche), new BonificoRivistoNotification($esito, $titolo, $nota));
+                    Notification::send(DestinatariDelPortale::degliAccount($anagrafiche), new BonificoRivistoNotification($esito, $titolo, $nota, $delCredito));
                 }
             });
         });

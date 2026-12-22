@@ -54,6 +54,9 @@ class DestinatariDaAvvisare
      *
      * `aggiornato` — l'aveva già ricevuto e l'amministratore ha chiesto di segnalare la modifica:
      * le arriva un avviso diverso. Dire «nuova comunicazione» a chi l'ha già letta sarebbe falso.
+     *
+     * `da_confermare` — l'aveva già ricevuto e adesso lo studio chiede la conferma di lettura (Coda 1251): le arriva «Comunicazione da confermare», con
+     * il testo che la dice già in bacheca. Solo per le comunicazioni.
      */
     public string $motivo;
 

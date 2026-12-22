@@ -38,11 +38,11 @@ beforeEach(function () {
 });
 
 const SL53R_RISALE = 'Con la fine della locazione di Luca i giorni dal 1 dicembre 2026 tornano a chi paga al posto dell\'inquilino: la parte verso Elsa della fermata della vendita del 1 ottobre 2026 sale da € 30,58 a € 61,15 sulla gestione Ordinaria 2026 (Interno 1). La parte da regolare a mano fra Ugo e Elsa è questa, e il programma non la sposta.';
-const SL53R_LEGATI = ' I saldi del Wallet legati alla vendita del 1 ottobre 2026 sommano oggi ';
+const SL53R_LEGATI = ' I saldi legati alla vendita del 1 ottobre 2026 sommano oggi ';
 const SL53R_NUOVA = '; la parte nuova è € 61,15 a credito di Ugo e € 61,15 a debito di Elsa.';
-const SL53R_CORREGGI = ' Il programma non li cambia: correggi dal Wallet i saldi che si modificano.';
-const SL53R_REGISTRA = ' Il programma non li cambia: registra dal Wallet la differenza con un saldo legato alla vendita del 1 ottobre 2026.';
-const SL53R_TUTTE_E_DUE = ' Il programma non li cambia: correggi dal Wallet i saldi che si modificano, e per chi non ne ha uno registra la differenza con un saldo legato alla vendita del 1 ottobre 2026.';
+const SL53R_CORREGGI = ' Il programma non li cambia: correggi in «Saldi iniziali» i saldi che si modificano.';
+const SL53R_REGISTRA = ' Il programma non li cambia: registra in «Saldi iniziali» la differenza con un saldo legato alla vendita del 1 ottobre 2026.';
+const SL53R_TUTTE_E_DUE = ' Il programma non li cambia: correggi in «Saldi iniziali» i saldi che si modificano, e per chi non ne ha uno registra la differenza con un saldo legato alla vendita del 1 ottobre 2026.';
 
 /** «Non si modificano più quelli nel piano «Rate di fine anno», …» con le righe date. */
 function sl53rFerme(string $righe, bool $una = false): string
@@ -168,7 +168,7 @@ function sl53rFraseInizio($test, array $s): string
 {
     $a = fds50Anteprima($test, $s, fds50ModuloInizio($s, 'Luca', '2026-11-01'));
 
-    return (string) collect(fds50Testi($a))->first(fn (string $t) => str_contains($t, 'Con questo inizio') && str_contains($t, 'Wallet'));
+    return (string) collect(fds50Testi($a))->first(fn (string $t) => str_contains($t, 'Con questo inizio') && (str_contains($t, 'Saldi iniziali') || str_contains($t, 'I saldi legati') || str_contains($t, 'Il saldo legato')));
 }
 
 const SL53R_INIZIO = 'La vendita del 1 ottobre 2026 ha lasciato a carico di Ugo € 90,74 dei giorni dopo l\'uscita di Ines, da regolare a mano con Elsa. Con questo inizio i giorni dal 1 novembre 2026 li rimborsa Luca con il prospetto degli oneri accessori: resta da regolare € 30,58 con Elsa. Se Ugo e Elsa hanno già regolato € 90,74, € 60,16 vanno restituiti a Elsa.';
@@ -202,9 +202,9 @@ it('con le righe della fermata (€ 60,16) già in un piano emesso, l\'inizio di
     $this->travel(1)->minutes();
 
     $a = fds50Anteprima($this, $s, fds50ModuloInizio($s, 'Luca', '2026-11-01'));
-    $frase = (string) collect(fds50Testi($a))->first(fn (string $t) => str_contains($t, 'Con questo inizio') && str_contains($t, 'Wallet'));
+    $frase = (string) collect(fds50Testi($a))->first(fn (string $t) => str_contains($t, 'Con questo inizio') && (str_contains($t, 'Saldi iniziali') || str_contains($t, 'I saldi legati') || str_contains($t, 'Il saldo legato')));
     expect($frase)->toContain('non resta niente da regolare fra le parti')
-        ->and($frase)->toEndWith(' I saldi del Wallet legati alla vendita del 1 novembre 2026 sommano oggi € 60,16 a credito di Ugo e € 60,16 a debito di Elsa; la parte che resta è € 0,00. Non si modificano più quelli nel piano «Rate di fine anno», che non si riscrive più (€ 60,16 a credito di Ugo, € 60,16 a debito di Elsa). Il programma non li cambia: registra dal Wallet la differenza con un saldo legato alla vendita del 1 novembre 2026.');
+        ->and($frase)->toEndWith(' I saldi legati alla vendita del 1 novembre 2026 sommano oggi € 60,16 a credito di Ugo e € 60,16 a debito di Elsa; la parte che resta è € 0,00. Non si modificano più quelli nel piano «Rate di fine anno», che non si riscrive più (€ 60,16 a credito di Ugo, € 60,16 a debito di Elsa). Il programma non li cambia: registra in «Saldi iniziali» la differenza con un saldo legato alla vendita del 1 novembre 2026.');
 
     fds50Registra($this, $s, fds50ModuloInizio($s, 'Luca', '2026-11-01'));
     $this->travel(1)->minutes();
@@ -233,7 +233,7 @@ it('con la riga legata di Ugo già in un piano emesso e quella di Elsa libera, l
 // --- Più persone che ricevono, e gli avvisi dell'annullamento con le righe ferme -------------------------------------------------------------
 
 const SL53R_SUCCESSIONE = 'Con la fine della locazione di Luca i giorni dal 1 dicembre 2026 tornano a chi paga al posto dell\'inquilino: la parte verso Anna e Bruno della fermata della successione del 1 ottobre 2026 sale da € 30,58 a € 61,15 sulla gestione Ordinaria 2026 (Interno 1). La parte da regolare a mano fra Ugo e Anna e Bruno è questa, e il programma non la sposta.';
-const SL53R_SUCC_LEGATI = ' I saldi del Wallet legati alla successione del 1 ottobre 2026 sommano oggi ';
+const SL53R_SUCC_LEGATI = ' I saldi legati alla successione del 1 ottobre 2026 sommano oggi ';
 const SL53R_SUCC_NUOVA = '; la parte nuova è € 61,15 a credito di Ugo, € 30,58 a debito di Anna e € 30,57 a debito di Bruno.';
 const SL53R_SUCC_FERME = ' Non si modificano più quelli nel piano «Rate di fine anno», che non si riscrive più (€ 90,74 a credito di Ugo, € 45,37 a debito di Anna, € 45,37 a debito di Bruno).';
 
@@ -281,7 +281,7 @@ it('con più persone che ricevono e le righe legate tutte in un piano emesso, la
 
     $frase = sl53rFrase($this, $s);
     expect($frase)->toBe(SL53R_SUCCESSIONE . SL53R_SUCC_LEGATI . '€ 30,58 a credito di Ugo, € 15,29 a debito di Anna e € 15,29 a debito di Bruno' . SL53R_SUCC_NUOVA
-        . ' Non si modificano più quelli nel piano «Rate di fine anno», che non si riscrive più (€ 30,58 a credito di Ugo, € 15,29 a debito di Anna, € 15,29 a debito di Bruno). Il programma non li cambia: registra dal Wallet la differenza con un saldo legato alla successione del 1 ottobre 2026.');
+        . ' Non si modificano più quelli nel piano «Rate di fine anno», che non si riscrive più (€ 30,58 a credito di Ugo, € 15,29 a debito di Anna, € 15,29 a debito di Bruno). Il programma non li cambia: registra in «Saldi iniziali» la differenza con un saldo legato alla successione del 1 ottobre 2026.');
 
     // Seguita dalla porta. Conto a mano: Ugo −3058 − 3057 = −6115; Anna 1529 + 1529 = 3058, Bruno 1529 + 1528 = 3057.
     expect(sl53SeguiIFatti($this, $s, $s['successione'], ['Ugo' => -6115, 'Anna' => 3058, 'Bruno' => 3057], $frase))->toBe([]);
@@ -300,7 +300,7 @@ it('con più persone che ricevono, la riga di Ugo in un piano emesso e quelle di
 
     $frase = sl53rFrase($this, $s);
     expect($frase)->toBe(SL53R_SUCCESSIONE . SL53R_SUCC_LEGATI . '€ 30,58 a credito di Ugo, € 15,29 a debito di Anna e € 15,29 a debito di Bruno' . SL53R_SUCC_NUOVA
-        . ' Non si modifica più quello nel piano «Rate di fine anno», che non si riscrive più (€ 30,58 a credito di Ugo). Il programma non li cambia: correggi dal Wallet i saldi che si modificano, e per chi non ne ha uno registra la differenza con un saldo legato alla successione del 1 ottobre 2026.');
+        . ' Non si modifica più quello nel piano «Rate di fine anno», che non si riscrive più (€ 30,58 a credito di Ugo). Il programma non li cambia: correggi in «Saldi iniziali» i saldi che si modificano, e per chi non ne ha uno registra la differenza con un saldo legato alla successione del 1 ottobre 2026.');
 
     // Seguita: le righe libere di Anna e Bruno si correggono, per Ugo la differenza dalla porta.
     expect(sl53SeguiIFatti($this, $s, $s['successione'], ['Ugo' => -6115, 'Anna' => 3058, 'Bruno' => 3057], $frase))->toBe([]);
@@ -347,7 +347,7 @@ it('l\'annullamento della fine di Luca, con le righe tutte in piani emessi: l\'a
     $storico = fds50Storico($s, $fine->fresh());
     expect($storico['annullabile']['motivo'] ?? null)->toBeNull();
     $avviso = (string) collect($storico['annullabile']['avvisi'] ?? [])->first(fn (string $t) => str_contains($t, 'è risalita'));
-    expect($avviso)->toBe('Con questo passaggio la parte verso Elsa della fermata della vendita del 1 ottobre 2026 è risalita da € 30,58 a € 61,15: annullandolo torna da € 61,15 a € 30,58. Se le parti hanno regolato la differenza fra loro, quell\'accordo va rivisto. I saldi del Wallet legati alla vendita del 1 ottobre 2026 sommano oggi € 61,15 a credito di Ugo e € 61,15 a debito di Elsa; la parte che torna è € 30,58 a credito di Ugo e € 30,58 a debito di Elsa. Non si modificano più quelli nei piani «Rate di novembre», «Rate di dicembre», che non si riscrivono più (€ 30,58 a credito di Ugo, € 30,58 a debito di Elsa, € 30,57 a credito di Ugo, € 30,57 a debito di Elsa). Annullare il passaggio non li cambia: registra dal Wallet la differenza con un saldo legato alla vendita del 1 ottobre 2026.');
+    expect($avviso)->toBe('Con questo passaggio la parte verso Elsa della fermata della vendita del 1 ottobre 2026 è risalita da € 30,58 a € 61,15: annullandolo torna da € 61,15 a € 30,58. Se le parti hanno regolato la differenza fra loro, quell\'accordo va rivisto. I saldi legati alla vendita del 1 ottobre 2026 sommano oggi € 61,15 a credito di Ugo e € 61,15 a debito di Elsa; la parte che torna è € 30,58 a credito di Ugo e € 30,58 a debito di Elsa. Non si modificano più quelli nei piani «Rate di novembre», «Rate di dicembre», che non si riscrivono più (€ 30,58 a credito di Ugo, € 30,58 a debito di Elsa, € 30,57 a credito di Ugo, € 30,57 a debito di Elsa). Annullare il passaggio non li cambia: registra in «Saldi iniziali» la differenza con un saldo legato alla vendita del 1 ottobre 2026.');
 
     // Seguito dalle rotte: la fine si annulla, la porta accetta le differenze. Conto a mano: Ugo −6115 + 3057 = −3058, Elsa 6115 − 3057 = 3058.
     expect(sl53Errori(sl53Annulla($this, $s, $fine, 'Registrata per sbaglio, la locazione continua')))->toBe([]);
@@ -375,7 +375,7 @@ it('l\'annullamento dell\'inizio di Luca, con le righe della fermata ridotta tut
     expect(Saldo::with('pianoRate')->where('passaggio_id', $s['vendita']->id)->get()->every(fn (Saldo $x) => $x->eBloccato()))->toBeTrue();
 
     $avviso = sl53rAvvisoInizio($s, $inizio);
-    expect($avviso)->toBe('Con questo inizio la parte verso Elsa della fermata della vendita del 1 ottobre 2026 è scesa da € 90,74 a € 30,58: annullandolo torna da € 30,58 a € 90,74. Se le parti hanno già regolato la differenza fra loro, quell\'accordo va rivisto. I saldi del Wallet legati alla vendita del 1 ottobre 2026 sommano oggi € 30,58 a credito di Ugo e € 30,58 a debito di Elsa; la parte che torna è € 90,74 a credito di Ugo e € 90,74 a debito di Elsa. Non si modificano più quelli nei piani «Rate di fine anno», «Rate di dicembre», che non si riscrivono più (€ 90,74 a credito di Ugo, € 90,74 a debito di Elsa, € 60,16 a debito di Ugo, € 60,16 a credito di Elsa). Annullare il passaggio non li cambia: registra dal Wallet la differenza con un saldo legato alla vendita del 1 ottobre 2026.');
+    expect($avviso)->toBe('Con questo inizio la parte verso Elsa della fermata della vendita del 1 ottobre 2026 è scesa da € 90,74 a € 30,58: annullandolo torna da € 30,58 a € 90,74. Se le parti hanno già regolato la differenza fra loro, quell\'accordo va rivisto. I saldi legati alla vendita del 1 ottobre 2026 sommano oggi € 30,58 a credito di Ugo e € 30,58 a debito di Elsa; la parte che torna è € 90,74 a credito di Ugo e € 90,74 a debito di Elsa. Non si modificano più quelli nei piani «Rate di fine anno», «Rate di dicembre», che non si riscrivono più (€ 90,74 a credito di Ugo, € 90,74 a debito di Elsa, € 60,16 a debito di Ugo, € 60,16 a credito di Elsa). Annullare il passaggio non li cambia: registra in «Saldi iniziali» la differenza con un saldo legato alla vendita del 1 ottobre 2026.');
 
     // Seguito dalle rotte: l'inizio si annulla, la porta accetta le differenze. Conto a mano: Ugo −3058 − 6016 = −9074, Elsa 3058 + 6016 = 9074.
     expect(sl53Errori(sl53Annulla($this, $s, $inizio, 'Registrato per sbaglio, lo rifaccio dopo')))->toBe([]);
@@ -451,7 +451,7 @@ it('l\'annullamento della fine di Luca, con le righe di ognuno divise fra una fe
     $storico = fds50Storico($s, $fine->fresh());
     expect($storico['annullabile']['motivo'] ?? null)->toBeNull();
     expect((string) collect($storico['annullabile']['avvisi'] ?? [])->first(fn (string $t) => str_contains($t, 'è risalita')))
-        ->toBe('Con questo passaggio la parte verso Elsa della fermata della vendita del 1 ottobre 2026 è risalita da € 30,58 a € 61,15: annullandolo torna da € 61,15 a € 30,58. Se le parti hanno regolato la differenza fra loro, quell\'accordo va rivisto. I saldi del Wallet legati alla vendita del 1 ottobre 2026 sommano oggi € 30,58 a credito di Ugo e € 30,58 a debito di Elsa: sono già la parte che torna.');
+        ->toBe('Con questo passaggio la parte verso Elsa della fermata della vendita del 1 ottobre 2026 è risalita da € 30,58 a € 61,15: annullandolo torna da € 61,15 a € 30,58. Se le parti hanno regolato la differenza fra loro, quell\'accordo va rivisto. I saldi legati alla vendita del 1 ottobre 2026 sommano oggi € 30,58 a credito di Ugo e € 30,58 a debito di Elsa: sono già la parte che torna.');
 
     expect(sl53Errori(sl53Annulla($this, $s, $fine, 'Registrata per sbaglio, la locazione continua')))->toBe([]);
     expect(sl53Legate($s, $s['vendita']))->toBe(['Elsa' => 3058, 'Ugo' => -3058]);
@@ -493,8 +493,8 @@ it('con più persone che ricevono e una riga ferma e una libera per ognuno, la p
     $storico = fds50Storico($s, $fine->fresh());
     expect($storico['annullabile']['motivo'] ?? null)->toBeNull();
     $avviso = (string) collect($storico['annullabile']['avvisi'] ?? [])->first(fn (string $t) => str_contains($t, 'è risalita'));
-    expect($avviso)->toBe('Con questo passaggio la parte verso Anna e Bruno della fermata della successione del 1 ottobre 2026 è risalita da € 30,58 a € 61,15: annullandolo torna da € 61,15 a € 30,58. Se le parti hanno regolato la differenza fra loro, quell\'accordo va rivisto. I saldi del Wallet legati alla successione del 1 ottobre 2026 sommano oggi € 61,15 a credito di Ugo, € 30,58 a debito di Anna e € 30,57 a debito di Bruno; la parte che torna è € 30,58 a credito di Ugo, € 15,29 a debito di Anna e € 15,29 a debito di Bruno.'
-        . SL53R_SUCC_FERME . ' Annullare il passaggio non li cambia: correggi dal Wallet i saldi che si modificano.');
+    expect($avviso)->toBe('Con questo passaggio la parte verso Anna e Bruno della fermata della successione del 1 ottobre 2026 è risalita da € 30,58 a € 61,15: annullandolo torna da € 61,15 a € 30,58. Se le parti hanno regolato la differenza fra loro, quell\'accordo va rivisto. I saldi legati alla successione del 1 ottobre 2026 sommano oggi € 61,15 a credito di Ugo, € 30,58 a debito di Anna e € 30,57 a debito di Bruno; la parte che torna è € 30,58 a credito di Ugo, € 15,29 a debito di Anna e € 15,29 a debito di Bruno.'
+        . SL53R_SUCC_FERME . ' Annullare il passaggio non li cambia: correggi in «Saldi iniziali» i saldi che si modificano.');
 
     // L'avviso seguito, dalle rotte: la fine si annulla e le righe libere tornano alla parte di prima.
     expect(sl53Errori(sl53Annulla($this, $s, $fine, 'Registrata per sbaglio, la locazione continua')))->toBe([]);
@@ -507,7 +507,7 @@ it('con più persone che ricevono, la riga di Ugo solo ferma e quelle di Anna e 
 
     $frase = sl53rFrase($this, $s);
     expect($frase)->toBe(SL53R_SUCCESSIONE . SL53R_SUCC_LEGATI . '€ 90,74 a credito di Ugo, € 15,29 a debito di Anna e € 15,29 a debito di Bruno' . SL53R_SUCC_NUOVA
-        . SL53R_SUCC_FERME . ' Il programma non li cambia: correggi dal Wallet i saldi che si modificano, e per chi non ne ha uno registra la differenza con un saldo legato alla successione del 1 ottobre 2026.');
+        . SL53R_SUCC_FERME . ' Il programma non li cambia: correggi in «Saldi iniziali» i saldi che si modificano, e per chi non ne ha uno registra la differenza con un saldo legato alla successione del 1 ottobre 2026.');
 
     // Conto a mano: Anna −3008 + 1529 = −1479, Bruno −3008 + 1528 = −1480 sulle righe libere; Ugo −6115 + 9074 = 2959 dalla porta.
     expect(sl53SeguiIFatti($this, $s, $s['successione'], ['Ugo' => -6115, 'Anna' => 3058, 'Bruno' => 3057], $frase))->toBe([]);
@@ -572,8 +572,8 @@ it('l\'annullamento dell\'inizio di Luca, con una riga ferma e una libera per Ug
     $s = sl53rFermeELibere($this);
 
     $avviso = sl53rAvvisoInizio($s, $s['inizio_luca']);
-    expect($avviso)->toBe('Con questo inizio la parte verso Elsa della fermata della vendita del 1 ottobre 2026 è scesa da € 90,74 a € 30,58: annullandolo torna da € 30,58 a € 90,74. Se le parti hanno già regolato la differenza fra loro, quell\'accordo va rivisto. I saldi del Wallet legati alla vendita del 1 ottobre 2026 sommano oggi € 30,58 a credito di Ugo e € 30,58 a debito di Elsa; la parte che torna è € 90,74 a credito di Ugo e € 90,74 a debito di Elsa.'
-        . sl53rFerme('€ 90,74 a credito di Ugo, € 90,74 a debito di Elsa') . ' Annullare il passaggio non li cambia: correggi dal Wallet i saldi che si modificano.');
+    expect($avviso)->toBe('Con questo inizio la parte verso Elsa della fermata della vendita del 1 ottobre 2026 è scesa da € 90,74 a € 30,58: annullandolo torna da € 30,58 a € 90,74. Se le parti hanno già regolato la differenza fra loro, quell\'accordo va rivisto. I saldi legati alla vendita del 1 ottobre 2026 sommano oggi € 30,58 a credito di Ugo e € 30,58 a debito di Elsa; la parte che torna è € 90,74 a credito di Ugo e € 90,74 a debito di Elsa.'
+        . sl53rFerme('€ 90,74 a credito di Ugo, € 90,74 a debito di Elsa') . ' Annullare il passaggio non li cambia: correggi in «Saldi iniziali» i saldi che si modificano.');
 
     // Seguito dalle rotte: l'inizio si annulla, le due righe libere tornano a zero. Conto a mano: Ugo −9074, Elsa 9074.
     expect(sl53Errori(sl53Annulla($this, $s, $s['inizio_luca'], 'Registrato per sbaglio, lo rifaccio dopo')))->toBe([]);
@@ -613,7 +613,7 @@ it('con le righe libere portate a € 0,00, la porta rifiuta un saldo legato in 
     $s = sl53rFermeELibere($this);
     expect(sl53Errori(sl53Annulla($this, $s, $s['inizio_luca'], 'Registrato per sbaglio, lo rifaccio dopo')))->toBe([]);
     $this->travel(1)->minutes();
-    expect(sl53SeguiIFatti($this, $s, $s['vendita'], ['Ugo' => -9074, 'Elsa' => 9074], 'correggi dal Wallet'))->toBe([]);
+    expect(sl53SeguiIFatti($this, $s, $s['vendita'], ['Ugo' => -9074, 'Elsa' => 9074], 'correggi in «Saldi iniziali»'))->toBe([]);
     expect(Saldo::where('passaggio_id', $s['vendita']->id)->where('saldo_iniziale', 0)->count())->toBe(2);
     $this->travel(1)->minutes();
 
@@ -647,8 +647,8 @@ it('l\'annullamento dell\'inizio di Luca, con righe ferme e libere di cifre dive
     $this->travel(1)->minutes();
 
     $avviso = sl53rAvvisoInizio($s, $inizio);
-    expect($avviso)->toEndWith(' I saldi del Wallet legati alla vendita del 1 ottobre 2026 sommano oggi € 30,58 a credito di Ugo e € 40,58 a debito di Elsa; la parte che torna è € 90,74 a credito di Ugo e € 90,74 a debito di Elsa.'
-        . sl53rFerme('€ 90,74 a credito di Ugo, € 30,58 a debito di Elsa') . ' Annullare il passaggio non li cambia: correggi dal Wallet i saldi che si modificano.');
+    expect($avviso)->toEndWith(' I saldi legati alla vendita del 1 ottobre 2026 sommano oggi € 30,58 a credito di Ugo e € 40,58 a debito di Elsa; la parte che torna è € 90,74 a credito di Ugo e € 90,74 a debito di Elsa.'
+        . sl53rFerme('€ 90,74 a credito di Ugo, € 30,58 a debito di Elsa') . ' Annullare il passaggio non li cambia: correggi in «Saldi iniziali» i saldi che si modificano.');
 
     // Conto a mano, verso la parte che torna: la riga libera di Ugo 6016 − 6016 = 0, quella di Elsa 1000 + 5016 = 6016.
     expect(sl53Errori(sl53Annulla($this, $s, $inizio, 'Registrato per sbaglio, lo rifaccio dopo')))->toBe([]);
@@ -678,8 +678,8 @@ it('la successione ad Anna e Bruno: l\'annullamento dell\'inizio seguito portand
     }
     $this->travel(1)->minutes();
     $avviso = sl53rAvvisoInizio($s, $s['inizio_luca']);
-    expect($avviso)->toEndWith(' I saldi del Wallet legati alla successione del 1 ottobre 2026 sommano oggi € 30,58 a credito di Ugo, € 15,29 a debito di Anna e € 15,29 a debito di Bruno; la parte che torna è € 90,74 a credito di Ugo, € 45,37 a debito di Anna e € 45,37 a debito di Bruno.'
-        . SL53R_SUCC_FERME . ' Annullare il passaggio non li cambia: correggi dal Wallet i saldi che si modificano.');
+    expect($avviso)->toEndWith(' I saldi legati alla successione del 1 ottobre 2026 sommano oggi € 30,58 a credito di Ugo, € 15,29 a debito di Anna e € 15,29 a debito di Bruno; la parte che torna è € 90,74 a credito di Ugo, € 45,37 a debito di Anna e € 45,37 a debito di Bruno.'
+        . SL53R_SUCC_FERME . ' Annullare il passaggio non li cambia: correggi in «Saldi iniziali» i saldi che si modificano.');
 
     // L'avviso seguito: le righe ferme sono già la parte che torna, e le altre righe vanno a zero.
     expect(sl53Errori(sl53Annulla($this, $s, $s['inizio_luca'], 'Registrato per sbaglio, lo rifaccio dopo')))->toBe([]);
@@ -689,7 +689,7 @@ it('la successione ad Anna e Bruno: l\'annullamento dell\'inizio seguito portand
     $this->travel(1)->minutes();
 
     $frase = sl53rFraseInizio($this, $s);
-    expect($frase)->toEndWith(' I saldi del Wallet legati alla successione del 1 ottobre 2026 sommano oggi € 90,74 a credito di Ugo, € 45,37 a debito di Anna e € 45,37 a debito di Bruno; la parte che resta è € 30,58 a credito di Ugo, € 15,29 a debito di Anna e € 15,29 a debito di Bruno.'
+    expect($frase)->toEndWith(' I saldi legati alla successione del 1 ottobre 2026 sommano oggi € 90,74 a credito di Ugo, € 45,37 a debito di Anna e € 45,37 a debito di Bruno; la parte che resta è € 30,58 a credito di Ugo, € 15,29 a debito di Anna e € 15,29 a debito di Bruno.'
         . SL53R_SUCC_FERME . SL53R_CORREGGI);
     fds50Registra($this, $s, fds50ModuloInizio($s, 'Luca', '2026-11-01'));
     $this->travel(1)->minutes();
@@ -700,7 +700,7 @@ it('la successione ad Anna e Bruno: l\'annullamento dell\'inizio seguito portand
 
 it('con più persone che ricevono e le altre righe a € 0,00, la parte che risale dice di correggerle dal Wallet, non di registrare saldi legati in più; seguita dalla rotta della modifica, nessun rifiuto, e le righe sommano € 61,15', function () {
     $s = sl53rSuccessioneFermeELibere($this, ['Ugo', 'Anna', 'Bruno']);
-    expect(sl53SeguiIFatti($this, $s, $s['successione'], ['Ugo' => -9074, 'Anna' => 4537, 'Bruno' => 4537], 'correggi dal Wallet'))->toBe([]);
+    expect(sl53SeguiIFatti($this, $s, $s['successione'], ['Ugo' => -9074, 'Anna' => 4537, 'Bruno' => 4537], 'correggi in «Saldi iniziali»'))->toBe([]);
     $this->travel(1)->minutes();
 
     $frase = sl53rFrase($this, $s);
@@ -714,7 +714,7 @@ it('con più persone che ricevono e le altre righe a € 0,00, la parte che risa
 
 it('con le righe di Ugo, una ferma e una libera, già alla sua parte e quella di Elsa solo ferma, la parte che risale dice che Ugo ha già la sua parte e di registrare la differenza; seguita dalla porta, le righe sommano € 61,15', function () {
     $s = sl53rFermeELibere($this, ['Ugo']);
-    expect(sl53SeguiIFatti($this, $s, $s['vendita'], ['Ugo' => -6115], 'correggi dal Wallet'))->toBe([]);
+    expect(sl53SeguiIFatti($this, $s, $s['vendita'], ['Ugo' => -6115], 'correggi in «Saldi iniziali»'))->toBe([]);
     $this->travel(1)->minutes();
 
     $frase = sl53rFrase($this, $s);

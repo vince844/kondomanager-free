@@ -86,7 +86,7 @@ it('O-2F — due vendite sulla parte di Elsa (€ 153,33 e € 142,94) e Marco d
     expect($frasi[0])->toContain(' Il residuo è uno solo per Ugo e Anna insieme: la parte di ognuno la decidi tu, partendo da quella della sua fermata (€ 153,33 per Ugo e € 142,94 per Anna).');
     // Dalla 1.11.0-beta.53 la frase dice i saldi da correggere solo se ci sono saldi legati alle fermate; qui non ce ne sono (le frasi con i
     // saldi legati sono in `Beta53FrasiStradaLegataTest`).
-    expect($frasi[0])->not->toContain('hai registrato il saldo dal Wallet');
+    expect($frasi[0])->not->toContain('hai registrato il saldo in «Saldi iniziali»');
     $motivi = collect($a['cancello']['motivi'])->filter(fn ($m) => str_contains($m, 'fermata') || str_contains($m, 'fermate'))->values();
     expect($motivi)->toHaveCount(1)
         ->and(str_contains($motivi[0], '€ 73,81') && str_contains($motivi[0], '€ 296,27'))->toBeTrue('Il motivo non dice € 73,81 e € 296,27: ' . $motivi[0])
@@ -190,8 +190,8 @@ it('O-DL7-DUEPASSI, il saldo del Wallet — la fine di Luca ha indicato di regis
     // La frase, in coda a quella di sempre: quel che l'inizio riduce o azzera ha un saldo registrato su indicazione del programma.
     expect($frase)->not->toBeNull('Nessuna frase del pannello dice la fermata ridotta: ' . implode(' | ', $a['rate']['frasi']))
         ->and($frase)->toContain($quanto)
-        ->and($frase)->toContain('I saldi del Wallet legati alla fine della locazione di Luca del 18 aprile 2026 sommano oggi € 268,20 a credito di Ugo e € 268,20 a debito di Elsa; la parte che resta è ')
-        ->and($frase)->toContain('Il programma non li cambia: correggi dal Wallet i saldi che si modificano.')
+        ->and($frase)->toContain('I saldi legati alla fine della locazione di Luca del 18 aprile 2026 sommano oggi € 268,20 a credito di Ugo e € 268,20 a debito di Elsa; la parte che resta è ')
+        ->and($frase)->toContain('Il programma non li cambia: correggi in «Saldi iniziali» i saldi che si modificano.')
         ->and($frase)->not->toContain('correggilo: il programma non lo toglie');
 })->with([
     'azzerata, lo stesso giorno (86.2, senza spunta)' => ['2026-04-18', 'non resta niente da regolare'],
@@ -208,7 +208,7 @@ it('O-DL7-DUEPASSI, il saldo del Wallet — con un riporto di Ugo e nessun saldo
 
     $a = fclAnteprima($this, $s, fds50ModuloInizio($s, 'Marco', '2026-04-18'));
     $frase = collect($a['rate']['frasi'])->first(fn ($t) => str_contains($t, 'fine della locazione di Luca') && str_contains($t, 'da regolare'));
-    expect($frase)->not->toBeNull()->and($frase)->not->toContain('Wallet');
+    expect($frase)->not->toBeNull()->and($frase)->not->toContain('Saldi iniziali');
 });
 
 it('O-DL7-DUEPASSI, l\'annullamento — annullare l\'inizio di Marco che aveva azzerato la fermata avvisa che la parte verso Elsa torna da € 0,00 a € 268,20, e che un accordo fra le parti o un saldo del Wallet adeguati nel frattempo si rivedono', function () {
@@ -221,7 +221,7 @@ it('O-DL7-DUEPASSI, l\'annullamento — annullare l\'inizio di Marco che aveva a
     $avvisi = fds50Storico($s, $marco)['annullabile']['avvisi'] ?? [];
     $avviso = collect($avvisi)->first(fn ($t) => str_contains($t, '268,20'));
     expect($avviso)->not->toBeNull('Gli avvisi dell\'annullamento dell\'inizio di Marco non nominano la fermata (€ 268,20): ' . implode(' | ', $avvisi))
-        ->and($avviso)->toBe('Con questo inizio la parte verso Elsa della fermata della fine della locazione di Luca del 18 aprile 2026 è scesa da € 268,20 a € 0,00: annullandolo torna da € 0,00 a € 268,20. Se le parti hanno già regolato la differenza, o per questo hai registrato un saldo manuale dal Wallet, rivedilo: annullare il passaggio non lo toglie.');
+        ->and($avviso)->toBe('Con questo inizio la parte verso Elsa della fermata della fine della locazione di Luca del 18 aprile 2026 è scesa da € 268,20 a € 0,00: annullandolo torna da € 0,00 a € 268,20. Se le parti hanno già regolato la differenza, o per questo hai registrato un saldo manuale in «Saldi iniziali», rivedilo: annullare il passaggio non lo toglie.');
 });
 
 it('sentinella — O-INT-DUEPASSI: nel caso INT la fine di Luca (1/12) e l\'inizio di Marco lo stesso giorno riportano la parte di Elsa da € 61,15 a € 30,57 (entro un centesimo da quella di prima): non è zero, e la spunta c\'è', function () {

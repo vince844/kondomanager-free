@@ -51,7 +51,7 @@ it('la seconda vendita dopo la fermata regolata con le righe legate: il pannello
 
     expect($testi)->not->toContain(FDRL_ALTERNATIVA)
         ->and($a['cancello']['motivi'])->toContain('€ 30,57 dei giorni dopo l\'uscita di Ines restano a carico di Elsa (gestione Ordinaria 2026): il conguaglio scritto alla fine locazione del 1 luglio 2026 non passa a Carlo con questo passaggio')
-        ->and($testi)->toContain('Con i saldi del Wallet legati alla vendita del 1 novembre 2026 una parte, € 60,16, è passata a Elsa.')
+        ->and($testi)->toContain('Con i saldi legati alla vendita del 1 novembre 2026 una parte, € 60,16, è passata a Elsa.')
         ->and($testi)->toContain('il programma non la sposta: € 30,57 restano a carico di Elsa.');
 
     $vendita = fds50Registra($this, $s, $modulo)['subentro'];

@@ -45,9 +45,9 @@ function cdgxControlli($test, array $s): array
 }
 
 /** Via Verdi intero, come la scheda «Conguaglio»: rate, incassi, passaggio, spese, il citofono e «Varie» senza tabella. */
-function cdgxViaVerdi($test): array
+function cdgxViaVerdi($test, array $opz = []): array
 {
-    $s = cpcViaVerdi($test);
+    $s = cpcViaVerdi($test, $opz);
     cpcRateEIncassi($test, $s);
     cpcPassaggio($test, $s);
     cpcSpese($s);
@@ -138,6 +138,39 @@ it('un\'unità aggiunta alla tabella dopo il piano: i millesimi delle altre non 
     expect($c['CB']['esito'])->toBe('segnalazione')
         ->and($c['CB']['nota'])->toContain('La tabella è cambiata dopo il piano su 3 unità: Int. U1 (Generali, 500,00 su 1.000,00 nel piano, 500,00 su 1.100,00 oggi); '
             .'Int. U2 (Generali, 300,00 su 1.000,00 nel piano, 300,00 su 1.100,00 oggi); Int. U3 (Generali, 200,00 su 1.000,00 nel piano, 200,00 su 1.100,00 oggi).');
+});
+
+it('un box a zero millesimi prima e dopo il piano: la tabella non è cambiata, e il controllo non lo dice (Coda 1201)', function (?int $valore) {
+    $s = cdgxViaVerdi($this, ['box' => 0]);
+    // La casella vuota si accetta solo con una nota: qui basta la riga che lascia, senza il millesimo, e la tabella vuota ancora oggi.
+    if ($valore === null) {
+        DB::table('righe_riparto')->where('immobile_id', $s['box']->id)->update(['valore_millesimo' => null]);
+        DB::table('quote_tabella')->where('immobile_id', $s['box']->id)->update(['valore' => null]);
+    }
+    // La riga del riparto c'è, a zero, senza la somma della tabella: è quella che il confronto prendeva per un cambiamento.
+    expect(DB::table('righe_riparto')->where('immobile_id', $s['box']->id)->where('tipo', 'quota_zero')->whereNull('somma_valori')->count())->toBe(1);
+    $c = cdgxControlli($this, $s);
+
+    expect($c['CB']['esito'])->toBe('quadra')->and($c['CB']['breve'])->toBeNull()->and($c['CB']['nota'])->not->toContain('cambiata');
+})->with(['a zero' => [0], 'con la casella vuota' => [null]]);
+
+it('lo stesso box quando cambiano gli altri: il controllo dice le unità che pagano, non il box che resta a zero', function () {
+    $s = cdgxViaVerdi($this, ['box' => 0]);
+    DB::table('quote_tabella')->where('tabella_id', $s['generali']->id)->where('immobile_id', $s['unita']['U3']->id)->update(['valore' => 300]);
+    $c = cdgxControlli($this, $s);
+
+    expect($c['CB']['esito'])->toBe('segnalazione')
+        ->and($c['CB']['nota'])->toContain('La tabella è cambiata dopo il piano su 3 unità: ')
+        ->and($c['CB']['nota'])->not->toContain('B1');
+});
+
+it('un box che dopo il piano passa da 0 a 10 millesimi: il controllo lo dice, con la somma della tabella nel piano', function () {
+    $s = cdgxViaVerdi($this, ['box' => 0]);
+    DB::table('quote_tabella')->where('tabella_id', $s['generali']->id)->where('immobile_id', $s['box']->id)->update(['valore' => 10]);
+    $c = cdgxControlli($this, $s);
+
+    expect($c['CB']['esito'])->toBe('segnalazione')
+        ->and($c['CB']['nota'])->toContain('Int. B1 (Generali, 0,00 su 1.000,00 nel piano, 10,00 su 1.010,00 oggi)');
 });
 
 it('ogni unità ha la sua parte: le tre unità tornano, a meno dei centesimi del resto, anche con una voce all\'80 %', function () {

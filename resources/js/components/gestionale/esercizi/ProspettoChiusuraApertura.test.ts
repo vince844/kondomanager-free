@@ -11,6 +11,11 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { mount, type VueWrapper } from '@vue/test-utils';
 
 vi.mock('@inertiajs/vue3', () => ({ Link: { props: ['href'], template: '<a :href="href"><slot /></a>' }, router: { get: vi.fn(), post: vi.fn() } }));
+// Il menu «Stampa» (Coda 1116) come blocchi semplici: le voci si leggono senza aprirlo.
+vi.mock('@/components/ui/dropdown-menu', () => {
+    const pezzo = { template: '<div><slot /></div>' };
+    return { DropdownMenu: pezzo, DropdownMenuContent: pezzo, DropdownMenuItem: pezzo, DropdownMenuTrigger: pezzo };
+});
 
 const Prospetto = (await import('./ProspettoChiusuraApertura.vue')).default;
 
@@ -153,16 +158,19 @@ describe('le cifre negative', () => {
 
 
 describe('«Stampa» del prospetto', () => {
-    test('con l\'indirizzo c\'è «Stampa» accanto al badge: un collegamento che apre il PDF in una scheda nuova e non chiude il prospetto', async () => {
-        const p = mount(Prospetto, { props: { prospetto: prospetto() as never, stampa: '/admin/gestionale/3/esercizi/9/rendiconto/prospetto-chiusura-apertura/stampa' } });
+    const STAMPA = '/admin/gestionale/3/esercizi/9/rendiconto/prospetto-chiusura-apertura/stampa';
+
+    test('senza i condòmini (nessuna versione approvata) c\'è «Stampa» accanto al badge: un collegamento che apre il PDF in una scheda nuova e non chiude il prospetto', async () => {
+        const p = mount(Prospetto, { props: { prospetto: prospetto({ condomini: null }) as never, stampa: STAMPA } });
         w = p;
         const a = p.get('[data-test="prospetto-stampa"]');
 
         expect(a.element.tagName).toBe('A');
         expect(a.text()).toBe('Stampa');
-        expect(a.attributes('href')).toBe('/admin/gestionale/3/esercizi/9/rendiconto/prospetto-chiusura-apertura/stampa');
+        expect(a.attributes('href')).toBe(STAMPA);
         expect(a.attributes('target')).toBe('_blank');
         expect(a.element.closest('button')).toBeNull();
+        expect(p.find('[data-test="prospetto-menu-stampa"]').exists()).toBe(false);
         expect(p.find('[data-test="prospetto-da-guardare"]').exists()).toBe(true);
 
         await a.trigger('click');
@@ -175,5 +183,60 @@ describe('«Stampa» del prospetto', () => {
 
         await p.get('[data-test="prospetto-intestazione"]').trigger('click');
         expect(p.find('[data-test="prospetto-tabella"]').exists()).toBe(false);
+    });
+});
+
+describe('«Stampa» con la scelta delle righe (Coda 1116)', () => {
+    const STAMPA = '/admin/gestionale/3/esercizi/9/rendiconto/prospetto-chiusura-apertura/stampa';
+    // 40 condòmini: 2 non tornano, 23 devono, 15 sono a credito (le righe mostrate bastano per la pagina: i numeri li dà il server).
+    const quaranta = (extra: Record<string, unknown> = {}) => prospetto({ condomini: { totale: 40, non_tornano: 2, frase: null, chi_deve: 23, a_credito: 15, righe: [
+        persona(3, 'Rossi', 12000, 12000, 13500, 'Oggi € 15,00 in più.'), persona(4, 'Neri', -7800, -7800, -6000, 'Oggi € 18,00 in meno.'), persona(5, 'Galli', 6000, 6000, 6000)], ...extra } });
+    const conMenu = (p = quaranta()) => (w = mount(Prospetto, { props: { prospetto: p as never, stampa: STAMPA } }));
+    const voci = (p: VueWrapper) => p.findAll('[data-scelta]').map((a) => ({ scelta: a.attributes('data-scelta'), testo: a.text().replace(/\s+/g, ' ').trim(), href: a.attributes('href'), spunta: a.attributes('data-spunta') !== undefined }));
+
+    test('quattro voci con la riga sotto, ognuna con il suo indirizzo, in una scheda nuova; niente pulsante semplice', () => {
+        const p = conMenu();
+
+        expect(p.get('[data-test="prospetto-menu-stampa"]').text()).toBe('Stampa');
+        expect(p.find('[data-test="prospetto-stampa"]').exists()).toBe(false);
+        expect(voci(p)).toEqual([
+            { scelta: 'non_tornano', testo: 'Solo chi non torna2 righe, con i totali di tutti i 40', href: `${STAMPA}?righe=non_tornano`, spunta: true },
+            { scelta: 'tutti', testo: 'Tutti i condòminile 40 righe', href: STAMPA, spunta: false },
+            { scelta: 'chi_deve', testo: 'Solo chi deve23 righe, con i totali di tutti i 40', href: `${STAMPA}?righe=chi_deve`, spunta: false },
+            { scelta: 'a_credito', testo: 'Solo chi è a credito15 righe, con i totali di tutti i 40', href: `${STAMPA}?righe=a_credito`, spunta: false },
+        ]);
+        expect(p.findAll('[data-scelta]').every((a) => a.attributes('target') === '_blank')).toBe(true);
+    });
+
+    test('la spunta segue «Mostra tutti»: aperto, è su «Tutti i condòmini»; chiuso di nuovo, torna su «Solo chi non torna»', async () => {
+        const p = conMenu();
+        const spuntata = () => voci(p).filter((v) => v.spunta).map((v) => v.scelta);
+        expect(spuntata()).toEqual(['non_tornano']);
+
+        await p.get('[data-test="prospetto-mostra-tutti"]').trigger('click');
+        expect(spuntata()).toEqual(['tutti']);
+        expect(p.get('[data-scelta="tutti"]').attributes('aria-current')).toBe('true');
+
+        await p.get('[data-test="prospetto-mostra-tutti"]').trigger('click');
+        expect(spuntata()).toEqual(['non_tornano']);
+    });
+
+    test('le voci che stamperebbero zero righe non ci sono: tornano tutti e nessuno è a credito, restano «Tutti» (spuntata) e «Solo chi deve»', () => {
+        const p = conMenu(quaranta({ non_tornano: 0, chi_deve: 40, a_credito: 0, righe: [persona(5, 'Galli', 6000, 6000, 6000)] }));
+
+        expect(voci(p).map((v) => [v.scelta, v.spunta])).toEqual([['tutti', true], ['chi_deve', false]]);
+    });
+
+    test('con una voce sola resta il pulsante di prima: tutti a zero, «Stampa» stampa tutte le righe', () => {
+        const p = conMenu(quaranta({ totale: 2, non_tornano: 0, chi_deve: 0, a_credito: 0, righe: [persona(5, 'Galli', 0, 0, 0), persona(7, 'Bianchi', 0, 0, 0)] }));
+
+        expect(p.find('[data-test="prospetto-menu-stampa"]').exists()).toBe(false);
+        expect(p.get('[data-test="prospetto-stampa"]').attributes('href')).toBe(STAMPA);
+    });
+
+    test('un condòmino solo: la riga sotto non dice «di tutti i 1»', () => {
+        const p = conMenu(prospetto({ condomini: { totale: 1, non_tornano: 1, frase: null, chi_deve: 1, a_credito: 0, righe: [persona(3, 'Rossi', 12000, 12000, 13500, 'Oggi € 15,00 in più.')] } }));
+
+        expect(voci(p).map((v) => v.testo)).toEqual(['Solo chi non torna1 riga', 'Tutti i condòminila riga', 'Solo chi deve1 riga']);
     });
 });

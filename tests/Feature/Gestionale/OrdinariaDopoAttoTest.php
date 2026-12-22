@@ -884,7 +884,7 @@ it('frasi — la voce che resta per la scelta lo dice: non «la competenza finis
     ruEmetti($s);
     $frasi = implode("\n", ruAnteprima($this, $s, ruRiserva($s, extra: ['ordinaria_dopo_atto' => 'voce']))['rate']['frasi']);
 
-    expect($frasi)->toContain('Sulla gestione Ordinaria 2026: nessun conguaglio — l\'ordinaria segue la voce, per la scelta «come dice ogni voce»: le voci delle quote emesse a Venditore Ugo (€ 1.200,00) non passano ad Acquirente Elsa.')
+    expect($frasi)->toContain('Sulla gestione Ordinaria 2026: nessun conguaglio — l\'ordinaria segue la voce, per la scelta «come dice ogni voce»: le voci delle quote intestate a Venditore Ugo (€ 1.200,00, di cui € 400,00 emesse) non passano ad Acquirente Elsa.')
         ->and($frasi)->not->toContain('finisce prima del');
 })->with(['con le righe del riparto' => false, 'senza righe (anteriore alla beta.29)' => true]);
 
@@ -896,7 +896,7 @@ it('frasi — con l\'atto dopo la fine della competenza la ragione resta la comp
     ruEmetti($s);
     $frasi = implode("\n", ruAnteprima($this, $s, ruRiserva($s, '2027-01-15', ['ordinaria_dopo_atto' => 'voce']))['rate']['frasi']);
 
-    expect($frasi)->toContain('Sulla gestione Ordinaria 2026: nessun conguaglio — la competenza delle quote emesse a Venditore Ugo (€ 1.200,00) finisce prima del 15 gennaio 2027.')
+    expect($frasi)->toContain('Sulla gestione Ordinaria 2026: nessun conguaglio — la competenza delle quote intestate a Venditore Ugo (€ 1.200,00, di cui € 400,00 emesse) finisce prima del 15 gennaio 2027.')
         ->and($frasi)->not->toContain('per la scelta «come dice ogni voce»:');
 })->with(['con le righe del riparto' => false, 'senza righe (anteriore alla beta.29)' => true]);
 

@@ -9,14 +9,15 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
  *
  * - **Ogni carta** ha il titolo corto con il badge «Da scegliere» o «Scelto», «Come funziona» (apre la guida sulla scheda «Le scelte», alla sezione di quella
  *   carta), la riga del caso con le cifre, e le scelte come schede con il radio nero e la frase di ciò che fanno, scritta con i nomi e le cifre veri.
- * - **«Due importi»** ha due campi: la parte dell'inquilino, che si scrive con la virgola («50,00»), e quella del proprietario, che si calcola e non si scrive.
+ * - **«Due importi»** ha due campi: la parte dell'inquilino, che si scrive con la virgola («50,00»), e quella del proprietario, che si calcola e non si scrive. Su un credito
+ *   le due cifre si scrivono e si leggono senza il meno, e le parole dicono in quale saldo vanno (Coda 1220).
  * - **«Rate mai emesse»:** «Nel conguaglio» è una scheda con il radio; «Emettile adesso» una scheda con il pulsante «Emetti le rate…», che chiede alla pagina di aprire la finestra.
  * - **Le unità della stessa persona** (Coda 1057, decisioni 1383 e 1385): una riga per persona con «Per unità» e «Compensa», la casella «Usa il credito … per …» fra
  *   gestioni, le cifre della divisione quando il credito si divide fra più debiti, e la frase di che cosa succede nel nuovo anno. La carta è «Facoltativa»: ferma
  *   «Avanti» solo se le cifre scritte a mano non tornano.
  * - Le scelte stanno nella pagina (`scelte`): qui si cambiano e basta; il pulsante «Avanti» resta spento finché non sono tutte fatte.
  */
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { Link, router } from '@inertiajs/vue3';
 import { Check, Send } from 'lucide-vue-next';
 import MoneyInput from '@/components/MoneyInput.vue';
@@ -24,9 +25,10 @@ import SchedaDellaScelta from '@/components/gestionale/esercizi/approvazione/Sch
 import { euroConMeno } from '@/lib/gestionale/euroConMeno';
 import { euro as euroIntero } from '@/lib/gestionale/fatture/fatturaRettificata';
 import {
-    chiaveDellAcconto, chiaveDellInquilino, cifreDelCompenso, dueImporti, fraseDelleRate, gruppiDelCompenso, haLaScelta, modoDelCompenso, paroleDellInquilino, proprietariDi, scegliIlCompenso, scrittoAMano,
+    chiaveDellAcconto, chiaveDellInquilino, cifreDelCompenso, dueImporti, eUnImporto, fraseDelleRate, gruppiDelCompenso, haLaScelta, modoDelCompenso, paroleDellInquilino, proprietariDi, risultanoPortate, scegliIlCompenso, scrittoAMano,
     type Carta, type PersonaDaCompensare, type RataMaiEmessa, type Scelte, type SceltaDellAcconto, type SceltaDellInquilino,
 } from '@/lib/gestionale/esercizi/approvazione';
+import { annoDetto } from '@/lib/gestionale/esercizi/nomeDellEsercizio';
 import { centesimiDaImporto } from '@/lib/gestionale/pianiRate/totaliPerTipo';
 import { PULSANTE_CHIARO } from '@/components/impostazioni/caselle/classi';
 
@@ -39,6 +41,8 @@ const props = defineProps<{
     /** L'anno del nuovo esercizio e quello che si chiude. */
     nuovo: string;
     vecchio: string;
+    /** «2027», «2026/2027»: l'anno nell'etichetta di una rata portata. */
+    nuovoAnni?: string;
     condominioId: number;
 }>();
 /** `emetti` chiede alla pagina di aprire la finestra delle rate mai emesse: sta alla pagina, perché la carta sparisce appena l'ultima rata è emessa. */
@@ -76,11 +80,19 @@ const SCELTE_DELL_ACCONTO: Array<{ valore: SceltaDellAcconto; nome: string }> = 
 const scegliAcconto = (a: { gestione_id: number; anagrafica_id: number }, valore: SceltaDellAcconto) => { props.scelte.acconti[chiaveDellAcconto(a)] = valore; };
 const tuttiGliAcconti = (c: Extract<Carta, { chiave: 'acconti' }>, valore: SceltaDellAcconto) => { for (const a of c.persone) scegliAcconto(a, valore); };
 
+/** I saldi scritti a mano (Coda 1227): chi ha scritto i conguagli di tutti prima di approvare sceglie una volta sola, dalla prima carta. */
+const saldiAMano = computed(() => props.carte.filter((c): c is Extract<Carta, { chiave: 'saldo' }> => c.chiave === 'saldo'));
+const tuttiGiaConguaglio = () => { for (const c of saldiAMano.value) props.scelte.saldi[c.saldo_id] = 'gia'; };
+
 const riallinea = () => router.post(props.riallineaFondi, {}, { preserveScroll: true, preserveState: true });
 const scegliInquilino = (c: Extract<Carta, { chiave: 'inquilino' }>, valore: SceltaDellInquilino) => {
     const k = chiaveDellInquilino(c);
     props.scelte.inquilini[k] = { ...(props.scelte.inquilini[k] ?? { importo: '', nota: '' }), scelta: valore };
 };
+
+/** «Due importi»: le due cifre, con il segno della parte; e se la cifra scritta è più della parte, che la carta lo dica sotto il campo (Coda 1220). */
+const divisa = (c: Extract<Carta, { chiave: 'inquilino' }>) => dueImporti(c.parte, props.scelte.inquilini[chiaveDellInquilino(c)]?.importo ?? '');
+const troppo = (c: Extract<Carta, { chiave: 'inquilino' }>) => eUnImporto(props.scelte.inquilini[chiaveDellInquilino(c)]?.importo) && divisa(c) === null;
 
 /* Le unità della stessa persona (Coda 1057) */
 type CartaDelCompenso = Extract<Carta, { chiave: 'compensa' }>;
@@ -155,7 +167,7 @@ const minimoAMano = (somma: number, totale: number) => (somma > totale ? `${euro
                 <p :class="AVVISO" data-testid="avviso-art-63">{{ c.avviso }}</p>
                 <div :class="SCHEDE">
                     <SchedaDellaScelta valore="riporta" gruppo="riparto" nome="Riporta il conguaglio" :attiva="scelte.riparto === 'riporta'"
-                        :nota="`${c.persone === 1 ? '1 persona' : `${c.persone} persone`}, ${euro(c.netto)} netti, nel ${nuovo}. Resta scritto che il verbale non lo diceva`" @scegli="scelte.riparto = 'riporta'" />
+                        :nota="`${c.persone === 1 ? '1 persona' : `${c.persone} persone`}, ${euro(c.netto)} netti, ${annoDetto(nuovo, 'nel')}. Resta scritto che il verbale non lo diceva`" @scegli="scelte.riparto = 'riporta'" />
                     <SchedaDellaScelta valore="aspetta" gruppo="riparto" nome="Aspetta il riparto" :attiva="scelte.riparto === 'aspetta'"
                         nota="Come con il riparto «no»: i conguagli restano proposte, e li riporti dopo" @scegli="scelte.riparto = 'aspetta'" />
                 </div>
@@ -175,14 +187,15 @@ const minimoAMano = (somma: number, totale: number) => (somma > totale ? `${euro
                         @scegli="scegliInquilino(c, valore as SceltaDellInquilino)" />
                 </div>
                 <div v-if="scelte.inquilini[chiaveDellInquilino(c)]?.scelta === 'due_importi'" class="grid max-w-[520px] gap-2.5 sm:grid-cols-2" data-testid="due-importi">
-                    <label class="grid gap-1 text-xs text-muted-foreground">A {{ c.nome }}, dal condominio
+                    <label class="grid content-start gap-1 text-xs text-muted-foreground">{{ c.parte < 0 ? `Nel saldo di ${c.nome}` : `A ${c.nome}, dal condominio` }}
                         <MoneyInput v-model="scelte.inquilini[chiaveDellInquilino(c)].importo" :money-options="OPZIONI_DEL_CAMPO" :class="CAMPO" placeholder="0,00" data-testid="importo-dell-inquilino" />
+                        <span v-if="troppo(c)" class="text-rose-600" data-testid="errore-importo">Da € 0,00 a {{ euro(Math.abs(c.parte)) }}, {{ c.parte < 0 ? 'il suo credito' : 'la sua parte' }}.</span>
                     </label>
-                    <div class="grid gap-1 text-xs text-muted-foreground">A {{ proprietariDi(c) }}, che se lo fa rimborsare
+                    <div class="grid content-start gap-1 text-xs text-muted-foreground">{{ c.parte < 0 ? `Nel saldo di ${proprietariDi(c)}, ma spetta a ${c.nome}` : `A ${proprietariDi(c)}, che se lo fa rimborsare` }}
                         <p class="flex h-[30px] items-center gap-1.5 rounded-lg border border-dashed border-neutral-300 bg-muted/50 px-2.5 text-[13px] tabular-nums text-foreground dark:border-border" data-testid="importo-del-proprietario">
-                            <template v-if="dueImporti(c.parte, scelte.inquilini[chiaveDellInquilino(c)].importo)">
-                                {{ euro(dueImporti(c.parte, scelte.inquilini[chiaveDellInquilino(c)].importo)!.proprietario) }}
-                                <span class="text-xs text-muted-foreground">= {{ euro(c.parte) }} − {{ euro(dueImporti(c.parte, scelte.inquilini[chiaveDellInquilino(c)].importo)!.inquilino) }}</span>
+                            <template v-if="divisa(c)">
+                                {{ euro(Math.abs(divisa(c)!.proprietario)) }}
+                                <span class="text-xs text-muted-foreground">= {{ euro(Math.abs(c.parte)) }} − {{ euro(Math.abs(divisa(c)!.inquilino)) }}</span>
                             </template>
                             <template v-else>—</template>
                         </p>
@@ -194,15 +207,15 @@ const minimoAMano = (somma: number, totale: number) => (somma > totale ? `${euro
             <template v-else-if="c.chiave === 'rate_mai_emesse'">
                 <div :class="SCHEDE">
                     <SchedaDellaScelta valore="nel_conguaglio" gruppo="rate-mai-emesse" nome="Nel conguaglio" :attiva="scelte.rate_mai_emesse === 'nel_conguaglio'"
-                        :frase="`I ${euro(c.importo)} vanno nei saldi del ${nuovo}, persona per persona. ${c.rate?.length ? fraseDelleRate(c.rate, vecchio) : 'La rata'} risulta «portata nel ${nuovo}» e non si emette più.`"
+                        :frase="`I ${euro(c.importo)} vanno nei saldi ${annoDetto(nuovo, 'del')}, persona per persona. ${c.rate?.length ? fraseDelleRate(c.rate, vecchio) : 'La rata'} ${risultanoPortate(c.rate?.length || 1, nuovoAnni ?? nuovo)} e non ${(c.rate?.length || 1) === 1 ? 'si emette' : 'si emettono'} più.`"
                         @scegli="scelte.rate_mai_emesse = 'nel_conguaglio'" />
                     <div class="flex min-w-0 items-start gap-2.5 rounded-lg border border-neutral-300 bg-card p-3 text-left text-[13px] leading-snug dark:border-border" data-scelta="emettile_adesso">
                         <span class="w-4 shrink-0" aria-hidden="true" />
                         <span class="min-w-0 flex-1">
                             <span class="block font-semibold text-foreground">Emettile adesso</span>
                             <span class="mt-0.5 block text-xs break-words text-foreground">{{ (c.rate?.length ?? 2) === 1
-                                ? `Emetti la rata nel ${nuovo}, alla data che scegli. Tiene la sua scadenza del ${vecchio}, diventa una rata da pagare, e la ritrovi al passo «Rate non pagate».`
-                                : `Emetti le rate nel ${nuovo}, alla data che scegli. Tengono le loro scadenze del ${vecchio}, diventano rate da pagare, e le ritrovi al passo «Rate non pagate».` }}</span>
+                                ? `Emetti la rata ${annoDetto(nuovo, 'nel')}, alla data che scegli. Tiene la sua scadenza ${annoDetto(vecchio, 'del')}, diventa una rata da pagare, e la ritrovi al passo «Rate non pagate».`
+                                : `Emetti le rate ${annoDetto(nuovo, 'nel')}, alla data che scegli. Tengono le loro scadenze ${annoDetto(vecchio, 'del')}, diventano rate da pagare, e le ritrovi al passo «Rate non pagate».` }}</span>
                             <span class="mt-2 block">
                                 <button v-if="c.rate?.length" type="button" :class="PULSANTE_CHIARO" data-azione="emetti-adesso" @click="emit('emetti', c.rate ?? [])"><Send class="size-3.5 shrink-0" aria-hidden="true" />Emetti le rate…</button>
                                 <Link v-else :href="emissione" prefetch :class="COLLEGAMENTO" data-azione="emetti-adesso">Emettile adesso</Link>
@@ -218,7 +231,7 @@ const minimoAMano = (somma: number, totale: number) => (somma > totale ? `${euro
                     <SchedaDellaScelta v-if="c.possibili.includes('ordinaria')" valore="ordinaria" :gruppo="`gestione-${c.gestione_id}`" :nome="`Sull'ordinaria «${c.ordinaria?.nome}»`" :attiva="scelte.gestioni[c.gestione_id] === 'ordinaria'"
                         frase="Si somma ai saldi dell'ordinaria: ognuno ha un saldo solo, chiesto con le rate dell'ordinaria." @scegli="scelte.gestioni[c.gestione_id] = 'ordinaria'" />
                     <SchedaDellaScelta v-if="c.possibili.includes('sua')" valore="sua" :gruppo="`gestione-${c.gestione_id}`" nome="Su una gestione sua" :attiva="scelte.gestioni[c.gestione_id] === 'sua'"
-                        :frase="`«${c.nome}» continua nel ${nuovo}, con i suoi saldi. Li chiedi con un piano rate suo.`" @scegli="scelte.gestioni[c.gestione_id] = 'sua'" />
+                        :frase="`«${c.nome}» continua ${annoDetto(nuovo, 'nel')}, con i suoi saldi. Li chiedi con un piano rate suo.`" @scegli="scelte.gestioni[c.gestione_id] = 'sua'" />
                 </div>
             </template>
 
@@ -227,9 +240,9 @@ const minimoAMano = (somma: number, totale: number) => (somma > totale ? `${euro
                 <!-- Le date e la cifra dell'accordo le dice già il caso, in testa alla carta: qui solo le due schede. -->
                 <div :class="SCHEDE">
                     <SchedaDellaScelta valore="restano" :gruppo="`accordo-${c.accordo_id}`" nome="Restano sull'accordo" :attiva="scelte.accordi[c.accordo_id] === 'restano'"
-                        :frase="`Le rate restano con le date concordate, e il saldo del ${nuovo} non le conta.`" @scegli="scelte.accordi[c.accordo_id] = 'restano'" />
+                        :frase="`Le rate restano con le date concordate, e il saldo ${annoDetto(nuovo, 'del')} non le conta.`" @scegli="scelte.accordi[c.accordo_id] = 'restano'" />
                     <SchedaDellaScelta valore="nel_saldo" :gruppo="`accordo-${c.accordo_id}`" nome="Nel saldo, e l'accordo si chiude" :attiva="scelte.accordi[c.accordo_id] === 'nel_saldo'"
-                        :frase="`Ciò che manca va nel saldo del ${nuovo}, e l'accordo si chiude con la nota «Rate portate nel ${nuovo} con la chiusura del ${vecchio}».`" @scegli="scelte.accordi[c.accordo_id] = 'nel_saldo'" />
+                        :frase="`Ciò che manca va nel saldo ${annoDetto(nuovo, 'del')}, e l'accordo si chiude con la nota «${c.nota}».`" @scegli="scelte.accordi[c.accordo_id] = 'nel_saldo'" />
                 </div>
             </template>
 
@@ -308,7 +321,7 @@ const minimoAMano = (somma: number, totale: number) => (somma > totale ? `${euro
                             <div v-if="g.campi" class="basis-full overflow-hidden rounded-md border border-border" data-testid="divisione-del-credito">
                                 <div v-for="k in g.chiavi" :key="k" class="flex items-center justify-between gap-2.5 border-b border-border px-2.5 py-1.5 text-xs" :data-riga="k">
                                     <span class="min-w-0 break-words text-foreground">{{ rigaDelCampo(p, k)?.unita }}<template v-if="!p.una_gestione"> · {{ rigaDelCampo(p, k)?.gestione }}</template>
-                                        <span class="text-muted-foreground"> · debito {{ euro(rigaDelCampo(p, k)?.importo ?? 0) }}<template v-if="g.torna"> · nel {{ nuovo }} {{ euro((rigaDelCampo(p, k)?.importo ?? 0) - (cifreDelCompenso(p, scelte)[k] ?? 0)) }}</template></span>
+                                        <span class="text-muted-foreground"> · debito {{ euro(rigaDelCampo(p, k)?.importo ?? 0) }}<template v-if="g.torna"> · {{ annoDetto(nuovo, 'nel') }} {{ euro((rigaDelCampo(p, k)?.importo ?? 0) - (cifreDelCompenso(p, scelte)[k] ?? 0)) }}</template></span>
                                     </span>
                                     <MoneyInput :model-value="cifraDelCampo(p, k)" :money-options="OPZIONI_DEL_CAMPO" placeholder="0,00" data-testid="cifra-del-compenso"
                                         :class="[CAMPO, 'w-28 shrink-0 text-right', !g.torna ? 'border-rose-400 bg-rose-50 dark:border-rose-800 dark:bg-rose-950/40' : '']"
@@ -330,13 +343,20 @@ const minimoAMano = (somma: number, totale: number) => (somma > totale ? `${euro
                 <p v-if="c.non_compaiono" class="text-xs text-muted-foreground" data-testid="non-compaiono">{{ c.non_compaiono }}</p>
             </template>
 
-            <!-- Un saldo scritto a mano (1262) -->
+            <!-- Un saldo scritto a mano (1262): è già il conguaglio (Coda 1227), è un'altra cosa, o si toglie -->
             <template v-else-if="c.chiave === 'saldo'">
+                <div v-if="saldiAMano.length >= 2 && c.saldo_id === saldiAMano[0].saldo_id" class="flex flex-wrap items-center gap-2" data-testid="saldi-per-tutti">
+                    <button type="button" :class="PULSANTE_CHIARO" data-azione="tutti-gia-conguaglio" @click="tuttiGiaConguaglio">È già il conguaglio per tutti</button>
+                    <span class="text-xs text-muted-foreground">Sono {{ saldiAMano.length }} saldi scritti a mano: poi puoi cambiare una carta alla volta.</span>
+                </div>
                 <div :class="SCHEDE">
+                    <SchedaDellaScelta valore="gia" :gruppo="`saldo-${c.saldo_id}`" nome="È già questo conguaglio" :attiva="scelte.saldi[c.saldo_id] === 'gia'"
+                        :frase="c.differenza === 0 ? 'Resta, e del conguaglio non si aggiunge niente: le due cifre sono uguali.' : `Resta, e del conguaglio si aggiunge solo la differenza: ${euro(c.differenza)}.`"
+                        nota="Se l'hai scritto prima di approvare, per esempio per emettere le prime rate." @scegli="scelte.saldi[c.saldo_id] = 'gia'" />
                     <SchedaDellaScelta valore="tieni" :gruppo="`saldo-${c.saldo_id}`" nome="Tieni il saldo scritto" :attiva="scelte.saldi[c.saldo_id] === 'tieni'"
-                        frase="Resta, e il riporto si aggiunge come riga in più: la persona ha due righe." @scegli="scelte.saldi[c.saldo_id] = 'tieni'" />
+                        :frase="c.agli_eredi ? 'Resta, e il conguaglio va anche agli eredi: le due cifre si sommano.' : 'Resta, e il riporto si aggiunge come riga in più: la persona ha due righe.'" nota="Se è un'altra cosa: un acconto, o un debito di prima." @scegli="scelte.saldi[c.saldo_id] = 'tieni'" />
                     <SchedaDellaScelta valore="sostituisci" :gruppo="`saldo-${c.saldo_id}`" nome="Sostituiscilo con il riporto" :attiva="scelte.saldi[c.saldo_id] === 'sostituisci'"
-                        frase="Il saldo scritto si toglie, e resta il riporto." @scegli="scelte.saldi[c.saldo_id] = 'sostituisci'" />
+                        :spenta="!c.si_sostituisce" :frase="c.si_sostituisce ? 'Il saldo scritto si toglie, e resta il riporto.' : `Non si può: ${c.perche}.`" @scegli="scelte.saldi[c.saldo_id] = 'sostituisci'" />
                 </div>
             </template>
         </section>

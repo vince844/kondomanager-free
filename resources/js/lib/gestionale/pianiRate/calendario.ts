@@ -18,9 +18,9 @@
 /**
  * La data effettiva di partenza, in forma `YYYY-MM-DD`.
  *
- * `dataPrimaScadenza` vuota non è un dato mancante: **è la scelta di seguire la gestione**.
- * Un piano senza data propria si sposta se l'inizio della gestione si sposta; chi lo vuole
- * fermo mette una data. Per questo la stringa vuota, `null` e `undefined` sono trattate allo
+ * `dataPrimaScadenza` vuota non è un dato mancante: **è la scelta di seguire la gestione e l'esercizio**. Si parte dal più tardi fra i due inizi: la gestione
+ * ordinaria resta la stessa di anno in anno, e nel 2027 continua a cominciare il 01/01/2026 (Coda 1235, decisione 1697); una che comincia dopo l'esercizio,
+ * come il riscaldamento da ottobre, comanda lei. Chi vuole il piano fermo mette una data. Per questo la stringa vuota, `null` e `undefined` sono trattate allo
  * stesso modo — l'interfaccia produce tutte e tre a seconda di come si svuota il campo, e
  * distinguerle qui vorrebbe dire far dipendere una regola di dominio da un dettaglio del
  * date picker.
@@ -32,6 +32,7 @@
 export function partenzaCalendario(
     dataPrimaScadenza: string | null | undefined,
     dataInizioGestione: string | null | undefined,
+    dataInizioEsercizio?: string | null,
 ): string | null {
     const scelta = soloData(dataPrimaScadenza);
 
@@ -39,7 +40,10 @@ export function partenzaCalendario(
         return scelta;
     }
 
-    return soloData(dataInizioGestione);
+    const gestione = soloData(dataInizioGestione);
+    const esercizio = soloData(dataInizioEsercizio);
+
+    return gestione !== null && esercizio !== null && esercizio > gestione ? esercizio : gestione;
 }
 
 /**

@@ -59,7 +59,7 @@ it('Coda 341 (l\'erede con la riga riaperta a mano) — senza la catena della ri
     // Senza la catena la fermata è di Bruno, che ha la sua parte della coppia con la successione: tutta a suo carico, con il Wallet. La quota che aveva comprato da Anna (25 × 31 giorni,
     // 18148 × 25 × 31/18400 = 764,39) non si legge: è il limite di una riga cambiata a mano.
     expect(fer55Proposte($pannello))->toBe([['persone' => ['Bruno'], 'cifra' => 3058, 'riceve' => ['Carlo' => 3058], 'uscente' => null, 'dopo_la_fermata' => null, 'wallet' => true, 'strada' => 'legata']]);
-    expect(fer55Frase($pannello, 'Con questo passaggio'))->toContain('€ 30,58 restano a carico di Bruno. Se vanno a Carlo, registra dal Wallet i saldi legati a questo passaggio, sulla stessa gestione: '
+    expect(fer55Frase($pannello, 'Con questo passaggio'))->toContain('€ 30,58 restano a carico di Bruno. Se vanno a Carlo, registra in «Saldi iniziali» i saldi legati a questo passaggio, sulla stessa gestione: '
         . '€ 30,58 a credito di Bruno e € 30,58 a debito di Carlo.');
     fer55SenzaNomiMancanti($pannello);
 });

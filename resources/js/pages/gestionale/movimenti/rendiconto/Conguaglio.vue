@@ -67,6 +67,8 @@ const props = defineProps<{
     /** Lo stato del conguaglio (Coda 1050): `caso` è proposta, votato, portato o rinviato; le parole sono già in `frasi.proposta`. */
     stato_conguaglio?: { caso: 'proposta' | 'votato' | 'portato' | 'rinviato'; anno: string; anno_nuovo: string | null; data: string | null; persone: number | null; etichetta: string };
     frasi: { proposta: string; segno: string; competenza: string; giorni: string; centesimi: string; colonne: string; non_emesse?: string }; fogli: Fogli; filtri: Filtri;
+    /** Coda 1115: filtrata su una persona sola, con il conguaglio riportato, la frase del server; `torna` è falso quando il conto di oggi è diverso. */
+    testa_del_riporto?: { frase: string; torna: boolean } | null;
 }>();
 
 const { generatePath, generateRoute } = usePermission();
@@ -255,6 +257,9 @@ const pageGuides = computed(() => [
                             <span v-if="fuoriDalVerso" class="block" data-test="fuori-dal-verso">{{ fuoriDalVerso }}.</span>
                         </p>
                         <div class="mb-4 mt-1 space-y-1">
+                            <!-- Coda 1115 (decisione 1530): la scheda su una persona sola, con il conguaglio riportato: la cifra riportata e, se è diverso, il conto di oggi. -->
+                            <p v-if="props.testa_del_riporto" data-test="testa-del-riporto" class="rounded-md border px-3 py-2 text-[13px]"
+                               :class="props.testa_del_riporto.torna ? 'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-800 dark:bg-slate-800/40 dark:text-slate-300' : 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200'">{{ props.testa_del_riporto.frase }}</p>
                             <InvioDeiFogli ref="invio" :condominio-id="props.condominio.id" :esercizio-id="props.esercizio.id" :filtri="props.filtri.query" :quante="quante" />
                         </div>
 
@@ -309,7 +314,7 @@ const pageGuides = computed(() => [
                             data-test="giorno-dell-urgenza">{{ g.nome }}: {{ g.giorno_dell_urgenza }}</p>
                         <InquilinoSenzaRate :riga="senzaRate?.riga ?? null" :unita="senzaRate?.unita ?? null" :url="urlSenzaRate" @chiudi="senzaRate = null" />
                         <NuovoAddebitoDialog :open="addebito !== null" :condominio-id="props.condominio.id" :origine="addebito"
-                            @update:open="(v: boolean) => { if (!v) addebito = null; }" @fatto="router.reload({ only: ['conguaglio'] })" />
+                            @update:open="(v: boolean) => { if (!v) addebito = null; }" @fatto="router.reload({ only: ['conguaglio', 'testa_del_riporto'] })" />
                     </MovimentiLayout>
                 </section>
             </div>

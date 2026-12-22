@@ -60,7 +60,7 @@ it('due vendite sulle stesse persone ridotte da un inizio, con una voce della .5
     $this->travel(1)->minutes();
 
     $nuovo = FermataDopoScrivi::avvisoRidottaAnnullando($inizio->fresh()->registro['fermata_ridotta'][0]);
-    expect($nuovo)->toEndWith(' I saldi del Wallet legati alla vendita del 12 marzo 2026 e alla vendita del 1 aprile 2026 sommano oggi € 73,81 a credito di Anna e € 73,81 a debito di Elsa, e Ugo non ne ha; la parte che torna è € 296,27 a credito di Ugo e Anna insieme e € 296,27 a debito di Elsa. Annullare il passaggio non li cambia: correggi dal Wallet i saldi che si modificano, e per chi non ne ha uno registra la differenza con un saldo legato a uno di quei passaggi.');
+    expect($nuovo)->toEndWith(' I saldi legati alla vendita del 12 marzo 2026 e alla vendita del 1 aprile 2026 sommano oggi € 73,81 a credito di Anna e € 73,81 a debito di Elsa, e Ugo non ne ha; la parte che torna è € 296,27 a credito di Ugo e Anna insieme e € 296,27 a debito di Elsa. Annullare il passaggio non li cambia: correggi in «Saldi iniziali» i saldi che si modificano, e per chi non ne ha uno registra la differenza con un saldo legato a uno di quei passaggi.');
 
     // La voce come la scriveva la .52: i nomi delle persone a carico, non i loro ids, e la sola cifra di prima.
     $voce = sl53vSenzaLeChiavi($inizio, 'fermata_ridotta', ['parti_prima', 'persone_ids']);
@@ -97,7 +97,7 @@ it('la parte che risale, con una voce della .52 senza le parti per persona: l\'a
     $this->travel(1)->minutes();
 
     $nuovo = FermataDopoScrivi::avvisoRisaleAnnullando($fine->fresh()->registro['fermata_risale'][0]);
-    expect($nuovo)->toEndWith(' Il saldo del Wallet legato alla vendita del 1 ottobre 2026 è oggi di € 61,15 a credito di Ugo, e Elsa non ne ha; la parte che torna è € 30,58 a credito di Ugo e € 30,58 a debito di Elsa. Annullare il passaggio non lo cambia: correggilo dal Wallet, e per chi non ne ha uno registra la differenza con un saldo legato alla vendita del 1 ottobre 2026.');
+    expect($nuovo)->toEndWith(' Il saldo legato alla vendita del 1 ottobre 2026 è oggi di € 61,15 a credito di Ugo, e Elsa non ne ha; la parte che torna è € 30,58 a credito di Ugo e € 30,58 a debito di Elsa. Annullare il passaggio non lo cambia: correggilo in «Saldi iniziali», e per chi non ne ha uno registra la differenza con un saldo legato alla vendita del 1 ottobre 2026.');
 
     $voce = sl53vSenzaLeChiavi($fine, 'fermata_risale', ['parti_prima', 'parti_dopo']);
     expect($voce)->not->toHaveKey('parti_prima');

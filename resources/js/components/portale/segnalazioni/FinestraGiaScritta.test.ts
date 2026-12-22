@@ -36,7 +36,8 @@ URL.revokeObjectURL = vi.fn();
 const Finestra = (await import('./FinestraNuovaSegnalazione.vue')).default;
 
 const VIA_ROMA = nuovaDelPalazzo(6) as NuovaSegnalazione;
-const GIA = giaScrittaDelCaso('con_assemblea');
+// Con «Altro» il posto a parole è obbligatorio (decisione 1601): la correzione già scritta lo porta, e si può mandare subito.
+const GIA = { ...giaScrittaDelCaso('con_assemblea'), dove_altro: 'i miei indirizzi' };
 let w: VueWrapper | null = null;
 const aspetta = async () => {
     await flushPromises();
@@ -72,7 +73,7 @@ describe('la finestra già scritta', () => {
         (q('[data-azione="manda"]') as HTMLButtonElement).click();
         await aspetta();
         expect(richieste.manda.mock.calls[0].slice(0, 2)).toEqual([VIA_ROMA.manda_url, {
-            titolo: GIA.titolo, descrizione: GIA.descrizione.trim(), dove: 'altro', urgente: false, pubblica: false, allegati: [],
+            titolo: GIA.titolo, descrizione: GIA.descrizione.trim(), dove: 'altro', dove_altro: 'i miei indirizzi', urgente: false, pubblica: false, allegati: [],
         }]);
     });
 

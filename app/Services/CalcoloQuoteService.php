@@ -20,6 +20,7 @@ use App\Services\Riparto\RisolutoreCompetenza;
 use App\Services\Riparto\RisolutoreTitolari;
 use App\Services\Riparto\RuoloDellaVoce;
 use App\Services\Riparto\UnitaMista;
+use App\Services\Riparto\UsufruttoDelPassaggio;
 use App\Support\InsiemePeriodi;
 use App\Support\PeriodoCompetenza;
 use Illuminate\Support\Collection;
@@ -326,6 +327,9 @@ class CalcoloQuoteService
     /** Nel consuntivo, gli ultimi pesi calcolati e la loro firma: le voci con le stesse tabelle nello stesso periodo li riusano. */
     private ?string $firmaPesi = null;
     private array $pesiRiusabili = [];
+
+    /** Nel consuntivo, le unità con l'usufrutto nato a rate già emesse: la parte «Proprietario» delle voci va all'usufruttuario (Coda 1030). */
+    private ?UsufruttoDelPassaggio $usufruttoDelPassaggio = null;
 
     /** Nel consuntivo, i titolari nel periodo e i pesi per giorni di ogni unità, riusati fra le voci. */
     private array $attiviRiusati = [];
@@ -1881,6 +1885,7 @@ class CalcoloQuoteService
         $this->righeSoloPer = null;
         $this->perTabella = null;
         $this->stagione = null;
+        $this->usufruttoDelPassaggio = null;
         $this->giorniDiCambio = null;
         $this->firmaPeriodoRiusi = null;
         $this->firmaPesi = null;
@@ -1974,6 +1979,7 @@ class CalcoloQuoteService
         $periodoGestione = $this->stagione !== null ? new PeriodoCompetenza($this->stagione['dal'], $this->stagione['al'])
             : PeriodoCompetenza::daGestione($gestione)?->intersezione($periodoEsercizio);
         $this->impostaCompetenzaBase($risolutore->perOrdinaria(null, $periodoGestione, $periodoEsercizio), $natura);
+        $this->usufruttoDelPassaggio = UsufruttoDelPassaggio::nelConsuntivo($gestione, $esercizio, $this->stagione);
     }
 
     /**
@@ -2159,6 +2165,7 @@ class CalcoloQuoteService
             (int) $ctm->tabella_id,
             (string) $ctm->coefficiente,
             $ctm->ripartizioni->map(fn ($r) => [(string) $r->soggetto, (string) $r->percentuale])->values()->all(),
+            $this->usufruttoDelPassaggio?->unita((int) $conto->id, (int) $ctm->tabella_id) ?? [],
         ])->values()->all());
     }
 
@@ -3444,6 +3451,9 @@ class CalcoloQuoteService
                 $ripartizioni = $ctm->ripartizioni->isNotEmpty()
                     ? $ctm->ripartizioni
                     : collect([(object) ['soggetto' => 'proprietario', 'percentuale' => 100.0]]);
+                if ($this->usufruttoDelPassaggio?->vale((int) $immobile->id, (int) $conto->id, (int) $tabella->id)) {
+                    $ripartizioni = UsufruttoDelPassaggio::allUsufruttuario($ripartizioni);
+                }
 
                 /*
                  * ## ⚠️ Anello 3 — la parte che le ripartizioni per ruolo non dichiarano

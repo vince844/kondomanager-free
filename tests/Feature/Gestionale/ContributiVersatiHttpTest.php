@@ -398,7 +398,7 @@ test('il comando in sola lettura trova il già versato «ancora in cassa» salva
 
     expect(\Illuminate\Support\Facades\Artisan::call('kondomanager:verifica-gia-versato-in-cassa'))->toBe(0);
     $uscita = \Illuminate\Support\Facades\Artisan::output();
-    expect($uscita)->toContain('Lavori ristrutturazione')->toContain('Banca Test')->toContain('500,00')->toContain('azzera le righe e salva');
+    expect($uscita)->toContain('Lavori ristrutturazione')->toContain('Banca Test')->toContain('500,00 in meno')->toContain('«Salva» scrive la differenza');
     expect([ContributoVersato::count(), DB::table('scritture_contabili')->count(), DB::table('righe_scritture')->count()])->toBe($prima);
 
     // La stessa voce dichiarata di nuovo, con l'accredito: non compare più.

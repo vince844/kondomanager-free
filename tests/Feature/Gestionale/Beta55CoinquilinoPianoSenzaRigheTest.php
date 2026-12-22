@@ -60,7 +60,7 @@ it('Coda 245 (piano senza riparto) — si ferma quando un inquilino ha anche un 
 
     expect(rdpCoppia($a))->toBe([])
         ->and($a['rate']['scelta_del_conguaglio'])->toBeFalse()
-        ->and(fclFrasi($a))->toContain('Piano «Preventivo 2026»: il piano non ha il dettaglio del riparto, e su Interno 1 un inquilino ha anche un altro ruolo: la parte dell\'inquilino non si separa dalle sue altre quote — se serve un conguaglio, si scrive dal Wallet con saldi legati a questo passaggio, sulla stessa gestione. Nessun conguaglio proposto su quelle quote.');
+        ->and(fclFrasi($a))->toContain('Piano «Preventivo 2026»: il piano non ha il dettaglio del riparto, e su Interno 1 un inquilino ha anche un altro ruolo: la parte dell\'inquilino non si separa dalle sue altre quote — se serve un conguaglio, si scrive in «Saldi iniziali» con saldi legati a questo passaggio, sulla stessa gestione. Nessun conguaglio proposto su quelle quote.');
 });
 
 it('Coda 245 (piano senza riparto) — si ferma con le quote senza la composizione della rata (la 1.7.x)', function () {

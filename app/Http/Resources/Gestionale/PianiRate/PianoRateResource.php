@@ -70,6 +70,8 @@ class PianoRateResource extends JsonResource
             'descrizione'                   => $this->descrizione,
             'numero_rate'                   => $this->numero_rate,
             'regole_rate'                   => $this->regole_rate,
+            // Le due regole dei saldi degli anni prima (PR 86, Coda 782), in parole per la scheda; null per i piani con il solo metodo di una volta.
+            'regole_pregresso'              => \App\Models\Gestionale\PianoRate::regolePregressoInParole($this->regole_rate),
             'stato'                         => $statoValue,
             'giorno_scadenza'               => $this->giorno_scadenza,
             'metodo_distribuzione'          => $this->metodo_distribuzione,

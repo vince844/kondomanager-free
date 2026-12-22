@@ -141,6 +141,10 @@ defineEmits(['update:open']);
                             <ul class="space-y-2">
                                 <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span>«Stampa», in alto, fa il foglio dei controlli. Nel fascicolo i controlli sono l'ultima parte, e il frontespizio ha il loro esito.</span></li>
                                 <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span>«Stampa» nel riquadro «Chiusura e apertura» fa il foglio del solo prospetto, con le cifre di quel momento: le voci, i condòmini uno per uno e i fornitori.</span></li>
+                                <!-- Coda 1116: le righe dei condòmini da stampare. -->
+                                <li class="flex gap-2" data-testid="guida-stampa-del-prospetto"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span>Con i condòmini, «Stampa» è un menu: «Solo chi non torna», «Tutti i condòmini», «Solo chi deve», «Solo chi è a credito». La spunta è su ciò che vedi nel riquadro; una scelta che stamperebbe zero righe non c'è.</span></li>
+                                <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span><strong>Un esempio</strong>: 40 condòmini, 2 non tornano. «Solo chi non torna» stampa le 2 righe; «Chi deve», «Chi è a credito» e «Netto», in fondo, restano di tutti i 40, e una riga sopra la tabella lo dice.</span></li>
+                                <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span>Il riepilogo della chiusura, conservato al clic dell'approvazione, ha sempre tutti i condòmini.</span></li>
                             </ul>
                         </div>
                     </section>

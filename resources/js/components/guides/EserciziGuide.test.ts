@@ -38,11 +38,13 @@ describe('«Guida: gli esercizi»', () => {
         expect(t).toContain('Terminato riceve ancora ciò che è datato nel suo periodo, fino alla chiusura dell\'esercizio.');
         expect(t).toContain('Approvato Bloccato in sola lettura: una correzione va nell\'in corso, al suo primo giorno.');
         expect(t).toContain('Lo stato non si cambia a mano: lo cambiano i passaggi dell\'anno.');
-        // La 1226: le quattro righe di «Come cambia lo stato», con l'approvato che in questa versione non arriva.
+        // La 1226 e la Coda 1200: come cambia lo stato, con l'approvato di «Approva il …» e il bloccato di «Blocca».
         expect(t).toContain('Come cambia lo stato');
         expect(t).not.toContain('Attenzione');
-        expect(t).toContain('In questa versione la chiusura non c\'è ancora: «Registra l\'approvazione» del rendiconto non cambia lo stato.');
-        expect(t).toContain('Bloccato lo diventano gli esercizi chiusi con le versioni di prima e finiti da più di 180 giorni.');
+        expect(t).toMatch(/Terminato\s*→\s*Approvato\s*con «Approva il …», dopo la delibera dell'assemblea\. «Registra l'approvazione» del rendiconto da sola non cambia lo stato\./);
+        expect(t).toMatch(/Approvato\s*→\s*Bloccato\s*con «Blocca», quando sono passati i trenta giorni per impugnare\./);
+        expect(t).toContain('Bloccati sono anche gli esercizi chiusi con le versioni di prima e finiti da più di 180 giorni.');
+        expect(t).not.toContain('In questa versione');
     });
 
     test('«Fine anno»: i cinque passi e l\'anno vero del pulsante, anche a cavallo', () => {

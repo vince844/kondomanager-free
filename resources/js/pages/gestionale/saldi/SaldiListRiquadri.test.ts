@@ -100,14 +100,16 @@ describe('i saldi fuori da un piano: debiti e crediti separati (Coda 1045)', () 
     test('debiti e crediti: i debiti da incassare, i crediti li scala la prima rata, con il pulsante', async () => {
         await monta({ saldi_incassabili: [libero], saldi_incassabili_per_segno: [{ gestione_id: 52, numero_debiti: 8, totale_debiti: 194000, numero_crediti: 2, totale_crediti: 31000 }] });
         const t = normalizza(uno('saldi-incassabili')!.textContent);
-        expect(t).toContain('8 saldi non sono ancora in un piano rate: € 1.940,00 da incassare. Altri 2 sono a credito, € 310,00: li scala la prima rata. Un saldo si incassa solo dentro una rata.');
+        expect(t).toContain('8 saldi non sono ancora in un piano rate: € 1.940,00 da incassare. Altri 2 sono a credito, € 310,00: li scala il piano della gestione che applica i saldi, quando lo crei o al prossimo «Ricalcola», nelle rate che sceglie per i crediti. Un saldo si incassa solo dentro una rata.');
         expect(t).toContain('Rendi incassabili questi saldi');
     });
 
     test('solo crediti: niente «da incassare», niente pulsante, mai un meno', async () => {
         await monta({ saldi_incassabili: [{ ...libero, numero: 2, totale: -31000 }], saldi_incassabili_per_segno: [{ gestione_id: 52, numero_debiti: 0, totale_debiti: 0, numero_crediti: 2, totale_crediti: 31000 }] });
         const t = normalizza(uno('saldi-incassabili')!.textContent);
-        expect(t).toContain('2 saldi a credito non sono ancora in un piano rate: € 310,00. Li scala la prima rata.');
+        expect(t).toContain('2 saldi a credito non sono ancora in un piano rate: € 310,00. Li scala il piano della gestione che applica i saldi, quando lo crei o al prossimo «Ricalcola», nelle rate che sceglie per i crediti.');
+        // Coda 1177: il credito lo mette dove dice la scelta del piano che lo prende, non sempre nella prima rata.
+        expect(t).not.toContain('prima rata');
         expect(t).not.toContain('da incassare');
         expect(t).not.toContain('Rendi incassabili');
         expect(t).not.toContain('-');
@@ -176,6 +178,14 @@ describe('la guida dei saldi', () => {
     test('Coda 1104: dice che con più gestioni c\'è un riquadro solo e il cassetto', async () => {
         expect(await guida()).toContain('Con più gestioni: da due in su la pagina mostra un riquadro solo, che somma. Il suo pulsante apre il cassetto: una riga per gestione, con il suo «Rendi incassabili questi saldi» se ha un debito; i saldi col lucchetto a parte, in fondo.');
         expect(await guida()).toContain('Come si riaprono: il nome dell\'unità nel riquadro la apre, o nel cassetto con più gestioni; poi il lucchetto della riga.');
+    });
+
+    test('Coda 1177: dice dove va un credito fra i saldi liberi, con le due scelte, e non promette la prima rata', async () => {
+        const t = await guida();
+        expect(t).toContain('quelli a debito, da incassare, e quelli a credito. Il pulsante «Rendi incassabili questi saldi» c\'è solo se c\'è almeno un debito.');
+        expect(normalizza(document.body.querySelector('[data-testid="guida-saldi-crediti"]')!.textContent)).toBe('I crediti: li scala il piano della gestione che applica i saldi, '
+            + 'quando lo crei o al prossimo «Ricalcola», nelle rate che sceglie per i crediti (il menu «Crediti pregressi» nel nuovo piano rate, il «Metodo di distribuzione» in quello di «Rendi incassabili questi saldi»).');
+        expect(t).not.toContain('che scala la prima rata');
     });
 
     test('dice che il totale conta anche gli altri esercizi della gestione', async () => {

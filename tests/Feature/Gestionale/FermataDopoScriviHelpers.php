@@ -306,10 +306,10 @@ function fds50DiceLaFermata(array $anteprima, string $cifra, string $persona, ?s
 {
     $conLaCifra = fds50Con($anteprima, $cifra);
     expect($conLaCifra)->not->toBeEmpty("Il pannello non dice la cifra della fermata ({$cifra}).");
-    expect(collect($conLaCifra)->contains(fn (string $t) => str_contains($t, $persona) && str_contains($t, 'Wallet')))
+    expect(collect($conLaCifra)->contains(fn (string $t) => str_contains($t, $persona) && str_contains($t, 'Saldi iniziali')))
         ->toBeTrue("Nessuna frase con {$cifra} nomina {$persona} e la strada a mano dal Wallet: " . implode(' | ', $conLaCifra));
     if ($riceve !== null) {
-        $verso = fn (string $t) => str_contains($t, 'Wallet')
+        $verso = fn (string $t) => str_contains($t, 'Saldi iniziali')
             && preg_match('/credito[^.|]{0,20}' . preg_quote($persona, '/') . '/u', $t) === 1
             && preg_match('/debito[^.|]{0,20}' . preg_quote($riceve, '/') . '/u', $t) === 1;
         expect(collect($conLaCifra)->contains($verso))

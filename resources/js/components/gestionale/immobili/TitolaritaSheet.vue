@@ -20,7 +20,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
  * «2 passaggi insieme», le parti con le quote, una riga per persona con il suo conguaglio e il suo «Annulla il conguaglio»; il passaggio si annulla tutto insieme,
  * con una finestra e un motivo solo («Annulla i passaggi»). Il server manda `insieme.passaggi` (§1.9 di `tappa7_progetto.md`); un passaggio da solo resta com'era.
  */
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { Link, useForm } from '@inertiajs/vue3';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
@@ -28,11 +28,13 @@ import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import BadgeRuolo from '@/components/gestionale/immobili/BadgeRuolo.vue';
 import FraseConImporti from '@/components/gestionale/immobili/FraseConImporti.vue';
-import { History, FileSignature, ShieldCheck, Scale, LoaderCircle, Landmark } from 'lucide-vue-next';
+import { History, FileSignature, ShieldCheck, Scale, LoaderCircle, Landmark, X } from 'lucide-vue-next';
 import { usePermission } from '@/composables/permissions';
 import type { StoricoTitolaritaDati, RigaStorico, PassaggioRegistrato, PassaggioDellInsieme } from '@/types/gestionale/passaggi';
 import { sommaQuoteCentesimi } from '@/types/gestionale/passaggi';
 import { percentuale } from '@/lib/gestionale/passaggi/percentuale';
+import { etichettaRuolo } from '@/lib/gestionale/ruoli-immobile';
+import type { Flash } from '@/types/flash';
 
 const props = defineProps<{
   open: boolean;
@@ -41,8 +43,26 @@ const props = defineProps<{
   /** Per la rotta della copia autentica (S6): senza, la sezione dei passaggi è in sola lettura. */
   condominioId?: number;
   immobileId?: number;
+  /** In sola lettura: la scheda «Anagrafiche» dell'unità, dove i passaggi si annullano. */
+  urlAnagrafiche?: string;
 }>();
 defineEmits(['update:open']);
+
+/**
+ * Coda 1247: l'esito di ciò che si fa dal cassetto si legge nel cassetto. Il messaggio della pagina gli sta dietro, e un successo si chiude da solo dopo sei
+ * secondi: annullato un passaggio non si vedeva niente. Resta finché non lo si chiude, o finché non si riapre il cassetto.
+ */
+const esito = ref<Flash | null>(null);
+function mostraEsito(pagina: unknown) {
+  esito.value = (pagina as { props?: { flash?: { message?: Flash | null } } } | undefined)?.props?.flash?.message ?? null;
+}
+watch(() => props.open, () => { esito.value = null; });
+const COLORI_ESITO: Record<Flash['type'], string> = {
+  success: 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200',
+  warning: 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200',
+  error: 'border-red-200 bg-red-50 text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-200',
+  info: 'border-slate-200 bg-slate-50 text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200',
+};
 
 const { generateRoute } = usePermission();
 
@@ -117,7 +137,7 @@ function annullaConguaglio(p: { id: number }) {
   if (!props.condominioId || !props.immobileId) return;
   formAnnulla.delete(
     route(generateRoute('gestionale.immobili.passaggi.annulla-conguaglio'), { condominio: props.condominioId, immobile: props.immobileId, subentro: p.id }),
-    { preserveScroll: true, onSuccess: () => { annullaAperto.value = null; formAnnulla.reset(); } },
+    { preserveScroll: true, onSuccess: (pagina) => { annullaAperto.value = null; formAnnulla.reset(); mostraEsito(pagina); } },
   );
 }
 
@@ -146,7 +166,7 @@ function annullaPassaggio(p: PassaggioRegistrato, dopoIlSuccesso?: () => void) {
     route(generateRoute('gestionale.immobili.passaggi.annulla'), { condominio: props.condominioId, immobile: props.immobileId, subentro: p.id }),
     {
       preserveScroll: true,
-      onSuccess: () => { annullaPassaggioAperto.value = null; formAnnullaPassaggio.reset(); dopoIlSuccesso?.(); },
+      onSuccess: (pagina) => { annullaPassaggioAperto.value = null; formAnnullaPassaggio.reset(); dopoIlSuccesso?.(); mostraEsito(pagina); },
       // Rifiutato perché lo stato è cambiato dopo l'apertura della pagina: lo storico ricaricato dice ora «non
       // consentito», e il modulo col suo errore sparisce. Il perché si apre da solo, invece di un modulo che svanisce.
       // Nell'insieme la finestra resta aperta, con il messaggio del server («La parte di Marta Acciaioli: …»).
@@ -163,7 +183,7 @@ function registraCopia(p: PassaggioRegistrato) {
   if (!props.condominioId || !props.immobileId) return;
   formCopia.patch(
     route(generateRoute('gestionale.immobili.passaggi.copia-autentica'), { condominio: props.condominioId, immobile: props.immobileId, subentro: p.id }),
-    { preserveScroll: true, onSuccess: () => { copiaAperta.value = null; formCopia.reset(); } },
+    { preserveScroll: true, onSuccess: (pagina) => { copiaAperta.value = null; formCopia.reset(); mostraEsito(pagina); } },
   );
 }
 
@@ -187,14 +207,23 @@ const sottotitolo = computed(() => {
     : annullatiConta.insieme === 0 ? (annullati === 1 ? ' Uno annullato, qui sotto.' : ` ${annullati} annullati, qui sotto.`)
       : annullatiConta.insieme === annullati ? ` ${annullati} annullati insieme, qui sotto.`
         : ` ${annullati} annullati, ${annullatiConta.insieme} insieme, qui sotto.`;
-  if (registrati === 0 && annullati > 0) return chiusi === 0 ? `Nessun passaggio in vigore.${eAnnullati}` : `${chiusi === 1 ? 'Un periodo chiuso' : `${chiusi} periodi chiusi`}, nessun passaggio in vigore.${eAnnullati}`;
+  if (registrati === 0 && annullati > 0) return chiusi === 0 ? `Nessun passaggio in vigore.${eAnnullati}` : `${chiusi === 1 ? 'C\'è un periodo chiuso' : `Ci sono ${chiusi} periodi chiusi`} e nessun passaggio in vigore.${eAnnullati}`;
   if (registrati === 0 && chiusi === 0) return 'Nessun passaggio registrato: i titolari di oggi sono i primi che il programma conosce.';
-  if (registrati === 0) return chiusi === 1 ? 'Un periodo chiuso, nessun passaggio registrato con «Registra passaggio».' : `${chiusi} periodi chiusi, nessun passaggio registrato con «Registra passaggio».`;
+  if (registrati === 0) return `${chiusi === 1 ? 'C\'è un periodo chiuso' : `Ci sono ${chiusi} periodi chiusi`} e nessun passaggio registrato con «Registra passaggio».`;
   const registratiInParole = inVigore.insieme === 0 ? (registrati === 1 ? 'Un passaggio registrato.' : `${registrati} passaggi registrati.`)
     : inVigore.insieme === registrati ? `${registrati} passaggi registrati insieme.`
       : `${registrati} passaggi registrati, ${inVigore.insieme} insieme.`;
   return registratiInParole + eAnnullati;
 });
+
+/** «2026-12-14» → «14/12/2026», per il dettaglio tecnico: le frasi arrivano già scritte dal server. */
+const inItaliano = (giorno?: string | null) => (giorno ? giorno.slice(0, 10).split('-').reverse().join('/') : '—');
+/** Coda 1248: la copia autentica con una data prima dell'atto (non del giorno in cui vale nei conti): di solito è un errore, e si dice mentre la si scrive. */
+const giornoDellAtto = (p: PassaggioRegistrato) => (p.data_atto ?? p.decorrenza ?? '').slice(0, 10);
+const copiaPrimaDellAtto = (p: PassaggioRegistrato) => formCopia.copia_autentica_il !== '' && formCopia.copia_autentica_il < giornoDellAtto(p);
+
+/** La frase del vademecum dice già il giorno della copia autentica: allora la riga sotto non lo ripete. */
+const copiaGiaDetta = (p: PassaggioRegistrato) => !p.annullato && p.obbligati.some((f) => f.startsWith('Copia autentica del titolo ricevuta'));
 
 /** «1 giorno», «258 giorni»: i giorni in cui, con la quota a 0 %, nessuno paga per l'unità. */
 function giorniScoperti(r: RigaStorico): string {
@@ -225,12 +254,21 @@ function tratto(r: RigaStorico): string {
           </SheetDescription>
         </SheetHeader>
 
+        <div v-if="esito" role="status" data-testid="esito-storico" class="sticky top-3 z-10 mb-6 flex items-start gap-3 rounded-lg border px-3 py-2.5 text-[13px] leading-snug shadow-sm" :class="COLORI_ESITO[esito.type] ?? COLORI_ESITO.info">
+          <p class="min-w-0 flex-1"><FraseConImporti :testo="esito.message" /></p>
+          <button type="button" aria-label="Chiudi il messaggio" class="-mr-1 rounded p-0.5 opacity-70 hover:opacity-100" @click="esito = null"><X class="h-4 w-4" /></button>
+        </div>
+
         <!-- Un contenitore solo: su un'unità rimasta senza titolari (un inizio locazione annullato) il passaggio annullato
              deve vedersi lo stesso, perché lo storico è l'unico posto dove si vede (giro di verifica della beta.37, L-R2). -->
         <div class="space-y-7">
           <p v-if="!storico.gruppi.length" class="text-sm text-slate-500 italic">
             Nessun titolare registrato su questa unità.
           </p>
+          <p v-if="!condominioId && urlAnagrafiche && passaggi.length" data-testid="strada-anagrafiche" class="text-[13px] text-slate-600 dark:text-slate-400">
+            Per annullare un passaggio o registrare la copia autentica apri la scheda <Link :href="urlAnagrafiche" class="font-medium text-indigo-600 hover:underline dark:text-indigo-400">«Anagrafiche»</Link>.
+          </p>
+          <p v-for="b in storico.giorni_senza_titolare ?? []" :key="b.dal" data-testid="giorni-senza-titolare" class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[13px] leading-snug text-amber-900 dark:border-amber-800/50 dark:bg-amber-900/10 dark:text-amber-200">{{ b.frase }}</p>
           <!-- Passaggi registrati (S6): uno per passaggio, col vademecum «chi resta obbligato» ricalcolato dai fatti -->
           <section v-if="passaggi.length">
             <h3 class="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-3">Passaggi registrati</h3>
@@ -242,8 +280,8 @@ function tratto(r: RigaStorico): string {
                 <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                   <p class="text-sm">
                     <span class="font-semibold text-slate-900 dark:text-slate-100">{{ titoloPassaggio(p) }}</span>
-                    <span class="text-slate-500 dark:text-slate-400"> · dal {{ p.decorrenza_a_parole }}</span>
-                    <span v-if="p.insieme" data-testid="badge-insieme" class="ml-1.5 inline-flex items-center rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-xs font-semibold text-indigo-700 dark:border-indigo-800 dark:bg-indigo-900/30 dark:text-indigo-300">{{ p.insieme.passaggi.length }} passaggi insieme</span>
+                    <span class="text-slate-500 dark:text-slate-400"> · {{ p.decorrenza_a_parole }}</span>{{ ' ' }}
+                    <span v-if="p.insieme" data-testid="badge-insieme" class="ml-0.5 inline-flex items-center rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-xs font-semibold text-indigo-700 dark:border-indigo-800 dark:bg-indigo-900/30 dark:text-indigo-300">{{ p.insieme.passaggi.length }} passaggi insieme</span>
                   </p>
                   <span class="text-[11px] text-slate-400">registrato il {{ p.registrato_il }}</span>
                 </div>
@@ -368,10 +406,11 @@ function tratto(r: RigaStorico): string {
                       <LoaderCircle v-if="formCopia.processing" class="w-3 h-3 animate-spin" /> Registra
                     </button>
                     <button type="button" @click="copiaAperta = null" class="text-xs text-slate-500 hover:underline">Annulla</button>
+                    <p v-if="copiaPrimaDellAtto(p)" data-testid="copia-prima-dell-atto" class="w-full text-[11px] text-amber-700 dark:text-amber-400">È un giorno prima dell'atto ({{ inItaliano(giornoDellAtto(p)) }}): controlla la data.</p>
                     <p v-if="formCopia.errors.copia_autentica_il" class="w-full text-[11px] text-red-600 dark:text-red-400">{{ formCopia.errors.copia_autentica_il }}</p>
                   </form>
                 </div>
-                <p v-else-if="p.copia_autentica_a_parole" class="text-[11px] text-slate-500 dark:text-slate-400">Copia autentica del titolo ricevuta il {{ p.copia_autentica_a_parole }}.</p>
+                <p v-else-if="p.copia_autentica_a_parole && !copiaGiaDetta(p)" class="text-[11px] text-slate-500 dark:text-slate-400">Copia autentica del titolo ricevuta {{ p.copia_autentica_a_parole }}.</p>
 
                 <!-- Annullare il passaggio (beta.37): solo quando il server dice che si può; altrimenti il perché. -->
                 <div v-if="!p.annullato && condominioId && immobileId" class="text-[12px] border-t border-slate-200 dark:border-slate-700 pt-3">
@@ -445,7 +484,7 @@ function tratto(r: RigaStorico): string {
                   <p v-if="r.subentro" class="flex items-start gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-snug">
                     <FileSignature class="w-3 h-3 mt-0.5 shrink-0" />
                     <span>
-                      {{ titoloPassaggio(r.subentro) }}<template v-if="r.subentro.estremi_titolo">, {{ r.subentro.estremi_titolo }}</template><template v-if="r.subentro.copia_autentica_il"> · copia autentica ricevuta il {{ r.subentro.copia_autentica_il }}</template>
+                      {{ titoloPassaggio(r.subentro) }}<template v-if="r.subentro.estremi_titolo">, {{ r.subentro.estremi_titolo }}</template><template v-if="r.subentro.copia_autentica_il"> · copia autentica ricevuta {{ r.subentro.copia_autentica_il }}</template>
                       <template v-if="r.subentro.documento_url"> · <a :href="r.subentro.documento_url" class="text-indigo-600 dark:text-indigo-400 hover:underline">titolo (PDF)</a></template>
                       <!-- Decisione 72 (1.11.0-beta.48): il conguaglio non scritto della successione, anche senza nota. -->
                       <template v-if="r.subentro.conguaglio_non_scritto"> · conguaglio non scritto<template v-if="r.subentro.nota_conguaglio">: «{{ r.subentro.nota_conguaglio }}»</template></template>
@@ -487,10 +526,10 @@ function tratto(r: RigaStorico): string {
                     <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
                       <tr v-for="r in storico.righe" :key="r.id" class="text-slate-700 dark:text-slate-300">
                         <td class="px-2 py-1.5 tabular-nums">{{ r.id }}</td>
-                        <td class="px-2 py-1.5">{{ r.tipologia }}</td>
-                        <td class="px-2 py-1.5 text-right tabular-nums">{{ r.quota }}</td>
-                        <td class="px-2 py-1.5 tabular-nums">{{ r.data_inizio ?? '—' }}</td>
-                        <td class="px-2 py-1.5 tabular-nums">{{ r.data_fine ?? '—' }}</td>
+                        <td class="px-2 py-1.5 first-letter:uppercase">{{ etichettaRuolo(r.tipologia) }}</td>
+                        <td class="px-2 py-1.5 text-right tabular-nums">{{ percentuale(r.quota) }}</td>
+                        <td class="px-2 py-1.5 tabular-nums">{{ inItaliano(r.data_inizio) }}</td>
+                        <td class="px-2 py-1.5 tabular-nums">{{ inItaliano(r.data_fine) }}</td>
                         <td class="px-2 py-1.5">{{ r.attivo ? 'sì' : 'no' }}</td>
                       </tr>
                     </tbody>
@@ -512,7 +551,7 @@ function tratto(r: RigaStorico): string {
     <DialogContent class="top-[8vh] flex max-h-[84vh] translate-y-0 flex-col gap-0 overflow-hidden p-0 sm:max-w-[520px]">
       <DialogHeader class="border-b border-slate-100 px-5 pt-4 pb-3 pr-12 text-left dark:border-slate-800">
         <DialogTitle>Annulla i {{ insiemeDaAnnullare?.insieme?.passaggi.length ?? 0 }} passaggi registrati insieme</DialogTitle>
-        <DialogDescription v-if="insiemeDaAnnullare">{{ titoloPassaggio(insiemeDaAnnullare) }} · {{ unita }} · dal {{ insiemeDaAnnullare.decorrenza_a_parole }}.</DialogDescription>
+        <DialogDescription v-if="insiemeDaAnnullare">{{ titoloPassaggio(insiemeDaAnnullare) }} · {{ unita }} · {{ insiemeDaAnnullare.decorrenza_a_parole }}.</DialogDescription>
       </DialogHeader>
       <form v-if="insiemeDaAnnullare" data-testid="form-annulla-insieme" class="flex min-h-0 flex-1 flex-col" @submit.prevent="annullaInsieme">
         <div class="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-3 text-[13px] text-slate-700 dark:text-slate-300">

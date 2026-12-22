@@ -19,6 +19,31 @@ class StoreFatturaRequest extends FormRequest
     // 1.12.0-beta.13 (§1.4 del progetto della tappa 2): la delibera della competenza e della spesa imprevista, risolte nel condominio.
     use LeDelibereDellaFattura;
 
+    /** La causale di una riga: fino a 1000 caratteri, come `<Descrizione>` della fattura elettronica (Coda 1093); lo stesso numero di `causaleRiga.ts`. */
+    public const CAUSALE_RIGA_MASSIMA = 1000;
+
+    /**
+     * La regola della causale di una riga, nella registrazione e nella modifica (Coda 1111, 1.13.0-beta.6): oltre i 1000 caratteri il rifiuto dice anche
+     * quanti ne ha la riga, con la frase che il campo mostra già sotto (`fraseCausaleTroppoLunga` di `causaleRiga.ts`). Il caso: una riga venuta da un
+     * XML con 1.254 caratteri si rifiuta con «La causale della riga può avere al massimo 1.000 caratteri: questa ne ha 1.254.», e si vede quanti toglierne.
+     *
+     * @return list<mixed>
+     */
+    public static function regolaCausaleRiga(): array
+    {
+        return ['required', 'string', function (string $attributo, mixed $valore, \Closure $fail) {
+            if (is_string($valore) && mb_strlen($valore) > self::CAUSALE_RIGA_MASSIMA) {
+                $fail(self::fraseCausaleTroppoLunga(mb_strlen($valore)));
+            }
+        }];
+    }
+
+    public static function fraseCausaleTroppoLunga(int $caratteri): string
+    {
+        return 'La causale della riga può avere al massimo ' . number_format(self::CAUSALE_RIGA_MASSIMA, 0, ',', '.') . ' caratteri: questa ne ha '
+            . number_format($caratteri, 0, ',', '.') . '.';
+    }
+
     public function authorize(): bool
     {
         return true;
@@ -195,8 +220,8 @@ class StoreFatturaRequest extends FormRequest
         } else {
             // Se è CORRENTE: Controlliamo le righe e il preventivo
             $rules['righe']                      = 'required|array|min:1';
-            // Fino a 1000 caratteri, come la riga della fattura elettronica (Coda 1093).
-            $rules['righe.*.descrizione']        = 'required|string|max:1000';
+            // Fino a 1000 caratteri, come la riga della fattura elettronica (Coda 1093); oltre, il rifiuto dice quanti ne ha (Coda 1111).
+            $rules['righe.*.descrizione']        = self::regolaCausaleRiga();
             $rules['righe.*.importo_imponibile'] = 'required|numeric';
             $rules['righe.*.aliquota_iva']       = 'required|numeric|min:0|max:100';
             // Scopati per condominio: FatturaPassivaService risolve il capitolo con
@@ -263,10 +288,11 @@ class StoreFatturaRequest extends FormRequest
             'competenza_dal.required_with' => 'La competenza vuole entrambe le date: manca l\'inizio.',
             'competenza_al.required_with' => 'La competenza vuole entrambe le date: manca la fine.',
             'competenza_al.after_or_equal' => 'La fine della competenza non può precedere l\'inizio.',
-            'righe.*.descrizione.required_with' => 'La causale della riga è obbligatoria.',
-            'righe.*.descrizione.max' => 'La causale della riga può avere al massimo 1.000 caratteri.',
+            // Le regole delle righe sono `required` (la causale, `regolaCausaleRiga`) e `required|numeric` (l'importo): con la chiave `required_with`
+            // la frase non si leggeva, e il campo vuoto diceva «Il campo righe.0.descrizione è richiesto» (scettico della tappa 2 della 1.13.0-beta.6).
+            'righe.*.descrizione.required' => 'La causale della riga è obbligatoria.',
             'righe.*.conto_id.required_with' => 'Il capitolo di spesa è obbligatorio.',
-            'righe.*.importo_imponibile.required_with' => 'L\'importo è obbligatorio.',
+            'righe.*.importo_imponibile.required' => 'L\'importo è obbligatorio.',
             'righe.*.importo_imponibile.min'          => "Su una nota di credito l'importo di riga non può essere negativo: "
                 .'il segno lo mette già il tipo di documento. Scrivi la cifra da accreditare.',
         ]);

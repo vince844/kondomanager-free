@@ -70,6 +70,10 @@ Route::prefix('user')->as('user.')->middleware(['auth', 'verified'])->group(func
     Route::get('ricevute/{incasso}', [PosizioneDelPortaleController::class, 'ricevuta'])
         ->where('incasso', '[0-9]+')
         ->name('ricevute.show');
+    // L'avviso di compensazione emesso dallo studio (1.13.0-beta.6, Coda 1147), con gli stessi controlli della ricevuta.
+    Route::get('avvisi-compensazione/{incasso}', [PosizioneDelPortaleController::class, 'avvisoDiCompensazione'])
+        ->where('incasso', '[0-9]+')
+        ->name('avvisi-compensazione.show');
     Route::get('estratto-conto/{condominio}.pdf', [PosizioneDelPortaleController::class, 'estrattoConto'])
         ->where('condominio', '[0-9]+')
         ->name('estratto-conto');
@@ -189,6 +193,12 @@ Route::prefix('user')->as('user.')->middleware(['auth', 'verified'])->group(func
     Route::get('assemblee/{assemblea}/delega/modulo', [AssembleeDelPortaleController::class, 'moduloDellaDelega'])->whereNumber('assemblea')
         ->middleware('throttle:20,1')->name('assemblee.delega.modulo');
     Route::get('assemblee/{assemblea}/verbale', [AssembleeDelPortaleController::class, 'verbale'])->whereNumber('assemblea')->name('assemblee.verbale');
+
+    // «Ho fatto il bonifico» della cifra unica (1.13.0-beta.6, Coda 1054): un bonifico per le rate scelte, un compito per lo studio. Il server rifà le
+    // cifre sotto lock; la rotta di prima, `eventi.report_payment`, resta per una rata sola, senza il credito.
+    Route::post('posizione/bonifico', [\App\Http\Controllers\Portale\BonificoDelPortaleController::class, 'store'])
+        ->middleware('throttle:20,1')
+        ->name('posizione.bonifico');
 
     // «La mia posizione» (tappa 13): l'ultima rotta del gruppo. La sua presenza accende la voce del menu del portale.
     Route::get('posizione', [PosizioneDelPortaleController::class, 'posizione'])

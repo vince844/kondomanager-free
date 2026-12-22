@@ -32,6 +32,7 @@ const rotta = (name: string, params: Record<string, unknown> = {}) => `/${name}?
 (globalThis as unknown as { route: unknown }).route = rotta;
 
 const EstrattoContoAnagrafica = (await import('./EstrattoContoAnagrafica.vue')).default;
+const ScrittaDelRiporto = (await import('@/components/gestionale/ScrittaDelRiporto.vue')).default;
 
 const Intestazione = { name: 'PageHeaderGuide', props: ['esercizio'], template: '<div><slot name="esercizio" /><slot name="actions" /></div>' };
 const ESERCIZI = [
@@ -223,5 +224,30 @@ describe('i movimenti in un esercizio dopo quello di oggi', () => {
         expect(testo(monta({ avviso_dopo: frase }), '[data-testid="avviso-dopo"]')).toBe(frase);
         expect(monta({ avviso_dopo: null }).find('[data-testid="avviso-dopo"]').exists()).toBe(false);
         expect(monta().find('[data-testid="avviso-dopo"]').exists()).toBe(false);
+    });
+});
+
+describe('da dove viene il riporto (Coda 1115)', () => {
+    const CONGUAGLIO_2025 = '/admin/gestionale/28/esercizi/5/rendiconto/conguaglio?solo=p7';
+    const RIPORTO = { ...RIGA(3, '01/01/2026', ''), descrizione: 'Rata 4, riportata nel 2026: −€ 200,00', tipo_movimento: 'riporto_chiusura', scrittura_id: null, riporto_href: CONGUAGLIO_2025 };
+    const scritte = (w: ReturnType<typeof monta>) => w.findAllComponents(ScrittaDelRiporto).map((c) => [c.props('testo'), c.props('href') ?? null]);
+
+    test('sotto il «Saldo iniziale», una scritta per saldo riportato, ognuna verso il conguaglio da cui viene', () => {
+        const w = monta({ saldo_iniziale_riporti: [{ descrizione: 'Dal 2025: conguaglio € 100,00, rate non pagate € 200,00', href: CONGUAGLIO_2025 }] });
+        const sotto = w.findAll('[data-testid="riporto-del-saldo-iniziale"]');
+
+        expect(sotto).toHaveLength(1);
+        expect(sotto[0].findComponent(ScrittaDelRiporto).props()).toMatchObject({ testo: 'Dal 2025: conguaglio € 100,00, rate non pagate € 200,00', href: CONGUAGLIO_2025 });
+    });
+
+    test('senza saldi riportati la card non ha scritte in più', () => {
+        expect(monta().find('[data-testid="riporto-del-saldo-iniziale"]').exists()).toBe(false);
+    });
+
+    test('la causale «Rata 4, riportata nel 2026» porta al conguaglio del 2025; le altre righe restano testo', () => {
+        const w = monta({ blocchi: [{ ...BLOCCO_2026, righe: [RIGA(1, '05/01/2026', 'SCR-2026-00001'), RIPORTO] }] });
+
+        expect(scritte(w)).toEqual([['Emissione', null], ['Rata 4, riportata nel 2026: −€ 200,00', CONGUAGLIO_2025]]);
+        expect(w.findAll('[data-testid="causale-del-riporto"]')).toHaveLength(1);
     });
 });

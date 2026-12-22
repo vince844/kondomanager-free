@@ -299,6 +299,22 @@ it('con Accept: json un payload non valido risponde 422 con gli errori, non un r
     expect($risposta->json('errors'))->toHaveKey('ragione_sociale');
 });
 
+it('Coda 1154 — i giorni di scadenza con i decimali, o sotto zero, si rifiutano con il nome del campo com\'è a video', function (mixed $giorni, string $frase) {
+    $this->postJson(route('admin.fornitori.store'), payloadFornitore(['giorni_scadenza' => $giorni]))
+        ->assertStatus(422)
+        ->assertJsonPath('errors.giorni_scadenza.0', $frase);
+
+    $fornitore = creaFornitore();
+    $this->putJson(route('admin.fornitori.update', $fornitore), payloadFornitore(['giorni_scadenza' => $giorni]))
+        ->assertStatus(422)
+        ->assertJsonPath('errors.giorni_scadenza.0', $frase);
+    expect($fornitore->fresh()->giorni_scadenza)->toBe(30);
+})->with([
+    'dodici e mezzo' => [12.5, 'La scadenza va in giorni interi, per esempio 30.'],
+    'sotto zero' => [-1, 'La scadenza non può essere sotto zero: 0 vuol dire alla data della fattura.'],
+    'vuoto' => [null, 'Scrivi la scadenza in giorni dalla data della fattura: 0 se si paga alla data.'],
+]);
+
 it('con Accept: json il percorso a pagina intera continua a rispondere con un redirect', function () {
     // Controprova incrociata: la negoziazione non deve aver rotto il flusso esistente
     // per chi arriva da Inertia (nessun header Accept: application/json esplicito).

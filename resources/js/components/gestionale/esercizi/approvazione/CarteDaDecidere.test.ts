@@ -33,8 +33,9 @@ const RATE_MAI_EMESSE: Carta = {
 };
 const GESTIONE: Carta = { chiave: 'gestione', da_scegliere: true, gestione_id: 9, nome: 'Tetto 2025', importo: 324000, persone: 3, ordinaria: { id: 1, nome: 'Contabilità generale' }, possibili: ['ordinaria', 'sua'], scelta: null,
     frase: 'x', titolo: 'La gestione «Tetto 2025» non c\'è nel 2026', caso: 'Il suo conguaglio è € 3.240,00 per 3 persone. Dove va nel 2026?' };
-const ACCORDO: Carta = { chiave: 'accordo', da_scegliere: true, accordo_id: 5, nome: 'Mario Bianchi', data_accordo: '2025-03-01', fino_al: '2026-03-01', importo: 60000, scelta: null, frase: 'x', titolo: 'Mario Bianchi ha un accordo di rientro' };
-const SALDO: Carta = { chiave: 'saldo', da_scegliere: true, saldo_id: 6, nome: 'Anna Bianchi', unita: 'Int. 2', importo: 5000, descrizione: null, scelta: null, frase: 'x', titolo: 'Un saldo scritto a mano per Anna Bianchi' };
+const ACCORDO: Carta = { chiave: 'accordo', da_scegliere: true, accordo_id: 5, nome: 'Mario Bianchi', data_accordo: '2025-03-01', fino_al: '2026-03-01', importo: 60000, scelta: null, nota: 'Rate portate nel 2026 con la chiusura del 2025', frase: 'x', titolo: 'Mario Bianchi ha un accordo di rientro' };
+const SALDO: Carta = { chiave: 'saldo', da_scegliere: true, saldo_id: 6, nome: 'Anna Bianchi', unita: 'Int. 2', importo: 5000, descrizione: null, scelta: null, frase: 'x', titolo: 'Un saldo scritto a mano per Anna Bianchi',
+    conguaglio: 5000, differenza: 0, si_sostituisce: true, perche: null };
 
 let w: VueWrapper | null = null;
 afterEach(() => { w?.unmount(); w = null; document.body.innerHTML = ''; });
@@ -106,9 +107,29 @@ describe('l\'inquilino senza rate', () => {
     test('con una cifra più della sua parte la seconda non si calcola', async () => {
         monta([INQUILINO]);
         await scheda('due_importi').get('input').setValue(true);
+        expect(w!.find('[data-testid="errore-importo"]').exists()).toBe(false);
         await w!.get('[data-testid="importo-dell-inquilino"]').setValue('120,00');
 
         expect(w!.get('[data-testid="importo-del-proprietario"]').text()).toBe('—');
+        expect(w!.get('[data-testid="errore-importo"]').text()).toBe('Da € 0,00 a € 90,00, la sua parte.');
+        expect(w!.get('[data-testid="badge-della-carta"]').text()).toBe('Da scegliere');
+    });
+
+    test('su un credito i due campi dicono in quale saldo va, e la seconda cifra si calcola senza il meno (Coda 1220)', async () => {
+        monta([{ ...INQUILINO, parte: -7352 }]);
+        await scheda('due_importi').get('input').setValue(true);
+        const due = w!.get('[data-testid="due-importi"]');
+        await due.get('[data-testid="importo-dell-inquilino"]').setValue('20,00');
+
+        expect(due.text()).toContain('Nel saldo di Giuseppe Verdi');
+        expect(due.text()).toContain('Nel saldo di Paola Galli, ma spetta a Giuseppe Verdi');
+        expect(due.text()).not.toContain('rimborsare');
+        expect(due.get('[data-testid="importo-del-proprietario"]').text()).toBe('€ 53,52 = € 73,52 − € 20,00');
+        expect(w!.get('[data-testid="badge-della-carta"]').text()).toBe('Scelto');
+
+        await due.get('[data-testid="importo-dell-inquilino"]').setValue('73,53');
+        expect(w!.get('[data-testid="errore-importo"]').text()).toBe('Da € 0,00 a € 73,52, il suo credito.');
+        expect(w!.get('[data-testid="badge-della-carta"]').text()).toBe('Da scegliere');
     });
 
     test('il campo riceve le opzioni con la virgola dei decimali: scrive «50,00», non «0.00»', async () => {
@@ -170,7 +191,37 @@ describe('le altre carte', () => {
         expect(w!.get('[data-carta="accordo"]').text()).not.toContain('L\'accordo va dal');
         expect(w!.get('[data-carta="accordo"] [data-scelta="nel_saldo"]').text()).toContain('l\'accordo si chiude con la nota «Rate portate nel 2026 con la chiusura del 2025»');
         expect(w!.get('[data-carta="saldo"] [data-scelta="tieni"]').text()).toContain('il riporto si aggiunge come riga in più: la persona ha due righe.');
+        // Il conguaglio passato agli eredi con la successione non va a chi ha il saldo: le due righe non sono della stessa persona.
+        monta([{ ...SALDO, agli_eredi: true } as Carta]);
+        expect(w!.get('[data-carta="saldo"] [data-scelta="tieni"]').text()).toContain('il conguaglio va anche agli eredi: le due cifre si sommano.');
         expect(w!.get('[data-carta="saldo"] [data-scelta="sostituisci"]').text()).toContain('Il saldo scritto si toglie, e resta il riporto.');
+    });
+
+    test('il saldo scritto a mano che è già il conguaglio (Coda 1227): la differenza, e «Sostituiscilo» spento con il perché', async () => {
+        const { scelte } = monta([SALDO]);
+        expect(w!.findAll('[data-carta="saldo"] [data-scelta]').map((x) => x.attributes('data-scelta'))).toEqual(['gia', 'tieni', 'sostituisci']);
+        expect(scheda('gia').text()).toContain('Resta, e del conguaglio non si aggiunge niente: le due cifre sono uguali.');
+        expect(scheda('tieni').get('[data-testid="nota-della-scelta"]').text()).toBe('Se è un\'altra cosa: un acconto, o un debito di prima.');
+        await scheda('gia').get('input').setValue(true);
+        expect(scelte.saldi[6]).toBe('gia');
+
+        w!.unmount();
+        monta([{ ...SALDO, importo: 10000, conguaglio: 9803, differenza: -197, si_sostituisce: false, perche: 'è già in un piano rate' } as Carta]);
+        expect(scheda('gia').text()).toContain('Resta, e del conguaglio si aggiunge solo la differenza: − € 1,97.');
+        expect(scheda('sostituisci').text()).toContain('Non si può: è già in un piano rate.');
+        expect(scheda('sostituisci').get('input').attributes('disabled')).toBeDefined();
+        expect(scheda('gia').get('input').attributes('disabled')).toBeUndefined();
+    });
+
+    test('da due saldi a mano «È già il conguaglio per tutti» sceglie per tutti, dalla prima carta', async () => {
+        const { scelte } = monta([SALDO, ACCORDO, { ...SALDO, saldo_id: 7, nome: 'Rossi' } as Carta]);
+        expect(w!.findAll('[data-testid="saldi-per-tutti"]')).toHaveLength(1);
+        await w!.get('[data-azione="tutti-gia-conguaglio"]').trigger('click');
+        expect(scelte.saldi).toEqual({ 6: 'gia', 7: 'gia' });
+
+        w!.unmount();
+        monta([SALDO]);
+        expect(w!.find('[data-testid="saldi-per-tutti"]').exists()).toBe(false);
     });
 
     test('«Come funziona» dice la sezione della carta', async () => {

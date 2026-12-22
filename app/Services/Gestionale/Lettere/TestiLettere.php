@@ -71,6 +71,11 @@ final class TestiLettere
      * Gli interessi, le spese e il tasso si riempiono solo con ciò che è registrato: gli addebiti della persona non ancora versati («€ 0,00» se non ce
      * ne sono), il tasso delle regole del recupero del giorno. Mai una cifra calcolata e non registrata.
      *
+     * `[totale]` è il totale di tutte le righe della lettera, anche con una gestione che si paga a parte (1.13.0-beta.6, decisione 1611 (4)): il testo dice
+     * «le somme indicate qui sotto, per un totale di …», e qui sotto ci sono tutte. Come si divide in due bonifici lo dicono la tabella (un totale per
+     * blocco) e il riquadro «Per i bonifici», una riga per IBAN. Mario Rossi: «per un totale di € 450,00»; sotto, € 200,00 sull'IBAN di Intesa Sanpaolo e
+     * «Lavori facciata 2026: € 250,00» sull'IBAN della BCC. Nessun segnaposto stampa l'IBAN: lo porta sempre il riquadro.
+     *
      * @param array{interessi?: int, spese?: int, tasso?: ?string} $accessori
      */
     public static function riempi(string $modello, string $nome, int $totale, ?string $termine, string $condominio, array $accessori = []): string

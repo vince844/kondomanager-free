@@ -102,6 +102,13 @@ class AnteprimaPassaggio
      */
     private Collection $usufruttuari;
 
+    /**
+     * I titolari di oggi con un diritto reale, usufruttuari compresi: li legge la frase di chi resta quando comincia una locazione (Coda 1248).
+     *
+     * @var Collection<int, TitolaritaImmobile>
+     */
+    private Collection $titolari;
+
     /** DL2: alla fine della locazione, chi paga le voci dell'inquilino quando l'inquilino non c'è (`FrasiObbligati::alPostoDellInquilino`). */
     private Collection $alPosto;
 
@@ -255,6 +262,9 @@ class AnteprimaPassaggio
             ->filter(fn (TitolaritaImmobile $t) => $t->inCorsoIl($oggi))
             ->values();
         $proprietari = $attuali->filter(fn ($t) => in_array($t->tipologia, ['proprietario', 'nuda_proprietario'], true));
+        $this->titolari = $attuali->filter(fn ($t) => in_array($t->tipologia, ['proprietario', 'nuda_proprietario', 'usufruttuario'], true));
+        // Con le pertinenze le frasi del conguaglio dicono di quale unità sono, anche quando l'unica con le rate non è questa (Coda 1248).
+        $this->conguaglioPassaggio->unitaDelPassaggio = (int) $immobile->id;
         // I nudi proprietari **in corso alla decorrenza** (stesso filtro di `RegistraSubentroAction::applicaRighe`,
         // S8-30): all'estinzione tornano tutti proprietari pieni, ciascuno alla sua quota, e il conguaglio si
         // divide fra loro per quota. `$nudoProprietario` resta il primo, per la controparte del calcolo.
@@ -403,7 +413,9 @@ class AnteprimaPassaggio
             ],
             'rate' => [
                 'stato' => $conguaglio['stato'],
-                'emesse' => $rateEmesse->map(fn ($r) => collect($r)->except(['anagrafica_id', 'immobile_id'])->all())->values()->all(),
+                // Coda 1248: con una pertinenza la stessa rata compare una volta per unità, e la riga dice quale; se le rate sono tutte di quest'unità resta nulla.
+                'emesse' => $rateEmesse->map(fn ($r) => ['unita' => $rateEmesse->contains(fn ($x) => (int) $x['immobile_id'] !== (int) $immobile->id) ? $r['unita'] : null]
+                    + collect($r)->except(['anagrafica_id', 'immobile_id'])->all())->values()->all(),
                 'piani_distinti' => $rateEmesse->pluck('piano')->unique()->count(),
                 'totale_emesso' => $rateEmesse->sum('importo'),
                 'totale_emesso_formattato' => MoneyHelper::format((int) $rateEmesse->sum('importo')),
@@ -459,7 +471,8 @@ class AnteprimaPassaggio
             'cancello' => $this->cancello($tipo, $condominio, $immobileIds, $uscente, $tutteLeEmesse->filter(fn ($r) => $conta === null || $conta($r['anagrafica_id'], $r['immobile_id']))->values(), $intestatari, $conguaglio['riassegnazione'] ?? [], $nomeEntrante, $conguaglio['quote'] ?? [], $this->riserva($tipo, $dati) ? $decorrenza : null, array_column(array_filter($ordinaria['voci'], fn ($v) => $v['spostata']), 'conto_id'),
                 $ordinaria['scelta'] === Subentro::ORDINARIA_COME_LA_VOCE ? true : array_column(array_filter($ordinaria['voci'], fn ($v) => ! $v['spostata'] && ! $v['bloccata']), 'conto_id'), $conta, $arretrato, $decorrenza),
         ];
-        $anteprima['cancello']['avvisi'] = [...$anteprima['cancello']['avvisi'], ...$this->avvisiDelPianoCheSiFerma($tipo, $entrante, $condominio, $immobileIds, $decorrenza)];
+        $anteprima['cancello']['avvisi'] = [...self::avvisiSulleDate($tipo, $dati, $decorrenza), ...$anteprima['cancello']['avvisi'],
+            ...$this->avvisiDelPianoCheSiFerma($tipo, $entrante, $condominio, $immobileIds, $decorrenza)];
 
         // Gli addebiti a una persona sola di chi esce sulle unità del passaggio, ancora da versare: restano suoi; nella successione con l'arretrato agli
         // eredi passano agli eredi con l'arretrato, come gli altri debiti del defunto.
@@ -1890,6 +1903,29 @@ class AnteprimaPassaggio
     }
 
     /**
+     * Coda 1248: due date che si possono scrivere e che di solito sono un errore di battitura. Non fermano: un atto si registra anche prima del giorno in cui
+     * vale, e la copia può essere arrivata prima del giorno da cui il passaggio decorre. Si confronta la data dell'atto, non il giorno in cui vale nei conti
+     * (decisione 1113). L'inizio e la fine di una locazione si registrano di solito in anticipo, e il decesso futuro è già rifiutato: niente avviso.
+     *
+     * @param array<string, mixed> $dati
+     * @return list<string>
+     */
+    private static function avvisiSulleDate(string $tipo, array $dati, CarbonImmutable $decorrenza): array
+    {
+        $atto = ($dati['data_atto'] ?? null) instanceof CarbonImmutable ? $dati['data_atto'] : $decorrenza;
+        $avvisi = [];
+        if (in_array($tipo, ['vendita', 'usufrutto'], true) && $atto->toDateString() > \App\Helpers\DateHelper::oggiUtente()) {
+            $avvisi[] = sprintf('La data dell\'atto, %s, deve ancora arrivare: fino al giorno prima restano i titolari di oggi.', $atto->locale('it')->translatedFormat('j F Y'));
+        }
+        $copia = ($dati['copia_autentica'] ?? false) ? ($dati['copia_autentica_il'] ?? null) : null;
+        if ($tipo === 'vendita' && $copia instanceof CarbonImmutable && $copia->toDateString() < $atto->toDateString()) {
+            $avvisi[] = sprintf('La copia autentica risulta ricevuta %s, prima dell\'atto %s: se è un errore, correggi una delle due date.', \App\Helpers\DateHelper::giornoDetto($copia), \App\Helpers\DateHelper::giornoDetto($atto, 'del'));
+        }
+
+        return $avvisi;
+    }
+
+    /**
      * Coda 245 (decisione 115.1): un piano generato dalla 1.10 (senza riparto registrato) sull'anello di una fine con la regola del piano, che oggi il prospetto degli oneri accessori legge, smette di
      * leggersi quando un inquilino dell'unità prende anche un altro ruolo (`RegolaDelPiano::anelli`). La vendita a chi è già inquilino lo fa: lo dice il cancello, con il perché e le cifre della fine, e se
      * la fine non ha scritto il conguaglio anche ciò che le parti si regolano fra loro (lo storico di quella fine lo dice già). Solo la vendita: la successione e l'usufrutto hanno lo stesso effetto e
@@ -2653,7 +2689,12 @@ class AnteprimaPassaggio
                     'immobile_id' => (int) $a->immobile_id, 'esercizio_id' => $esercizio], $aperto, 0, $aperto, (int) $a->rata_id);
             }
         }
-        $saldi = \App\Models\Saldo::with('gestione')->where('anagrafica_id', $defunto)->whereIn('immobile_id', $immobileIds)->where('is_applicato', false)->get();
+        // Anche i saldi presi da un piano che si ricalcola ancora (approvato, senza rate emesse né incassi): le sue quote non sono qui sopra, e il ricalcolo, che il
+        // programma chiede prima di emettere, prende il saldo insieme alle righe degli eredi. Senza, il conguaglio di € 112,55 del 2026 restava al defunto, e
+        // l'anteprima diceva € 0,00 di arretrato.
+        $saldi = \App\Models\Saldo::with('gestione')->where('anagrafica_id', $defunto)->whereIn('immobile_id', $immobileIds)->get();
+        $fermi = \App\Models\Gestionale\PianoRate::immutabiliFra($saldi->where('is_applicato', true)->pluck('piano_rate_id')->filter()->unique()->all());
+        $saldi = $saldi->reject(fn (\App\Models\Saldo $s) => $s->is_applicato && ($s->piano_rate_id === null || in_array((int) $s->piano_rate_id, $fermi, true)))->values();
         // Le righe che una successione prima ha scritto al defunto per gli addebiti del suo dante causa restano la parte degli addebiti.
         $degliAddebiti = Subentro::righeDegliAddebiti($saldi->pluck('subentro_id')->filter()->all());
         // Decisione 67 (3): i saldi letti, anche le righe di un passaggio precedente, sono le fonti dell'arretrato. Il registro le tiene,
@@ -3221,30 +3262,31 @@ class AnteprimaPassaggio
 
     private function fraseRiferimento(string $tipo, array $dati, ?string $uscente, ?string $entrante, CarbonImmutable $fino, CarbonImmutable $dal, Collection $proprietari, ?TitolaritaImmobile $nudo): string
     {
-        $finoA = $this->data($fino);
-        $dalA = $this->data($dal);
+        $finoAl = DateHelper::giornoDetto($fino, 'al');
+        $dalA = DateHelper::giornoDetto($dal, 'dal');
+        $dalAMaiuscolo = ucfirst($dalA);
 
         return match ($tipo) {
             'vendita' => $this->riserva($tipo, $dati)
-                ? sprintf('%s risulterà proprietario pieno fino al %s compreso; dal %s usufruttuario. %s nudo proprietario dal %s.', $uscente, $finoA, $dalA, $entrante ?? 'Chi entra', $dalA)
-                : sprintf('%s risulterà titolare fino al %s compreso. %s dal %s.', $uscente, $finoA, $entrante ?? 'Chi entra', $dalA),
-            'inizio_locazione' => sprintf('%s %s risulterà inquilino dal %s.', $this->fraseProprietariRestano($proprietari), $entrante ?? 'Chi entra', $dalA),
+                ? sprintf('%s risulterà proprietario pieno fino %s compreso; %s usufruttuario. %s nudo proprietario %s.', $uscente, $finoAl, $dalA, $entrante ?? 'Chi entra', $dalA)
+                : sprintf('%s risulterà titolare fino %s compreso. %s %s.', $uscente, $finoAl, $entrante ?? 'Chi entra', $dalA),
+            'inizio_locazione' => sprintf('%s %s risulterà inquilino %s.', $this->fraseProprietariRestano($proprietari), $entrante ?? 'Chi entra', $dalA),
             'fine_locazione' => match (true) {
-                $entrante !== null => sprintf('%s risulterà inquilino fino al %s compreso. %s dal %s.', $uscente, $finoA, $entrante, $dalA),
+                $entrante !== null => sprintf('%s risulterà inquilino fino %s compreso. %s %s.', $uscente, $finoAl, $entrante, $dalA),
                 // Punto 5 della lista della .50 (rilievo 4): con un altro inquilino quel giorno l'unità non resta sfitta.
-                $this->altriInquilini !== [] => sprintf('%s risulterà inquilino fino al %s compreso. Dal %s %s.', $uscente, $finoA, $dalA, $this->restanoInquilini(false)),
-                default => sprintf('%s risulterà inquilino fino al %s compreso. L\'unità resta sfitta dal %s.', $uscente, $finoA, $dalA),
+                $this->altriInquilini !== [] => sprintf('%s risulterà inquilino fino %s compreso. %s %s.', $uscente, $finoAl, $dalAMaiuscolo, $this->restanoInquilini(false)),
+                default => sprintf('%s risulterà inquilino fino %s compreso. L\'unità resta sfitta %s.', $uscente, $finoAl, $dalA),
             },
             'usufrutto' => ($dati['sottotipo'] ?? 'costituzione') === 'estinzione' && ! empty($dati['accrescimento'])
-                ? sprintf('%s risulterà usufruttuario fino al %s compreso. Dal %s il suo usufrutto si accresce %s, e la nuda proprietà resta nuda.', $uscente, $finoA, $dalA, FrasiObbligati::a($this->elencoUsufruttuari()))
+                ? sprintf('%s risulterà usufruttuario fino %s compreso. %s il suo usufrutto si accresce %s, e la nuda proprietà resta nuda.', $uscente, $finoAl, $dalAMaiuscolo, FrasiObbligati::a($this->elencoUsufruttuari()))
                 : (($dati['sottotipo'] ?? 'costituzione') === 'estinzione'
-                ? sprintf('%s risulterà usufruttuario fino al %s compreso. Dal %s %s %s.', $uscente, $finoA, $dalA, $this->elencoNudi($nudo), $this->tornaPieno())
-                : sprintf('%s risulterà proprietario pieno fino al %s compreso; dal %s nudo proprietario. %s usufruttuario dal %s.', $uscente, $finoA, $dalA, $entrante ?? 'Chi entra', $dalA)),
+                ? sprintf('%s risulterà usufruttuario fino %s compreso. %s %s %s.', $uscente, $finoAl, $dalAMaiuscolo, $this->elencoNudi($nudo), $this->tornaPieno())
+                : sprintf('%s risulterà proprietario pieno fino %s compreso; %s nudo proprietario. %s usufruttuario %s.', $uscente, $finoAl, $dalA, $entrante ?? 'Chi entra', $dalA)),
             // Decisione 65 (1): il defunto fino al giorno prima del decesso, gli eredi dal giorno del decesso. Nella successione tardiva (decisione 1143) gli
             // eredi entrano dal primo giorno del primo esercizio non approvato dopo il decesso (1407), e il giorno prima non è quello del decesso: lo dice la frase dell'atto.
             'successione' => ($dati['data_atto'] ?? null) !== null
-                ? sprintf('%s risulterà titolare fino al %s compreso. %s dal %s.', $uscente, $finoA, $this->elencoEredi(), $dalA)
-                : sprintf('%s risulterà titolare fino al %s compreso, il giorno prima del decesso. %s dal %s.', $uscente, $finoA, $this->elencoEredi(), $dalA),
+                ? sprintf('%s risulterà titolare fino %s compreso. %s %s.', $uscente, $finoAl, $this->elencoEredi(), $dalA)
+                : sprintf('%s risulterà titolare fino %s compreso, il giorno prima del decesso. %s %s.', $uscente, $finoAl, $this->elencoEredi(), $dalA),
             default => '',
         };
     }
@@ -3284,9 +3326,19 @@ class AnteprimaPassaggio
         return implode(', ', $parti);
     }
 
+    /** Chi resta sull'unità quando comincia una locazione: i proprietari, o, con una nuda proprietà o un usufrutto, ogni titolare con il suo diritto. */
     private function fraseProprietariRestano(Collection $proprietari): string
     {
         $nomi = $proprietari->map(fn ($t) => $t->anagrafica?->nome)->filter()->values();
+        // Coda 1248: chi ha la nuda proprietà non è il proprietario, e l'usufruttuario resta anche lui: la frase dice il diritto di ciascuno.
+        $diritti = ['proprietario' => 'piena proprietà', 'nuda_proprietario' => 'nuda proprietà', 'usufruttuario' => 'usufrutto'];
+        if ($this->titolari->contains(fn ($t) => $t->tipologia !== 'proprietario')) {
+            $conIlDiritto = $this->titolari->filter(fn ($t) => $t->anagrafica !== null)
+                ->sortBy(fn ($t) => array_search($t->tipologia, array_keys($diritti), true))
+                ->map(fn ($t) => sprintf('%s (%s)', $t->anagrafica->nome, $diritti[$t->tipologia]))->values()->all();
+
+            return sprintf(count($conIlDiritto) === 1 ? 'Resta %s.' : 'I titolari restano %s.', $this->elenco($conIlDiritto));
+        }
 
         return match ($nomi->count()) {
             0 => 'Nessun proprietario risulta oggi su questa unità.',
@@ -3297,28 +3349,30 @@ class AnteprimaPassaggio
 
     private function blocco1(string $tipo, array $dati, Immobile $immobile, ?string $uscente, ?string $entrante, string $ruolo, string $quota, CarbonImmutable $fino, CarbonImmutable $dal, Collection $proprietari, ?TitolaritaImmobile $nudo): array
     {
-        $finoA = $this->data($fino);
-        $dalA = $this->data($dal);
+        // Il giorno con la preposizione («fino all'8 luglio 2026 compreso», «dall'11 agosto 2026»), come nella frase accanto alla data (`fraseRiferimento`).
+        $finoAl = DateHelper::giornoDetto($fino, 'al');
+        $dalA = DateHelper::giornoDetto($dal, 'dal');
+        $dalAMaiuscolo = ucfirst($dalA);
         $frasi = [];
 
         switch ($tipo) {
             case 'vendita':
                 if ($this->riserva($tipo, $dati)) {
                     // Riserva d'usufrutto (decisione 28): lo specchio della costituzione.
-                    $frasi[] = sprintf('%s risulterà proprietario pieno fino al %s e usufruttuario dal %s, sulla stessa quota.', $uscente, $finoA, $dalA);
-                    $frasi[] = sprintf('%s risulterà nudo proprietario dal %s, al %s %%.', $entrante ?? 'Chi entra', $dalA, $quota);
+                    $frasi[] = sprintf('%s risulterà proprietario pieno fino %s compreso e usufruttuario %s, sulla stessa quota.', $uscente, $finoAl, $dalA);
+                    $frasi[] = sprintf('%s risulterà nudo proprietario %s, al %s %%.', $entrante ?? 'Chi entra', $dalA, $quota);
                     break;
                 }
-                $frasi[] = sprintf('%s risulterà titolare fino al %s. %s dal %s, come %s al %s %%.', $uscente, $finoA, $entrante ?? 'Chi entra', $dalA, $ruolo, $quota);
+                $frasi[] = sprintf('%s risulterà titolare fino %s compreso. %s %s, come %s al %s %%.', $uscente, $finoAl, $entrante ?? 'Chi entra', $dalA, $ruolo, $quota);
                 break;
             case 'inizio_locazione':
-                $frasi[] = sprintf('%s risulterà inquilino dal %s, al %s %%.', $entrante ?? 'Chi entra', $dalA, $quota);
+                $frasi[] = sprintf('%s risulterà inquilino %s, al %s %%.', $entrante ?? 'Chi entra', $dalA, $quota);
                 // Giro stretto della .50 (G20): sulle pertinenze spuntate la registrazione scrive chi entra al 100 % (`applicaAllaPertinenza`),
                 // qualunque sia la quota sull'unità: il pannello dice la quota di ciascuna unità.
                 $sullePertinenze = $immobile->pertinenze()->whereIn('id', array_map('intval', (array) ($dati['pertinenze'] ?? [])))->pluck('nome')
                     ->map(fn ($n) => '«' . $n . '»')->values()->all();
                 if ($sullePertinenze !== []) {
-                    $frasi[] = sprintf('%s %s %s risulterà inquilino dal %s, al %s %%.', count($sullePertinenze) === 1 ? 'Sulla pertinenza' : 'Sulle pertinenze',
+                    $frasi[] = sprintf('%s %s %s risulterà inquilino %s, al %s %%.', count($sullePertinenze) === 1 ? 'Sulla pertinenza' : 'Sulle pertinenze',
                         $this->elenco($sullePertinenze), $entrante ?? 'chi entra', $dalA, $this->quota(100));
                 }
                 $frasi[] = $this->fraseProprietariRestano($proprietari) . ' La locazione si aggiunge, non sostituisce.';
@@ -3327,28 +3381,28 @@ class AnteprimaPassaggio
                 }
                 break;
             case 'fine_locazione':
-                $frasi[] = sprintf('%s risulterà inquilino fino al %s.', $uscente, $finoA);
+                $frasi[] = sprintf('%s risulterà inquilino fino %s compreso.', $uscente, $finoAl);
                 $frasi[] = match (true) {
-                    $entrante !== null => sprintf('%s inquilino dal %s, al %s %%.', $entrante, $dalA, $quota),
+                    $entrante !== null => sprintf('%s inquilino %s, al %s %%.', $entrante, $dalA, $quota),
                     // Punto 5 della lista della .50 (rilievo 4): chi resta inquilino quel giorno, con la quota.
-                    $this->altriInquilini !== [] => sprintf('Dal %s %s.', $dalA, $this->restanoInquilini(true)),
-                    default => sprintf('L\'unità resta sfitta dal %s: nessun inquilino risulterà registrato.', $dalA),
+                    $this->altriInquilini !== [] => sprintf('%s %s.', $dalAMaiuscolo, $this->restanoInquilini(true)),
+                    default => sprintf('L\'unità resta sfitta %s: nessun inquilino risulterà registrato.', $dalA),
                 };
                 break;
             case 'usufrutto':
                 if (($dati['sottotipo'] ?? 'costituzione') === 'estinzione' && ! empty($dati['accrescimento'])) {
                     // 1.11.0-beta.44: l'usufrutto di chi muore va agli usufruttuari che restano, in proporzione alla loro quota.
-                    $frasi[] = sprintf('%s risulterà usufruttuario fino al %s.', $uscente, $finoA);
+                    $frasi[] = sprintf('%s risulterà usufruttuario fino %s compreso.', $uscente, $finoAl);
                     // Rilievo L12 della Fase 1-bis: le parti come le scrive la registrazione, in centesimi di punto con i resti maggiori.
                     $parti = MoneyHelper::ripartisciPerQuote((int) round((float) $dati['quota'] * 100), $this->usufruttuari->mapWithKeys(fn (TitolaritaImmobile $t) => [(int) $t->id => (float) $t->quota])->all());
                     foreach ($this->usufruttuari as $t) {
-                        $frasi[] = sprintf('%s risulterà usufruttuario dal %s al %s %%, con la sua parte dell\'usufrutto di %s.', $t->anagrafica?->nome ?? '?', $dalA,
+                        $frasi[] = sprintf('%s risulterà usufruttuario %s al %s %%, con la sua parte dell\'usufrutto di %s.', $t->anagrafica?->nome ?? '?', $dalA,
                             $this->quota(round((float) $t->quota + ((int) ($parti[(int) $t->id] ?? 0)) / 100, 2)), $uscente);
                     }
                     $frasi[] = 'La nuda proprietà resta nuda: nessun nudo proprietario torna pieno.';
                 } elseif (($dati['sottotipo'] ?? 'costituzione') === 'estinzione') {
-                    $frasi[] = sprintf('%s risulterà usufruttuario fino al %s.', $uscente, $finoA);
-                    $frasi[] = sprintf('%s %s dal %s.', $this->elencoNudi($nudo, 'Il nudo proprietario'), $this->tornaPieno('risulterà'), $dalA);
+                    $frasi[] = sprintf('%s risulterà usufruttuario fino %s compreso.', $uscente, $finoAl);
+                    $frasi[] = sprintf('%s %s %s.', $this->elencoNudi($nudo, 'Il nudo proprietario'), $this->tornaPieno('risulterà'), $dalA);
                     // Rilievo T12 della Fase 1-bis della .43: con un altro usufrutto in corso è la regola di legge quando l'atto non dice
                     // altro; l'accrescimento all'altro usufruttuario arriva con la successione.
                     if ($this->altroUsufrutto) {
@@ -3367,18 +3421,18 @@ class AnteprimaPassaggio
                         }
                     }
                 } else {
-                    $frasi[] = sprintf('%s risulterà proprietario pieno fino al %s e nudo proprietario dal %s.', $uscente, $finoA, $dalA);
-                    $frasi[] = sprintf('%s risulterà usufruttuario dal %s, al %s %%.', $entrante ?? 'Chi entra', $dalA, $quota);
+                    $frasi[] = sprintf('%s risulterà proprietario pieno fino %s compreso e nudo proprietario %s.', $uscente, $finoAl, $dalA);
+                    $frasi[] = sprintf('%s risulterà usufruttuario %s, al %s %%.', $entrante ?? 'Chi entra', $dalA, $quota);
                 }
                 break;
             case 'successione':
                 // Decisione 65: gli eredi nello stesso ruolo del defunto, ogni erede per la sua quota; chi era già titolare con quel
                 // ruolo somma la quota ereditata alla sua (decisione A).
-                $frasi[] = sprintf('%s risulterà titolare fino al %s, il giorno prima del decesso.', $uscente, $finoA);
+                $frasi[] = sprintf('%s risulterà titolare fino %s compreso, il giorno prima del decesso.', $uscente, $finoAl);
                 $frasi[] = count($this->eredi) === 1
-                    ? sprintf('%s dal %s, come %s al %s %%.', $this->elencoEredi(), $dalA, $ruolo, $quota)
+                    ? sprintf('%s %s, come %s al %s %%.', $this->elencoEredi(), $dalA, $ruolo, $quota)
                     // Rilievo AMM-3 del giro sulle correzioni: chi riceve l'unità per legato non è un erede.
-                    : sprintf(! empty($dati['legato']) ? 'Dal %s, come %s, %s: ognuno per la sua quota, in comunione.' : 'Dal %s, come %s, %s: ogni erede per la sua quota, in comunione.', $dalA, $ruolo, $this->elencoEredi());
+                    : sprintf(! empty($dati['legato']) ? '%s, come %s, %s: ognuno per la sua quota, in comunione.' : '%s, come %s, %s: ogni erede per la sua quota, in comunione.', $dalAMaiuscolo, $ruolo, $this->elencoEredi());
                 foreach ($this->eredi as $e) {
                     if ($immobile->titolarita()->where('anagrafica_id', (int) $e['anagrafica']->id)->where('tipologia', $dati['tipologia'])->get()->contains(fn (TitolaritaImmobile $t) => $t->inCorsoIl($fino) && $t->data_fine === null)) {
                         $frasi[] = sprintf(! empty($dati['legato']) ? '%s è già %s di questa unità: la quota ricevuta si somma alla sua.' : '%s è già %s di questa unità: la quota ereditata si somma alla sua.', $e['anagrafica']->nome, $ruolo);
@@ -3585,13 +3639,14 @@ class AnteprimaPassaggio
         return $esito;
     }
 
-    /** @return Collection<int, array{rata: int, scadenza: string, importo: int, importo_formattato: string, intestatario: string, piano: string}> */
+    /** @return Collection<int, array{unita: ?string, rata: int, scadenza: string, importo: int, importo_formattato: string, intestatario: string, piano: string}> */
     private function rateEmesse(array $immobileIds): Collection
     {
         return DB::table('rate_quote')
             ->join('rate', 'rate.id', '=', 'rate_quote.rata_id')
             ->join('piani_rate', 'piani_rate.id', '=', 'rate.piano_rate_id')
             ->join('anagrafiche', 'anagrafiche.id', '=', 'rate_quote.anagrafica_id')
+            ->leftJoin('immobili', 'immobili.id', '=', 'rate_quote.immobile_id')
             ->whereIn('rate_quote.immobile_id', $immobileIds)
             // Decisione 34 (1.11.0-beta.42): emessa è la rata a giornale, non quella che lo stato dice «emessa».
             ->whereExists(\App\Models\Gestionale\Rata::aGiornale())
@@ -3602,11 +3657,12 @@ class AnteprimaPassaggio
             ->orderBy('rate.numero_rata')
             ->get([
                 'rate.numero_rata', 'rate.data_scadenza', 'rate_quote.importo', 'rate_quote.importo_pagato',
-                'rate_quote.anagrafica_id', 'rate_quote.immobile_id', 'anagrafiche.nome as intestatario', 'piani_rate.nome as piano', 'rate_quote.tipo',
+                'rate_quote.anagrafica_id', 'rate_quote.immobile_id', 'anagrafiche.nome as intestatario', 'piani_rate.nome as piano', 'rate_quote.tipo', 'immobili.nome as unita',
             ])
             ->map(fn ($r) => [
                 'anagrafica_id' => (int) $r->anagrafica_id,
                 'immobile_id' => (int) $r->immobile_id,
+                'unita' => $r->unita,
                 'rata' => (int) $r->numero_rata,
                 'scadenza' => substr((string) $r->data_scadenza, 0, 10),
                 'importo' => (int) $r->importo,
@@ -4427,7 +4483,7 @@ class AnteprimaPassaggio
             // quote nascono dopo, e l'arretrato di questo passaggio non le comprende: si passano agli eredi a mano; il cancello della generazione lo dice.
             if ($tipo === 'successione' && $agliEredi && $decorrenza !== null) {
                 $nomi = $ricalcolabiliDiChiEsce->pluck('nome')->unique()->values()->all();
-                $avvisi[] = sprintf('%s si ricalcola ancora: ricalcolato, darà agli eredi i giorni dal %s, divisi per quota, e lascerà %s le quote dei giorni fino al %s, che l\'arretrato di questo passaggio non comprende. Per passarle agli eredi, quando il piano si ricalcola il cancello della generazione ne dice la cifra e la strada: i saldi dal Wallet legati a questa successione, sulla stessa gestione (una riga a credito di %s e una a debito di ogni erede, per la sua quota); se il piano applica i saldi del Wallet e i saldi, legati o di prima, sono già la parte di ognuno, dice che ci sono già e che non serve registrare altro; se non li applica, lo dice, e la strada passa da un piano creato di nuovo',
+                $avvisi[] = sprintf('%s si ricalcola ancora: ricalcolato, darà agli eredi i giorni dal %s, divisi per quota, e lascerà %s le quote dei giorni fino al %s, che l\'arretrato di questo passaggio non comprende. Per passarle agli eredi, quando il piano si ricalcola il cancello della generazione ne dice la cifra e la strada: i saldi legati a questa successione, in «Saldi iniziali», sulla stessa gestione (una riga a credito di %s e una a debito di ogni erede, per la sua quota); se il piano applica i saldi, e quelli legati o di prima sono già la parte di ognuno, dice che ci sono già e che non serve registrare altro; se non li applica, lo dice, e la strada passa da un piano creato di nuovo',
                     count($nomi) === 1 ? 'il piano «' . $nomi[0] . '»' : 'i piani ' . $this->elenco(array_map(fn ($n) => '«' . $n . '»', $nomi)),
                     $this->data($decorrenza), FrasiObbligati::a($uscente->anagrafica?->nome), $this->data($decorrenza->subDay()), $uscente->anagrafica?->nome);
                 if (count($nomi) > 1) {
@@ -4597,7 +4653,7 @@ class AnteprimaPassaggio
                             // con i saldi legati a questo passaggio, resta solo per la riga chiusa a mano.
                             $p['usciti'] !== [] ? sprintf('la parte a carico dell\'inquilino %s resta nelle rate di %s: %s',
                                 $dalAl($p['usciti_fino'], $p['usciti_dal'] ?? null), $this->elenco($p['usciti']), $this->dopoLUscitaDiPrima($p, $entrante ?? 'chi entra', $vecchio === null)
-                                . (in_array($p['usciti_come'] ?? 'a_mano', ['a_mano', 'non_preso'], true) ? ' — se serve, dal Wallet con saldi legati a questo passaggio, sulla stessa gestione' : '')) : null,
+                                . (in_array($p['usciti_come'] ?? 'a_mano', ['a_mano', 'non_preso'], true) ? ' — se serve, in «Saldi iniziali» con saldi legati a questo passaggio, sulla stessa gestione' : '')) : null,
                             $p['presenti'] !== [] ? sprintf('la parte a carico dell\'inquilino resta nelle rate di %s, che %s', $this->elenco($p['presenti']), count($p['presenti']) === 1 ? 'resta inquilino' : 'restano inquilini') : null,
                             $p['ripiego'] ? ($vecchio !== null
                                 ? ($altre ? 'per gli altri giorni il rimborso si regola fra le parti' : 'il rimborso della parte a carico dell\'inquilino si regola fra le parti')

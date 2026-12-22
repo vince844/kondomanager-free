@@ -59,6 +59,8 @@ let prossimoIdFoto = 1;
 const titolo = ref('');
 const descrizione = ref('');
 const dove = ref<DoveDellaSegnalazione | null>(null);
+const doveAltro = ref('');
+const LIMITE_DOVE_ALTRO = 60;
 const fotoScelte = ref<FotoScelta[]>([]);
 const troppeFoto = ref(false);
 const urgente = ref(false);
@@ -79,6 +81,7 @@ function ripartiVuota(): void {
     titolo.value = props.giaScritta?.titolo ?? '';
     descrizione.value = props.giaScritta?.descrizione ?? '';
     dove.value = props.giaScritta?.dove ?? null;
+    doveAltro.value = props.giaScritta?.dove_altro ?? '';
     fotoScelte.value = [];
     troppeFoto.value = false;
     urgente.value = false;
@@ -126,12 +129,14 @@ const puoMandare = computed<boolean>(
         !inCorso.value &&
         titolo.value.trim() !== '' &&
         descrizione.value.trim() !== '' &&
-        dove.value !== null,
+        dove.value !== null &&
+        (dove.value !== 'altro' || doveAltro.value.trim() !== ''),
 );
 
 function scegliDove(parte: DoveDellaSegnalazione): void {
     dove.value = parte;
     delete errori.value.dove;
+    delete errori.value.dove_altro;
 }
 
 function onAggiungiFile(evento: Event): void {
@@ -189,6 +194,8 @@ function inviaSegnalazione(): void {
         titolo: titolo.value.trim(),
         descrizione: descrizione.value.trim(),
         dove: dove.value,
+        // Il posto a parole solo con «Altro»: con un'altra parte il testo non si manda.
+        ...(dove.value === 'altro' ? { dove_altro: doveAltro.value.trim() } : {}),
         urgente: urgente.value,
         pubblica: pubblica.value,
         allegati: fotoScelte.value.map((voce) => voce.file),
@@ -235,7 +242,7 @@ function inviaSegnalazione(): void {
                     class="border-t border-slate-100 py-3.5 first:border-t-0 dark:border-neutral-800"
                 >
                     <h3 class="mb-2 text-xs font-semibold text-muted-foreground">
-                        {{ trans('portale.segnalazioni.finestra.gruppi.che_cosa') }}
+                        {{ trans('portale.segnalazioni.finestra.gruppi.che_cosa') }} <span class="text-destructive" aria-hidden="true">*</span>
                     </h3>
 
                     <input
@@ -273,7 +280,7 @@ function inviaSegnalazione(): void {
                     class="border-t border-slate-100 py-3.5 first:border-t-0 dark:border-neutral-800"
                 >
                     <h3 class="mb-2 text-xs font-semibold text-muted-foreground">
-                        {{ trans('portale.segnalazioni.finestra.gruppi.dove') }}
+                        {{ trans('portale.segnalazioni.finestra.gruppi.dove') }} <span class="text-destructive" aria-hidden="true">*</span>
                     </h3>
 
                     <div class="flex flex-wrap gap-1.5">
@@ -297,6 +304,7 @@ function inviaSegnalazione(): void {
 
                     <p v-if="errori.dove" data-errore="dove" class="mt-1.5 text-xs text-destructive">{{ errori.dove }}</p>
 
+
                     <p class="mt-1.5 text-xs text-muted-foreground">
                         {{ trans('portale.segnalazioni.finestra.aiuto_dove') }}
                     </p>
@@ -305,6 +313,24 @@ function inviaSegnalazione(): void {
                     <p v-if="dove === 'casa_mia'" data-aiuto="casa-mia" class="mt-1 text-xs text-muted-foreground">
                         {{ trans('portale.segnalazioni.finestra.aiuto_casa_mia') }}
                     </p>
+
+                    <!-- Solo con «Altro» (decisione 1601): il posto a parole, obbligatorio, al massimo 60 caratteri. I campi obbligatori hanno l'asterisco rosso dei moduli dello studio (decisione 1607) -->
+                    <div v-if="dove === 'altro'" data-gruppo="dove-altro" class="mt-2">
+                        <label for="dove-altro" class="mb-1 block text-xs font-semibold text-muted-foreground">
+                            {{ trans('portale.segnalazioni.finestra.dove_altro_etichetta') }} <span class="text-destructive" aria-hidden="true">*</span>
+                        </label>
+                        <input
+                            id="dove-altro"
+                            v-model="doveAltro"
+                            type="text"
+                            :maxlength="LIMITE_DOVE_ALTRO"
+                            data-campo="dove-altro"
+                            :placeholder="trans('portale.segnalazioni.finestra.dove_altro_segnaposto')"
+                            class="h-9 w-full rounded-lg border border-border bg-card px-2.5 text-[13px] text-foreground placeholder:text-muted-foreground focus:border-foreground focus:outline-none"
+                            @input="delete errori.dove_altro"
+                        />
+                        <p v-if="errori.dove_altro" data-errore="dove-altro" class="mt-1.5 text-xs text-destructive">{{ errori.dove_altro }}</p>
+                    </div>
                 </section>
 
                 <section

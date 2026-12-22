@@ -163,7 +163,9 @@ it('non riconosce un foglio che non c\'entra niente, invece di indovinare', func
 it('dice all\'amministratore cosa ricava da ogni file, in parole sue', function () {
     // La colonna «Cosa ne ricavo» della schermata S2: l'utente non deve dedurre a cosa serve
     // il file che ha appena trascinato.
-    expect(ReportType::ElencoUnita->cosaProduce())->toContain('Titolarità')
+    // Solo ciò che entra davvero (Coda 1202): il saldo precedente dell'Elenco unità non lo usa nessun livello, e dai millesimi le persone non arrivano.
+    expect(ReportType::ElencoUnita->cosaProduce())->toBe('Persone · Unità · Titolarità')
+        ->and(ReportType::AnagraficaMillesimi->cosaProduce())->toBe('Unità · Tabelle millesimali')
         ->and(ReportType::RipartoConsuntivo->cosaProduce())->toContain('Saldi di apertura');
 
     // Movimenti e rate versate dicevano «Archivio storico dei movimenti», ma l'archivio storico

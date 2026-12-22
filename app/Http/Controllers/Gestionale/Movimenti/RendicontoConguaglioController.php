@@ -129,11 +129,9 @@ class RendicontoConguaglioController extends Controller
         abort_if($x === null, 404);
         $importo = $dati['scelta'] === SceltaInquilinoSenzaRate::DUE_IMPORTI ? \App\Helpers\MoneyHelper::toCents($dati['importo_inquilino']) : null;
         if ($importo !== null) {
-            // L'importo ha il segno della parte: se è a credito, anche scritto senza il meno. In valore assoluto non va oltre la parte.
-            $parte = (int) $x['parte'];
-            $importo = $parte < 0 ? -abs($importo) : $importo;
-            if ($importo < min($parte, 0) || $importo > max($parte, 0)) {
-                return back()->withErrors(['importo_inquilino' => 'Da € 0,00 a ' . \App\Helpers\MoneyHelper::format($parte) . ', la sua parte.']);
+            $importo = SceltaInquilinoSenzaRate::importoNellaParte($importo, (int) $x['parte']);
+            if ($importo === null) {
+                return back()->withErrors(['importo_inquilino' => 'Da € 0,00 a ' . \App\Helpers\MoneyHelper::format((int) $x['parte']) . ', la sua parte.']);
             }
         }
         $scelta = SceltaInquilinoSenzaRate::firstOrNew(['esercizio_id' => $esercizio->id, 'gestione_id' => (int) $dati['gestione_id'],
@@ -192,6 +190,11 @@ class RendicontoConguaglioController extends Controller
                 'non_emesse' => ConguaglioDelRendiconto::FRASE_NON_EMESSE],
             'filtri' => $perLaScheda,
             'fogli' => FogliDelConguaglio::conteggi($elenco, $pagina, $per) + ['tetto' => ConguaglioDelRendiconto::FOGLI_PER_RICHIESTA],
+            // Coda 1115 (decisione 1530): filtrata su una persona sola, con il conguaglio riportato, la riga della persona nel prospetto «chiusura e apertura»,
+            // in parole. La lettura del conguaglio è quella della scheda. Una funzione: la tabella dei condòmini si rifà solo quando la prop si chiede, non a
+            // ogni `router.reload` che ne chiede altre.
+            'testa_del_riporto' => fn () => ($persona = $filtri->solaPersona()) === null ? null
+                : \App\Services\Gestionale\Esercizi\ProspettoChiusuraApertura::testaDelRiporto($esercizio, $persona, $letto),
             // L'ultimo invio per email del foglio di ogni persona della pagina, e quante persone ne hanno uno da rimandare.
             'invio_fogli' => $this->invioDeiFogli($condominio, $esercizio, $scheda['righe']),
         ]);

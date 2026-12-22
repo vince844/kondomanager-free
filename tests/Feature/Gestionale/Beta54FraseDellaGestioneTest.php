@@ -49,7 +49,7 @@ it('la gestione di base si nomina una volta sola: il pannello, il motivo, lo sto
     // Il pannello, che dice che cosa ha preso Ugo con la coppia della fine.
     expect($testi)->toContain("La fine locazione di Ines del 1 luglio 2026 ha scritto il conguaglio: dei giorni dopo la sua uscita Ugo ha preso € 181,48 sulla {$gestione} (Interno 1). "
         . 'Con questo passaggio la parte di quei giorni dal 1 novembre 2026 tocca a Elsa, ma il programma non la sposta: € 60,16 restano a carico di Ugo. '
-        . 'Se vanno a Elsa, registra dal Wallet i saldi legati a questo passaggio, sulla stessa gestione: € 60,16 a credito di Ugo e € 60,16 a debito di Elsa. '
+        . 'Se vanno a Elsa, registra in «Saldi iniziali» i saldi legati a questo passaggio, sulla stessa gestione: € 60,16 a credito di Ugo e € 60,16 a debito di Elsa. '
         . 'Un saldo legato non occupa il posto di un riporto, e si toglie se annulli il passaggio.');
     // Il motivo del cancello.
     expect($testi)->toContain("€ 60,16 dei giorni dopo l'uscita di Ines restano a carico di Ugo ({$gestione}): il conguaglio scritto alla fine locazione del 1 luglio 2026 non passa a Elsa con questo passaggio");

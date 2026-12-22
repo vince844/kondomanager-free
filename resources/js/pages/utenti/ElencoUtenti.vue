@@ -64,7 +64,7 @@ import { Permission } from '@/enums/Permission';
 import AppLayout from '@/layouts/AppLayout.vue';
 import UtentiLayout from '@/layouts/utenti/Layout.vue';
 import { giornoItaliano } from '@/lib/giorno';
-import { accessoColPortaleSpento, utentiPerAzione } from '@/lib/utenti/utentiInBlocco';
+import { accessoColPortaleSpento, haPannello, utentiPerAzione } from '@/lib/utenti/utentiInBlocco';
 import type { Flash } from '@/types/flash';
 import type { StatisticheUtenti } from '@/types/users';
 
@@ -382,6 +382,16 @@ function chiediInBlocco(azione: 'sospendi' | 'accesso'): void {
 }
 
 const portaleSpento = computed(() => props.portale?.acceso === false);
+
+/**
+ * «Invia di nuovo l’accesso» dalla card col portale dei condòmini spento: a chi non ha il pannello l'invito non parte (`UserReinviteController`).
+ * La finestra lo dice prima, con la riga del server, e non lo chiede, come «Invia l’accesso» in blocco e «Rinnova» (decisione 1551 (6), Coda 1160).
+ */
+const reinvitoSpento = computed(() => {
+    const utente = reinvito.daEliminare.value;
+
+    return portaleSpento.value && utente !== null && !haPannello(utente);
+});
 const accessoSpento = computed(() => accessoColPortaleSpento(scelte.value));
 
 const quantiDaSospendere = computed(() => utentiPerAzione(scelte.value, 'sospendi').length);
@@ -757,11 +767,12 @@ function confermaAzioneInBlocco(): void {
 
         <ConfirmDialog
             :model-value="reinvito.confermaAperta.value"
-            :title="trans('users.dialogs.invite_user_title')"
-            :description="trans('users.dialogs.invite_user_description')"
+            :title="reinvitoSpento ? `L’invito a ${reinvito.daEliminare.value?.name} non parte` : trans('users.dialogs.invite_user_title')"
+            :description="reinvitoSpento ? (portale?.riga ?? '') : trans('users.dialogs.invite_user_description')"
             confirm-text="Invia"
-            cancel-text="Annulla"
+            :cancel-text="reinvitoSpento ? 'Chiudi' : 'Annulla'"
             :loading="reinvito.inCorso.value"
+            :disabled="reinvitoSpento"
             @update:model-value="reinvito.suCambioApertura"
             @confirm="confermaReinvito"
         />

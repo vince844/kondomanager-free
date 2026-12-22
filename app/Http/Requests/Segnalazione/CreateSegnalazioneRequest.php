@@ -9,6 +9,7 @@ use App\Enums\Permission;
 use App\Models\Segnalazione;
 use App\Models\User;
 use App\Support\Allegati\RegoleAllegati;
+use App\Support\Portale\SegnalazioniDelPortale;
 use App\Support\Segnalazioni\AssegnazioneSegnalazioni;
 use App\Support\TestoFormattato;
 use Illuminate\Foundation\Http\FormRequest;
@@ -51,6 +52,10 @@ class CreateSegnalazioneRequest extends FormRequest
             'is_published'  => 'required|boolean',
             'anagrafiche'   => ['sometimes', 'array', Rule::exists('anagrafiche', 'id'), $this->residentiDiUnaPrivata(...)],
             'condominio_id' => ['required', 'integer', Rule::exists('condomini', 'id')],
+            // «Dove» (Coda 1179): facoltativo, una delle parti del portale; senza il campo la modifica non lo tocca, con il campo vuoto lo toglie.
+            'dove'          => ['nullable', 'string', Rule::in(array_keys(SegnalazioniDelPortale::DOVE))],
+            // Con «Altro» il posto a parole, facoltativo, al massimo sessanta caratteri; il controller lo butta con le altre parti.
+            'dove_altro'    => ['nullable', 'string', 'max:60'],
         ];
 
         if ($this->user() && AssegnazioneSegnalazioni::puoAssegnare($this->user())) {
@@ -209,6 +214,8 @@ class CreateSegnalazioneRequest extends FormRequest
             'priority'      => __('validation.attributes.segnalazioni.priority'),
             'stato'         => __('validation.attributes.segnalazioni.stato'),
             'condominio_id' => __('validation.attributes.segnalazioni.condominio_id'),
+            'dove'          => __('validation.attributes.segnalazioni.dove'),
+            'dove_altro'    => __('validation.attributes.segnalazioni.dove_altro'),
         ];
     }
 }

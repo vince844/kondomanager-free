@@ -173,7 +173,7 @@ final class SpostaAccontoAction
             'gestione_id'        => $origine->id,
             'data_registrazione' => DateHelper::oggiUtente(),
             'data_competenza'    => $dove->dataNelGiornale,
-            'causale'            => "Acconto spostato da {$origine->nome} a {$arrivo->nome}",
+            'causale'            => self::causale($origine, $arrivo),
             'descrizione'        => $nota ?: null,
             'tipo_movimento'     => 'spostamento_acconto',
             'stato'              => 'registrata',
@@ -210,7 +210,7 @@ final class SpostaAccontoAction
             'stato'              => 'registrata',
             'created_by'         => $utenteId,
         ];
-        $fuori = ScritturaContabile::create($base + ['gestione_id' => $origine->id, 'causale' => "Acconto spostato da {$origine->nome} a {$arrivo->nome}"]);
+        $fuori = ScritturaContabile::create($base + ['gestione_id' => $origine->id, 'causale' => self::causale($origine, $arrivo)]);
         $fuori->righe()->create([
             'conto_contabile_id' => $contoAnticipi->id, 'anagrafica_id' => $persona->id, 'immobile_id' => $unita, 'tipo_riga' => 'dare', 'importo' => $importoCents,
             'note' => "Acconto spostato in {$arrivo->nome}" . ($nota ? ' — ' . $nota : ''),
@@ -221,7 +221,7 @@ final class SpostaAccontoAction
         ]);
         DoubleEntryValidator::validateOrFail($fuori->id);
 
-        $dentro = ScritturaContabile::create($base + ['gestione_id' => $arrivo->id, 'scrittura_padre_id' => $fuori->id, 'causale' => "Acconto spostato da {$origine->nome} a {$arrivo->nome}"]);
+        $dentro = ScritturaContabile::create($base + ['gestione_id' => $arrivo->id, 'scrittura_padre_id' => $fuori->id, 'causale' => self::causale($origine, $arrivo)]);
         $dentro->righe()->create([
             'conto_contabile_id' => $cassa->contoContabile->id, 'cassa_id' => $cassa->id, 'tipo_riga' => 'dare', 'importo' => $importoCents,
             'note' => "Acconto spostato da {$origine->nome}",
@@ -255,6 +255,27 @@ final class SpostaAccontoAction
         return $cassa
             ?? $buona(Cassa::with('contoContabile'))->where('tipo', 'banca')->orderBy('id')->first()
             ?? $buona(Cassa::with('contoContabile'))->where('tipo', 'contanti')->orderBy('id')->first();
+    }
+
+    /**
+     * «Acconto spostato da Facciata 2025 a Riscaldamento 2026», dentro i 255 caratteri della colonna (Coda 1110). Il nome di una gestione arriva a
+     * 255 caratteri: se la causale intera non ci sta, si accorciano i due nomi, con «…», così restano tutti e due e si legge ancora dove è andato
+     * l'acconto. Un nome corto resta intero, e l'altro prende lo spazio che avanza.
+     */
+    private static function causale(object $origine, object $arrivo): string
+    {
+        $da = (string) $origine->nome;
+        $a = (string) $arrivo->nome;
+        $intera = "Acconto spostato da {$da} a {$a}";
+        if (mb_strlen($intera) <= ScritturaContabile::LUNGHEZZA_CAUSALE) {
+            return $intera;
+        }
+        $spazio = ScritturaContabile::LUNGHEZZA_CAUSALE - mb_strlen('Acconto spostato da  a ');
+        $corto = fn (string $nome, int $quanto) => mb_strlen($nome) <= $quanto ? $nome : mb_substr($nome, 0, $quanto - 1) . '…';
+        $perDa = max(intdiv($spazio, 2), $spazio - mb_strlen($a));
+        $da = $corto($da, $perDa);
+
+        return 'Acconto spostato da ' . $da . ' a ' . $corto($a, $spazio - mb_strlen($da));
     }
 
     private static function rifiuto(string $frase): ValidationException

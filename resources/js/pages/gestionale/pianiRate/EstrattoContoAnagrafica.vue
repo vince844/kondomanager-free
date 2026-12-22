@@ -44,6 +44,7 @@ import NuovoAddebitoDialog, { type OrigineAddebito } from '@/components/gestiona
 import AddebitaSpesaDialog from '@/components/gestionale/addebiti/AddebitaSpesaDialog.vue';
 import FinestraStampaEstratto, { type SaldoDellaStampa } from '@/components/gestionale/pianiRate/FinestraStampaEstratto.vue';
 import RigaRapidaAnniPrima, { type RigaRapida } from '@/components/gestionale/pianiRate/RigaRapidaAnniPrima.vue';
+import ScrittaDelRiporto from '@/components/gestionale/ScrittaDelRiporto.vue';
 import EstrattoContoGuide from '@/components/guides/EstrattoContoGuide.vue';
 import FinestraRimborsaAcconto from '@/components/gestionale/incassi/FinestraRimborsaAcconto.vue';
 import FinestraSpostaAcconto from '@/components/gestionale/incassi/FinestraSpostaAcconto.vue';
@@ -95,6 +96,8 @@ const props = defineProps<{
   avviso_dopo?: string | null;
   anagrafica: Anagrafica & { immobili: any[] };
   timeline: any[];
+  /** Coda 1115: i saldi riportati da una chiusura dentro il saldo iniziale della pagina, con la scheda «Conguaglio» da cui vengono, sulla persona. */
+  saldo_iniziale_riporti?: Array<{ descrizione: string; href: string | null }>;
   stats: {
     totale_addebiti: string;
     totale_versamenti: string;
@@ -132,6 +135,8 @@ const props = defineProps<{
     /** Il conguaglio di un passaggio non ancora assorbito da un piano, già dentro il netto: «compreso il conguaglio del passaggio: − € 90,14». */
     credito_conguaglio?: string | null;
     credito_conguaglio_raw?: number;
+    /** I saldi non ancora in un piano rate sono tutti conguagli di passaggi (`false`: c'è il riporto di «Approva il …» o un saldo scritto a mano, Coda 903). */
+    credito_conguaglio_dei_passaggi?: boolean;
     /** Il versato su rate in bozza, che il saldo conta senza la rata: «di cui € 40,00 versati su una rata non ancora emessa». */
     versato_su_bozze_raw?: number;
     versato_su_bozze_frase?: string | null;
@@ -490,7 +495,13 @@ const rigaDelCredito = computed(() => {
  */
 const mostraDaVersare = computed(() => props.stats.credito_disponibile_raw <= 0 && (props.stats.credito_da_versare_raw ?? 0) > 0
     && ((props.stats.credito_lordo_raw ?? 0) > 0 || (props.stats.credito_conguaglio_raw ?? 0) !== 0));
-const titoloDelCredito = computed(() => (mostraDaVersare.value && (props.stats.credito_conguaglio_raw ?? 0) > 0 ? 'Conguaglio da versare' : 'Credito disponibile'));
+/** Il riporto di «Approva il …» o un saldo scritto a mano, che nessun piano rate ha ancora preso (Coda 903): le parole non dicono «passaggio». */
+const saldiNonDeiPassaggi = computed(() => !!props.stats.credito_conguaglio && props.stats.credito_conguaglio_dei_passaggi === false);
+const titoloDelCredito = computed(() => {
+    if (!mostraDaVersare.value || (props.stats.credito_conguaglio_raw ?? 0) <= 0) return 'Credito disponibile';
+
+    return saldiNonDeiPassaggi.value ? 'Da versare' : 'Conguaglio da versare';
+});
 const piuGestioni = computed(() => props.stats.credito_per_gestione.length > 1);
 const fraseDellaScheda = computed(() => {
     const origine = props.stats.credito_conguaglio_origine;
@@ -498,7 +509,10 @@ const fraseDellaScheda = computed(() => {
     const dove = piuGestioni.value ? `, in ${props.stats.credito_per_gestione.length} gestioni` : '';
     const riga = rigaDelCredito.value;
 
-    return `${origine.frase}${dove}. ${riga.charAt(0).toUpperCase()}${riga.slice(1)}.`;
+    // Dei saldi che non sono di un passaggio anche la cifra: «Saldo del 2026: + € 308,40», accanto alle rate da pagare che la scheda conta insieme.
+    const quanto = saldiNonDeiPassaggi.value ? `: ${props.stats.credito_conguaglio}` : '';
+
+    return `${origine.frase}${quanto}${dove}. ${riga.charAt(0).toUpperCase()}${riga.slice(1)}.`;
 });
 const segniMisti = computed(() => props.stats.credito_per_gestione.some((g) => (g.da_versare_cents ?? 0) > 0)
     && props.stats.credito_per_gestione.some((g) => (g.da_versare_cents ?? 0) === 0));
@@ -759,6 +773,10 @@ const getImportoStyle = (riga: any) => {
                         </p>
                         <!-- Gli esercizi prima di quelli mostrati stanno qui dentro: quanto. -->
                         <p v-if="stats.saldo_iniziale_precedenti" data-testid="saldo-iniziale-precedenti" class="mt-1 text-xs text-slate-600 dark:text-slate-300">{{ stats.saldo_iniziale_precedenti }}</p>
+                        <!-- Coda 1115: i saldi riportati da una chiusura che stanno in questo saldo iniziale, ognuno verso il conguaglio da cui viene. -->
+                        <p v-for="(r, i) in saldo_iniziale_riporti ?? []" :key="i" data-testid="riporto-del-saldo-iniziale" class="mt-1 text-xs text-slate-600 dark:text-slate-300">
+                            <ScrittaDelRiporto :testo="r.descrizione" :href="r.href" />
+                        </p>
                     </div>
                 </div>
                 <div class="rounded-lg border bg-card text-card-foreground shadow-sm border-gray-200 dark:border-slate-800" data-testid="card-totale-addebiti">
@@ -817,7 +835,7 @@ const getImportoStyle = (riga: any) => {
                     </div>
                     <div class="p-4 pt-0">
                         <div class="flex items-center gap-1.5">
-                            <div v-if="mostraDaVersare" class="text-xl font-bold text-gray-900 dark:text-slate-100" data-testid="credito-da-versare">{{ stats.credito_da_versare }} <span class="text-xs font-semibold uppercase tracking-wide text-red-600">da versare</span></div>
+                            <div v-if="mostraDaVersare" class="text-xl font-bold text-gray-900 dark:text-slate-100" data-testid="credito-da-versare">{{ stats.credito_da_versare }} <span v-if="titoloDelCredito !== 'Da versare'" class="text-xs font-semibold uppercase tracking-wide text-red-600">da versare</span></div>
                             <div v-else class="text-xl font-bold" :class="stats.credito_disponibile_raw > 0 ? 'text-blue-600' : 'text-gray-400'">{{ stats.credito_disponibile }}</div>
                         </div>
                         <p v-if="(stats.credito_scontato_raw ?? 0) > 0" class="mt-1 text-xs text-muted-foreground" data-testid="credito-scontato">{{ stats.credito_scontato }} già scontati sulle rate non emesse.</p>
@@ -842,7 +860,9 @@ const getImportoStyle = (riga: any) => {
                                             </p>
                                             <p v-if="(stats.credito_lordo_raw ?? stats.credito_disponibile_raw) > 0 && stats.compensabile_frase">{{ stats.compensabile_frase }}</p>
                                             <p v-else-if="(stats.credito_lordo_raw ?? stats.credito_disponibile_raw) <= 0 && !stats.credito_conguaglio">Nessun credito attivo</p>
-                                            <p v-if="stats.credito_conguaglio && (conguaglio_fuori_dal_saldo ?? 0) !== 0" data-testid="conguaglio-fuori-dal-saldo">Il conguaglio di un passaggio sta nei saldi dell'esercizio in cui è nato finché un piano rate non lo prende: questa scheda lo conta, il saldo di questo esercizio no.</p>
+                                            <p v-if="saldiNonDeiPassaggi && (conguaglio_fuori_dal_saldo ?? 0) !== 0" data-testid="saldi-fuori-dal-saldo">Un saldo che nessun piano rate ha ancora preso sta nell'esercizio in cui è scritto: questa scheda lo conta, il saldo di questo esercizio no.</p>
+                                            <p v-else-if="saldiNonDeiPassaggi" data-testid="saldi-non-nel-piano">Il saldo riportato da un esercizio approvato, o scritto in «Saldi iniziali», sta nei saldi della gestione finché un piano rate non lo prende: il saldo e questa scheda lo contano già.</p>
+                                            <p v-else-if="stats.credito_conguaglio && (conguaglio_fuori_dal_saldo ?? 0) !== 0" data-testid="conguaglio-fuori-dal-saldo">Il conguaglio di un passaggio sta nei saldi dell'esercizio in cui è nato finché un piano rate non lo prende: questa scheda lo conta, il saldo di questo esercizio no.</p>
                                             <p v-else-if="stats.credito_conguaglio">Il conguaglio di un passaggio di proprietà sta nei saldi della gestione finché il prossimo piano rate non lo assorbe: il saldo e questa scheda lo contano già.</p>
                                             <!-- Coda 227: con rate ancora da pagare quel credito può andare prima su quelle (con «Compensa»); si rimborsa quello che avanza. «Può»: fra
                                                  le rate da pagare ci sono anche quelle non ancora scadute, e lì decide l'amministratore (art. 1243 c.c., debiti esigibili). -->
@@ -1152,7 +1172,8 @@ const getImportoStyle = (riga: any) => {
                                 </td>
                                 <td class="px-4 py-3 align-top">
                                     <div class="flex items-center gap-2 mb-1">
-                                        <span class="font-semibold text-gray-800 text-sm dark:text-slate-200">{{ riga.descrizione }}</span>
+                                        <!-- Coda 1115: «Rata 4, riportata nel 2027» porta al conguaglio dell'anno approvato, sulla persona. -->
+                                        <span class="font-semibold text-gray-800 text-sm dark:text-slate-200" :data-testid="riga.riporto_href ? 'causale-del-riporto' : undefined"><ScrittaDelRiporto :testo="riga.descrizione" :href="riga.riporto_href" /></span>
                                         <Badge v-if="riga.gestione" variant="secondary" class="text-xs h-4 px-1.5 bg-gray-100 text-gray-500 font-normal dark:bg-slate-800 dark:text-slate-400">{{ riga.gestione }}</Badge>
                                     </div>
                                     <p v-if="riga.note" class="text-xs text-blue-600 italic mb-1">Note: {{ riga.note }}</p>

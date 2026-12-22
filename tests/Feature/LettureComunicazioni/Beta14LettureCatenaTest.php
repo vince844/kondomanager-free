@@ -9,7 +9,7 @@
  * La comunicazione → il portale → la lettura → la scheda e l'elenco del pannello → le impostazioni → il registro delle modifiche.
  *
  * 1. Lo studio scrive dal pannello una comunicazione al palazzo Aurora con «Chiedi la presa visione»; le aperture si registrano (impostazione accesa).
- * 2. Mario la apre dal portale: l'apertura è registrata, e lui legge che lo studio la vede; preme «Confermo di aver letto».
+ * 2. Mario la apre dal portale: l'apertura è registrata, e lui legge che lo studio la vede; preme «Ho letto».
  * 3. Paolo la apre e non conferma.
  * 4. Nella scheda del pannello «Presa visione di 1 su 4», «Aperta da 2 su 4», chi manca; nell'elenco «Aperture: 2» e «Prese visione: 1».
  * 5. Le impostazioni generali dicono «Aperture registrate: 2».

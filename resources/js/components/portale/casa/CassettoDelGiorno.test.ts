@@ -94,6 +94,49 @@ describe('le regole del cassetto', () => {
         expect(regole.residuoDelPunto(NOVEMBRE)).toBe(109);
     });
 
+    test('decisione 1611 (3), il 30/11 di Anna (prova a video del 21/12): la rata T1 del tetto, che si paga a parte, non è nel resto del giorno', async () => {
+        const trenta: RataNelGrafico = {
+            etichetta: '30/11', importo: 12000, stato: 'scaduta', versato: 0, pagata_il: null, passata: true, giorno: '2026-11-30', a_parte: false,
+            parti: [
+                { id: 'rata-1', titolo: 'Rata 1', unita: 'Interno 2', piano: 'Ordinaria 2026', importo: 12000, versato: 0, residuo: 12000, stato: 'scaduta', pagata_il: null, giorni_ritardo: 21, a_parte: false },
+                { id: 'rata-2', titolo: 'Rata T1', unita: 'Interno 2', piano: 'Rate del tetto', importo: 8000, versato: 0, residuo: 8000, stato: 'scaduta', pagata_il: null, giorni_ritardo: 21, a_parte: true },
+            ],
+        };
+        // Prima diceva «€ 0,00 versati · € 200,00 da pagare» sotto il totale di € 120,00.
+        expect(regole.residuoDelPunto(trenta)).toBe(12000);
+        // Il giorno con la sola rata del tetto ha il suo punto, e la conta.
+        expect(regole.residuoDelPunto({ ...trenta, importo: 8000, a_parte: true, parti: [trenta.parti![1]] })).toBe(8000);
+
+        w = mount(Cassetto, { props: { punti: [trenta], indice: 0, credito: 0, scaduto: 20000 } as never, attachTo: document.body });
+        await aspetta();
+
+        expect(campo('cifre')!.textContent).toMatch(/"residuo":"€\s120,00"/);
+        const righe = [...cassetto()!.querySelectorAll('[data-elenco="parti"] li')] as HTMLElement[];
+        expect(righe[0].querySelector('[data-campo="a-parte"]')).toBeNull();
+        expect(righe[1].querySelector('[data-campo="a-parte"]')!.textContent).toContain('portale.casa.cassetto.a_parte');
+    });
+
+    test('una rata non ancora richiesta, in un giorno con qualcosa da pagare, è nel cassetto ma fuori dal totale (decisione 1672)', async () => {
+        const cecilia: RataNelGrafico = {
+            etichetta: '05/01', importo: 6000, stato: 'da_pagare', versato: 0, pagata_il: null, passata: false, giorno: '2027-01-05', a_parte: false,
+            parti: [
+                { id: 'rata-3', titolo: 'Rata 3', unita: null, piano: 'Ordinaria 2026', importo: 12000, versato: 0, residuo: 12000, stato: 'non_emessa', pagata_il: null, giorni_ritardo: null, a_parte: false },
+                { id: 'rata-p2', titolo: 'Rata P2', unita: null, piano: 'Pulizie 2026', importo: 6000, versato: 0, residuo: 6000, stato: 'da_pagare', pagata_il: null, giorni_ritardo: null, a_parte: false },
+            ],
+        };
+        expect(regole.residuoDelPunto(cecilia)).toBe(6000);
+        expect(regole.fuoriDalTotale(cecilia, cecilia.parti![0])).toBe('non_richiesta');
+        expect(regole.fuoriDalTotale(cecilia, cecilia.parti![1])).toBeNull();
+        // Il giorno grigio conta tutto: niente è fuori dal totale.
+        expect(regole.fuoriDalTotale(GENNAIO, GENNAIO.parti![1])).toBeNull();
+
+        w = mount(Cassetto, { props: { punti: [cecilia], indice: 0 }, attachTo: document.body });
+        await aspetta();
+        const righe = [...document.querySelectorAll('[data-cassetto="giorno"] [data-parte]')] as HTMLElement[];
+        expect(righe[0].querySelector('[data-campo="stato"]')!.textContent).toContain('portale.casa.linea.stati.non_emessa · portale.casa.cassetto.fuori_dal_totale');
+        expect(righe[1].querySelector('[data-campo="fuori"]')).toBeNull();
+    });
+
     test('la nota: il segno della rata più grave (1555 (2)), poi il credito che copre lo scaduto, poi le non richieste', () => {
         expect(regole.notaDelGiorno(GENNAIO, 35928, 109)).toEqual({ tipo: 'segno', rata: 'Rata S1' });
         expect(regole.notaDelGiorno(NOVEMBRE, 35928, 109)).toEqual({ tipo: 'credito' });

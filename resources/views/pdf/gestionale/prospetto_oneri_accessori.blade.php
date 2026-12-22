@@ -50,7 +50,9 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
         // Decisione 83.3 (1.11.0-beta.50): il cambio d'inquilino che le parti hanno regolato fra loro, seguito da una fine scritta.
         $v['modo'] === 'regolato' => 'regolata fra le parti al cambio d\'inquilino del ' . $data($v['conguaglio_del'] ?? null),
         // Coda 413 (decisione 156.4): il credito della coppia dell'uscita di chi aveva il pezzo regolato fra le parti è nel Wallet, non nell'accordo.
-        $v['modo'] === 'credito' => (int) $v['importo'] > 0 ? 'a suo debito nel Wallet' : 'a suo credito nel Wallet',
+        // Coda 1192 (decisione 1603 (1)): la nota della riga dice già «il conguaglio della sua uscita del 01/12/2026, a suo credito»; la colonna dice solo il verso.
+        // Il piede, che la nota non ha, tiene «a suo credito, con il conguaglio della sua uscita».
+        $v['modo'] === 'credito' => (int) $v['importo'] > 0 ? 'a suo debito' : 'a suo credito',
         // Coda 429: il verso è quello della cifra. Negativa: chi è uscito riceve («da restituire a»); positiva (un'entrata che nei giorni dopo l'uscita supera la spesa): è lui a dover dare, «da ricevere da».
         $v['modo'] === 'restituzione' => ((int) $v['importo'] > 0 ? 'da ricevere da ' : 'da restituire a ') . ($v['a_chi'] ?? 'chi è uscito') . ' (' . (! empty($v['accordo_del']) ? $dellAccordo($v) : $allaFine($v)) . ')',
         $v['modo'] === 'da_restituire' => 'pagata da ' . $v['pagato_da'] . ', rimasta a suo carico (' . $allaFine($v) . '): si restituisce a chi l\'ha pagata, fra le parti',
@@ -218,7 +220,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
                 @endif
                 @if($parti > 1 && $creditoNelWallet !== 0)
                     <tr>
-                        <td colspan="5" style="padding: 2px 5px; font-size: 7.5pt;">{{ $creditoNelWallet < 0 ? 'a suo credito nel Wallet, con il conguaglio della sua uscita' : 'a suo debito nel Wallet, con il conguaglio della sua uscita' }}</td>
+                        <td colspan="5" style="padding: 2px 5px; font-size: 7.5pt;">{{ $creditoNelWallet < 0 ? 'a suo credito, con il conguaglio della sua uscita' : 'a suo debito, con il conguaglio della sua uscita' }}</td>
                         <td style="padding: 2px 5px; text-align: right; font-size: 7.5pt; white-space: nowrap;">{{ $euro(abs($creditoNelWallet)) }}</td>
                         <td></td>
                     </tr>

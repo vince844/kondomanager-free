@@ -16,6 +16,7 @@ use App\Models\Saldo;
 use App\Models\User;
 use App\Notifications\Gestionale\StampaDelRiportoNotification;
 use App\Services\Documenti\ArchivioDocumenti;
+use App\Services\Gestionale\Esercizi\AggancioDellaGestione;
 use App\Services\Gestionale\Esercizi\AperturaDellEsercizio;
 use App\Services\Gestionale\Esercizi\StampaDelRiporto;
 use App\Services\Gestionale\Invii\InviiPerPersona;
@@ -488,9 +489,8 @@ final class InvioDellaStampaDelRiporto
      */
     private function testoDellaPersona(Condominio $condominio, Esercizio $esercizio, Anagrafica $persona, array $scelte, CarbonInterface $adesso): array
     {
-        $anno = AperturaDellEsercizio::anno($esercizio);
-        // «dal 2026»: per un periodo dentro un anno, il numero; per gli altri il nome fra virgolette.
-        $esercizioDetto = preg_match('/^\d{4}$/', $anno) === 1 ? $anno : '«' . $esercizio->nome . '»';
+        // «dal 2026», «dal 2025/2026»: il testo di serie e quelli scritti dallo studio hanno l'articolo davanti al campo [esercizio].
+        $esercizioDetto = AggancioDellaGestione::anni($esercizio);
 
         return [
             'oggetto'      => InvioDeiFogli::riempi($scelte['oggetto'], (string) $persona->nome, $esercizioDetto, (string) $condominio->nome),

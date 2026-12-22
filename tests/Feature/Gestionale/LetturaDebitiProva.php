@@ -334,7 +334,7 @@ function lcdProvaSecondaFonte(int $condominioId, ?string $alla = null, ?int $ges
  * Un preventivo ordinario ripartito a millesimi sulle unità date (['A' => ['ugo', 1000]]), in `$numeroRate` rate mensili dalla
  * prima scadenza; i saldi pregressi [[persona|null, unità, centesimi]]; una voce di entrata facoltativa; i conti per emettere.
  */
-function lcdScenario(array $unita, int $numeroRate, string $metodo, array $saldi = [], int $preventivo = 120000, string $primaScadenza = '2026-01-05', int $giorno = 5, int $entrata = 0): array
+function lcdScenario(array $unita, int $numeroRate, string $metodo, array $saldi = [], int $preventivo = 120000, string $primaScadenza = '2026-01-05', int $giorno = 5, int $entrata = 0, ?array $pregresso = null): array
 {
     static $seq = 0;
     $seq++;
@@ -377,7 +377,8 @@ function lcdScenario(array $unita, int $numeroRate, string $metodo, array $saldi
     $piano = PianoRate::create([
         'gestione_id' => $g->id, 'condominio_id' => $c->id, 'esercizio_id' => $e->id, 'nome' => 'Preventivo 2026', 'stato' => 'approvato', 'tipo' => 'ordinario',
         'numero_rate' => $numeroRate, 'giorno_scadenza' => $giorno, 'data_prima_scadenza' => $primaScadenza, 'metodo_distribuzione' => $metodo, 'applica_saldi' => true,
-    ]);
+    // Le due regole dei saldi degli anni prima, una per i debiti e una per i crediti (PR 86): `['debiti' => ['modo' => …], 'crediti' => ['modo' => …]]`.
+    ] + ($pregresso === null ? [] : ['regole_rate' => ['v' => 1, 'pregresso' => $pregresso]]));
     app(\App\Actions\PianoRate\GeneratePianoRateAction::class)->execute($piano, forzaApplicazioneSaldi: true, accettaDestinatari: true, notaDestinatari: 'Prova', esercizio: $e);
 
     return compact('c', 'e', 'g', 'immobili', 'persone', 'piano', 'cassa');
@@ -393,10 +394,11 @@ function lcdQuota(array $s, string $chi, int $numero): int
     return (int) DB::table('rate_quote')->where('rata_id', lcdRata($s, $numero))->where('anagrafica_id', $s['persone'][$chi]->id)->value('id');
 }
 
-function lcdEmetti($test, array $s, array $numeri, string $data): void
+/** `$visibili` è «Rendi visibili ai condòmini»: spento, le rate non si vedono nel portale finché lo studio non le pubblica (Coda 1218). */
+function lcdEmetti($test, array $s, array $numeri, string $data, bool $visibili = false): void
 {
     $test->actingAs($test->user)->post(route('admin.gestionale.piani-rate.emetti', [$s['c'], $s['piano']]), [
-        'rate_ids' => array_map(fn ($n) => lcdRata($s, $n), $numeri), 'data_emissione' => $data, 'invia_notifiche' => false,
+        'rate_ids' => array_map(fn ($n) => lcdRata($s, $n), $numeri), 'data_emissione' => $data, 'invia_notifiche' => $visibili,
     ])->assertSessionHasNoErrors()->assertRedirect();
 }
 

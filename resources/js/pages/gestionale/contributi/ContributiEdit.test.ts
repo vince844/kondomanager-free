@@ -20,6 +20,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import vSelect from 'vue-select';
+import type { CassaDellaVoce } from '@/lib/gestionale/contributi/giaVersatoInCassa';
 
 // `put` chiude come Inertia: il pulsante torna attivo (`onFinish`).
 const router = vi.hoisted(() => ({ put: vi.fn((_u: string, _d: unknown, o?: { onFinish?: () => void }) => o?.onFinish?.()), get: vi.fn(), post: vi.fn() }));
@@ -61,7 +62,7 @@ const RIGHE = [riga('1:7', 1, 7, 12345), riga('1:0', 1, null, 678), riga('2:8', 
 
 let pagina: VueWrapper | null = null;
 
-function monta(o: { vale_per?: 'tutti' | number | null; vale_per_diversi?: string[]; esercizi?: typeof ESERCIZI; righe?: typeof RIGHE; titolari?: Record<number, unknown[]>; esercizio_di_calcolo?: number | null; importo?: number; senza_titolare?: Record<number, Record<number, number>>; titolari_nel_tempo?: Record<number, unknown[]> } = {}) {
+function monta(o: { vale_per?: 'tutti' | number | null; vale_per_diversi?: string[]; esercizi?: typeof ESERCIZI; righe?: typeof RIGHE; titolari?: Record<number, unknown[]>; esercizio_di_calcolo?: number | null; importo?: number; senza_titolare?: Record<number, Record<number, number>>; titolari_nel_tempo?: Record<number, unknown[]>; in_cassa?: CassaDellaVoce[]; casse?: unknown[]; liquidita_stato?: 'registrata_in_cassa' | null } = {}) {
     pagina = mount(ContributiEdit, {
         attachTo: document.body,
         props: {
@@ -70,7 +71,8 @@ function monta(o: { vale_per?: 'tutti' | number | null; vale_per_diversi?: strin
             righe: o.righe ?? RIGHE,
             titolari: (o.titolari ?? { 1: [{ id: 7, nome: 'Ugo', tipologia: 'proprietario', quota: 100 }], 2: [{ id: 8, nome: 'Bice', tipologia: 'proprietario', quota: 100 }] }) as never,
             natura: 'avanzo', descrizione: 'Delibera del 12/05/2025', stima_semplificata: false, ripartizione_mista: false,
-            liquidita_stato: 'registrata_in_cassa', cassa_id: 9, casse: [],
+            liquidita_stato: o.liquidita_stato === undefined ? 'registrata_in_cassa' : o.liquidita_stato, cassa_id: o.liquidita_stato === null ? null : 9,
+            casse: (o.casse ?? []) as never, in_cassa: o.in_cassa ?? [],
             esercizi: o.esercizi ?? ESERCIZI,
             vale_per: o.vale_per === undefined ? 27 : o.vale_per,
             vale_per_diversi: o.vale_per_diversi ?? [],
@@ -577,5 +579,47 @@ describe('«Vale per» con un esercizio che non cambia più (la (h) della prova 
         const selezionabile = m.props('selectable') as (o: unknown) => boolean;
         expect(vociDi(m).map(o => selezionabile(o))).toEqual([true, true, true]);
         expect(vociDi(m).map(o => o.etichetta)).toEqual(['Esercizio 2025', 'Esercizio 2026', 'Tutti gli esercizi']);
+    });
+});
+
+/**
+ * Coda 1234 (decisioni 1696 e 1705). «Banca Etrusca»: € 1.863,27 dichiarati per errore e corretti a € 1.683,27. La pagina dice prima di salvare di quanto si
+ * muove la cassa; una cassa che una versione di prima ha lasciato diversa ha un avviso in alto.
+ */
+describe('la cassa segue il già versato', () => {
+    const CASSE = [{ id: 9, nome: 'Banca Etrusca', tipo: 'banca', saldo_cents: 507372, is_utilizzabile_per_imprevisti: false }];
+    const etrusca = (o: Partial<CassaDellaVoce> = {}): CassaDellaVoce => ({ cassa_id: 9, nome: 'Banca Etrusca', saldo_cents: 507372, accreditato: 186327, dichiarato: 186327, altri: 0, ...o });
+    const testo = (id: string) => pagina!.find(`[data-testid="${id}"]`).exists() ? pagina!.get(`[data-testid="${id}"]`).text().replace(/\s+/g, ' ') : null;
+
+    test('con gli importi salvati niente; corretto a € 1.683,27 dice «scende di € 180,00: da € 5.073,72 a € 4.893,72»', async () => {
+        monta({ in_cassa: [etrusca()], casse: CASSE, righe: [riga('1:7', 1, 7, 186327)] });
+        expect(testo('movimenti-della-cassa')).toBeNull();
+        expect(testo('cassa-diversa')).toBeNull();
+
+        await pagina!.findAllComponents({ name: 'MoneyInput' }).at(-1)!.vm.$emit('update:modelValue', '1683.27');
+        await flushPromises();
+        expect(testo('movimenti-della-cassa')).toBe('Con «Salva» la cassa «Banca Etrusca» scende di € 180,00: da € 5.073,72 a € 4.893,72.');
+    });
+
+    test('una cassa già sbagliata: l\'avviso dice di quanto, e che cosa fa «Salva»', () => {
+        monta({ in_cassa: [etrusca({ saldo_cents: 675699, accreditato: 354654, dichiarato: 168327 })], casse: CASSE, righe: [riga('1:7', 1, 7, 168327)] });
+        expect(testo('cassa-diversa')).toContain('«Banca Etrusca» ha € 1.863,27 in più del già versato di questa voce: ne sono entrati € 3.546,54, e il già versato è € 1.683,27.');
+        expect(testo('cassa-diversa')).toContain('annulla prima quella registrazione');
+        expect(testo('movimenti-della-cassa')).toBe('Con «Salva» la cassa «Banca Etrusca» scende di € 1.863,27: da € 6.756,99 a € 4.893,72.');
+    });
+
+    test('finché manca la risposta «dove sono questi soldi?» la riga sopra «Salva» non c\'è: lo chiede la finestra', () => {
+        monta({ liquidita_stato: null, in_cassa: [], casse: CASSE, righe: [riga('1:7', 1, 7, 168327)] });
+        expect(testo('movimenti-della-cassa')).toBeNull();
+    });
+
+    test('dopo il salvataggio il messaggio è quello del server, con la cassa', async () => {
+        monta({ in_cassa: [etrusca()], casse: CASSE, righe: [riga('1:7', 1, 7, 186327)] });
+        await salva();
+        const opzioni = router.put.mock.calls[0][2] as unknown as { onSuccess: (p?: unknown) => void };
+        opzioni.onSuccess({ props: { flash: { message: { text: 'La cassa «Banca Etrusca» scende di € 180,00, a € 4.893,72.' } } } });
+        expect(toast).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Salvato', description: 'La cassa «Banca Etrusca» scende di € 180,00, a € 4.893,72.' }));
+        opzioni.onSuccess();
+        expect(toast).toHaveBeenLastCalledWith(expect.objectContaining({ description: 'Contributi già versati aggiornati.' }));
     });
 });

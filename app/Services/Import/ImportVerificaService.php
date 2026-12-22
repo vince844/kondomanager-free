@@ -314,6 +314,14 @@ final class ImportVerificaService
 
         $esiti = $this->togliDecisioniPrese($batch, $esiti);
 
+        // Coda 1209: «le persone no, esporta anche l'Elenco unità» è scritto per chi carica solo i millesimi. Se le persone le porta un altro file del
+        // lotto l'avviso non è vero, e smentirebbe la conferma («Persone 42»). Lo stesso criterio di «Da controllare» (`ControlliPostImport`).
+        if (($canonici[LivelloSoggetti::CHIAVE] ?? []) !== [] && isset($esiti[LivelloTabelle::CHIAVE])) {
+            $delleTabelle = $esiti[LivelloTabelle::CHIAVE];
+            $esiti[LivelloTabelle::CHIAVE] = new EsitoVerifica($delleTabelle->righeTotali, array_values(array_filter($delleTabelle->rilievi,
+                fn (Rilievo $r) => $r->codice !== 'soggetti.non_ricavabili_da_questo_report')));
+        }
+
         return compact('canonici', 'esiti', 'letture', 'dichiaratoDaiFile', 'saldiDaAssegnare', 'nomiDivisi');
     }
 

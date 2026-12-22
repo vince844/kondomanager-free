@@ -21,7 +21,7 @@ class EmailVerificationPromptController extends Controller
     public function __invoke(Request $request): RedirectResponse|Response
     {
         return $request->user()->hasVerifiedEmail()
-                ? redirect()->intended(RedirectHelper::userHomeRoute())
+                ? RedirectHelper::versoLaPaginaChiesta(RedirectHelper::userHomeRoute())
                 : Inertia::render('auth/VerifyEmail', ['status' => $request->session()->get('status'), 'trappola' => CampoTrappola::perLaPagina()]);
     }
 }

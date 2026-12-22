@@ -76,8 +76,8 @@ it('l\'avviso della competenza non legge la coppia del versamento di Elena come 
     // Senza il versamento: la frase che l'avviso deve dire (i saldi legati alla successione di Ettore, Elena e Marco, da registrare).
     $attesa = ascVoceDelDefunto($s, $piano);
     expect($attesa)->not->toBeNull()
-        ->and($attesa['frase'])->toContain('registra dal Wallet i saldi legati alla successione')
-        ->and($attesa['frase'])->not->toContain('correggilo dal Wallet');
+        ->and($attesa['frase'])->toContain('registra in «Saldi iniziali» i saldi legati alla successione')
+        ->and($attesa['frase'])->not->toContain('correggilo in «Saldi iniziali»');
 
     ascVersaElena($this, $s, (int) $p->id, 15000);
     // Controllo: la coppia c'è, legata alla successione, libera.
@@ -87,7 +87,7 @@ it('l\'avviso della competenza non legge la coppia del versamento di Elena come 
     // Con il codice di prima: «Per Ettore Fabbri il saldo legato alla successione è di € 150,00 a debito invece di € … a credito: correggilo dal Wallet.» (e
     // lo stesso per Elena), e niente righe da registrare per loro.
     expect($voce)->not->toBeNull()
-        ->and($voce['frase'])->not->toContain('correggilo dal Wallet')
+        ->and($voce['frase'])->not->toContain('correggilo in «Saldi iniziali»')
         ->and($voce['frase'])->not->toContain('€ 150,00')
         ->and($voce['cifra'])->toBe($attesa['cifra'])
         ->and($voce['frase'])->toBe($attesa['frase']);

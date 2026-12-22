@@ -63,7 +63,7 @@ function idNegliElenchiDelPortale(User $user, string $elenco, array $query = [])
 
 /**
  * «Manda la segnalazione» dalla finestra del portale con i campi del modulo di prima (`subject`, `description`, `priority`, `condominio_id`,
- * `is_private`, `allegati`), tradotti in quelli di `SegnalazioneDaMandare`: il titolo, il testo, «Dove» («Altro» se la prova non lo dice), «È
+ * `is_private`, `allegati`), tradotti in quelli di `SegnalazioneDaMandare`: il titolo, il testo, «Dove» («Altro», con «locale caldaia», se la prova non lo dice), «È
  * urgente?» (sì per la priorità alta o urgente: diventa `urgente`, scelta B4) e «Chi la vede»; il palazzo va nell'indirizzo, come lo manda la pagina.
  */
 function mandaDalPortale(User $user, array $campi): \Illuminate\Testing\TestResponse
@@ -72,6 +72,8 @@ function mandaDalPortale(User $user, array $campi): \Illuminate\Testing\TestResp
         'titolo' => $campi['subject'] ?? $campi['titolo'] ?? '',
         'descrizione' => $campi['description'] ?? $campi['descrizione'] ?? '',
         'dove' => $campi['dove'] ?? 'altro',
+        // «Altro» chiede il posto a parole (decisione 1601): senza che la prova lo dica, «locale caldaia».
+        'dove_altro' => array_key_exists('dove_altro', $campi) ? $campi['dove_altro'] : 'locale caldaia',
         'urgente' => in_array($campi['priority'] ?? null, ['alta', 'urgente'], true) || (bool) ($campi['urgente'] ?? false),
         'pubblica' => ! (bool) ($campi['is_private'] ?? false),
     ];

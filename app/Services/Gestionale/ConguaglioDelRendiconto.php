@@ -1145,6 +1145,7 @@ final class ConguaglioDelRendiconto
             if (($r['b']['coppie'] ?? 0) !== 0) {
                 $note[] = 'Nelle quote '.$euro($r['b']['coppie']).' della coppia del passaggio.';
             }
+            array_push($note, ...self::frasiDellEredita($r, $nomi));
             if (($r['avviso_anno_prima'] ?? null) !== null) {
                 $note[] = $r['avviso_anno_prima']['frase'];
             }
@@ -1185,7 +1186,28 @@ final class ConguaglioDelRendiconto
             'non_emesse' => (int) $r['b']['di_cui_non_emesse'] + (int) ($r['personali']['chieste_non_emesse'] ?? 0),
             'conguaglio' => $r['conguaglio'], 'posizione' => (int) $r['posizione'], 'fuori' => (int) $r['fuori_dalle_rate'], 'saldo' => $r['saldo'],
             'non_disponibile' => $r['non_disponibile'], 'note' => $note, 'subtotale' => false, 'in_corso' => (bool) ($r['in_corso'] ?? false),
-        ];
+        ] + ($perStampa && ($r['agli_eredi'] ?? []) !== [] ? ['comprende' => self::frasiDellEredita($r, $nomi)] : []);
+    }
+
+    /**
+     * Il conguaglio del defunto passato agli eredi con «Arretrato agli eredi» (decisione 1664), detto sulla riga del defunto e su quella di ogni erede.
+     *
+     * @param  array<string,mixed>  $r  la riga del consuntivo per persona
+     * @param  array<int,string>  $nomi  persona => nome; chi manca si legge dall'anagrafica
+     * @return list<string>
+     */
+    public static function frasiDellEredita(array $r, array $nomi = []): array
+    {
+        $cifra = fn (int $c) => $c < 0 ? 'un credito di '.MoneyHelper::format(-$c) : MoneyHelper::format($c);
+        $frasi = [];
+        foreach ($r['agli_eredi']['riceve'] ?? [] as $defunto => $importo) {
+            $frasi[] = $importo === 0 ? null : 'Comprende '.$cifra((int) $importo).' del conguaglio di '.($nomi[$defunto] ?? (string) Anagrafica::whereKey((int) $defunto)->value('nome')).', passato agli eredi con l\'arretrato.';
+        }
+        if (($r['agli_eredi']['passa'] ?? 0) !== 0) {
+            $frasi[] = 'Il conguaglio di questa unità, '.$cifra((int) $r['agli_eredi']['passa']).', passa agli eredi con l\'arretrato: la posizione si chiude.';
+        }
+
+        return array_values(array_filter($frasi));
     }
 
     /**
@@ -1227,7 +1249,7 @@ final class ConguaglioDelRendiconto
         foreach ($righe as $i => $r) {
             $frasi = isset($senza[$r['immobile_id']]) ? self::frasiComprese($senza[$r['immobile_id']], (int) $r['anagrafica_id']) : [];
             if ($frasi !== []) {
-                $righe[$i]['comprende'] = $frasi;
+                $righe[$i]['comprende'] = [...$frasi, ...($r['comprende'] ?? [])];
             }
         }
 

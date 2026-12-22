@@ -14,7 +14,7 @@ import { it } from 'date-fns/locale';
 import { Building2, Wallet, Banknote, CalendarDays, AlertCircle, ArrowRight, CheckCircle, AlertTriangle, Clock, Repeat, TrendingDown, Info } from 'lucide-vue-next';
 import { computed, ref, watch } from 'vue';
 import { trans } from 'laravel-vue-i18n';
-import { router } from '@inertiajs/vue3'; 
+import { Link, router } from '@inertiajs/vue3';
 import { comeSiRipete } from '@/lib/eventi/agenda';
 import { quandoDellEvento } from '@/lib/eventi/calendario';
 import { coloreDellaCategoria } from '@/lib/eventi/coloriCategorie';
@@ -89,6 +89,11 @@ const isPaid = computed(() => props.evento?.meta?.status === 'paid');
 const doveRiportata = computed<string>(() => (props.evento?.meta?.riportata_nel ? `nel ${props.evento.meta.riportata_nel}` : 'nel nuovo esercizio'));
 const isReported = computed(() => props.evento?.meta?.status === 'reported');
 const isRejected = computed(() => props.evento?.meta?.status === 'rejected');
+// Nel portale, la segnalazione in verifica o rifiutata è la richiesta «Usa il credito» (rilievo V1 della tappa 5; il segno lo legge il server): la finestra
+// non dice «Pagamento in verifica» né «Se hai già fatto il bonifico».
+const richiestaDelCredito = computed(() => props.portale === true && props.evento?.richiesta_del_credito === true);
+// Il credito della sua gestione paga tutta la rata adesso (rilievo V3; lo dice il server): il collegamento chiede allo studio di usarlo.
+const pagaIlCredito = computed(() => props.portale === true && props.evento?.paga_il_credito === true);
 // Dopo la chiusura della segnalazione, se il versamento è andato su altre rate: dove, con le cifre (la frase la scrive il server).
 const esitoSegnalazione = computed<string | null>(() => (!isPaid.value && !isReported.value && typeof props.evento?.meta?.esito_segnalazione === 'string'
     ? props.evento.meta.esito_segnalazione : null));
@@ -231,6 +236,17 @@ const fraseDellaCopertura = computed<string>(() => {
         : trans('portale.rate.coperta_testo', { importo });
 });
 
+// Il credito della scheda «Hai un credito disponibile», nel portale (decisione 1614): acceso, è già tolto dalla cifra da versare di «La mia posizione», dove
+// si segnala il bonifico; spento, lo usa lo studio. Il portale non offre più il credito sulla rata (`credito_rata_zero`, Coda 1054). Lo studio ha le
+// frasi di prima.
+const fraseDelCreditoDisponibile = computed<string>(() => {
+    if (props.portale) {
+        return trans(props.evento?.scelte_del_portale?.usa_credito === false ? 'portale.rate.credito_lo_usa_lo_studio' : 'portale.rate.credito_gia_tolto');
+    }
+
+    return creditoDisponibile.value > 0 ? 'Puoi usarlo per compensare questa rata.' : 'L\'amministratore può usarlo per compensare una tua rata da pagare.';
+});
+
 // Calcoliamo se il credito copre tutto o solo una parte
 const creditoCapiente = computed(() => creditoDisponibile.value >= importoRestante.value);
 const differenzaDaPagare = computed(() => Math.max(0, importoRestante.value - creditoDisponibile.value));
@@ -248,6 +264,20 @@ const reportPaymentWithCredit = () => {
         onError: (errori: Record<string, string>) => { isProcessing.value = false; rifiuto.value = Object.values(errori)[0] ?? null; }
     });
 };
+
+
+// Nel portale (cifra unica, 1.13.0-beta.6, Coda 1054) il bonifico non si segnala più da qui: «Ho fatto il bonifico» porta a «La mia posizione» del palazzo con
+// la finestra del bonifico aperta su questa rata (`?bonifico=<id del promemoria>`), dove si possono scegliere anche le altre rate dello stesso bonifico. Il
+// credito si toglie da solo dalle rate della sua gestione, non si sceglie più. Lo studio apre la stessa finestra dalla sua agenda: lì i pulsanti sono quelli
+// di prima, e la rotta di prima.
+// «I condòmini possono segnalare i bonifici» spento (decisione 1615): niente «Ho fatto il bonifico» nemmeno qui.
+const bonificoHref = computed<string | null>(() => {
+    if (!props.portale || !isCondomino.value || props.evento?.id === undefined) return null;
+    if (props.evento?.scelte_del_portale?.segnalazioni === false) return null;
+    const condominio = props.evento?.condomini?.[0]?.id ?? props.evento?.condominio_id ?? null;
+
+    return route('user.posizione', condominio === null ? { bonifico: props.evento.id } : { condominio, bonifico: props.evento.id });
+});
 
 </script>
 
@@ -411,11 +441,15 @@ const reportPaymentWithCredit = () => {
                         <div class="flex items-start gap-3">
                             <AlertCircle aria-hidden="true" class="mt-0.5 size-5 shrink-0 text-amber-700 dark:text-amber-400" />
                             <div class="min-w-0">
-                                <h4 class="text-sm font-semibold text-amber-900 dark:text-amber-200">{{ trans('portale.rate.segnalazione_da_rivedere') }}</h4>
+                                <h4 class="text-sm font-semibold text-amber-900 dark:text-amber-200">
+                                    {{ trans(richiestaDelCredito ? 'portale.rate.credito_non_usato' : 'portale.rate.segnalazione_da_rivedere') }}
+                                </h4>
                                 <p class="mt-1 whitespace-pre-wrap wrap-anywhere text-sm text-amber-950 dark:text-amber-100">
                                     {{ evento.meta?.rejection_reason || trans('portale.rate.non_accolta_senza_motivo') }}
                                 </p>
-                                <p class="mt-2 text-xs text-amber-900 dark:text-amber-200">{{ trans('portale.rate.istruzioni_reinvio') }}</p>
+                                <p class="mt-2 text-xs text-amber-900 dark:text-amber-200">
+                                    {{ trans(richiestaDelCredito ? 'portale.rate.istruzioni_credito' : 'portale.rate.istruzioni_reinvio') }}
+                                </p>
                             </div>
                         </div>
                     </div>
@@ -481,7 +515,7 @@ const reportPaymentWithCredit = () => {
                                     <h4 class="text-sm font-bold text-blue-800 mb-1">Hai un credito disponibile</h4>
                                     <p class="text-xs text-blue-700 leading-relaxed">
                                         Dalle rate precedenti risulta un credito non utilizzato di <span class="font-bold">{{ euro(evento.meta.storico_crediti) }}</span>. 
-                                        {{ creditoDisponibile > 0 ? 'Puoi usarlo per compensare questa rata.' : 'L\'amministratore può usarlo per compensare una tua rata da pagare.' }}
+                                        <span data-campo="credito-disponibile">{{ fraseDelCreditoDisponibile }}</span>
                                     </p>
                                 </div>
                             </div>
@@ -564,7 +598,11 @@ const reportPaymentWithCredit = () => {
                                     <div class="p-1.5 bg-amber-100 rounded-full text-amber-600 shrink-0 mt-0.5">
                                     <Clock class="w-4 h-4" />
                                     </div>
-                                    <div>
+                                    <div v-if="richiestaDelCredito" data-richiesta-del-credito>
+                                        <h4 class="text-sm font-bold text-amber-800 mb-1">{{ trans('portale.rate.credito_in_verifica') }}</h4>
+                                        <p class="text-xs text-amber-700 leading-relaxed">{{ trans('portale.rate.credito_in_verifica_testo') }}</p>
+                                    </div>
+                                    <div v-else>
                                         <h4 class="text-sm font-bold text-amber-800 mb-1">Pagamento in verifica</h4>
                                         <p class="text-xs text-amber-700 leading-relaxed">
                                             Hai segnalato di aver effettuato il pagamento. L'amministratore sta verificando l'incasso: l'esito lo vedi qui, aprendo di nuovo questa scadenza.
@@ -615,7 +653,7 @@ const reportPaymentWithCredit = () => {
                                 </div>
                                 <div v-else>
                                     
-                                    <div v-if="creditoDisponibile > 0.01" class="mb-5">
+                                    <div v-if="!portale && creditoDisponibile > 0.01" class="mb-5">
                                         <div class="bg-blue-50/80 border border-blue-200 rounded-xl p-5 shadow-sm relative overflow-hidden">
                                             
                                             <div class="absolute right-0 bottom-0 opacity-[0.03] translate-x-1/4 translate-y-1/4 pointer-events-none">
@@ -664,7 +702,25 @@ const reportPaymentWithCredit = () => {
                                         </div>
                                     </div>
                                         
-                                    <div v-if="!(creditoDisponibile > 0.01 && creditoCapiente)">
+                                    <div v-if="portale && bonificoHref" data-bonifico-nel-portale>
+                                        <Link
+                                            :href="bonificoHref"
+                                            :data-azione="pagaIlCredito ? 'chiedi-il-credito' : 'ho-fatto-il-bonifico'"
+                                            class="inline-flex h-12 w-full items-center justify-center rounded-lg text-sm font-semibold text-white shadow-sm transition-colors"
+                                            :class="isRejected && !pagaIlCredito ? 'bg-slate-900 hover:bg-slate-800' : 'bg-emerald-600 hover:bg-emerald-700'"
+                                        >
+                                            {{
+                                                pagaIlCredito
+                                                    ? trans('portale.bonifico.chiedi_il_credito')
+                                                    : isRejected
+                                                      ? trans('portale.rate.invia_di_nuovo')
+                                                      : trans('portale.rate.segnala')
+                                            }}
+                                        </Link>
+                                        <p class="mt-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">{{ trans('portale.bonifico.spiegazione_del_link') }}</p>
+                                    </div>
+
+                                    <div v-if="!portale && !(creditoDisponibile > 0.01 && creditoCapiente)">
                                         <div v-if="creditoDisponibile > 0.01" class="flex items-center justify-center my-3">
                                             <span class="text-[10px] uppercase font-bold text-slate-400 tracking-widest bg-slate-50 px-2 relative z-10">OPPURE</span>
                                             <div class="h-px bg-slate-200 absolute w-full left-0"></div>

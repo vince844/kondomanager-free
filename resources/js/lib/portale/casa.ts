@@ -266,12 +266,59 @@ export function classiArcoVersamentoParziale(): string {
     return 'stroke-emerald-600 dark:stroke-emerald-400';
 }
 
-export function primeTre<T>(daFare: ReadonlyArray<T>): T[] {
-    return daFare.slice(0, 3);
+/** Le cose da fare che si vedono senza aprire le altre (decisione 1534). */
+export const COSE_DA_FARE_IN_VISTA = 3;
+
+export interface DisposizioneDelDaFare {
+    /** Il bonifico nella parte scura del biglietto; `null` se non c'è niente da versare. */
+    bonifico: CosaDaFare | null;
+    /** Le righe che si vedono subito, nell'ordine del server. */
+    righe: CosaDaFare[];
+    /** Quelle che si aprono con «Mostra le altre». */
+    altre: CosaDaFare[];
 }
 
-export function altre<T>(daFare: ReadonlyArray<T>): T[] {
-    return daFare.slice(3);
+/**
+ * Il biglietto di «Da fare per te» (decisione 1658): nella parte scura va il primo bonifico con una cifra da versare; tutto il resto è una riga, anche un
+ * secondo bonifico (un altro palazzo, una gestione a parte) e la voce «Il tuo credito paga la rata 1», che una cifra non ce l'ha. Fra il bonifico e le
+ * righe se ne vedono tre.
+ */
+export function disposizioneDelDaFare(daFare: ReadonlyArray<CosaDaFare>): DisposizioneDelDaFare {
+    const bonifico = daFare.find((cosa) => cosa.tipo === 'rata' && (cosa.importo ?? 0) > 0) ?? null;
+    const resto = daFare.filter((cosa) => cosa !== bonifico);
+    const inVista = COSE_DA_FARE_IN_VISTA - (bonifico ? 1 : 0);
+
+    return { bonifico, righe: resto.slice(0, inVista), altre: resto.slice(inVista) };
+}
+
+/** Lo stato accanto al bonifico nella parte scura: «Da pagare · 31/01» non si ripete, il titolo dice già «Da versare entro il 31/01». */
+export function statoDelBonifico(cosa: CosaDaFare): BadgeDellaCosa | null {
+    return cosa.stato === 'da_pagare' ? null : statoDellaCosa(cosa);
+}
+
+/** «€ 230,00 già scaduti, € 390,00 entro il 15/12» (decisione 1672, Coda 1232), o `null` quando la cifra è tutta scaduta o tutta da scadere. */
+export function fraseDelloSpaccato(cosa: CosaDaFare, euro: (centesimi: number) => string): string | null {
+    return cosa.spaccato
+        ? trans('portale.casa.da_fare.spaccato', {
+              scaduto: euro(cosa.spaccato.scaduto),
+              resto: euro(cosa.spaccato.resto),
+              giorno: giornoCorto(cosa.spaccato.entro),
+          })
+        : null;
+}
+
+/** Il colore di uno stato scritto sulla parte scura del biglietto, che nel tema scuro è chiara. */
+export function classiDelloStatoSulNero(tono: TonoDelDaFare): string {
+    switch (tono) {
+        case 'critico':
+            return 'text-rose-300 dark:text-rose-700';
+        case 'avviso':
+            return 'text-orange-300 dark:text-orange-700';
+        case 'attenzione':
+            return 'text-amber-300 dark:text-amber-700';
+        default:
+            return 'text-neutral-300 dark:text-neutral-600';
+    }
 }
 
 export function tonoDellaComunicazione(stato: ComunicazioneNellaCasa['stato']): TonoDellaCasa {

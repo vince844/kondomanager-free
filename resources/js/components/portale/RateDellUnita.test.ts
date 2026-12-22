@@ -44,8 +44,8 @@
  * Gli importi sono quelli del server: il componente non somma e non sottrae niente.
  *
  * Nella forma P4 (tappa 14, scelte D7 e D9): ogni piano è una riga chiusa (`[data-gestione][data-aperto]`, con il pulsante
- * `[data-azione="apri-piano"]` e `aria-expanded`) con il numero di rate e il totale; si apre da solo il piano che ha una rata
- * scaduta. Con `accorpata` o `sola` il titolo è «Tutte le rate». Il totale è una riga sola: importo, versato, resta
+ * `[data-azione="apri-piano"]` e `aria-expanded`) con il numero di rate e il totale; dalla decisione 1621 parte chiuso anche
+ * il piano che ha una rata scaduta. Con `accorpata` o `sola` il titolo è «Tutte le rate». Il totale è una riga sola: importo, versato, resta
  * (`[data-totale]`); sotto, con `differenza`, la riga che spiega perché il versato dell'anno non è il versato sulle rate.
  */
 
@@ -336,7 +336,7 @@ describe('RateDellUnita — la colonna dell\'azione', () => {
         expect(riga.element.lastElementChild?.getAttribute('data-campo')).toBe('azione');
     });
 
-    test('il clic chiede alla pagina di aprire quel promemoria, e non fa altro', async () => {
+    test('«Ho fatto il bonifico» chiede la finestra del bonifico con quella rata sola (`bonifico`); «Vedi il dettaglio» apre la finestra della rata (`promemoria`); niente altro', async () => {
         const get = vi.spyOn(router, 'get').mockImplementation(() => undefined as never);
         const post = vi.spyOn(router, 'post').mockImplementation(() => undefined as never);
         const w = monta(6);
@@ -344,11 +344,39 @@ describe('RateDellUnita — la colonna dell\'azione', () => {
         await cella(w, 'o4-61').find('[data-azione="ho-fatto-il-bonifico"]').trigger('click');
         await cella(w, 'o1-61').find('[data-azione="dettaglio"]').trigger('click');
 
-        expect(w.emitted('promemoria')).toEqual([[990604], [990601]]);
+        expect(w.emitted('bonifico')).toEqual([[990604]]);
+        expect(w.emitted('promemoria')).toEqual([[990601]]);
         expect(get).not.toHaveBeenCalled();
         expect(post).not.toHaveBeenCalled();
         get.mockRestore();
         post.mockRestore();
+    });
+});
+
+describe('RateDellUnita — la rata pagata col credito (Coda 1147)', () => {
+    const conLaCompensazione = (giorno: string | null) => {
+        const unita = structuredClone(unitaDi(6));
+        const rata = unita.rate.find((r) => r.id === '1-61') ?? unita.rate[0];
+        rata.pagata_col_credito_il = giorno;
+
+        return { unita, id: rata.id };
+    };
+
+    test('«Pagata col credito il 20/12/2026» sotto il titolo, in verde, per la rata che il server dice chiusa dal credito', () => {
+        const { unita, id } = conLaCompensazione('2026-12-20');
+        const w = mount(RateDellUnita, { props: { unita } as never });
+        const riga = w.find(`[data-rata="${id}"]`);
+
+        expect(riga.find('[data-campo="pagata-col-credito"]').text()).toBe('portale.rate.pagata_col_credito_il {"giorno":"20/12/2026"}');
+        expect(riga.find('[data-campo="pagata-col-credito"]').classes()).toContain('text-emerald-700');
+    });
+
+    test('senza il campo (una rata pagata con un bonifico) la riga non lo dice', () => {
+        const { unita, id } = conLaCompensazione(null);
+        const w = mount(RateDellUnita, { props: { unita } as never });
+
+        expect(w.find(`[data-rata="${id}"] [data-campo="pagata-col-credito"]`).exists()).toBe(false);
+        expect(monta(6).find('[data-campo="pagata-col-credito"]').exists()).toBe(false);
     });
 });
 
@@ -413,11 +441,11 @@ describe('RateDellUnita — «Tutte le rate» nella forma P4 (tappa 14)', () => 
         expect(w.find('[data-gestione="tetto-2026"]').attributes('data-aperto')).toBe('no');
     });
 
-    test('il piano con una rata scaduta si apre da solo (D7)', () => {
+    test('anche il piano con una rata scaduta parte chiuso (decisione 1621): le scadute sono già in «Da pagare adesso»', () => {
         const w = conProps(2);
 
-        expect(w.find('[data-gestione="ordinaria-2026-2027"]').attributes('data-aperto')).toBe('si');
-        expect(visibile(w.find('#rate-21-ordinaria-2026-2027'))).toBe(true);
+        expect(w.find('[data-gestione="ordinaria-2026-2027"]').attributes('data-aperto')).toBe('no');
+        expect(visibile(w.find('#rate-21-ordinaria-2026-2027'))).toBe(false);
     });
 
     test('il titolo è «Tutte le rate» con una scheda sola o accorpata; altrimenti il nome dell\'unità', () => {

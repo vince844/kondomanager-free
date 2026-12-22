@@ -48,8 +48,8 @@ it('Coda 351 (chi ricompra la sua stessa parte) — Ugo vende tutto a Elsa e la 
     expect($frase)->toBe('La vendita del 1 ottobre 2026 ha lasciato a carico di Ugo € 90,74 dei giorni dopo l\'uscita di Ines, da regolare a mano con Elsa. '
         . 'Con questo passaggio i giorni dal 1 novembre 2026 tornano a Ugo, che li ha già nella sua parte della coppia: resta da regolare € 30,58 con Elsa. '
         . 'Se Ugo e Elsa hanno già regolato € 90,74, € 60,16 vanno restituiti a Elsa. '
-        . 'I saldi del Wallet legati alla vendita del 1 ottobre 2026 sommano oggi € 90,74 a credito di Ugo e € 90,74 a debito di Elsa; la parte che resta è € 30,58 a credito di Ugo e € 30,58 a debito di Elsa. '
-        . 'Il programma non li cambia: correggi dal Wallet i saldi che si modificano.');
+        . 'I saldi legati alla vendita del 1 ottobre 2026 sommano oggi € 90,74 a credito di Ugo e € 90,74 a debito di Elsa; la parte che resta è € 30,58 a credito di Ugo e € 30,58 a debito di Elsa. '
+        . 'Il programma non li cambia: correggi in «Saldi iniziali» i saldi che si modificano.');
     expect(fds50Testi($pannello))->toContain('della fermata della vendita del 1 ottobre 2026 restano da regolare fra Ugo e Elsa € 30,58, non più € 90,74: '
         . 'i giorni dal 1 novembre 2026 tornano a Ugo, che li ha già nella sua parte della coppia');
 
@@ -74,8 +74,8 @@ it('Coda 351 (chi ricompra la sua stessa parte) — Ugo vende tutto a Elsa e la 
     expect(sl53Errori($annullata))->toBe([])
         ->and(sl53Messaggio($annullata)['message'])->toContain('Con questo passaggio la parte verso Elsa della fermata della vendita del 1 ottobre 2026 è scesa da € 90,74 a € 30,58: '
             . 'annullandolo torna da € 30,58 a € 90,74. Se le parti hanno già regolato la differenza fra loro, quell\'accordo va rivisto. '
-            . 'I saldi del Wallet legati alla vendita del 1 ottobre 2026 sommano oggi € 30,58 a credito di Ugo e € 30,58 a debito di Elsa; '
-            . 'la parte che torna è € 90,74 a credito di Ugo e € 90,74 a debito di Elsa. Annullare il passaggio non li cambia: correggi dal Wallet i saldi che si modificano.')
+            . 'I saldi legati alla vendita del 1 ottobre 2026 sommano oggi € 30,58 a credito di Ugo e € 30,58 a debito di Elsa; '
+            . 'la parte che torna è € 90,74 a credito di Ugo e € 90,74 a debito di Elsa. Annullare il passaggio non li cambia: correggi in «Saldi iniziali» i saldi che si modificano.')
         // e lo storico della prima non ricorda più la rivendita annullata.
         ->and(fer55Storico($s, $p1))->toBe('Il conguaglio scritto alla fine locazione di Ines del 1 luglio 2026 non è passato con questo passaggio: € 90,74 dei giorni dal 1 ottobre 2026 '
             . 'sono rimasti a carico di Ugo sulla gestione Ordinaria 2026 (Interno 1), da regolare a mano con Elsa.');

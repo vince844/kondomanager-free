@@ -134,7 +134,7 @@ const SEZIONI: Sezione[] = [
             { nome: 'Due importi', fa: 'scrivi quanto paga l\'inquilino al condominio. Il resto lo chiede al proprietario, che se lo fa rimborsare.', quando: 'l\'inquilino paga al condominio solo una parte, per esempio perché un\'altra l\'ha già data al proprietario.' },
         ],
         esempio: 'Esempio: la parte di Verdi è € 90,00. Con «Due importi» scrivi € 50,00: Verdi ha un saldo suo di € 50,00, gli altri € 40,00 vanno nel saldo di Galli, e il suo foglio le dice di farseli rimborsare.',
-        nota: 'La stessa scelta c\'è nella scheda «Conguaglio» del rendiconto. Il prossimo anno si propone uguale, salvo «Due importi», perché la cifra è di quell\'anno.' },
+        nota: 'La stessa scelta c\'è nella scheda «Conguaglio» del rendiconto. Il prossimo anno si propone uguale, salvo «Due importi», perché la cifra è di quell\'anno. Se la parte è un credito, per esempio per una nota di credito dell\'acqua, anche i due importi lo sono: scrivi il primo senza il meno, e non più del credito.' },
     { chiave: 'rate_mai_emesse', titolo: 'Le rate mai emesse', icona: CalendarOff,
         caso: 'Una rata del piano dell\'anno non è mai stata mandata ai condòmini. Il conguaglio la conta come già chiesta: se non scegli, quei soldi non li chiede nessuno.',
         scelte: [
@@ -175,11 +175,14 @@ const SEZIONI: Sezione[] = [
         esempio: 'Esempio: Rossi ha il Box 3 a credito di € 60,00, l\'Appartamento 2 a debito di € 200,00 e la Cantina 5 di € 100,00. Con «Compensa» il credito si divide € 40,00 e € 20,00. Se Rossi ha detto quale debito pagare, scrivi le cifre: la somma resta € 60,00, e nessuna unità prende più del suo debito.',
         nota: 'Non compaiono: chi ha il credito da proprietario e il debito da inquilino, o il contrario. Il debito dell\'unità in affitto è del proprietario (art. 63 disp. att. c.c.): si registra all\'incasso, con «Versato da». E le opere in corso, che non passano nel nuovo anno con il riporto.' },
     { chiave: 'saldo', titolo: 'Il saldo scritto a mano', icona: PencilLine,
-        caso: 'Sul nuovo esercizio c\'è già un saldo iniziale scritto a mano per quella persona, per esempio per emettere le prime rate prima di approvare.',
+        caso: 'Sul nuovo esercizio c\'è già un saldo iniziale scritto a mano per quella persona, per esempio per emettere le prime rate prima di approvare. Per un saldo scritto come «Intero immobile (solidale)» la domanda non c\'è: lo nomina il riepilogo prima del clic.',
         scelte: [
-            { nome: 'Tieni il saldo scritto', fa: 'resta, e il riporto si aggiunge come riga in più: la persona ha due righe.' },
-            { nome: 'Sostituiscilo con il riporto', fa: 'il saldo scritto si toglie, e resta il riporto.' },
-        ] },
+            { nome: 'È già questo conguaglio', fa: 'resta, e il riporto aggiunge solo la differenza. Se le due cifre sono uguali non si aggiunge niente.', quando: 'il conguaglio l\'hai scritto tu prima di approvare, anche se un piano rate lo ha già preso.' },
+            { nome: 'Tieni il saldo scritto', fa: 'resta, e il riporto si aggiunge come riga in più: la persona ha due righe.', quando: 'il saldo è un\'altra cosa, per esempio un acconto o un debito di prima.' },
+            { nome: 'Sostituiscilo con il riporto', fa: 'il saldo scritto si toglie, e resta il riporto.', quando: 'il saldo non è in un piano rate. Se c\'è già, la scelta è spenta e dice perché.' },
+        ],
+        esempio: 'Esempio: Ada ha un conguaglio di € 98,03 e nel nuovo anno hai già scritto € 98,03. Con «È già questo conguaglio» deve € 98,03 una volta sola; con «Tieni» ne dovrebbe € 196,06. Se avevi scritto € 100,00 per arrotondare, il riporto aggiunge − € 1,97.',
+        nota: 'Con due o più saldi, «È già il conguaglio per tutti» sceglie per tutti. Il saldo contato così non si modifica e non si elimina finché l\'approvazione c\'è: si cambia dopo «Annulla l\'approvazione» o «Rifai le scelte».' },
     { chiave: 'rate_non_pagate', titolo: 'Le rate non pagate', icona: ReceiptText,
         caso: 'Rate emesse nell\'anno e non pagate, del tutto o in parte.',
         scelte: [

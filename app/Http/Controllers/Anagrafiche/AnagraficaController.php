@@ -108,6 +108,8 @@ class AnagraficaController extends Controller
             // Le azioni in blocco (decisione 943): la finestra del condominio le chiede quando si apre, non arrivano con la pagina.
             'condomini_blocco' => Inertia::optional(fn () => app(AnagraficheInBlocco::class)->condominiPerIlBlocco($request->user())),
             'unita_in_corso'   => Inertia::optional(fn () => app(AnagraficheInBlocco::class)->unitaInCorso($anagrafiche->getCollection()->pluck('id')->map(fn ($id) => (int) $id)->all())),
+            // Chi ha ancora quote o saldi in un condominio: la finestra lo mette fra chi resta, come farà il server (Coda 1125).
+            'quote_o_saldi'    => Inertia::optional(fn () => app(AnagraficheInBlocco::class)->conDatiNeiCondomini($anagrafiche->getCollection()->pluck('id')->map(fn ($id) => (int) $id)->all())),
             // Le unità di ogni persona della pagina, per «N unità» nel piede della card e il cassetto che si apre lì (decisione 1544).
             'unita_delle_persone' => fn () => UnitaDellePersone::perLElenco($anagrafiche->getCollection()->pluck('id')->map(fn ($id) => (int) $id)->all()),
         ]);

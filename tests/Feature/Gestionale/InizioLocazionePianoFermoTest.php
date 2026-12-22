@@ -1444,13 +1444,13 @@ it('Piano della 1.10 fermo — «Preventivo 2026» senza righe del riparto, sei 
         ->and($frase)->not->toContain('non lo legge')
         ->and($frase)->not->toContain('con il prospetto degli oneri accessori')
         ->and($frase)->not->toContain('si regola con il prospetto')
-        ->and($frase)->not->toContain('Wallet')
+        ->and($frase)->not->toContain('Saldi iniziali')
         ->and($informazione)->toContain('il piano «Preventivo 2026» non si ricalcola più: le sue quote restano a chi le ha, e dopo il passaggio il prospetto degli oneri accessori lo lascia fuori (è stato generato da una versione precedente, senza riparto registrato): il rimborso della parte a carico dell\'inquilino si regola fra le parti')
         ->and($informazione)->toContain('versione precedente')
         ->and($informazione)->not->toContain('non lo legge')
         ->and($informazione)->not->toContain('con il prospetto degli oneri accessori')
         ->and($informazione)->not->toContain('si regola con il prospetto')
-        ->and($informazione)->not->toContain('Wallet')
+        ->and($informazione)->not->toContain('Saldi iniziali')
         ->and($cancello['motivi'])->toBe([])
         ->and($cancello['richiesto'])->toBeFalse();
 

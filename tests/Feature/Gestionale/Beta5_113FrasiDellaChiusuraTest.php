@@ -176,7 +176,7 @@ it('1119: con il metodo «rata zero» la frase chiama la rata come la pagina del
     fdcEmetti($this, $s, [0]);
 
     expect(fdcPagina($this, $s, 'bianchi')['blocchi'][0]['differenza'])->toBe(['raw' => 30000,
-        'frase' => 'Fra il saldo al 31/12/2026 e il saldo iniziale del 2027: + € 300,00 (saldi della chiusura portati nella rata «Saldi Iniziali»).']);
+        'frase' => 'Fra il saldo al 31/12/2026 e il saldo iniziale del 2027: + € 300,00 (saldi della chiusura portati nella rata «Saldi iniziali»).']);
 });
 
 it('1119: con i saldi della chiusura nelle rate di due piani, ogni rata dice la sua gestione', function () {

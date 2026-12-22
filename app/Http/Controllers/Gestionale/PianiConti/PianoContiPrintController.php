@@ -244,6 +244,8 @@ class PianoContiPrintController extends Controller
                             $codice !== '-' ? $codice : null,
                         ]) : [];
                         $unita[$chiaveUnita] = [
+                            // Chi legge le righe con le quote accanto (la stampa «Solo quanto resta» dello scadenziario) ritrova l'unità e la persona.
+                            'immobile_id' => $quota->immobile_id === null ? null : (int) $quota->immobile_id,
                             'codice'    => (string) $codice,
                             'etichetta' => $immobile ? ($immobile->nome ?: $codice) : 'Senza unità immobiliare',
                             'dettaglio' => implode(' · ', $dettagli),
@@ -262,6 +264,7 @@ class PianoContiPrintController extends Controller
                         }
                         $ruoloRaw = (string) ($ruoloRaw ?: ($immobile ? 'proprietario' : ''));
                         $unita[$chiaveUnita]['soggetti'][$chiaveSoggetto] = [
+                            'anagrafica_id'    => $chiaveSoggetto,
                             'nome'             => (string) ($quota->anagrafica->nome ?? '—'),
                             'ruolo'            => $sigle[$ruoloRaw] ?? ($ruoloRaw === '' ? '' : strtoupper(substr($ruoloRaw, 0, 1))),
                             'ruolo_raw'        => $ruoloRaw,

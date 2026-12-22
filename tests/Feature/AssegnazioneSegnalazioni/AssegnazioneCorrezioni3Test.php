@@ -431,8 +431,8 @@ test('i testi nuovi ci sono nelle quattro lingue, e quelli del riquadro che si s
     expect($it('label.approval'))->toBe('Approvazione')
         ->and($it('approval.approved'))->toBe('Approvata')
         ->and($it('approval.pending'))->toBe('Da approvare')
-        ->and($it('tooltip.assigned_to'))->toBe('Chi nello studio segue la segnalazione. Riceve un\'email quando gliela assegni.')
-        ->and($it('tooltip.approval'))->toBe('Una segnalazione si vede nel portale quando è pubblicata e approvata. Quando la approvi, chi l\'ha scritta riceve un avviso.');
+        ->and($it('tooltip.assigned_to'))->toBe('Chi nello studio segue la segnalazione. Riceve un\'email quando gliela assegni, se ha acceso l\'avviso «Segnalazione guasto assegnata».')
+        ->and($it('tooltip.approval'))->toBe('Una segnalazione si vede nel portale quando è pubblicata e approvata. Quando la approvi, chi l\'ha scritta riceve un\'email, se l\'ha accesa fra i suoi avvisi.');
 
     foreach (['it', 'en', 'es', 'pt'] as $lingua) {
         foreach (['label.approval', 'approval.approved', 'approval.pending', 'tooltip.assigned_to', 'tooltip.approval'] as $chiave) {

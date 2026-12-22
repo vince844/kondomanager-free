@@ -196,4 +196,16 @@ describe('le rate di più unità «insieme» (8.6)', () => {
         expect(rateAccorpate(dueUnita(['rata-77', 'rata-78']))).toBeNull();
         expect(rateAccorpate(dueUnita([undefined, undefined]))).toBeNull();
     });
+
+    test('la rata insieme tiene la richiesta del credito della quota in verifica e «il credito la paga tutta» (tappa 5, rilievi V1 e V3)', () => {
+        const unita = dueUnita(['rata-77', 'rata-77']);
+        unita[0].rate[0] = { ...unita[0].rate[0], segnalazione: null, paga_il_credito: true };
+        unita[1].rate[0] = { ...unita[1].rate[0], segnalazione: 'in_verifica', richiesta_del_credito: true, paga_il_credito: true };
+        const rata = rateAccorpate(unita)!.rate[0];
+
+        expect([rata.segnalazione, rata.richiesta_del_credito, rata.paga_il_credito]).toEqual(['in_verifica', true, true]);
+        expect(chiaveDellaSegnalazione('in_verifica', true)).toBe('portale.segnalazione.credito_in_verifica');
+        // Solo la verifica ha la sua frase: una richiesta rifiutata dice «Da rivedere», come un bonifico.
+        expect(chiaveDellaSegnalazione('rifiutata', true)).toBe('portale.segnalazione.rifiutata');
+    });
 });

@@ -62,6 +62,15 @@ final class FiltriDelConguaglio
         return $this->persone !== [] || $this->unita !== [] || $this->verso !== null;
     }
 
+    /**
+     * La persona scelta quando il filtro è una persona sola e nient'altro: nessuna unità, nessuna gestione, nessun verso. È il filtro con cui la scritta di
+     * un saldo riportato porta alla scheda (Coda 1115), e la testa della scheda dice la cifra riportata di quella persona. Null con ogni altro filtro.
+     */
+    public function solaPersona(): ?int
+    {
+        return count($this->persone) === 1 && $this->unita === [] && $this->gestione === null && $this->verso === null ? (int) array_key_first($this->persone) : null;
+    }
+
     /** I filtri come stanno nell'indirizzo, senza quelli vuoti. @return array<string,string> */
     public function query(): array
     {

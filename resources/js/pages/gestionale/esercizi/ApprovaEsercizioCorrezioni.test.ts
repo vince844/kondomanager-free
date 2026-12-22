@@ -110,7 +110,7 @@ const risponde = async (dato: unknown) => {
     await nextTick();
 };
 
-const ACCORDO = { chiave: 'accordo', da_scegliere: true, accordo_id: 5, nome: 'Mario Bianchi', data_accordo: '2026-03-01', fino_al: '2027-03-01', importo: 60000, scelta: null, frase: 'x',
+const ACCORDO = { chiave: 'accordo', da_scegliere: true, accordo_id: 5, nome: 'Mario Bianchi', data_accordo: '2026-03-01', fino_al: '2027-03-01', importo: 60000, scelta: null, nota: 'Rate portate nel 2027 con la chiusura del 2026', frase: 'x',
     titolo: 'Mario Bianchi ha un accordo di rientro', caso: 'L\'accordo è del 01/03/2026.' };
 const INQUILINO = { chiave: 'inquilino', da_scegliere: true, gestione_id: 1, immobile_id: 3, anagrafica_id: 8, nome: 'Giuseppe Verdi', unita: 'Int. 3', parte: 9000, a_chi: ['Paola Galli'], proprietari: 'Paola Galli',
     scelta: null, importo_inquilino: null, nota: null, scelte: { proprietario_rimborsa: 'Rimborsa', inquilino: 'Al condominio', fra_loro: 'Non rimborsa', due_importi: 'Due importi' }, frase: 'x', titolo: 'Giuseppe Verdi non ha rate' };
@@ -437,5 +437,46 @@ describe('M2: la delibera con le cifre in tabella', () => {
         expect(righe[0].text()).toContain('Quote pagate');
         expect(righe[0].text()).toContain('—');
         expect(righe[0].text()).not.toContain('€ 0,00');
+    });
+});
+
+describe('un esercizio che sta in due anni (Coda 1243)', () => {
+    /** Due articoli di fila davanti al nome («nel dell'«Esercizio…»»), o «il» davanti alle virgolette. */
+    const STORTI = /.{0,30}(?<![a-z])(nel|del|il|al|dal|sul|in|chiusura) ((l|dell|nell|all|dall|sull)')?«Esercizio.{0,20}/giu;
+    const CAVALLO = {
+        oggetto: { id: 5, nome: 'Esercizio 2025/2026', il: 'l\'«Esercizio 2025/2026»', anno: 'dell\'«Esercizio 2025/2026»' },
+        nuovo: { id: 6, nome: 'Esercizio 2026/2027', anno: 'dell\'«Esercizio 2026/2027»', anni: '2026/2027' },
+        conferma: { ...CONFERMA, pulsante: 'Approva l\'«Esercizio 2025/2026»', riporto: { ...CONFERMA.riporto,
+            per_gestione: [{ gestione_id: 1, nome: 'Contabilità generale', dove: null, conguaglio: 20000, non_pagate: 20000, mai_emesse: 0, acconto: 0, gia_scritto: -5000, totale: 35000 }] } },
+    };
+    const GESTIONE = { chiave: 'gestione', da_scegliere: true, gestione_id: 9, nome: 'Tetto', importo: 324000, persone: 3, ordinaria: { id: 1, nome: 'Contabilità generale' }, possibili: ['ordinaria', 'sua'], scelta: null,
+        frase: 'x', titolo: 'La gestione «Tetto»', caso: 'x' };
+    const MAI = { chiave: 'rate_mai_emesse', da_scegliere: true, scelta: null, importo: 60000, frase: 'x', titolo: 'x', caso: 'x', rate: [
+        { rata_id: 1, piano_id: 2, piano: 'Piano', numero: 3, scadenza: '2026-06-01', importo: 30000 }, { rata_id: 2, piano_id: 2, piano: 'Piano', numero: 4, scadenza: '2026-08-01', importo: 30000 }] };
+    const RIPARTO = { chiave: 'riparto', da_scegliere: true, scelta: null, persone: 2, netto: 20000, frase: 'x', titolo: 'x', caso: 'x' };
+    const testo = () => (document.body.textContent ?? '').replace(/\s+/g, ' ');
+    const scelta = <T extends object>(carta: T, valore: string) => ({ ...carta, da_scegliere: false, scelta: valore });
+
+    test('ogni passo, con tutte le carte: mai due articoli di fila, e le frasi dicono «nell\'«Esercizio 2026/2027»»', async () => {
+        monta({ ...CAVALLO, scelte: { rate_non_pagate: 'nel_saldo' },
+            decidere: { carte: [scelta(RIPARTO, 'riporta'), scelta(INQUILINO, 'inquilino'), scelta(MAI, 'conguaglio'), scelta(GESTIONE, 'sua')], da_scegliere: 0, indirizzo_emissione: '/piani' },
+            rate_non_pagate: { ...PROPS.rate_non_pagate, scelta: 'nel_saldo', carte: [scelta(ACCORDO, 'nel_saldo')], esempio: { ...PROPS.rate_non_pagate.esempio, rate: 'Le rate 2, 3 e 4 dell\'«Esercizio 2025/2026»' } } });
+        const visti: Record<string, string> = {};
+        for (const p of PASSI) {
+            expect(w!.get('[data-testid="titolo-del-passo"]').text()).toBe(p.nome);
+            visti[p.chiave] = testo();
+            expect(testo().match(STORTI) ?? [], p.nome).toEqual([]);
+            if (p.chiave !== 'conferma') await avanti().trigger('click');
+        }
+        expect(visti.delibera).toContain('Il conguaglio che porti nell\'«Esercizio 2026/2027» è quello approvato');
+        expect(visti.decidere).toContain('vanno nei saldi dell\'«Esercizio 2026/2027», persona per persona. Le rate 3 e 4 dell\'«Esercizio 2025/2026» risultano «portate nel 2026/2027» e non si emettono più.');
+        expect(visti.decidere).toContain('«Tetto» continua nell\'«Esercizio 2026/2027», con i suoi saldi.');
+        expect(visti.rate).toContain('Mario Rossi paga le rate 2, 3 e 4 dell\'«Esercizio 2025/2026» dove sono, con le loro scadenze. Il saldo dell\'«Esercizio 2026/2027» è solo il conguaglio.');
+        expect(visti.rate).toContain('Le rate 2, 3 e 4 dell\'«Esercizio 2025/2026» risultano «portate nel 2026/2027», e i € 270,00');
+        expect(visti.rate).toContain('Ciò che manca va nel saldo dell\'«Esercizio 2026/2027»');
+        expect(visti.conferma).toContain('Il conguaglio nell\'«Esercizio 2026/2027»');
+        expect(visti.conferma).toContain('Come si compone il conguaglio nell\'«Esercizio 2026/2027»');
+        expect(visti.conferma).toContain('Già scritto a mano nell\'«Esercizio 2026/2027»');
+        expect(visti.conferma).toContain('Nei saldi dell\'«Esercizio 2026/2027»');
     });
 });

@@ -159,7 +159,7 @@ const descrizione = computed(() => {
                                 </li>
                                 <li class="flex gap-2">
                                     <ChevronRight class="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                                    <span><strong>Togli da un condominio:</strong> solo per chi lì non ha unità; le unità passano con un passaggio di proprietà.</span>
+                                    <span><strong>Togli da un condominio:</strong> solo per chi lì non ha unità, quote o saldi; le unità passano con un passaggio di proprietà.</span>
                                 </li>
                                 <li class="flex gap-2">
                                     <ChevronRight class="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />

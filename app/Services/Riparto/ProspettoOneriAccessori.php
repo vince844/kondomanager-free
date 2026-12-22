@@ -870,7 +870,7 @@ final class ProspettoOneriAccessori
         if ($u['strada'] === 'C') {
             $voci[$chi][] = $suaVoce($lordo, (int) $pz['giorni'], $pz['tratti'], $pz['modo'], $dellUscita + ['legate' => $u['legate'] ?? null]
                 + ['nota' => sprintf('giorni dopo l\'uscita, dal %s: resta un coinquilino, e chi li paga lo decidono le parti%s', $dal,
-                    ($u['legate'] ?? null) !== null ? '; saldi del Wallet legati a quella fine: ' . $u['legate'] : '')]);
+                    ($u['legate'] ?? null) !== null ? '; saldi legati a quella fine: ' . $u['legate'] : '')]);
 
             return;
         }
@@ -1766,7 +1766,7 @@ final class ProspettoOneriAccessori
             // della sua uscita nel Wallet: la riga ha il modo `credito`, che la stampa chiama «a suo credito nel Wallet» e il piede conta a parte. Prima portava il modo del pezzo, e nel piede la
             // parte regolata fra le parti si azzerava con il credito.
             $voci[$rp['chi']][] = $voce(['importo' => -$coperto, 'modo' => $rp['modo_di_chi'] === 'regolato' ? 'credito' : $rp['modo_di_chi'], 'conguaglio_del' => $rp['del_di_chi']]
-                + ['nota' => sprintf('il conguaglio della sua uscita del %s, a suo %s nel Wallet', $fine, $coperto > 0 ? 'credito' : 'debito')]);
+                + ['nota' => sprintf('il conguaglio della sua uscita del %s, a suo %s', $fine, $coperto > 0 ? 'credito' : 'debito')]);
         }
         if ($scoperto !== 0) {
             $voci[$rp['chi']][] = $voce(['importo' => $scoperto, 'modo' => 'proprietario', 'pagato_da' => $u['pagato_da'] ?? null] + $dellUscita
@@ -2811,7 +2811,7 @@ final class ProspettoOneriAccessori
                     // R2: con «Scrivi», i giorni in cui nessuno stava al posto dell'inquilino sono rimasti nelle rate di chi è uscito.
                     ($v['scelta'] ?? null) === Subentro::CONGUAGLIO_SCRITTO => 'Alla fine della locazione del %s%s il conguaglio è stato scritto, ma in una parte dei giorni dopo l\'uscita nessuno stava al posto dell\'inquilino: quei giorni sono rimasti nelle rate di chi è uscito, che li ha pagati. ' . $restituire,
                     $v['strada'] === 'C' => 'Alla fine della locazione del %s%s resta un coinquilino: il conguaglio dei giorni dopo l\'uscita non c\'è, quei giorni restano nelle rate di chi è uscito, e chi li paga lo decidono le parti.'
-                        . (($v['legate'] ?? null) !== null ? ' Ci sono saldi del Wallet legati a quella fine: ' . str_replace('%', '%%', (string) $v['legate']) . '.' : ''),
+                        . (($v['legate'] ?? null) !== null ? ' Ci sono saldi legati a quella fine: ' . str_replace('%', '%%', (string) $v['legate']) . '.' : ''),
                     ($v['scelta'] ?? null) === Subentro::CONGUAGLIO_NON_SCRITTO => 'Alla fine della locazione del %s%s il conguaglio non è stato scritto: i giorni dopo l\'uscita sono rimasti nelle rate di chi è uscito, che li ha pagati. ' . $restituire,
                     default => 'Alla fine della locazione del %s%s nessun conguaglio ha spostato i giorni dopo l\'uscita: sono rimasti nelle rate di chi è uscito, che li ha pagati. ' . $restituire,
                 }, CarbonImmutable::parse($v['uscita_del'])->format('d/m/Y'), $dove);
@@ -2831,7 +2831,7 @@ final class ProspettoOneriAccessori
             $fini = $senzaScelta->map(fn ($v) => (int) $this->finePrimaDellaCinquanta($immobileId, (string) $v['uscita_del'])?->capo()->id)->filter()->unique()->values()->all();
             if ($gestioni !== [] && DB::table('saldi')->whereNull('subentro_id')->where('origine', 'manuale')->where('immobile_id', $immobileId)->whereIn('gestione_id', $gestioni)
                 ->where(fn ($q) => $q->whereNull('passaggio_id')->orWhereIn('passaggio_id', $fini ?: [0]))->exists()) {
-                $frasi[] = 'Sull\'unità c\'è un saldo manuale scritto dal Wallet sulla stessa gestione: se è stato scritto per i giorni dopo l\'uscita, come il pannello indicava nelle versioni precedenti alla fine di una locazione, quei giorni sono già regolati, e la parte da restituire non si restituisce una seconda volta.';
+                $frasi[] = 'Sull\'unità c\'è un saldo manuale scritto in «Saldi iniziali» sulla stessa gestione: se è stato scritto per i giorni dopo l\'uscita, come il pannello indicava nelle versioni precedenti alla fine di una locazione, quei giorni sono già regolati, e la parte da restituire non si restituisce una seconda volta.';
             }
         }
         if ($dellUscita->contains(fn ($v) => ! empty($v['oppure']))) {
