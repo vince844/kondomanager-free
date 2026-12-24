@@ -12,6 +12,7 @@ import GestionaleLayout from '@/layouts/GestionaleLayout.vue';
 import PageHeaderGuide, { type GuideItem } from '@/components/PageHeaderGuide.vue';
 import { usePermission } from "@/composables/permissions";
 import RifiutoEsercizioDaAprire from '@/components/gestionale/esercizi/RifiutoEsercizioDaAprire.vue';
+import Alert from '@/components/Alert.vue';
 import { fraseDaAprire } from '@/lib/gestionale/esercizi/esercizioDaAprire';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -33,6 +34,7 @@ import { useUrlPrecedente } from '@/composables/useUrlPrecedente';
 import type { Building } from '@/types/buildings';
 import type { Anagrafica } from '@/types/anagrafiche';
 import type { Esercizio } from '@/types/gestionale/esercizi';
+import type { Flash } from '@/types/flash';
 import { statoRigaEstratto, type TonoStato } from '@/lib/gestionale/pianiRate/statoRigaEstratto';
 import { oggiDiRoma } from '@/lib/giorno';
 import LettereDialog from '@/components/gestionale/lettere/LettereDialog.vue';
@@ -314,13 +316,30 @@ const registraRimborso = () => {
     });
 };
 
+/**
+ * L'esito del server in testa alla pagina: il rimborso registrato, lo storno, l'acconto spostato o rimborsato. Il rifiuto dello storno non si ripete, sta già
+ * nella conferma riaperta. Il numero rifà l'avviso a ogni risposta: due storni di fila hanno la stessa frase, e il secondo si deve vedere.
+ */
+const page = usePage<{ flash?: { message?: Flash } }>();
+const rifiutoGiaDetto = ref<string | null>(null);
+const esito = computed(() => {
+    const messaggio = page.props.flash?.message;
+    return messaggio && !(messaggio.type === 'error' && messaggio.message === rifiutoGiaDetto.value) ? messaggio : null;
+});
+const voltaDellEsito = ref(0);
+watch(() => page.props.flash?.message, () => { voltaDellEsito.value++; });
+
 // Lo storno di un rimborso: stessa strada degli incassi (rettifica + originale annullata).
 // `AlertDialogAction` chiude il dialogo da sé prima che arrivi `confirm`: la riga scelta vive in una ref
 // separata dall'apertura, altrimenti al momento della conferma è già nulla e nessuna richiesta parte.
 const stornoDaConfermare = ref<any | null>(null);
 const stornoAperto = ref(false);
-/** Il rifiuto «apri il 2027» dello storno del rimborso (decisione 1125): lo storno vale da oggi. Il riquadro comune in testa, con il pulsante. */
+/**
+ * Il rifiuto dello storno: «apri il 2027» (decisione 1125), con il riquadro comune e il pulsante, o un altro motivo del server. Il clic su «Storna» ha già
+ * chiuso la conferma: la si riapre con il motivo, perché il movimento non sembri stornato.
+ */
 const rifiutoDelloStorno = ref<string | null>(null);
+const motivoDelloStorno = ref<string | null>(null);
 /**
  * Lo storno dello spostamento di un acconto (Coda 1078): prima del clic la conferma dice che cosa fa, o perché si rifiuta, con la frase dell'anteprima
  * dello storno (la stessa della lista degli incassi). Finché la frase non c'è, o se si rifiuta, «Storna» resta spento.
@@ -329,6 +348,8 @@ const scaloDelloStorno = ref<{ frase: string | null; blocca: boolean } | null>(n
 const chiediStorno = (riga: any) => {
     stornoDaConfermare.value = riga;
     scaloDelloStorno.value = null;
+    rifiutoDelloStorno.value = null;
+    motivoDelloStorno.value = null;
     stornoAperto.value = true;
     if (riga.storno_di !== 'spostamento') return;
     axios.get(route(generateRoute('gestionale.movimenti-rate.storno.anteprima'), { condominio: props.condominio.id, scrittura: riga.scrittura_id }))
@@ -341,10 +362,23 @@ const stornaRimborso = () => {
     stornoAperto.value = false;
     if (!riga) return;
     rifiutoDelloStorno.value = null;
+    motivoDelloStorno.value = null;
     router.post(route(generateRoute('gestionale.movimenti-rate.storno'), { condominio: props.condominio.id, scrittura: riga.scrittura_id }), {}, {
         preserveScroll: true,
-        onError: (errori: Record<string, string>) => { rifiutoDelloStorno.value = fraseDaAprire(errori); },
-        onFinish: () => { stornoDaConfermare.value = null; },
+        onSuccess: (pagina: any) => {
+            const messaggio = pagina?.props?.flash?.message;
+            if (messaggio?.type !== 'error') return;
+            rifiutoGiaDetto.value = messaggio.message;
+            motivoDelloStorno.value = messaggio.message;
+            stornoAperto.value = true;
+        },
+        onError: (errori: Record<string, string>) => {
+            rifiutoDelloStorno.value = fraseDaAprire(errori);
+            motivoDelloStorno.value = rifiutoDelloStorno.value ? null : (Object.values(errori)[0] ?? 'Lo storno non è stato fatto.');
+            stornoAperto.value = true;
+        },
+        // La riga resta finché la conferma è riaperta con il motivo: «Storna» può riprovare.
+        onFinish: () => { if (!stornoAperto.value) stornoDaConfermare.value = null; },
     });
 };
 
@@ -731,7 +765,11 @@ const getImportoStyle = (riga: any) => {
                 </template>
             </PageHeaderGuide>
 
-        <RifiutoEsercizioDaAprire :errore="rifiutoDelloStorno" :condominio-id="props.condominio.id" />
+        <!-- Resta a video anche da una riga in fondo all'elenco, da dove si storna. -->
+        <Alert v-if="esito" :key="voltaDellEsito" :message="esito.message" :type="esito.type" class="sticky top-2 z-30" data-testid="esito-della-pagina" />
+
+        <!-- Il ritorno dopo l'apertura, da un rimborso o da uno storno di questa pagina: la riga verde. Il rifiuto sta nella finestra che lo ha chiesto. -->
+        <RifiutoEsercizioDaAprire :condominio-id="props.condominio.id" />
 
         <!-- Senza un esercizio aperto si legge l'ultimo; senza nessun esercizio la pagina lo dice. -->
         <p v-if="avviso_esercizio" data-testid="avviso-esercizio"
@@ -1024,7 +1062,7 @@ const getImportoStyle = (riga: any) => {
                 <Banknote class="w-4 h-4 mt-0.5 shrink-0 text-sky-600" />
                 <div class="text-xs leading-relaxed text-sky-950 dark:text-sky-100">
                     <span class="font-bold uppercase tracking-wider text-xs text-sky-800 dark:text-sky-300 block mb-0.5">Versamenti per conto di altri</span>
-                    <p class="mb-1">Rate di altre persone pagate da {{ anagrafica.nome }}: chiudono il debito di chi le doveva e non cambiano il saldo qui sotto.</p>
+                    <p class="mb-1">Rate e acconti di altre persone versati da {{ anagrafica.nome }}: sono nel conto di quelle persone e non cambiano il saldo qui sotto.</p>
                     <ul class="space-y-0.5 tabular-nums">
                         <li v-for="v in versamenti_per_altri" :key="v.scrittura_id" :class="{ 'text-sky-900/50 dark:text-sky-100/50': v.stornato }">
                             Versato il {{ v.data }}: {{ v.importo_formattato }} per conto di {{ v.per_conto_di }}<span v-if="v.protocollo"> (prot. {{ v.protocollo }})</span>
@@ -1484,6 +1522,9 @@ const getImportoStyle = (riga: any) => {
                 Il rimborso <strong>{{ stornoDaConfermare?.protocollo }}</strong> viene annullato con una scrittura di rettifica: nei libri il denaro
                 torna in cassa e il credito torna disponibile sulla quota. Il movimento originale resta nel giornale come annullato.
             </template>
+            <RifiutoEsercizioDaAprire solo-rifiuto class="mt-3" :errore="rifiutoDelloStorno" :condominio-id="props.condominio.id" />
+            <span v-if="motivoDelloStorno" data-testid="motivo-storno-rifiutato"
+                class="mt-3 block rounded-md border border-red-200 bg-red-50 p-3 text-xs text-red-700 dark:border-red-800 dark:bg-red-950/30 dark:text-red-200">{{ motivoDelloStorno }}</span>
         </ConfirmDialog>
     </GestionaleLayout>
 </template>

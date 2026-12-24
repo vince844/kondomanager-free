@@ -147,7 +147,7 @@ const principale = 'inline-flex h-8 items-center justify-center rounded-md bg-sl
                             <button v-else type="button" :class="[pulsante, 'w-full shrink-0 sm:w-auto']" disabled title="La stampa arriva con il foglio della sala." data-testid="stampa-foglio">Stampa il foglio</button>
                         </div>
                         <p v-if="daRistampare" class="text-xs font-medium text-amber-800 dark:text-amber-300" data-testid="ristampa-il-foglio">
-                            Una delega è cambiata dopo la stampa: ristampa il foglio.
+                            {{ sala.foglio?.per_la_tabella ? 'La tabella del valore è cambiata' : 'Una delega è cambiata' }} dopo la stampa: ristampa il foglio.
                         </p>
                         <ul class="list-disc space-y-0.5 pl-4 text-xs text-slate-600 dark:text-slate-400">
                             <li>Se la rete o la corrente mancano, la sala si tiene sulla carta e si registra dopo.</li>

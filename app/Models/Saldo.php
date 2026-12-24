@@ -183,7 +183,7 @@ class Saldo extends Model
      */
     public function fraseContatoNelRiporto(): ?string
     {
-        if ($this->delRiporto() || $this->esercizio_id === null || $this->anagrafica_id === null) {
+        if ($this->delRiporto() || $this->esercizio_id === null) {
             return null;
         }
         foreach (\App\Models\Gestionale\ChiusuraEsercizio::valide()->where('condominio_id', $this->condominio_id)->with('esercizio:id,nome,data_inizio,data_fine')->orderBy('id')->get() as $chiusura) {

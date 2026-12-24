@@ -22,7 +22,7 @@ import AvvisoDelPortale from '@/components/portale/telaio/AvvisoDelPortale.vue';
 import PortaleLayout from '@/layouts/PortaleLayout.vue';
 import { CLASSE_PULSANTE_CHIARO } from '@/lib/portale/elenco';
 import { giornoInItaliano } from '@/lib/portale/posizione';
-import { badgeDellaPriorita, badgeDelloStato, doveBreve } from '@/lib/portale/segnalazioni';
+import { badgeDellaPriorita, badgeDelloStato, badgeNonUscita, doveBreve } from '@/lib/portale/segnalazioni';
 import type { PaginaSegnalazione } from '@/types/portale';
 
 /*
@@ -51,7 +51,7 @@ const chiLaVede = computed(() => trans(`portale.segnalazioni.scheda.chi_la_vede.
 
 /** Accanto al titolo lo stato e, della priorità, solo «Urgente» (decisione 706). */
 const badge = computed(() => {
-    const elenco = [badgeDelloStato(props.segnalazione.stato)];
+    const elenco = [...badgeNonUscita(props.segnalazione.non_uscita), badgeDelloStato(props.segnalazione.stato)];
     if (props.segnalazione.priorita === 'urgente') {
         elenco.push(badgeDellaPriorita('urgente'));
     }

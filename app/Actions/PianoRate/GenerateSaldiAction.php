@@ -81,7 +81,7 @@ class GenerateSaldiAction
 
                 // Il verso lo detta la FONTE, non quello che è arrivato dal form. La casella
                 // del riparto manuale ha `disableNegative: true` e mostra il totale da
-                // distribuire in valore assoluto (`PianiRateNew.vue:191` e `:2605`): il meno
+                // distribuire in valore assoluto (`PianiRateNew.vue:193` e `:2621`): il meno
                 // l'utente non può digitarlo, ed è giusto così. Ma nessuno lo rimetteva —
                 // `CreatePianoRateRequest` valida l'importo come stringa senza vincoli di
                 // segno, `MoneyHelper::toCents()` di una stringa positiva fa un intero
@@ -385,6 +385,74 @@ class GenerateSaldiAction
         $regola = $this->anteprimaSolidale($saldo, $gestione);
 
         return $regola['risolvibile'] ? array_values(array_unique(array_map(fn (array $q) => (int) $q['anagrafica_id'], $regola['quote']))) : null;
+    }
+
+    /**
+     * Quanto tocca a ciascuno dei saldi dell'unità senza persona: le quote del piano che li ha presi, o quelle che il piano farebbe adesso (il riparto a mano,
+     * il giorno scelto dall'amministratore, la regola). La chiusura dell'esercizio lo chiede quando un saldo dell'unità è già il conguaglio (Coda 1257): la cifra
+     * esce dalla riga di ognuno con la stessa divisione delle rate. Il caso: € 98,03 fra Ada e Dario, a metà, sono € 49,02 e € 49,01. **Sola lettura.**
+     *
+     * @param  iterable<Saldo>  $saldi  saldi senza persona
+     * @return array<int, array<int, int>>  saldo => [persona => centesimi]; vuoto dove la regola non trova nessun titolare
+     */
+    public function quoteDeiSaldiDellUnita(iterable $saldi): array
+    {
+        $esito = $piani = $nelPiano = [];
+        foreach ($saldi as $saldo) {
+            $id = (int) $saldo->id;
+            $importo = (int) $saldo->saldo_iniziale;
+            $pianoId = (int) $saldo->piano_rate_id;
+            $piani[$pianoId] ??= $pianoId === 0 ? false : (PianoRate::find($pianoId) ?? false);
+            $piano = $piani[$pianoId] ?: null;
+            $nelPiano[$pianoId] ??= $piano === null ? [] : $this->pregressoDelleUnita($piano);
+            $quote = $nelPiano[$pianoId][$id] ?? [];
+            if ($quote === [] || array_sum($quote) !== $importo) {
+                $conf = $piano === null ? [] : (array) collect((array) ($piano->saldi_config ?? []))->first(fn ($c) => is_array($c) && (int) ($c['saldo_id'] ?? 0) === $id);
+                $quote = [];
+                foreach ((array) ($conf['ripartizioni'] ?? []) as $r) {
+                    $quote[(int) $r['anagrafica_id']] = ($quote[(int) $r['anagrafica_id']] ?? 0) + ($importo < 0 ? -1 : 1) * abs((int) $r['importo']);
+                }
+                $gestione = $quote === [] && $saldo->gestione_id !== null ? Gestione::find($saldo->gestione_id) : null;
+                if ($gestione !== null) {
+                    $regola = $this->anteprimaSolidale($saldo, $gestione);
+                    $scelta = ! empty($conf['alla_data']) && $this->percheLaSceltaNonVale($saldo, $gestione, $conf) === null
+                        ? collect($regola['scelte'])->firstWhere('alla_data', substr((string) $conf['alla_data'], 0, 10)) : null;
+                    $quote = array_column(($scelta ?? $regola)['quote'], 'importo', 'anagrafica_id');
+                }
+            }
+            $esito[$id] = array_filter($quote);
+        }
+
+        return $esito;
+    }
+
+    /**
+     * Le quote della regola (o del giorno scelto dall'amministratore) com'erano prima che gli eredi prendessero il posto del defunto ({@see agliEredi()}): per
+     * persona, in centesimi. Dicono di chi era il saldo dell'unità quel giorno, e quindi chi legge una parte ereditata e chi una parte che aveva già (Coda
+     * 1246, decisione 1750). Il caso: Sarti 60 % e Sofia 40 %, € 300,00 dell'unità; Sarti muore e l'erede è Dolci. La regola dà Dolci € 180,00 e Sofia
+     * € 120,00; qui si legge Sarti € 180,00 e Sofia € 120,00. Dolci può avere sull'unità un'altra riga, da inquilino o di anni prima: qui non conta.
+     * **Sola lettura.**
+     *
+     * @return array<int, int>  persona => centesimi; vuoto dove la regola non trova nessun titolare
+     */
+    public function quotePrimaDegliEredi(Saldo $saldo): array
+    {
+        $gestione = $saldo->anagrafica_id === null && $saldo->gestione_id !== null ? Gestione::find($saldo->gestione_id) : null;
+        if ($gestione === null) {
+            return [];
+        }
+        $piano = $saldo->piano_rate_id !== null ? PianoRate::find($saldo->piano_rate_id) : null;
+        $conf = $piano === null ? [] : (array) collect((array) ($piano->saldi_config ?? []))->first(fn ($c) => is_array($c) && (int) ($c['saldo_id'] ?? 0) === (int) $saldo->id);
+        $giorno = ! empty($conf['alla_data']) && $this->percheLaSceltaNonVale($saldo, $gestione, $conf) === null
+            ? CarbonImmutable::parse(substr((string) $conf['alla_data'], 0, 10)) : $this->giornoDellaRegola($saldo);
+        try {
+            [$ruolo, $titolari] = $this->risolviTitolari($saldo, $gestione, $giorno);
+        } catch (SaldoSolidaleSenzaTitolareException) {
+            return [];
+        }
+        $diAllora = $titolari->map(fn (object $t) => isset($t->erede_di) ? (object) array_merge((array) $t, ['anagrafica_id' => (int) $t->erede_di]) : $t);
+
+        return array_filter(array_column($this->quoteDellaScelta($saldo, $ruolo, $diAllora), 'importo', 'anagrafica_id'));
     }
 
     /**

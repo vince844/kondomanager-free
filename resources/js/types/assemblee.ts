@@ -681,13 +681,13 @@ export interface SalaDellAssemblea {
   /** Con una seduta aperta, le scelte ferme nella fotografia della sua apertura (`ferme_all_apertura`); prima, quelle di adesso. */
   impostazioni: { delega_oltre_il_quinto: 'rifiuta' | 'decide_il_presidente'; voto_discorde_comproprietari: 'astenuti' | 'decide_il_presidente';
     teste_caso_misto: TesteDelCasoMisto; ferme_all_apertura?: boolean };
-  /** Il foglio della sala: quando è stato stampato l'ultima volta, e se una delega è cambiata dopo («ristampa il foglio»). */
-  foglio?: { stampato_il: string | null; da_ristampare: boolean };
+  /** Il foglio della sala: quando è stato stampato l'ultima volta, e se una delega, o la tabella del valore, è cambiata dopo («ristampa il foglio»). */
+  foglio?: { stampato_il: string | null; da_ristampare: boolean; per_la_tabella?: boolean };
   /** Il verbale della seduta aperta, con la discussione di ogni punto: null senza una seduta aperta. */
   verbale?: VerbaleDellaSala | null;
   puo_gestire: boolean;
   /** `foglio_compilato`: il foglio con quello che c'è, solo a sala aperta (null altrimenti). */
-  rotte: { gesti: string; stato: string; pagina: string; assemblea: string; deleghe: string; foglio?: string; foglio_compilato?: string | null; prospetto?: string;
+  rotte: { gesti: string; stato: string; pagina: string; assemblea: string; tabella?: string | null; deleghe: string; foglio?: string; foglio_compilato?: string | null; prospetto?: string;
     senza_rete?: string; verbale?: string; registro?: string };
 }
 

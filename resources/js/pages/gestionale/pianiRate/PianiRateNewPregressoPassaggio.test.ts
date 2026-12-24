@@ -118,6 +118,28 @@ describe('senza passaggi, le quote che non fanno 100', () => {
     });
 });
 
+describe('il segno prima dell\'euro (Coda 1270)', () => {
+    const scritto = () => document.body.textContent!.replace(/\s+/g, ' ');
+
+    test('il totale netto nella pagina, il saldo e le quote nella finestra: «+» il debito, «−» il credito', async () => {
+        const credito = { ...SENZA_PASSAGGI, id: 14, importo: -9000, is_debito: false, riparto_previsto: { ...SENZA_PASSAGGI.riparto_previsto, quote: [{ ...ugo, importo: -9000 }] } };
+        await monta([credito]);
+        expect(scritto()).toContain('Totale netto: − € 90,00');
+        vm().apriConfigurazioneSaldi();
+        await flushPromises();
+        // La pagina, il saldo dell'unità e la quota di Ugo.
+        expect(scritto().split('− € 90,00').length - 1).toBe(3);
+
+        pagina!.unmount(); document.body.innerHTML = '';
+        await monta([SENZA_PASSAGGI]);
+        expect(scritto()).toContain('Totale netto: + € 60,00');
+        vm().apriConfigurazioneSaldi();
+        await flushPromises();
+        expect(scritto()).toContain('+ € 180,00');
+        expect(scritto()).not.toMatch(/€ ?[+−-]/);
+    });
+});
+
 describe('la riga arancio della pagina', () => {
     test('scena 5 — un pregresso dell\'unità tocca un passaggio: la riga lo dice con l\'unità e la cifra, a chi va, e il pulsante apre la finestra', async () => {
         await monta([DELL_UNITA, SENZA_PASSAGGI, NOMINALE]);

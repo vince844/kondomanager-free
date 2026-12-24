@@ -117,6 +117,9 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 @if($p['restano'] !== null)
     <p class="chiusura">{{ $p['restano']['frase'] }}</p>
 @endif
+@if(($p['credito'] ?? null) !== null)
+    <p class="chiusura">{{ $p['credito'] }}</p>
+@endif
 
 @if(($p['acconto_dopo'] ?? null) !== null)
 <table class="p" style="page-break-inside: avoid;" autosize="1">

@@ -18,10 +18,12 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 
 require_once __DIR__ . '/AccessoriScenario.php';
+require_once __DIR__ . '/../../Support/tassoLegaleFinoAl2026.php';
 
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
+    tassoLegaleFinoAl2026();
     adbAdmin($this);
     $this->withoutVite();
 });

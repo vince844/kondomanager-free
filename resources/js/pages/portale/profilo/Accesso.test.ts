@@ -220,7 +220,7 @@ describe('la verifica in due passaggi', () => {
         const attese: Record<string, [string, string]> = {
             'attiva-dal': ['portale.accesso.due_passaggi.attiva_dal', giornoInItaliano('2026-10-15')],
             'ogni-accesso': ['portale.accesso.due_passaggi.ogni_accesso', 'portale.accesso.due_passaggi.ogni_accesso_valore'],
-            codici: ['portale.accesso.due_passaggi.codici', 'portale.accesso.due_passaggi.codici_valore'],
+            codici: ['portale.accesso.due_passaggi.codici', 'portale.accesso.due_passaggi.codici_valore#8'],
         };
         voci.forEach((voce, i) => {
             expect(voce.element.children).toHaveLength(2);
@@ -231,6 +231,10 @@ describe('la verifica in due passaggi', () => {
                 expect(voce.classes()).toContain('sm:border-l');
             }
         });
+        // Il numero è quello che resta (Coda 1272): dopo due accessi con un codice, sei.
+        const conSei = accessoDelCaso('in_regola');
+        conSei.due_passaggi.codici_rimasti = 6;
+        expect(monta(conSei).find('[data-fatto="codici"]').text()).toContain('portale.accesso.due_passaggi.codici_valore#6');
         expect(fatti.find('[data-fatto="attiva-dal"] [data-campo="attiva-dal"]').text()).toBe(giornoInItaliano('2026-10-15'));
 
         const nuovi = card.find('button[data-azione="nuovi-codici"]');

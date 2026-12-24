@@ -114,6 +114,42 @@ it('⚠️ la scheda risponde con una pagina vera, non con un 200 vuoto', functi
         });
 });
 
+it('la scheda dice se la persona ha un accesso, e il documento d\'identità (Code 909 e 1124)', function () {
+    $utente = User::factory()->create(['email' => 'anna@example.test']);
+    $anagrafica = creaAnagrafica(['nome' => 'Anna Rossi', 'tipologia_documento' => 'id_card', 'numero_documento' => 'CA12345AB', 'scadenza_documento' => '2031-06-15']);
+    $anagrafica->forceFill(['user_id' => $utente->id])->save();
+    $condominio = Condominio::factory()->create(['nome' => 'Condominio Aurora']);
+    $anagrafica->condomini()->attach($condominio->id);
+
+    $scheda = fn () => $this->get(route('admin.anagrafiche.show', ['anagrafica' => $anagrafica->id]))->assertOk()->inertiaProps('anagrafica');
+
+    $props = $scheda();
+    expect($props['user'])->toBe(['id' => $utente->id, 'email' => 'anna@example.test', 'sospeso' => false])
+        ->and($props['tipologia_documento'])->toBe('id_card')
+        ->and($props['numero_documento'])->toBe('CA12345AB')
+        ->and(substr($props['scadenza_documento'], 0, 10))->toBe('2031-06-15')
+        // I dati che c'erano già restano, nella stessa forma: la pagina legge i condomìni come un elenco.
+        ->and($props['nome'])->toBe('Anna Rossi')
+        ->and(array_column($props['condomini'], 'nome'))->toBe(['Condominio Aurora']);
+
+    // Un account sospeso non entra: la scheda non può dire che entra.
+    $utente->update(['suspended_at' => now()]);
+    expect($scheda()['user']['sospeso'])->toBeTrue();
+});
+
+it('chi non ha un accesso né un documento li ha vuoti, e l\'elenco della rubrica non manda il documento a nessuno', function () {
+    $anagrafica = creaAnagrafica(['numero_documento' => null]);
+
+    $props = $this->get(route('admin.anagrafiche.show', ['anagrafica' => $anagrafica->id]))->assertOk()->inertiaProps('anagrafica');
+    expect($props['user'])->toBeNull()
+        ->and($props['tipologia_documento'])->toBeNull()
+        ->and($props['numero_documento'])->toBeNull()
+        ->and($props['scadenza_documento'])->toBeNull();
+
+    // La risorsa è di mezzo programma: i due dati li aggiunge la scheda, non lei.
+    expect((new App\Http\Resources\Anagrafica\AnagraficaResource($anagrafica))->resolve())->not->toHaveKeys(['user', 'numero_documento']);
+});
+
 it('la scheda porta le unità con il ruolo e la quota, non solo il loro numero', function () {
     $anagrafica = creaAnagrafica();
     $condominio = Condominio::factory()->create();

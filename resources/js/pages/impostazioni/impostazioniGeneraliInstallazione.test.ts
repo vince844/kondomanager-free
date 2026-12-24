@@ -117,7 +117,7 @@ describe('impostazioniGenerali — «Questa installazione»', () => {
         interruttore(w, 'pianificatore_interno').vm.$emit('update:modelValue', true);
         await w.vm.$nextTick();
 
-        expect(w.find('[data-testid="adesso-portale"]').text()).toBe('Adesso: spento. Una comunicazione si salva come bozza e non parte nessuna email.');
+        expect(w.find('[data-testid="adesso-portale"]').text()).toBe('Adesso: spento. Una comunicazione si salva come bozza e non parte nessuna email. Chi ha già un account entra ancora nel portale.');
         expect(w.find('[data-testid="adesso-pianificatore"]').text()).toBe('Adesso: acceso. I lavori partono mentre usi il programma, senza un cron.');
         expect(mandato(w)).toMatchObject({ portale_condomini: false, pianificatore_interno: true, app_name: 'Studio Bianchi' });
     });

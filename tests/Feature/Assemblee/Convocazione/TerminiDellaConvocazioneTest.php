@@ -16,7 +16,7 @@ require_once __DIR__ . '/ConvocazioneDiViaRoma12.php';
  * contano il giorno della spedizione e il sabato); il lunedì dell'Angelo; la data scelta dall'amministratore con «Come conto» arancio se è più tardi, in tempo se è
  * prima; la riga del passo «Convocazione» e il compito che la seguono; «Come conto» con la settimana e se arriva in tempo.
  *
- * Che cosa non copre: la festa del patrono e il 4 ottobre (non sono nel calendario, §12 del progetto); la pagina (vitest della scheda).
+ * Che cosa non copre: la festa del patrono (non è nel calendario, §12 del progetto); la pagina (vitest della scheda).
  */
 
 beforeEach(fn () => ContestoDelRegistro::azzera());
@@ -89,6 +89,26 @@ it('«Come conto»: la settimana dalla spedizione all\'arrivo, con l\'Immacolata
             'frase' => ', l\'ultimo giorno utile. Spedita venerdì 04/12 arriverebbe giovedì 10/12: un giorno dopo.']);
     // Senza feste nella settimana, la riga delle feste non c'è.
     expect($t->conto(CarbonImmutable::parse('2026-11-12'), CarbonImmutable::parse('2026-11-17'), CarbonImmutable::parse('2026-11-22 10:00'))['sotto'])->toBeNull();
+});
+
+it('Coda 1285: lunedì 04/10/2027, San Francesco, non conta e «Come conto» lo dice per nome: la raccomandata spedita il 30/09 arriva il 06/10', function () {
+    ConvocazioneDiViaRoma12::oggi('2027-09-01 10:00');
+    $s = ConvocazioneDiViaRoma12::nuovo($this);
+    $a = ViaRoma12::ordinaria($s, [['testo' => 'Varie ed eventuali', 'materia' => 'varie']]);
+    SedutaDellAssemblea::query()->where('assemblea_id', $a->id)->where('convocazione', 'prima')->update(['fissata_il' => '2027-10-11 08:00:00']);
+    SedutaDellAssemblea::query()->where('assemblea_id', $a->id)->where('convocazione', 'seconda')->update(['fissata_il' => '2027-10-12 18:30:00']);
+    $t = app(TerminiDellaConvocazione::class);
+    $conto = $t->conto(CarbonImmutable::parse('2027-09-30'), CarbonImmutable::parse('2027-10-06'), CarbonImmutable::parse('2027-10-11 08:00'));
+
+    expect($t->ultimoGiorno($a)->format('Y-m-d'))->toBe('2027-10-06')
+        ->and($t->proposta($a)->format('Y-m-d'))->toBe('2027-09-30')
+        ->and($t->arrivoAtteso('2027-09-30')->format('Y-m-d'))->toBe('2027-10-06')
+        ->and($t->arrivoAtteso('2027-10-01')->format('Y-m-d'))->toBe('2027-10-07')
+        ->and(array_map(fn ($g) => $g['giorno'] . ' · ' . $g['nota'], $conto['giorni']))->toBe([
+            'gio 30 · spedisci · non conta', 'ven 01 · 1° giorno di posta', 'sab 02 · non conta', 'dom 03 · non conta', 'lun 04 · festa · non conta',
+            'mar 05 · 2° giorno di posta', 'mer 06 · 3° · arriva in tempo',
+        ])
+        ->and($conto['sotto'])->toBe('Non contano il giorno della spedizione, il sabato, la domenica e lunedì 04/10, San Francesco. Poi lunedì 11/10 la prima convocazione.');
 });
 
 it('con un punto sulla destinazione d\'uso i giorni sono venti, e la scheda dice che cosa manca', function () {

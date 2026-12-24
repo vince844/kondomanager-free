@@ -242,6 +242,15 @@ describe('l\'invio', () => {
         expect(w!.emitted('update:open')?.at(-1)).toEqual([false]);
     });
 
+    // Con `preserveScroll: true` chi mandava da una riga in fondo, su un telefono, restava lì: la conferma è in cima alla pagina e non la vedeva.
+    test('mandata, la pagina torna in cima dove c\'è la conferma; resta ferma solo se il server rifiuta', async () => {
+        await apri(bonificoDiRossi());
+        invia().click();
+        await aspetta();
+
+        expect(ultimaPost()[2]).toMatchObject({ preserveScroll: 'errors' });
+    });
+
     test('mentre invia, i pulsanti e le caselle sono spenti e un secondo clic non manda un secondo bonifico', async () => {
         await apri(bonificoDiRossi());
         invia().click();

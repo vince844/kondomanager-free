@@ -211,6 +211,8 @@ describe('le vie d\'uscita restano com\'erano', () => {
         expect(interruttore.disabled).toBe(false);
         interruttore.click();
         await flushPromises();
+        document.body.querySelector<HTMLButtonElement>('[data-azione="conferma"]')!.click();
+        await flushPromises();
 
         expect(router.put).toHaveBeenCalledTimes(1);
         expect(router.put.mock.calls[0][1]).toMatchObject({ approvato: false });

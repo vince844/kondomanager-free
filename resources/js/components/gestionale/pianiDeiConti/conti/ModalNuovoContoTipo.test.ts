@@ -18,6 +18,7 @@ import { reactive, ref } from 'vue';
 
 const FRASE = 'Una voce di entrata va sotto un capitolo di entrata, e «Proventi» è un capitolo di spesa: cambia il tipo del capitolo in «Entrata» con «Modifica» dalla sua scheda, o crea la voce fuori dal capitolo.';
 const errori = ref<Record<string, string>>({ tipo: FRASE });
+let modulo: Record<string, any> = {};
 
 vi.mock('@inertiajs/vue3', () => ({
     useForm: (dati: Record<string, unknown>) => {
@@ -28,6 +29,8 @@ vi.mock('@inertiajs/vue3', () => ({
                 opzioni.onError?.(form.errors);
             },
         });
+        modulo = form;
+
         return form;
     },
 }));
@@ -69,11 +72,39 @@ describe('il rifiuto del tipo sotto il capitolo', () => {
         expect(testo()).toContain('Capitolo padre');
     });
 
-    test('controprova: un errore su un altro campo spegne «È un sotto-conto» come prima', async () => {
-        errori.value = { nome: 'Il nome è obbligatorio.' };
+});
+
+/**
+ * Un rifiuto su qualunque campo lascia la finestra com'è. Prima spegneva «È un sotto-conto» e il capitolo spariva: il secondo «Salva» creava la voce fuori
+ * dal capitolo. E la somma delle percentuali, che arriva su `percentuale_proprietario`, non aveva un posto: «Salva» sembrava non fare niente.
+ */
+describe('dopo un rifiuto la finestra resta com\'è, e dice perché', () => {
+    test.each([
+        ['il nome', { nome: 'Il nome è obbligatorio.' }],
+        ['la somma delle percentuali', { percentuale_proprietario: 'La somma delle percentuali deve essere 100%' }],
+        ['una percentuale sola', { percentuale_usufruttuario: 'La percentuale usufruttuario è obbligatoria' }],
+        ['il fornitore', { default_fornitore_id: 'Il fornitore scelto non è valido.' }],
+        ['la natura', { tipo_spesa: 'La natura scelta non è valida.' }],
+        ['gli interruttori', { isCapitolo: 'Una voce non può essere contemporaneamente un capitolo e un sotto-conto' }],
+    ])('%s: il motivo si legge, e «È un sotto-conto» resta acceso con il suo capitolo', async (_nome, rifiuto) => {
+        errori.value = rifiuto as Record<string, string>;
         await salvaSottoIlCapitolo();
 
-        expect(testo()).toContain('Il nome è obbligatorio.');
+        expect(testo()).toContain(Object.values(rifiuto)[0]);
+        expect(sottoContoAcceso()).toBe(true);
+        expect(testo()).toContain('Capitolo padre');
+        expect(modulo.isSottoConto).toBe(true);
+    });
+
+    test('«Annulla» spegne gli interruttori insieme al modulo: riaperta, la finestra riparte da zero', async () => {
+        errori.value = { nome: 'Il nome è obbligatorio.' };
+        await salvaSottoIlCapitolo();
+        [...document.body.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Annulla')!.click();
+        await flushPromises();
+
+        expect(finestra!.emitted('update:show')?.at(-1)).toEqual([false]);
         expect(sottoContoAcceso()).toBe(false);
+        expect(modulo.isSottoConto).toBe(false);
+        expect(modulo.clearErrors).toHaveBeenCalledWith();
     });
 });

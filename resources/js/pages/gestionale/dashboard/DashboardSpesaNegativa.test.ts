@@ -45,6 +45,7 @@ const NOTA = 'La voce di spesa «Rimborso vecchio» ha un importo negativo (meno
 // Le voci scoperte come le manda il cruscotto senza piano (T297.10-bis): la spesa negativa con la sua nota, le altre come sempre.
 const orfani = [
     { id: 1, nome: 'Spese generali', importo: 120000, gestione: 'Gestione ordinaria', gestione_id: 2, is_sforo: false, strategia: 'nessuna', spesa_negativa: false },
+    { id: 2, nome: 'Ascensore', importo: 17000, gestione: 'Gestione ordinaria', gestione_id: 2, is_sforo: true, strategia: 'nessuna', spesa_negativa: false },
     { id: 3, nome: 'Rimborso vecchio', importo: 24000, gestione: 'Gestione ordinaria', gestione_id: 2, is_sforo: false, strategia: 'nessuna', spesa_negativa: true, nota: NOTA },
 ];
 
@@ -103,10 +104,10 @@ describe('la voce di spesa negativa fra le voci non coperte', () => {
         expect(s.querySelector('a[href*="piani-rate/create"]')).toBeNull();
     });
 
-    test('controprova — la voce scoperta di sempre dice ancora «Voce senza copertura attiva» e porta alla creazione con «Gestisci sforo»', async () => {
+    test('controprova — la voce di uno sforo dice ancora «Voce senza copertura attiva» e porta alla creazione con «Gestisci sforo»', async () => {
         await monta();
 
-        const s = scheda('Spese generali');
+        const s = scheda('Ascensore');
 
         expect(normalizza(s.textContent)).toContain('Voce senza copertura attiva. Delibera un piano rate per finanziare questo importo.');
         expect(normalizza(s.textContent)).toContain('Gestisci sforo');

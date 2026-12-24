@@ -2148,7 +2148,8 @@ class FatturaPassivaService
                 ['soggetto' => 'usufruttuario', 'percentuale' => $logLegale['percentuale_usufruttuario'] ?? 0],
             ];
 
-            if (array_sum(array_column($ripartizioni, 'percentuale')) != 100) {
+            // 33,4 + 33,3 + 33,3 in virgola mobile non fa 100: senza l'arrotondamento la voce nasceva tutta sul proprietario.
+            if (\App\Support\PercentualiDeiSoggetti::somma(array_column($ripartizioni, 'percentuale')) !== 100.0) {
                 $ripartizioni = [['soggetto' => 'proprietario', 'percentuale' => 100]];
             }
 

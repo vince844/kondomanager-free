@@ -9,7 +9,7 @@
  * se poi il programma ha il tasso di quell'anno con una cifra diversa, vale quello del programma e la pagina lo dice.
  *
  * Il caso è Via Verdi (`AccessoriScenario.php`): Neri, € 300,00 della rata 1 scaduta il 31/03/2026, mai versati. Il tasso legale del 2026 è 1,60 %
- * (`config/fiscale.php`); quello del 2027 non c'è. Ogni cifra è rifatta a mano accanto al suo caso.
+ * (`config/fiscale.php`); quello del 2027 qui non c'è (`tassoLegaleFinoAl2026()`), come prima dell'aggiornamento che lo porta. Ogni cifra è rifatta a mano accanto al suo caso.
  */
 
 use App\Models\User;
@@ -20,10 +20,12 @@ use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 
 require_once __DIR__ . '/AccessoriScenario.php';
+require_once __DIR__ . '/../../Support/tassoLegaleFinoAl2026.php';
 
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
+    tassoLegaleFinoAl2026();
     adbAdmin($this);
     $this->withoutVite();
 });

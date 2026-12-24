@@ -119,7 +119,7 @@ test('acceso: «Chiedi allo studio di usare il credito» con l\'importo a zero d
     $compito = cg2Compito();
     $meta = pcgPromemoria($s['piano'], 1)->fresh()->meta;
     expect($errori)->toBe([])
-        ->and(session('success'))->toBe(BonificoDelPortaleController::CREDITO_CHIESTO)
+        ->and(session('message')['message'])->toBe(BonificoDelPortaleController::CREDITO_CHIESTO)
         ->and($compito?->title)->toBe('Usa il credito: Anna Rossi, rata 1')
         ->and((string) $compito?->description)->toContain('Anna Rossi chiede dal portale di usare il suo credito per la rata, senza bonifico:')
         ->and((string) $compito?->description)->toContain('Registra l\'incasso con il credito.')

@@ -4,7 +4,7 @@
 // @vitest-environment jsdom
 
 /**
- * Coda 693 (f), decisione 532: fra gli «Sfori del preventivo» della finestra delle voci non coperte, la Dashboard riconosce le voci nate dal pulsante «Fuori
+ * Coda 693 (f), decisione 532: fra le «Voci non coperte» della finestra, la Dashboard riconosce le voci nate dal pulsante «Fuori
  * preventivo» dal segno tecnico che il server manda (`fuori_preventivo`), non dal nome «Imprevisto -». Quelle voci stanno già fra le «Fatture in sospeso»:
  * una voce rinominata non deve comparire due volte, né avere «Gestisci sforo»; una voce del preventivo che l'amministratore ha chiamato «Imprevisto - …» è
  * uno sforo come gli altri.
@@ -70,9 +70,9 @@ async function monta() {
 
 const normalizza = (t: string | null | undefined) => (t ?? '').replace(/ /g, ' ').replace(/\s+/g, ' ').trim();
 
-/** I nomi delle schede fra gli «Sfori del preventivo». */
+/** I nomi delle schede fra le «Voci non coperte». */
 function sfori(): string[] {
-    const titolo = [...document.body.querySelectorAll('h4')].find((h) => normalizza(h.textContent).startsWith('Sfori del preventivo'));
+    const titolo = [...document.body.querySelectorAll('h4')].find((h) => normalizza(h.textContent).startsWith('Voci non coperte'));
     if (!titolo) return [];
     const elenco = titolo.parentElement!;
 

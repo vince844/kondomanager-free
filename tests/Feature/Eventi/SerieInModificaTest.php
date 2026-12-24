@@ -218,6 +218,24 @@ it('cambiando l\'ora di tutta la serie una data eliminata resta eliminata', func
         ->and(EccezioneEvento::whereNotNull('recurrence_id')->sole()->recurrence_id)->toBe(Evento::whereNotNull('recurrence_id')->sole()->recurrence_id);
 })->with(['dallo studio' => ['studio'], 'dal portale' => ['portale']]);
 
+it('una data spostata resta spostata, con il titolo e l\'ora nuovi di tutta la serie; da serie a evento singolo e di nuovo a serie riparte senza date tolte', function () {
+    $this->actingAs($this->admin)->post(route('admin.eventi.store'), simNuovaSerie($this, ['MO']))->assertSessionHasNoErrors();
+    $serie = Evento::whereNotNull('recurrence_id')->sole();
+    $this->delete(route('admin.eventi.destroy', $serie), ['mode' => 'only_this', 'occurrence_date' => '2027-01-11 10:00:00']);
+    // Il 18/01 passa al 19/01.
+    $this->put(route('admin.eventi.update', $serie), simNuovaSerie($this, [], ['start_time' => '2027-01-19T10:00', 'end_time' => '2027-01-19T11:00', 'recurrence_frequency' => null,
+        'mode' => 'only_this', 'occurrence_date' => '2027-01-18 10:00:00']))->assertSessionHasNoErrors();
+
+    simSalvaTutta($this, 'admin.eventi', ['title' => 'Pulizia']);
+    simSalvaTutta($this, 'admin.eventi', ['start_time' => '2027-01-04T09:00', 'end_time' => '2027-01-04T10:00']);
+    expect(simDateDiGennaio($this))->toBe(['04/01 09:00 Pulizia', '19/01 10:00 Pulizia delle scale', '25/01 09:00 Pulizia']);
+
+    simSalvaTutta($this, 'admin.eventi', ['recurrence_frequency' => null, 'recurrence_by_day' => []]);
+    expect(simDateDiGennaio($this))->toBe(['04/01 09:00 Pulizia', '19/01 10:00 Pulizia delle scale']);
+    $this->put(route('admin.eventi.update', Evento::where('title', 'Pulizia')->sole()), simNuovaSerie($this, ['MO'], ['title' => 'Pulizia', 'mode' => 'all']))->assertSessionHasNoErrors();
+    expect(simDateDiGennaio($this))->toBe(['04/01 10:00 Pulizia', '11/01 10:00 Pulizia', '18/01 10:00 Pulizia', '19/01 10:00 Pulizia delle scale', '25/01 10:00 Pulizia']);
+});
+
 it('se la serie passa a un altro giorno la data eliminata la segue; se comincia dopo, o perde un giorno, resta dov\'era', function (array $giorni, string $tolta, array $campi, array $attese) {
     $this->actingAs($this->admin)->post(route('admin.eventi.store'), simNuovaSerie($this, $giorni))->assertSessionHasNoErrors();
     $this->delete(route('admin.eventi.destroy', Evento::whereNotNull('recurrence_id')->sole()), ['mode' => 'only_this', 'occurrence_date' => $tolta]);

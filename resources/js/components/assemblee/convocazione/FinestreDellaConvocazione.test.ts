@@ -77,7 +77,7 @@ describe('«Registra la consegna»', () => {
         pulsanteNelDialogo('registra-consegna').click();
         expect(inertia.post).toHaveBeenCalledWith('/a/1/invii/104/consegna',
             { esito: 'consegnata', giorno: '2026-12-07', ora: '10:14', prova: cartolina },
-            expect.objectContaining({ forceFormData: true, preserveScroll: true, only: ['convocazione', 'passi', 'diario', 'assemblea', 'proposte'] }));
+            expect.objectContaining({ forceFormData: true, preserveScroll: true, only: ['convocazione', 'passi', 'diario', 'assemblea', 'proposte', 'flash'] }));
     });
 
     test('una riga con un esito è una correzione: «Correggi» resta spento finché non scrivi perché, poi manda il perché', async () => {
@@ -130,7 +130,7 @@ describe('«Registra la consegna»: gli esiti del mezzo, il ritiro, la ricevuta 
         Object.defineProperty(campo, 'files', { value: [ricevuta] });
         campo.dispatchEvent(new Event('change'));
         await flushPromises();
-        expect(inertia.post).toHaveBeenCalledWith('/a/1/invii/101/ricevuta', { ricevuta }, expect.objectContaining({ forceFormData: true, only: ['convocazione', 'passi', 'diario', 'assemblea', 'proposte'] }));
+        expect(inertia.post).toHaveBeenCalledWith('/a/1/invii/101/ricevuta', { ricevuta }, expect.objectContaining({ forceFormData: true, only: ['convocazione', 'passi', 'diario', 'assemblea', 'proposte', 'flash'] }));
     });
 
     test('per una raccomandata non c\'è la ricevuta PEC', async () => {
@@ -176,7 +176,7 @@ describe('«Registra la spedizione»', () => {
         registra.click();
         expect(inertia.post).toHaveBeenCalledWith('/a/1/convocazione/spedizione',
             { invii: [104, 103], canale: 'raccomandata', data: '2026-12-03', numeri: { 104: '61 2345 6789' }, nota: undefined },
-            expect.objectContaining({ preserveScroll: true, only: ['convocazione', 'passi', 'diario', 'assemblea', 'proposte'] }));
+            expect.objectContaining({ preserveScroll: true, only: ['convocazione', 'passi', 'diario', 'assemblea', 'proposte', 'flash'] }));
     });
 
     test('il giorno proposto è quello di Roma, dove il programma conta i giorni: alle 00:30 del 22/11 a Roma (23:30 del 21/11 a Londra) propone il 22/11 e lo lascia scegliere (rilievo C54)', async () => {

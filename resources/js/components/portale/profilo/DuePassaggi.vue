@@ -5,7 +5,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 -->
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { trans } from 'laravel-vue-i18n';
+import { trans, transChoice } from 'laravel-vue-i18n';
 import FinestraDisattiva from '@/components/portale/profilo/FinestraDisattiva.vue';
 import FinestraDuePassaggi from '@/components/portale/profilo/FinestraDuePassaggi.vue';
 import { Badge } from '@/components/ui/badge';
@@ -170,7 +170,7 @@ function apriDisattiva(): void {
                         {{ trans('portale.accesso.due_passaggi.codici') }}
                     </div>
                     <div class="mt-[3px] text-sm font-semibold text-foreground">
-                        {{ trans('portale.accesso.due_passaggi.codici_valore') }}
+                        {{ transChoice('portale.accesso.due_passaggi.codici_valore', duePassaggi.codici_rimasti) }}
                     </div>
                 </div>
             </div>

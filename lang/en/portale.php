@@ -557,7 +557,7 @@ return [
                 'oggetto'      => ['titolo' => 'Subject and text', 'testo' => 'The subject says in one line what it is about. Example: «Courtyard dinner on Saturday 20 June».'],
                 'condomini'    => ['titolo' => 'Where it appears', 'testo' => 'Choose the building: the neighbours of that building read it. If you have a home in two buildings, you can choose both.'],
                 'privata'      => ['titolo' => 'Private', 'testo' => 'When on, only you and the office read it.'],
-                'approvazione' => ['titolo' => 'When it appears', 'testo' => 'If the office checks notices before publishing them, yours appears on the noticeboard once approved.'],
+                'approvazione' => ['titolo' => 'When it appears', 'testo' => 'If the office checks notices before publishing them, yours appears on the noticeboard once approved. Until then only you see it, marked «To be approved».'],
             ],
             'evento'        => [
                 'titolo'       => 'Adding a date to the calendar',
@@ -565,7 +565,7 @@ return [
                 'quando'       => ['titolo' => 'Start and end', 'testo' => 'Choose the day and the time. Example: Saturday 13 June from 9 to 12 to clean the courtyard.'],
                 'ripete'       => ['titolo' => 'Repeats', 'testo' => 'For a date that comes back. Example: every week on Tuesday, until 30 June. «Until» can be left empty.'],
                 'categoria'    => ['titolo' => 'Category and buildings', 'testo' => 'The category gives the colour in the calendar; the buildings say where the date appears.'],
-                'approvazione' => ['titolo' => 'When it appears', 'testo' => 'If the office checks dates first, yours appears in the calendar once approved.'],
+                'approvazione' => ['titolo' => 'When it appears', 'testo' => 'If the office checks dates first, yours appears in the calendar once approved. Until then only you see it, marked «To be approved».'],
             ],
             'segnalazione'  => [
                 'titolo'      => 'Editing a report',
@@ -1118,7 +1118,7 @@ return [
             'bacheca'     => ['titolo' => 'Noticeboard', 'testo' => 'Notices from the office for your building, from the most recent. Example: water shutoff.'],
             'in_evidenza' => ['titolo' => 'Pinned', 'testo' => 'The office keeps the most important notices at the top for as long as needed.'],
             'conferma'    => ['titolo' => 'Read and confirm', 'testo' => 'The office asks you to confirm that you have read it. Confirming does not mean agreeing.'],
-            'solo_per_te' => ['titolo' => 'Just for you', 'testo' => 'A notice sent only to you: only you and the office can read it.'],
+            'solo_per_te' => ['titolo' => 'Just for you', 'testo' => 'A notice the office sent to selected people, not to the whole building. The comments are a conversation between you and the office.'],
             'commenti'    => ['titolo' => 'Comments', 'testo' => 'Visible to owners in the building, after the office reviews them. The office opens or closes them.'],
             'allegati'    => ['titolo' => 'Attachments', 'testo' => 'PDFs and photos, up to five. «Download» saves them to your phone or computer.'],
             'email'       => ['titolo' => 'Emails', 'testo' => 'When the office asks you to confirm that you have read a notice, you receive an email. To receive one for every notice, turn on «New notice» in «Email notifications».'],
@@ -1131,7 +1131,7 @@ return [
             'filtri'      => ['titolo' => 'Filters and mini calendar', 'testo' => 'Switch between everything, your installments, or building dates. On desktop, click a day with a dot to focus on it.'],
             'caselle'     => ['titolo' => 'Boxes and search', 'testo' => '"Upcoming" shows the dates from today; "My instalments" also the overdue ones, with their status. Search looks at the title and the description. Example: "cleaning".'],
             'rate'        => ['titolo' => 'Your installments', 'testo' => 'Open the installment window from here to see the details: «I made the bank transfer» takes you to «My position», with the window already open on that installment.'],
-            'calendario'  => ['titolo' => 'Add to your calendar', 'testo' => 'Download an .ics file with upcoming dates to import into Apple Calendar, Google Calendar, or Outlook.'],
+            'calendario'  => ['titolo' => 'Add to your calendar', 'testo' => 'Download an .ics file with the dates in the calendar, instalments included, to import into Apple Calendar, Google Calendar, or Outlook.'],
         ],
     ],
     'assemblee' => [
@@ -1652,6 +1652,7 @@ return [
             'scegli'                 => 'Add photos or documents',
             'limite'                 => 'up to :massimo, PDF also accepted',
             'troppe'                 => 'Maximum :massimo files: the extra ones were not added.',
+            'un_momento'             => 'One moment…',
             'togli'                  => 'Remove :nome',
             'urgente_no'             => 'No',
             'urgente_si'             => 'Yes, there is a danger',
@@ -1708,6 +1709,7 @@ return [
             'annulla'                       => 'Cancel',
             'apri_foto'                     => 'Open :nome',
             'commenti'                      => 'Comments',
+            'tu'                            => 'You',
             'lo_studio'                     => 'The office',
             'sigla_studio'                  => 'Of',
             'in_attesa'                     => 'Waiting for the office',
@@ -1876,7 +1878,7 @@ return [
             'ogni_accesso'        => 'At every sign-in',
             'ogni_accesso_valore' => 'your password, then the code from the app',
             'codici'              => 'Recovery codes',
-            'codici_valore'       => 'eight, one at a time',
+            'codici_valore'       => '{0} none available|{1} 1 available|[2,*] :count available, one at a time',
             'nuovi_codici'        => 'New recovery codes',
             'disattiva'           => 'Disable',
         ],
@@ -1898,7 +1900,7 @@ return [
             'comunicazione_da_confermare' => ['titolo' => 'Notice to confirm', 'testo' => 'Receive a notification when the office requests read confirmation for a notice'],
             'commento_comunicazione'      => ['titolo' => 'New comment (notices)', 'testo' => 'Receive a notification when a comment is added to a notice you participated in'],
             'studio_risponde'             => ['titolo' => 'Reply from the office', 'testo' => 'Receive a notification when the office adds a comment to one of your reports'],
-            'a_che_punto'                 => ['titolo' => 'Report status update', 'testo' => 'Receive a notification when the office approves one of your reports, or when it updates one and chooses to notify you'],
+            'a_che_punto'                 => ['titolo' => 'Report status update', 'testo' => 'Receive a notification when the office approves one of your reports, or when it updates one and chooses to notify you, and when the office publishes another owner\'s report'],
             'commento_vicino'             => ['titolo' => 'Neighbor comment', 'testo' => 'Receive a notification when another resident comments on one of your public reports'],
             'assemblea_nel_portale'       => ['titolo' => 'New meeting on the portal', 'testo' => 'Receive a notification when the office puts on the portal a meeting you are convened to, with its dates and agenda'],
             // Che cosa la voce governa (decisione 1554 (2)): l'email al delegato, quando la delega nasce e quando non vale più. A chi delega non parte un'email.
@@ -2095,6 +2097,8 @@ return [
             'per_email'        => 'By email',
             'mandata_il'       => 'sent on :giorno',
             'aperture'         => 'The office can see when you open this notice',
+            'da_approvare'     => 'They will see it once the office approves it.',
+            'bozza'            => 'It is approved but not published yet: for now only you can see it.',
         ],
         'commenti_card' => [
             'titolo'               => 'Comments',
@@ -2142,6 +2146,7 @@ return [
         'dettagli'      => [
             'titolo' => 'Details',
             'pubblicata' => 'Published',
+            'inviata'    => 'Sent',
             'commenti_aperti' => 'Open',
             'commenti_chiusi' => 'Closed',
             'commenti_moderati' => 'The office reads them first',
@@ -2163,6 +2168,7 @@ return [
             'assemblea'  => 'Meeting',
             'condominio' => 'Building',
         ],
+        'non_uscita'          => ['da_approvare' => 'To be approved', 'bozza' => 'Not published'],
         'stati_rata'          => [
             'scaduta'     => 'Overdue',
             'in_verifica' => 'Transfer under review',
@@ -2244,6 +2250,8 @@ return [
     ],
     'elenco' => [
         'nessun_commento'      => 'No comments or attachments',
+        'da_approvare'         => 'To be approved',
+        'non_pubblicata'       => 'Not published',
         'dettagli'             => 'Details',
         'nascondi'             => 'Hide',
         'in_evidenza'          => 'Pinned',
@@ -2298,8 +2306,8 @@ return [
             'titolo'      => 'Building documents',
             'descrizione' => 'How to browse, search, and download bylaws, minutes, statements, and contracts.',
             'nuovi'       => [
-                'titolo' => 'New files at the top',
-                'testo'  => 'Documents uploaded in the last 30 days appear right at the top with a «New» badge.',
+                'titolo' => 'New documents',
+                'testo'  => 'Documents uploaded in the last 30 days appear on the right, in the «New» box; on a phone it is below the folders. Inside the folder, the ones you have not opened yet have the «New» badge.',
             ],
             'ricerca'     => [
                 'titolo' => 'Search across all folders',

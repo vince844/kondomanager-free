@@ -136,7 +136,9 @@ export type Carta = DellaCarta & (
         /** Il conguaglio di quel posto, senza le rate non pagate, e ciò che ne resta tolto il saldo a mano («È già questo conguaglio», Coda 1227). */
         conguaglio: number; differenza: number;
         /** «Sostituiscilo» si può, o il perché no: «è già in un piano rate». */
-        si_sostituisce: boolean; perche: string | null; agli_eredi?: boolean }
+        si_sostituisce: boolean; perche: string | null; agli_eredi?: boolean;
+        /** Il saldo scritto per tutta l'unità: le frasi delle prime due scelte, con la parte di ognuno (Coda 1257). */
+        frase_gia?: string; frase_tieni?: string }
     | { chiave: 'compensa'; da_scegliere: boolean; facoltativa: true; frase: string;
         /** La riga grigia accanto a «Compensa tutti» e «Tutti per unità»; i due pulsanti ci sono da due persone in su che si compensano nella stessa gestione (`con_tutti`). */
         tutti: string | null; con_tutti: boolean; persone: PersonaDaCompensare[]; non_compaiono: string | null });
@@ -211,6 +213,8 @@ export interface Conferma {
     senza_piano: Array<{ gestione_id: number; nome: string; perche: string; importo: number; persone: number; href: string }>;
     /** I saldi del nuovo esercizio scritti a mano per l'intera unità, che il riporto non conta: un avviso con la strada per guardarli. */
     dell_unita?: Array<{ saldo_id: number; frase: string; href: string }>;
+    /** I saldi del nuovo esercizio scritti a mano di chi dal conguaglio non riceve niente: lo stesso avviso, che non ferma (decisione 1751). */
+    senza_conguaglio?: Array<{ saldo_id: number; frase: string; href: string }>;
     blocco: { dal: string | null; perche: string | null; frase: string };
     pulsante: string;
     rinviato_prima: boolean;
@@ -241,6 +245,8 @@ export interface RateNonPagate {
     carte?: Carta[];
     /** Quante persone hanno rate non pagate. */
     persone?: number;
+    /** Chi ha anche un credito su un'altra rata dell'anno, in una frase: il credito non entra nel saldo (Coda 1086). */
+    crediti?: string | null;
     /**
      * La persona dell'esempio, con le due cifre «dopo» già calcolate dal server (la somma di ciò che il riporto scrive per lei sulla gestione di arrivo): la pagina le
      * mostra e non somma niente.

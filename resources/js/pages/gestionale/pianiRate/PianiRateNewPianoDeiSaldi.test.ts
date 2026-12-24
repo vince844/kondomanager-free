@@ -98,6 +98,20 @@ describe('«Rendi incassabili questi saldi»', () => {
         // Sopra i mille euro col punto delle migliaia: «€ 3.320,01», non «€ 3320,01» (prova a video della tappa 5, 11/12).
         expect(riquadro).toContain('Il piano nasce in bozza con una rata da € 3.320,01. Si approva con la data della delibera del consuntivo da cui vengono i saldi, poi si emette.');
     });
+
+    test('una gestione tutta a credito: il meno prima dell\'euro, «− € 150,00» (Coda 1270)', async () => {
+        pagina = mount(PianiRateNew, {
+            attachTo: document.body,
+            props: {
+                condominio: { id: 28, nome: 'Via dei Tigli 4' } as never, esercizio: { id: 41, nome: '2026' } as never, gestioni: [CONSUNTIVO] as never,
+                saldoInfo: { saldo: 0, applicabile: true, motivo: '' }, anagraficheDisponibili: [], hasPianoEsistente: false,
+                precompilato: { origine: 'saldi', gestione_id: 52, nome: 'Saldi iniziali CONSUNTIVO 2025', numero_rate: 1, metodo_distribuzione: 'prima_rata', totale: -15000 },
+            },
+            global: { stubs, mocks: { route: (n: string) => `/${n}` } },
+        });
+        await flushPromises();
+        expect(document.body.querySelector('[data-testid="piano-dei-saldi"]')!.textContent!.replace(/\s+/g, ' ')).toContain('una rata da − € 150,00.');
+    });
 });
 
 describe('la guida dei saldi', () => {

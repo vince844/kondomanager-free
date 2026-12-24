@@ -442,8 +442,29 @@ const portaAllaRiga = async (chiave: string) => {
   riga.querySelector<HTMLInputElement>(".vs__search")?.focus();
 };
 
+/** L'errore del server sulla casella che si sta correggendo: è della cifra o dell'unità di prima. */
+const togliErrore = (posizione: number | string, campo: 'immobile.id' | 'valore') => {
+  const chiave = `quote.${posizione}.${campo}`;
+  if ((form.errors as Record<string, string>)[chiave]) (form.clearErrors as (campo: string) => unknown)(chiave);
+};
+
+/**
+ * Gli errori del server stanno per posizione (`quote.4.immobile.id`): con la riga se ne vanno i suoi, e quelli delle righe sotto salgono di un posto.
+ * Restando dov'erano, dopo aver tolto la quinta riga senza unità compariva «1 riga da correggere è nascosta dalla ricerca» senza nessuna ricerca, e un
+ * errore passava alla riga dopo.
+ */
 const removeImmobile = (index: number | string) => {
-  form.quote.splice(Number(index), 1);
+  const tolta = Number(index);
+  form.quote.splice(tolta, 1);
+
+  const rimasti: Record<string, string> = {};
+  for (const [chiave, messaggio] of Object.entries(form.errors as Record<string, string>)) {
+    const riga = chiave.match(/^quote\.(\d+)(\..+)?$/);
+    if (riga === null) rimasti[chiave] = messaggio;
+    else if (Number(riga[1]) !== tolta) rimasti[`quote.${Number(riga[1]) - (Number(riga[1]) > tolta ? 1 : 0)}${riga[2] ?? ''}`] = messaggio;
+  }
+  form.clearErrors();
+  if (Object.keys(rimasti).length > 0) (form.setError as (errori: Record<string, string>) => unknown)(rimasti);
 };
 
 /* ─────────────────────────────────────────────────────────────────────────────
@@ -1272,6 +1293,7 @@ const invia = () => {
                           :reduce="(i: Immobile) => i"
                           :value="q.immobile"
                           @input="(value: Immobile) => { q.immobile = value }"
+                          @update:modelValue="togliErrore(idx, 'immobile.id')"
                           label="nome"
                           :getOptionLabel="(option: Immobile) => option.nome"
                         >
@@ -1326,7 +1348,7 @@ const invia = () => {
                         class="w-28 bg-white dark:bg-slate-950"
                         inputmode="decimal"
                         :placeholder="valorePlaceholder(props.tabella.numero_decimali)"
-                        @input="onInputValore($event, q)"
+                        @input="onInputValore($event, q); togliErrore(idx, 'valore')"
                         @blur="q.valore = normalizzaAllaPrecisione(q.valore)"
                       />
                       <InputError :message="(form.errors as Record<string, string>)[`quote.${idx}.valore`]" />

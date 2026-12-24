@@ -192,6 +192,23 @@ it('una gestione che il nuovo esercizio non ha è una carta «Da scegliere», e 
     expect($con['conferma']['si_puo'])->toBeTrue()->and($con['conferma']['gestioni_finite'][0]['dove'])->toBe('su una gestione sua');
 });
 
+it('senza l\'ordinaria nel nuovo esercizio la strada è una sola: è già scelta, la carta dice perché, e il clic va', function () {
+    $s = chiCaso($this, ['agganciata' => false]);
+    DB::table('esercizio_gestione')->where('esercizio_id', $s['e27']->id)->delete();
+    $p = apgPagina($this, $s, ['scelte' => json_encode(chiScelte())]);
+    $carta = collect($p['decidere']['carte'])->firstWhere('chiave', 'gestione');
+
+    expect($carta['da_scegliere'])->toBeFalse()->and($carta['possibili'])->toBe(['sua'])->and($carta['scelta'])->toBe('sua')
+        ->and($carta['caso'])->toContain('Il 2027 non ha una gestione ordinaria: resta su una gestione sua.')->toContain('crea prima quella del 2027')
+        ->and($carta['frase'])->toContain('va su una gestione sua.')->not->toContain('ordinaria')
+        ->and($p['conferma']['si_puo'])->toBeTrue()->and($p['conferma']['gestioni_finite'][0]['dove'])->toBe('su una gestione sua');
+
+    chiApprova($this, $s);
+    expect($s['e26']->fresh()->stato)->toBe(Esercizio::APPROVATO)
+        ->and(DB::table('esercizio_gestione')->where('esercizio_id', $s['e27']->id)->pluck('gestione_id')->all())->toBe([$s['g']->id])
+        ->and(DB::table('saldi')->whereNotNull('chiusura_id')->pluck('gestione_id')->unique()->all())->toBe([$s['g']->id]);
+});
+
 it('un inquilino senza rate ha le sue quattro scelte e «Due importi» manda l\'importo in euro, che il server porta in centesimi', function () {
     $s = chiCaso($this, ['versione' => false, 'prima_di_terminare' => function (array $s) {
         $acqua = \App\Models\Gestionale\Conto::create(['piano_conto_id' => $s['voce']->piano_conto_id, 'nome' => 'Acqua', 'tipo' => 'spesa', 'natura_spesa' => 'ordinaria', 'importo' => 0]);

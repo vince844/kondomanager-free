@@ -287,7 +287,18 @@ class AnagraficaController extends Controller
         ]);
 
         return Inertia::render('anagrafiche/AnagraficheView', [
-            'anagrafica' => new AnagraficaResource($anagrafica),
+            // L'accesso e il documento d'identità li aggiunge la scheda: `AnagraficaResource` serve anche elenchi e finestre, che non devono riceverli.
+            'anagrafica' => [
+                ...(new AnagraficaResource($anagrafica))->resolve(),
+                'user' => $anagrafica->user === null ? null : [
+                    'id'      => $anagrafica->user->id,
+                    'email'   => $anagrafica->user->email,
+                    'sospeso' => $anagrafica->user->suspended(),
+                ],
+                'tipologia_documento' => $anagrafica->tipologia_documento,
+                'numero_documento'    => $anagrafica->numero_documento,
+                'scadenza_documento'  => $anagrafica->scadenza_documento,
+            ],
 
             // «Le sue assemblee» sono nella linguetta «Assemblee» (decisione 651); qui una riga e il numero della linguetta. Null senza «Vede le assemblee».
             'assemblee_riepilogo' => \App\Services\Assemblee\AssembleeDellaPersona::riepilogo($anagrafica, request()->user()),

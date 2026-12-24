@@ -140,7 +140,7 @@ test('password e accesso: il minimo, i due passaggi con i loro indirizzi, la pas
     expect($p['password_url'])->toBe(route('password.update'))
         ->and($p['minimo'])->toBe(10)
         ->and($p['due_passaggi'])->toBe([
-            'attiva' => false, 'attiva_dal' => null, 'password_recente' => false,
+            'attiva' => false, 'attiva_dal' => null, 'codici_rimasti' => 0, 'password_recente' => false,
             'password_url' => route('password.confirm.store'), 'prepara_url' => route('two-factor.enable'), 'conferma_url' => route('two-factor.confirm'),
             'codici_url' => route('two-factor.regenerate-recovery-codes'), 'disattiva_url' => route('two-factor.disable'),
         ])
@@ -157,6 +157,25 @@ test('password e accesso: il minimo, i due passaggi con i loro indirizzi, la pas
     expect($p['due_passaggi']['attiva'])->toBeTrue()
         ->and($p['due_passaggi']['attiva_dal'])->toBe('2026-11-03')
         ->and($p['apri_attivazione'])->toBeFalse();
+});
+
+test('«Password e accesso» dice quanti codici di recupero restano, mai quali (Coda 1272)', function (array $restano) {
+    $user = pprCondomino();
+    $user->forceFill(['two_factor_secret' => encrypt('ABCDEFGHIJKLMNOP'), 'two_factor_confirmed_at' => '2026-11-02 23:30:00',
+        'two_factor_recovery_codes' => encrypt(json_encode($restano))])->save();
+
+    $p = pprProps($this, $user->fresh(), 'user.profilo.accesso')['props'];
+    expect($p['due_passaggi']['codici_rimasti'])->toBe(count($restano));
+    foreach ($restano as $codice) {
+        expect(json_encode($p))->not->toContain($codice);
+    }
+})->with(['tutti e otto' => [['AAAA-1', 'AAAA-2', 'AAAA-3', 'AAAA-4', 'AAAA-5', 'AAAA-6', 'AAAA-7', 'AAAA-8']],
+    'sei, dopo due accessi con un codice' => [['AAAA-3', 'AAAA-4', 'AAAA-5', 'AAAA-6', 'AAAA-7', 'AAAA-8']], 'uno' => [['AAAA-8']], 'nessuno' => [[]]]);
+
+test('i codici che non si leggono più contano zero, e la pagina si apre (Coda 760)', function () {
+    $user = pprCondomino();
+    $user->forceFill(['two_factor_secret' => encrypt('ABCDEFGHIJKLMNOP'), 'two_factor_confirmed_at' => '2026-11-02 23:30:00', 'two_factor_recovery_codes' => 'illeggibile'])->save();
+    expect(pprProps($this, $user->fresh(), 'user.profilo.accesso')['props']['due_passaggi']['codici_rimasti'])->toBe(0);
 });
 
 test('«Salva» di «Per entrare» riporta il condòmino al profilo del portale e lo studio alla sua pagina', function () {

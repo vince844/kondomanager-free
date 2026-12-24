@@ -138,6 +138,9 @@ describe('il passo «In sala» prima del giorno', () => {
         await monta(primaDelGiorno({ foglio: { stampato_il: '2026-12-13T16:00:00Z', da_ristampare: true } }));
         expect(testo('[data-testid="ristampa-il-foglio"]')).toBe('Una delega è cambiata dopo la stampa: ristampa il foglio.');
         expect(testo('[data-testid="stampa-foglio"]')).toBe('Ristampa il foglio');
+        w?.unmount();
+        await monta(primaDelGiorno({ foglio: { stampato_il: '2026-12-13T16:00:00Z', da_ristampare: true, per_la_tabella: true } }));
+        expect(testo('[data-testid="ristampa-il-foglio"]')).toBe('La tabella del valore è cambiata dopo la stampa: ristampa il foglio.');
     });
 
     test('senza la rotta della stampa il pulsante è spento e dice perché', async () => {

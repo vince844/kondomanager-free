@@ -14,6 +14,7 @@ use App\Models\Gestionale\PianoConto;
 use App\Models\Tabella;
 use App\Services\CondominioService;
 use App\Services\RegistroModifiche\GestiDelRegistro;
+use App\Support\PercentualiDeiSoggetti;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -87,7 +88,7 @@ final class CreazioneDellaVoce
             ];
 
             // Controllo integrità: la somma deve essere 100%
-            if (array_sum(array_column($ripartizioni, 'percentuale')) != 100) {
+            if (PercentualiDeiSoggetti::somma(array_column($ripartizioni, 'percentuale')) !== 100.0) {
                 throw new \Exception('La somma delle percentuali deve essere 100%');
             }
 

@@ -8,6 +8,7 @@ namespace App\Http\Requests\Gestionale\PianoConto\Conto;
 use App\Models\Gestionale\Conto;
 use App\Services\Gestionale\BloccoDellaVoce;
 use App\Services\Gestionale\CodiceDellaVoce;
+use App\Support\PercentualiDeiSoggetti;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
@@ -55,9 +56,9 @@ class CreateContoRequest extends FormRequest
             // vuoto; una voce di spesa no.
             $rules['importo'] = $this->input('tipo') === 'entrata' ? 'nullable|string' : 'required|string';
             $rules['tabella_millesimale_id'] = 'required|exists:tabelle,id';
-            $rules['percentuale_proprietario'] = 'required|numeric|min:0|max:100';
-            $rules['percentuale_inquilino'] = 'required|numeric|min:0|max:100';
-            $rules['percentuale_usufruttuario'] = 'required|numeric|min:0|max:100';
+            $rules['percentuale_proprietario'] = 'required|' . PercentualiDeiSoggetti::REGOLE;
+            $rules['percentuale_inquilino'] = 'required|' . PercentualiDeiSoggetti::REGOLE;
+            $rules['percentuale_usufruttuario'] = 'required|' . PercentualiDeiSoggetti::REGOLE;
         } else {
             $rules['importo'] = 'nullable';
         }
@@ -72,6 +73,7 @@ class CreateContoRequest extends FormRequest
     public function messages(): array
     {
         return [
+            ...PercentualiDeiSoggetti::messaggi(),
             'nome.required'                         => 'Il nome è obbligatorio',
             'tipo.required'                         => 'Il tipo è obbligatorio',
             'importo.required'                      => 'L\'importo è obbligatorio per le voci di spesa',
@@ -91,6 +93,8 @@ class CreateContoRequest extends FormRequest
             'isSottoConto' => $this->boolean('isSottoConto'),
             'richiedeGiaVersato' => $this->boolean('richiedeGiaVersato'),
         ]);
+
+        PercentualiDeiSoggetti::conIlPunto($this);
     }
 
     public function withValidator($validator)
@@ -150,11 +154,9 @@ class CreateContoRequest extends FormRequest
             }
 
             if (!$this->boolean('isCapitolo')) {
-                $somma = $this->percentuale_proprietario + 
-                         $this->percentuale_inquilino + 
-                         $this->percentuale_usufruttuario;
-                
-                if ($somma != 100) {
+                $somma = PercentualiDeiSoggetti::somma($this->only(PercentualiDeiSoggetti::CAMPI));
+
+                if ($somma !== null && $somma !== 100.0) {
                     $validator->errors()->add(
                         'percentuale_proprietario', 
                         'La somma delle percentuali deve essere 100%'

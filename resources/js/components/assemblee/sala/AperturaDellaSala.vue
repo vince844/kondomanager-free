@@ -21,6 +21,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 import { computed, onMounted, ref } from 'vue';
 import vSelect from 'vue-select';
 import 'vue-select/dist/vue-select.css';
+import { Link } from '@inertiajs/vue3';
 import { AlertTriangle } from 'lucide-vue-next';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -56,6 +57,7 @@ const opzioniDelSegretario = computed(() => [{ id: AMMINISTRATORE, etichetta: AM
 
 const scelta = ref<'apri' | null>(null);
 const motivo = ref('');
+const mancaLaTabella = computed(() => puoGestire.value && sala.value.fotografia != null && sala.value.fotografia.tabella === null && !!sala.value.rotte.tabella);
 const serveLaScelta = computed(() => controllo.value?.serve_la_scelta === true);
 const pronta = computed(() => presidente.value !== null && segretario.value !== null && (!serveLaScelta.value || (scelta.value === 'apri' && motivo.value.trim() !== '')));
 
@@ -154,6 +156,9 @@ async function apri() {
                 <ul v-if="controllo.da_guardare.length" class="list-disc space-y-0.5 pl-5 text-xs" data-testid="da-guardare">
                     <li v-for="(g, i) in controllo.da_guardare" :key="i">{{ g.frase }}</li>
                 </ul>
+                <!-- Senza la tabella del valore la sala conterebbe 0,00 millesimi (Coda 1241): si sceglie prima di aprire. -->
+                <Link v-if="mancaLaTabella" :href="sala.rotte.tabella" class="inline-flex h-8 items-center rounded-md border border-amber-300 bg-white px-3 text-xs font-medium
+                    dark:border-amber-700 dark:bg-slate-900" data-testid="scegli-la-tabella">Scegli la tabella</Link>
                 <div v-if="serveLaScelta && puoGestire" class="flex flex-wrap gap-2 pt-1">
                     <Button variant="outline" size="sm" data-testid="scelta-rinvia" @click="emit('rinvia')">Rinvia l'assemblea</Button>
                     <Button :variant="scelta === 'apri' ? 'default' : 'outline'" size="sm" data-testid="scelta-apri-lo-stesso" @click="scelta = 'apri'">Apri, e il verbale lo scrive</Button>

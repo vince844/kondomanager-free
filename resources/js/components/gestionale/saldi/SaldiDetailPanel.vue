@@ -8,6 +8,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 import { computed, ref } from "vue";
 import { router, usePage } from "@inertiajs/vue3";
 import { useCurrencyFormatter } from "@/composables/useCurrencyFormatter";
+import { euroConSegno } from "@/lib/gestionale/euroConMeno";
 import { Pencil, Trash2, Lock, Plus, Users, Coins, TrendingUp, TrendingDown, ChevronDown, Building2, User, AlertTriangle } from "lucide-vue-next";
 import MoneyInput from '@/components/MoneyInput.vue';
 // Coda 1115: la scritta del riporto porta al conguaglio dell'anno approvato, sulla persona.
@@ -57,7 +58,7 @@ const moneyOptionsInline = ref({
   disableNegative: true
 });
 
-const { euro, format: formatSigned } = useCurrencyFormatter({ 
+const { euro } = useCurrencyFormatter({ 
   fromCents: props.valoriInCentesimi ?? false,
   showSpaceAfterSign: true 
 });
@@ -410,7 +411,7 @@ function submitAddModal() {
               'text-emerald-700 dark:text-emerald-300': netto < 0,
               'text-slate-500': netto === 0,
             }">
-            {{ formatSigned(netto, { forcePlus: true }) }}
+            {{ euroConSegno(netto, euro) }}
           </span>
         </div>
       </div>
@@ -466,7 +467,7 @@ function submitAddModal() {
                 'text-emerald-600 dark:text-emerald-400': group.netto < 0,
                 'text-slate-400': group.netto === 0,
               }">
-              {{ formatSigned(group.netto, { forcePlus: true }) }}
+              {{ euroConSegno(group.netto, euro) }}
             </span>
           </button>
 

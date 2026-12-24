@@ -1468,6 +1468,7 @@ function vaiA(s: Scheda, p?: Parte) {
               <ul class="list-disc pl-5 space-y-2">
                 <li><strong>Una data sola, quella del decesso.</strong> Gli eredi sono titolari da quel giorno, nello stesso ruolo del defunto, e il defunto fino al giorno prima. La data in cui lo studio lo sa e quella della dichiarazione di successione non spostano niente: si registra quando gli eredi si fanno avanti, anche mesi dopo.</li>
                 <li><strong>Gli eredi, ognuno con la sua quota</strong> dell'unità: insieme fanno la quota del defunto.</li>
+                <li><strong>Le pertinenze:</strong> passano agli eredi con l'unità, ma le caselle partono vuote. Spunta il box e la cantina di chi è morto; lascia senza spunta quelli che il testamento o la divisione assegnano ad altri. Vale anche per il legato.</li>
                 <li><strong>Le rate in bozza</strong> di un piano che non si ricalcola più passano a un erede solo, l'erede di riferimento, che il modulo chiede solo quando serve: cambia l'intestatario, non l'importo. Un piano che si ricalcola ancora, ricalcolato, dà da sé i giorni dopo il decesso agli eredi per quota.</li>
               </ul>
             </section>

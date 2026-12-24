@@ -7,8 +7,10 @@
  * Il badge della scheda di una voce di spesa scritta con il meno, fra le voci non coperte del cruscotto.
  *
  * La voce non è uno sforo: è un importo scritto con il meno da una versione vecchia, che il calcolo delle quote addebita in positivo e che la creazione
- * del piano non propone. La scheda porta il badge «Importo negativo», lo stesso nome del badge del selettore della creazione, e non «Sforo aperto»,
- * che resta per le voci scoperte di sempre.
+ * del piano non propone. La scheda porta il badge «Importo negativo», lo stesso nome del badge del selettore della creazione.
+ *
+ * E il badge delle altre: «Sforo aperto» solo se la spesa ha superato il preventivo. Una voce che nessun piano rate chiede ancora («Assicurazione», € 900,00 a
+ * gennaio, senza una spesa) è «Senza piano rate», con «Crea il piano rate»; se un piano ne chiede una parte, «In parte senza piano rate».
  *
  * La pagina riceve la voce fra le voci scoperte con `spesa_negativa: true` e `nota`: qui sono scritti a mano, e `Beta53SpesaNegativaCopertureTest`
  * (T297.10-bis) e `Beta53SpesaNegativaCasiInPiuTest` (T297.22) provano che il server li manda così.
@@ -45,6 +47,8 @@ const NOTA = 'La voce di spesa «Rimborso vecchio» ha un importo negativo (meno
 const orfani = [
     { id: 1, nome: 'Spese generali', importo: 120000, gestione: 'Gestione ordinaria', gestione_id: 2, is_sforo: false, strategia: 'nessuna', spesa_negativa: false },
     { id: 3, nome: 'Rimborso vecchio', importo: 6000, gestione: 'Gestione ordinaria', gestione_id: 2, is_sforo: false, strategia: 'nessuna', spesa_negativa: true, nota: NOTA },
+    { id: 4, nome: 'Assicurazione', importo: 40000, gestione: 'Gestione ordinaria', gestione_id: 2, is_sforo: false, in_parte: true, strategia: 'nessuna', spesa_negativa: false },
+    { id: 5, nome: 'Ascensore', importo: 17000, gestione: 'Gestione ordinaria', gestione_id: 2, is_sforo: true, in_parte: true, strategia: 'nessuna', spesa_negativa: false },
 ];
 
 let pagina: VueWrapper | null = null;
@@ -85,6 +89,11 @@ function badge(nome: string): string[] {
     return [...riga.querySelectorAll('span.rounded')].map((s) => normalizza(s.textContent));
 }
 
+/** La scheda di una voce, per il testo e il collegamento. */
+function scheda(nome: string): HTMLElement {
+    return [...document.body.querySelectorAll('div.text-sm.font-bold')].find((d) => normalizza(d.textContent) === nome)!.closest('div.rounded-xl') as HTMLElement;
+}
+
 afterEach(() => {
     pagina?.unmount();
     pagina = null;
@@ -98,9 +107,32 @@ describe('il badge della voce di spesa negativa fra le voci non coperte', () => 
         expect(badge('Rimborso vecchio')).toEqual(['Importo negativo']);
     });
 
-    test('controprova — la voce scoperta di sempre ha ancora il badge «Sforo aperto»', async () => {
+    test('una voce che nessun piano rate chiede è «Senza piano rate», non «Sforo aperto», e porta a «Crea il piano rate»', async () => {
         await monta();
 
-        expect(badge('Spese generali')).toEqual(['Sforo aperto']);
+        expect(badge('Spese generali')).toEqual(['Senza piano rate']);
+        const s = scheda('Spese generali');
+        expect(normalizza(s.textContent)).toContain('Nessun piano rate chiede questa voce del preventivo.');
+        expect(normalizza(s.textContent)).not.toContain('sforo');
+        const link = s.querySelector('a')!;
+        expect(normalizza(link.textContent)).toBe('Crea il piano rate');
+        // Senza `origine=dashboard`: con quello la creazione direbbe «la voce sforata» e «Rata integrativa».
+        expect(link.getAttribute('href')).toContain('piani-rate/create?tipo=ordinario&gestione_id=2&conto_id=1');
+    });
+
+    test('se un piano rate ne chiede una parte lo dice', async () => {
+        await monta();
+
+        expect(badge('Assicurazione')).toEqual(['In parte senza piano rate']);
+        expect(normalizza(scheda('Assicurazione').textContent)).toContain("I piani rate chiedono solo una parte di questa voce del preventivo: qui c'è la cifra che manca.");
+    });
+
+    test('controprova — la spesa oltre il preventivo resta «Sforo aperto», con «Gestisci sforo»', async () => {
+        await monta();
+
+        expect(badge('Ascensore')).toEqual(['Sforo aperto']);
+        const link = scheda('Ascensore').querySelector('a')!;
+        expect(normalizza(link.textContent)).toBe('Gestisci sforo');
+        expect(link.getAttribute('href')).toContain('piani-rate/create?tipo=ordinario&origine=dashboard&gestione_id=2&conto_id=5');
     });
 });

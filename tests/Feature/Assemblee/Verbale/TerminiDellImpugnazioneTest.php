@@ -30,7 +30,9 @@ it('il conto prudente: trenta giorni dal giorno dopo; la domenica passa al luned
         ->and($t->finoAl('2026-12-18'))->toBe('2027-01-18')   // il 17/01/2027 è domenica: lunedì 18
         ->and($t->finoAl('2026-12-21'))->toBe('2027-01-20')
         ->and($t->finoAl('2027-07-20'))->toBe('2027-09-20')   // dal 21/07: 11 giorni a luglio, agosto fermo, 19 a settembre → domenica 19 → lunedì 20
-        ->and($t->finoAl('2027-03-28'))->toBe('2027-04-27');  // il 27/04/2027: martedì; il 25/04 (festa) non c'entra
+        ->and($t->finoAl('2027-03-28'))->toBe('2027-04-27')   // il 27/04/2027: martedì; il 25/04 (festa) non c'entra
+        ->and($t->finoAl('2027-09-04'))->toBe('2027-10-05')   // lunedì 04/10/2027 è San Francesco, festa dal 2026 (Coda 1285): martedì 05
+        ->and($t->finoAl('2024-09-04'))->toBe('2024-10-04');  // venerdì 04/10/2024 non lo era ancora: il termine di un verbale vecchio non cambia
 });
 
 it('per ogni delibera chi può impugnare e fino a quando; «per tutti» solo quando ogni assente ha ricevuto il verbale', function () {

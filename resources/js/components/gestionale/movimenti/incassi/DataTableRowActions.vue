@@ -105,11 +105,18 @@ function confirmStorno() {
     ...(ordineDopo.value !== null ? { rimetti_in_ordine: rimettiInOrdine.value, impronta_ordine: rimettiInOrdine.value ? ordineDopo.value.impronta : null } : {}),
   }, {
     preserveScroll: true,
-    onSuccess: () => isAlertOpen.value = false,
-    // Il rifiuto del server (la natura mancante o non valida) si legge nella finestra, che resta aperta.
+    // Il pulsante della conferma chiude la finestra al clic, prima della risposta: con un rifiuto la si riapre con il motivo, perché non sembri stornato.
+    // Il rifiuto arriva come errore di un campo, o come messaggio (la proposta dell'ordine è cambiata, l'incasso è già stornato).
+    onSuccess: (pagina: any) => {
+      const messaggio = pagina?.props?.flash?.message
+      const rifiutato = messaggio?.type === 'error'
+      erroreStorno.value = rifiutato ? messaggio.message : null
+      isAlertOpen.value = rifiutato
+    },
     onError: (errori: Record<string, string>) => {
       rifiutoDaAprire.value = fraseDaAprire(errori)
       erroreStorno.value = rifiutoDaAprire.value ? null : (errori.natura_storno ?? errori.rimetti_in_ordine ?? Object.values(errori)[0] ?? 'Lo storno non è stato fatto.')
+      isAlertOpen.value = true
     },
     onFinish: () => isStorning.value = false
   })

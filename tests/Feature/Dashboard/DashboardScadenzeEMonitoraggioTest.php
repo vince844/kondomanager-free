@@ -220,7 +220,7 @@ test('Monitoraggio: il rendiconto non approvato chiede attenzione nei 60 giorni 
     $passata = $adempimenti(\Carbon\CarbonImmutable::parse($data)->addDay()->format('Y-m-d'));
     $dataIt = \Carbon\CarbonImmutable::parse($data)->format('d/m/Y');
 
-    expect($vicina)->toMatchArray(['gravita' => 'attenzione', 'testo' => "Rendiconto «Esercizio 2026» da approvare entro il {$dataIt}"])
+    expect($vicina)->toMatchArray(['gravita' => 'attenzione', 'testo' => "Rendiconto «Esercizio 2026» da portare in assemblea entro il {$dataIt}"])
         ->and($vicina['url'])->toContain('/esercizi/'.$esercizio->id.'/rendiconto')
         ->and($passata)->toMatchArray(['gravita' => 'critico', 'testo' => "Rendiconto «Esercizio 2026» non approvato: i 180 giorni sono finiti il {$dataIt}"]);
 });

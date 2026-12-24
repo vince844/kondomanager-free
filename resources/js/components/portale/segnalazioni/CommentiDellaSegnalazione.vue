@@ -57,6 +57,10 @@ function siglaDelCommento(voce: CommentoDellaSegnalazione): string {
 }
 
 function autoreDelCommento(voce: CommentoDellaSegnalazione): string {
+    if (voce.tuo) {
+        return trans('portale.segnalazioni.scheda.tu');
+    }
+
     return voce.dallo_studio
         ? trans('portale.segnalazioni.scheda.lo_studio')
         : (voce.autore ?? '');

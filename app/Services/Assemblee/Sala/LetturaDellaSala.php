@@ -21,6 +21,7 @@ use App\Models\Assemblee\VotoInSala;
 use App\Models\ImpostazioniCondominio;
 use App\Models\User;
 use App\Services\Assemblee\AccessoAlleAssemblee;
+use App\Services\Assemblee\PreparazioneDellAssemblea;
 use App\Settings\AssembleeSettings;
 
 /**
@@ -118,6 +119,9 @@ final class LetturaDellaSala
                 'stato' => route('admin.gestionale.assemblee.sala.stato', [$a->condominio_id, $a->id]),
                 'pagina' => route('admin.gestionale.assemblee.sala', [$a->condominio_id, $a->id]),
                 'assemblea' => route('admin.gestionale.assemblee.show', [$a->condominio_id, $a->id]),
+                // Dove si sceglie la tabella del valore che manca, prima di aprire (Coda 1241).
+                'tabella' => \App\Services\Assemblee\PreparazioneDellAssemblea::tabellaDaScegliere($a)
+                    ? route('admin.gestionale.assemblee.show', [$a->condominio_id, $a->id, 'scheda' => 'date']) . '#tabella-del-valore' : null,
                 'deleghe' => route('admin.gestionale.assemblee.deleghe.store', [$a->condominio_id, $a->id]),
                 'foglio' => route('admin.gestionale.assemblee.sala.foglio', [$a->condominio_id, $a->id]),
                 'foglio_compilato' => $aperta === null ? null : route('admin.gestionale.assemblee.sala.foglio', [$a->condominio_id, $a->id, 'compilato' => 1]),
@@ -466,16 +470,18 @@ final class LetturaDellaSala
     }
 
     /**
-     * Il foglio della sala: quando è stato stampato l'ultima volta, e se va ristampato perché una delega è cambiata dopo (segnata, revocata, rifiutata).
+     * Il foglio della sala: quando è stato stampato l'ultima volta, e se va ristampato perché una delega è cambiata dopo (segnata, revocata, rifiutata), o la
+     * tabella del valore (`per_la_tabella`, solo quando è così): sulla carta ci sono i millesimi e il numero legale di prima.
      *
-     * @return array{stampato_il: ?string, da_ristampare: bool}
+     * @return array{stampato_il: ?string, da_ristampare: bool, per_la_tabella?: true}
      */
     public static function foglio(Assemblea $a): array
     {
         $stampato = $a->foglio_stampato_il;
+        $tabella = $stampato !== null && PreparazioneDellAssemblea::tabellaSceltaDopoLaConvocazione($a, $stampato);
 
-        return ['stampato_il' => $stampato?->copy()->utc()->toIso8601ZuluString(), 'da_ristampare' => $stampato !== null
-            && DelegaDellAssemblea::query()->where('assemblea_id', $a->id)->where('updated_at', '>', $stampato)->exists()];
+        return ['stampato_il' => $stampato?->copy()->utc()->toIso8601ZuluString(), 'da_ristampare' => $tabella || ($stampato !== null
+            && DelegaDellAssemblea::query()->where('assemblea_id', $a->id)->where('updated_at', '>', $stampato)->exists())] + ($tabella ? ['per_la_tabella' => true] : []);
     }
 
     /** @return array<string, mixed> */

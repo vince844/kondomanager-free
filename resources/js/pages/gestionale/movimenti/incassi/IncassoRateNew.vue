@@ -107,7 +107,7 @@ const mostraGuida = ref(false);
 const pageGuides = [
     {
         title: 'Persona o immobile',
-        description: 'Per immobile la riga somma tutti gli intestatari: il pagante lo scegli in «Intestatario della ricevuta».',
+        description: 'Per immobile la riga somma tutti gli intestatari: registra un incasso per persona, con la sua parte.',
         icon: User,
         colorVariant: 'blue' as const
     },
@@ -134,6 +134,12 @@ const moneyOptions = ref({
     allowBlank: false,
     masked: true
 });
+
+/**
+ * La casella di una riga si ferma da sé al residuo: scritto di più, mostra il residuo, che è la cifra dell'incasso. La casella resta la stessa mentre si
+ * scrive (la sua `key` non porta l'importo): rifatta a ogni cifra perdeva il cursore, e di «267,64» restava € 0,02.
+ */
+const opzioniDellaRiga = (riga: any) => ({ ...moneyOptions.value, max: parseResiduoQuota(riga.residuo).toFixed(2) });
 
 const {
     rawRateList,
@@ -519,7 +525,8 @@ const caricaRateDiChiHaVersato = async (anagraficaId: number | null) => {
     }
 };
 
-const mostraParteInPiu = computed(() => conVersatoDa.value && form.eccedenza > 0);
+// Nell'acconto non c'è una parte in più: il versamento resta intero alla persona.
+const mostraParteInPiu = computed(() => conVersatoDa.value && !inAcconto.value && form.eccedenza > 0);
 
 /**
  * Quanto riceve ogni gestione dalle righe che l'incasso paga, col denaro o coperte dal credito: le righe a importo positivo, come le legge il server, e la
@@ -1388,6 +1395,9 @@ const handleManualChange = (rata: any, val: string | number) => {
 };
 
 const calculateExcessOnly = () => { form.eccedenza = calculateExcess(rateList.value, importoNumerico.value); };
+/** Le due metà dell'interruttore: ognuna porta al suo modo, e premere quella già accesa non cambia niente. */
+const scegliModo = (nuovo: 'auto' | 'manual') => { if (mode.value !== nuovo) toggleMode(); };
+
 const toggleMode = () => {
     mode.value = mode.value === 'auto' ? 'manual' : 'auto';
 
@@ -1511,6 +1521,8 @@ const submitAcconto = () => {
         // «In anticipo» (1352 (2)): l'acconto sull'ordinaria per le rate dell'esercizio dopo, anche con rate dell'esercizio in corso da pagare.
         acconto_anno_dopo: anticipoAttivo.value,
         pagante_id: data.pagante_id,
+        // Chi ha versato, se è un'altra persona: l'acconto resta di chi è scelto sopra.
+        versato_da_id: data.versato_da_id,
         cassa_id: data.cassa_id,
         gestione_id: scelta.gestione.id,
         data_pagamento: data.data_pagamento,
@@ -1589,6 +1601,8 @@ const corpoDellIncasso = (data: any, dichiarare: boolean) => {
     return {
         ...data,
         ...mandaBonifico(data),
+        // Cercando per unità la riga è di quell'unità: il server paga le quote del pagante lì, e non sulle sue altre unità della stessa rata.
+        unita_cercata_id: searchMode.value === 'immobile' ? selectedImmobileId.value : null,
         // Decisione 529: l'importo versato è intero; il debito ereditato ne è una parte, e parte a parte.
         importo_totale: parseFloat((cleanTotal + centesimiEreditato.value / 100).toFixed(2)),
         debito_ereditato: debitoEreditatoDaMandare(debitiEreditatiDelPagante.value, ereditatoScritto.value),
@@ -1989,7 +2003,7 @@ onMounted(async () => {
                                 </template>
                             </v-select>
                             <p v-if="versatoDa && conVersatoDa" class="mt-1 text-[11px] leading-snug text-sky-800 dark:text-sky-300">
-                                Il debito resta di {{ nomePosizione }}: le note dell'incasso e l'estratto conto di {{ versatoDa.nome }} diranno chi ha versato.
+                                {{ inAcconto ? `L'acconto è di ${nomePosizione}` : `Il debito resta di ${nomePosizione}` }}: le note dell'incasso e l'estratto conto di {{ versatoDa.nome }} diranno chi ha versato.
                             </p>
 
                             <!-- Decisione 30.7: il credito della posizione. Niente è già scelto. -->
@@ -2421,9 +2435,9 @@ onMounted(async () => {
 
                         <div class="px-3 py-2 border-b bg-gray-50/50 dark:bg-slate-800/40 flex justify-between items-center shrink-0">
                             <div class="flex items-center gap-4">
-                                <div class="flex items-center bg-white dark:bg-slate-900 border rounded-md px-1 py-0.5 h-7 shadow-sm cursor-pointer select-none" @click="toggleMode">
-                                    <div class="px-2 py-0.5 rounded text-[11px] font-semibold transition-all" :class="mode === 'auto' ? 'bg-primary text-primary-foreground shadow-sm' : 'text-gray-400 hover:text-gray-600'">Automatico</div>
-                                    <div class="px-2 py-0.5 rounded text-[11px] font-semibold transition-all" :class="mode === 'manual' ? 'bg-primary text-primary-foreground shadow-sm' : 'text-gray-400 hover:text-gray-600'">Manuale</div>
+                                <div class="flex items-center bg-white dark:bg-slate-900 border rounded-md px-1 py-0.5 h-7 shadow-sm select-none">
+                                    <div class="px-2 py-0.5 rounded text-[11px] font-semibold transition-all cursor-pointer" @click="scegliModo('auto')" :class="mode === 'auto' ? 'bg-primary text-primary-foreground shadow-sm' : 'text-gray-400 hover:text-gray-600'">Automatico</div>
+                                    <div class="px-2 py-0.5 rounded text-[11px] font-semibold transition-all cursor-pointer" @click="scegliModo('manual')" :class="mode === 'manual' ? 'bg-primary text-primary-foreground shadow-sm' : 'text-gray-400 hover:text-gray-600'">Manuale</div>
                                 </div>
 
                                 <div class="flex items-center gap-2 ml-2 border-l pl-4">
@@ -2740,11 +2754,11 @@ onMounted(async () => {
                                             <MoneyInput
                                                 v-if="parseResiduoQuota(r.residuo) > 0"
                                                 :id="'rata_' + r.id"
-                                                :key="'input_' + r.id + '_' + mode + '_' + r.da_pagare"
-                                                v-model="r.da_pagare"
+                                                :key="'input_' + r.id + '_' + mode + '_' + parseResiduoQuota(r.residuo)"
+                                                :model-value="r.da_pagare"
                                                 @update:modelValue="handleManualChange(r, $event)"
                                                 :disabled="mode === 'auto'"
-                                                :money-options="moneyOptions"
+                                                :money-options="opzioniDellaRiga(r)"
                                                 :lazy="false"
                                                 class="text-right font-bold h-8 text-sm transition-all rounded-md border px-2 py-1 w-full outline-none focus:ring-2 focus:ring-primary/20"
                                                 :class="[

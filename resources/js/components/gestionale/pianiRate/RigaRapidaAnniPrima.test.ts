@@ -76,6 +76,22 @@ describe('RigaRapidaAnniPrima', () => {
         expect(testo()).toBe('Dagli anni prima Credito riportato sull\'unità Int. 1: € 120,00');
     });
 
+    test('dopo una successione: l\'erede legge da chi arriva, la sua parte del saldo intero, e il defunto quanto è passato agli eredi', () => {
+        const saldo = { etichetta: 'pregresso dell\'esercizio 2025', esercizio_origine_anno: '2025', unita: null };
+        const conIlSaldo = (altro: Partial<RigaRapida['saldi'][number]> & { importo_cents: number }) => {
+            w?.unmount();
+            monta({ rate: [], rate_totale_cents: 0, saldi: [{ ...saldo, ...altro }] });
+            return testo();
+        };
+        expect(conIlSaldo({ importo_cents: 30000, ereditato_da: 'Sarti' })).toBe('Dagli anni prima Saldo riportato, ereditato da Sarti: € 300,00, pregresso dell\'esercizio 2025');
+        expect(conIlSaldo({ importo_cents: 15000, di_cents: 30000, ereditato_da: 'Sarti' })).toBe('Dagli anni prima Saldo riportato, ereditato da Sarti: € 150,00 di € 300,00, pregresso dell\'esercizio 2025');
+        expect(conIlSaldo({ importo_cents: 15000, di_cents: 30000, ereditato_da: 'Sarti', unita: 'Int. 1' }))
+            .toBe('Dagli anni prima Saldo riportato sull\'unità Int. 1, ereditato da Sarti: € 150,00 di € 300,00, pregresso dell\'esercizio 2025');
+        expect(conIlSaldo({ importo_cents: 10000, di_cents: 30000, agli_eredi_cents: 20000 }))
+            .toBe('Dagli anni prima Saldo riportato: € 100,00 di € 300,00, pregresso dell\'esercizio 2025; € 200,00 sono passati agli eredi');
+        expect(conIlSaldo({ importo_cents: -6000, di_cents: -12000, ereditato_da: 'Sarti' })).toBe('Dagli anni prima Credito riportato, ereditato da Sarti: € 60,00 di € 120,00, dall\'esercizio 2025');
+    });
+
     test('il grassetto come la bozza: con più anni solo il totale, con un anno solo l\'importo', () => {
         monta(piuAnniESaldo);
         const grassetti = () => w!.findAll('[data-testid="riga-rapida-rate"] span.font-semibold').map((e) => e.text());

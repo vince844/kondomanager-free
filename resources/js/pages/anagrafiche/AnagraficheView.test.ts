@@ -34,13 +34,14 @@ const route = (nome: string, parametri?: Record<string, unknown>) => `/${nome}${
 
 const AnagraficheView = (await import('./AnagraficheView.vue')).default;
 
-function scheda(extra: Record<string, unknown> = {}) {
+function scheda(extra: Record<string, unknown> = {}, persona: Record<string, unknown> = {}) {
     return mount(AnagraficheView, {
         props: {
             ...extra,
             anagrafica: {
                 id: 7, nome: 'Mario Rossi', indirizzo: 'Via Roma 1', email: 'mario@example.com', email_secondaria: null, pec: null,
                 telefono: null, cellulare: null, codice_fiscale: 'RSSMRA80A01H501U', condomini: [], user: null,
+                ...persona,
             },
             immobili: [],
             documenti_count: 0,
@@ -149,5 +150,23 @@ describe('AnagraficheView — nella card «Unità immobiliari» il condominio st
         expect(seconda.querySelector('[data-campo="condominio"]')!.textContent).toContain('Condominio test');
         expect(seconda.textContent).toContain('non attivo');
         expect(righe[2].find('[data-campo="condominio"]').exists()).toBe(false);
+    });
+});
+
+describe('«Area riservata»: chi ha un accesso, chi non l\'ha, e chi l\'ha sospeso (Code 909 e 1124)', () => {
+    test('un account attivo entra; senza account «Nessun accesso»', () => {
+        const con = scheda({}, { user: { id: 9, email: 'anna@example.test', sospeso: false } }).text();
+        expect(con).toContain('Ha un accesso');
+        expect(con).toContain('anna@example.test');
+        expect(con).not.toContain('Nessun accesso');
+        expect(scheda().text()).toContain('Nessun accesso');
+    });
+
+    test('un account sospeso: la scheda non dice che la persona può entrare', () => {
+        const testo = scheda({}, { user: { id: 9, email: 'anna@example.test', sospeso: true } }).text();
+        expect(testo).toContain('Accesso sospeso');
+        expect(testo).toContain('anna@example.test');
+        expect(testo).not.toContain('può entrare nel portale');
+        expect(testo).not.toContain('Nessun accesso');
     });
 });

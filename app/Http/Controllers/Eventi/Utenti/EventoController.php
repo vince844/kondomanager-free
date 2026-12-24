@@ -114,6 +114,8 @@ class EventoController extends Controller
                 'category_id'  => $validated['category_id'] ?? null,
                 'timezone'     => config('app.timezone'),
                 'visibility'   => $validated['visibility'] ?? 'public',
+                // Come dallo studio (decisione 1443 (4a)): senza, la colonna restava «da approvare» anche per chi ha «Approva scadenze in agenda».
+                'is_approved'  => (bool) $validated['is_approved'],
             ]);
 
             if (!empty($validated['recurrence_frequency'])) {

@@ -54,7 +54,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { paginaDellaSegnalazione } from '@/lib/portale/casiDiProva';
 import type { PaginaSegnalazione } from '@/types/portale';
 
-const richieste = vi.hoisted(() => ({ commento: vi.fn(), elimina: vi.fn(), foto: vi.fn(), modifica: vi.fn(), eliminaFile: vi.fn() }));
+const richieste = vi.hoisted(() => ({ commento: vi.fn(), elimina: vi.fn(), foto: vi.fn(), modifica: vi.fn(), eliminaFile: vi.fn(), prepara: vi.fn() }));
 vi.mock('laravel-vue-i18n', () => ({
     trans: (chiave: string, valori?: Record<string, unknown>) => (valori ? `${chiave} ${JSON.stringify(valori)}` : chiave),
     transChoice: (chiave: string, numero: number, valori?: Record<string, unknown>) => `${chiave}#${numero}${valori ? ` ${JSON.stringify(valori)}` : ''}`,
@@ -82,6 +82,8 @@ vi.mock('@/lib/portale/segnalazioni', async (importOriginal) => ({
     modificaIlCommento: richieste.modifica,
     eliminaIlFile: richieste.eliminaFile,
 }));
+// jsdom non apre le immagini: `preparaImmagine()` è finta; che cosa fa davvero lo prova `resources/js/lib/allegati/preparaImmagine.test.ts`.
+vi.mock('@/lib/allegati/preparaImmagine', () => ({ preparaImmagine: richieste.prepara }));
 const rotta = vi.fn((nome?: string) => (nome === undefined ? { has: () => true, current: () => false } : `/${nome}`));
 (globalThis as Record<string, unknown>).route = rotta;
 (globalThis as Record<string, unknown>).ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
@@ -117,6 +119,7 @@ beforeEach(() => {
     richieste.foto.mockReset();
     richieste.modifica.mockReset();
     richieste.eliminaFile.mockReset();
+    richieste.prepara.mockReset().mockImplementation(async (f: File) => f);
 });
 afterEach(() => {
     document.body.innerHTML = '';
@@ -458,6 +461,43 @@ describe('le foto e i documenti, nella loro linguetta', () => {
             expect(frasi(w)).toEqual(['portale.segnalazioni.finestra.troppe {"massimo":3}']);
         });
 
+        test('le foto si rimpiccioliscono prima di partire, e il peso si guarda dopo: una foto da 22 MB ridotta parte (Coda 1269)', async () => {
+            richieste.prepara.mockImplementation(async (f: File, { scattata }: { scattata: boolean }) =>
+                f.type === 'application/pdf' ? f : new File(['r'], scattata ? 'foto-20261223-093005.jpg' : f.name, { type: f.type }));
+            const w = monta(conLeRegole());
+            await sceglieIFile(galleria(w), [pesante('ascensore.jpg', 22, 'image/jpeg'), pesante('verbale.pdf', 22), new File(['x'], 'note.txt', { type: 'text/plain' })]);
+            // Il .txt si scarta senza aprirlo.
+            expect(richieste.prepara.mock.calls.map(([f, o]) => [(f as File).name, o])).toEqual([['ascensore.jpg', { scattata: false }], ['verbale.pdf', { scattata: false }]]);
+            const partite = richieste.foto.mock.calls[0][1] as File[];
+            expect(partite.map((f) => f.name)).toEqual(['ascensore.jpg']);
+            expect(await partite[0].text()).toBe('r');
+            expect(frasi(w)).toHaveLength(2);
+            richieste.foto.mock.calls[0][2]?.onFinish?.();
+            await flushPromises();
+
+            const camera = w.find('label[data-azione="scatta"] input[type="file"]').element as HTMLInputElement;
+            await sceglieIFile(camera, [new File(['x'], 'image.jpg', { type: 'image/jpeg' })]);
+            expect((richieste.foto.mock.calls[1][1] as File[]).map((f) => f.name)).toEqual(['foto-20261223-093005.jpg']);
+        });
+
+        test('oltre i posti rimasti le foto non si aprono nemmeno; intanto i pulsanti aspettano', async () => {
+            const w = monta(conLeRegole());
+            const cinque = ['a', 'b', 'c', 'd', 'e'].map((n) => new File(['x'], `${n}.jpg`, { type: 'image/jpeg' }));
+            const scelta = sceglieIFile(galleria(w), cinque);
+            await w.vm.$nextTick();
+            expect(w.find('label[data-azione="aggiungi-file"]').classes()).toContain('pointer-events-none');
+            await scelta;
+            expect(richieste.prepara).toHaveBeenCalledTimes(3);
+            expect(richieste.foto.mock.calls[0][1]).toHaveLength(3);
+            expect(frasi(w)).toEqual(['portale.segnalazioni.finestra.troppe {"massimo":3}']);
+        });
+
+        test('una foto grande oltre i posti rimasti è di troppo, non «troppo grande»', async () => {
+            const w = monta(conLeRegole());
+            await sceglieIFile(galleria(w), ['a', 'b', 'c', 'd'].map((n) => (n === 'd' ? pesante('d.jpg', 22, 'image/jpeg') : new File(['x'], `${n}.jpg`, { type: 'image/jpeg' }))));
+            expect(frasi(w)).toEqual(['portale.segnalazioni.finestra.troppe {"massimo":3}']);
+        });
+
         test('quando con le foto buone i posti finiscono, la frase resta', async () => {
             const w = monta(conLeRegole());
             await sceglieIFile(galleria(w), [pesante('verbale.pdf', 22), new File(['x'], 'a.jpg', { type: 'image/jpeg' })]);
@@ -507,6 +547,16 @@ describe('«I commenti»', () => {
         expect(commenti[1].find('[data-campo="quando"]').text()).toBe('scala A · 06/11');
         expect(commenti[1].find('[data-campo="testo"]').text()).toBe('Confermo, anche ieri sera era aperto.');
         expect(card.find('[data-azione="elimina"]').exists()).toBe(false);
+    });
+
+    test('il tuo commento dice «Tu», con la tua sigla, come sotto una comunicazione; il vicino il nome, lo studio «Lo studio» (Coda 1268)', () => {
+        const pagina = paginaDellaSegnalazione(990933);
+        const elenco = pagina.segnalazione.commenti!.elenco;
+        elenco.push({ ...elenco[1], id: 991003, autore: 'Mario Rossi', tuo: true, testo: 'Stamattina non si chiudeva.' });
+        const commenti = monta(pagina).findAll('[data-riquadro="commenti"] [data-commento]');
+        expect(commenti.map((c) => c.find('[data-campo="autore"]').text())).toEqual([
+            'portale.segnalazioni.scheda.lo_studio', 'Lucia Bianchi', 'portale.segnalazioni.scheda.tu']);
+        expect(commenti[2].find('[data-sigla]').text()).toBe('MR');
     });
 
     test('un tuo commento in attesa ha il badge e si può eliminare, dopo la conferma in una finestra con il testo', async () => {

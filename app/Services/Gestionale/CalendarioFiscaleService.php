@@ -51,6 +51,14 @@ class CalendarioFiscaleService
     ];
 
     /**
+     * San Francesco, il 4 ottobre, è festa nazionale dal 1° gennaio 2026 (legge 8 ottobre 2025, n. 151, art. 1, c. 2, e art. 3, c. 3). Prima no: i
+     * termini degli anni passati restano com'erano (Coda 1285).
+     */
+    private const SAN_FRANCESCO = [4, 10];
+
+    private const SAN_FRANCESCO_DAL = 2026;
+
+    /**
      * La domenica di Pasqua, con l'algoritmo gregoriano anonimo.
      *
      * Calcolata a mano e non con `easter_date()` perché quella funzione richiede
@@ -94,6 +102,11 @@ class CalendarioFiscaleService
         $date = [];
 
         foreach (self::FESTIVITA_FISSE as [$giorno, $mese]) {
+            $date[] = CarbonImmutable::create($anno, $mese, $giorno)->format('Y-m-d');
+        }
+
+        if ($anno >= self::SAN_FRANCESCO_DAL) {
+            [$giorno, $mese] = self::SAN_FRANCESCO;
             $date[] = CarbonImmutable::create($anno, $mese, $giorno)->format('Y-m-d');
         }
 

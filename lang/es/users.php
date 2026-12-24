@@ -184,7 +184,7 @@ return [
         'delete_user_title'        => 'Are you sure you want to delete this user?',
         'delete_user_description'  => 'Esta acción es irreversible. Sus incidencias y comunicaciones se quedan, con sus adjuntos y con autor «usuario eliminado».',
         'invite_user_title'        => 'Are you sure you want to reinvite this user?',
-        'invite_user_description'  => 'The user will receive an email with a new link to create a new password.',
+        'invite_user_description'  => 'The user will receive an email with a new link to create a new password. If they already had a password, it stops working as soon as you send the email.',
     ],
 
     /* ------------------------------------------------------------------

@@ -532,10 +532,15 @@ const isRecalculateAlertOpen = ref(false);
 // server non la scrive (S8-32); la competenza dello straordinario d'urgenza è il giorno dei lavori del piano (Coda 688), o il periodo della fattura.
 const isUrgenza = computed(() => (props.pianoRate as any).tipo_autorizzazione === 'urgenza');
 
+// Tornare in bozza toglie dal piano il numero del verbale e la nota (restano nel registro delle modifiche): la conferma li scrive, così chi vuole li copia prima.
+const confermaBozzaAperta = ref(false);
+const verbaleDellApprovazione = computed(() => String((props.pianoRate as any).numero_verbale ?? '').trim());
+const notaDellApprovazione = computed(() => String((props.pianoRate as any).nota_approvazione ?? '').trim());
+
 const toggleStatoPiano = (newValue: boolean) => {
     if (isProcessingStatus.value) return;
     if (!newValue) {
-        eseguiCambioStato(false, {});
+        confermaBozzaAperta.value = true;
         return;
     }
     formApprovazione.value = {
@@ -748,6 +753,9 @@ const mostraErroreRicalcolo = (errors: Record<string, string>) => {
  * seconda via dalla revisione avversariale il giorno dopo: la prima versione di questa guardia
  * guardava **solo** `scoperti_warning` e lasciava passare l'errore generico.
  */
+/** Ciò che il server aggiunge alla riuscita (la voce tolta, il pregresso passato ad altri, le voci incluse) sta nel suo messaggio, che la finestra copre. */
+const fraseDelRicalcolo = (page: any, breve: string): string => page?.props?.flash?.message?.message || breve;
+
 const ricalcoloNonRiuscito = (page: any): boolean => {
     const flash = page?.props?.flash ?? {};
 
@@ -784,7 +792,7 @@ const executeRecalculate = () => {
             // finestra si apre sopra la risposta.
             if (ricalcoloNonRiuscito(page)) return;
 
-            showFeedback('Operazione Completata', 'Il piano rate è stato aggiornato.', false);
+            showFeedback('Operazione Completata', fraseDelRicalcolo(page, 'Il piano rate è stato aggiornato.'), false);
         },
         onError: mostraErroreRicalcolo,
         onFinish: () => {
@@ -816,7 +824,7 @@ const handleProcedi = (nota: string) => {
             // sopra quel banner è lo stesso difetto, su un percorso diverso.
             if (ricalcoloNonRiuscito(page)) return;
 
-            showFeedback('Operazione Completata', 'Il piano rate è stato aggiornato con motivazione per le quote scoperte.', false);
+            showFeedback('Operazione Completata', fraseDelRicalcolo(page, 'Il piano rate è stato aggiornato con motivazione per le quote scoperte.'), false);
         },
         onError: mostraErroreRicalcolo,
         onFinish: () => {
@@ -848,7 +856,7 @@ const handleProcediDestinatari = (nota: string) => {
         onSuccess: (page) => {
             isRecalculateAlertOpen.value = false;
             if (ricalcoloNonRiuscito(page)) return;
-            showFeedback('Operazione Completata', 'Il piano rate è stato aggiornato con la tua nota.', false);
+            showFeedback('Operazione Completata', fraseDelRicalcolo(page, 'Il piano rate è stato aggiornato con la tua nota.'), false);
         },
         onError: mostraErroreRicalcolo,
         onFinish: () => {
@@ -2048,7 +2056,7 @@ const printRipartoCapitoli = () => {
                         </div>
                     </div>
                     <div v-else class="p-6 text-center text-sm text-gray-400 italic">
-                        Nessuna voce di spesa associata. Usa il tasto "Sincronizza" per aggiungerne.
+                        {{ pianoStraordinario ? 'Nessuna fattura collegata a questo piano.' : 'Nessuna voce di spesa associata. Usa il tasto "Sincronizza" per aggiungerne.' }}
                     </div>
                 </div>
             </div>
@@ -2452,6 +2460,26 @@ const printRipartoCapitoli = () => {
                     <p class="text-xs text-muted-foreground">Se disattivato, i condòmini non vedranno la scadenza finché non la pubblichi manualmente.</p>
                 </div>
             </div>
+        </div>
+    </ConfirmDialog>
+
+    <ConfirmDialog
+        v-model="confermaBozzaAperta"
+        title="Riportare il piano in bozza?"
+        confirm-text="Riporta in bozza"
+        variant="warning"
+        @confirm="eseguiCambioStato(false, {})"
+    >
+        <div class="space-y-2" data-testid="conferma-bozza">
+            <template v-if="verbaleDellApprovazione || notaDellApprovazione">
+                <p>Si tolgono dal piano, e restano nel registro delle modifiche:</p>
+                <ul class="ml-5 list-disc space-y-1">
+                    <li v-if="verbaleDellApprovazione">il numero del verbale: <strong class="break-words">{{ verbaleDellApprovazione }}</strong></li>
+                    <li v-if="notaDellApprovazione">la nota dell'approvazione: <strong class="whitespace-pre-line break-words">{{ notaDellApprovazione }}</strong></li>
+                </ul>
+            </template>
+            <p>I compiti «Emettere rata» e le scadenze delle rate nell'agenda dei condòmini si tolgono, e tornano con la nuova approvazione.</p>
+            <p v-if="props.pianoRate.data_delibera_assemblea">La data della delibera, {{ toItalian(props.pianoRate.data_delibera_assemblea) }}, resta registrata.</p>
         </div>
     </ConfirmDialog>
 

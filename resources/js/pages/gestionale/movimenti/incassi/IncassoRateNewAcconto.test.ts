@@ -161,3 +161,27 @@ describe('l\'acconto dove la persona non ha quote (Coda 1078, bozza 7)', () => {
         expect(senzaLista.find('[data-testid="badge-senza-quote"]').exists()).toBe(false);
     });
 });
+
+describe('l\'acconto con «Versato da»', () => {
+    const ROSSI = { id: 9, nome: 'Rossi Mario', indirizzo: null, codice_fiscale: null, ha_rate: true };
+
+    test('chi ha versato parte con l\'acconto, la frase dice di chi è l\'acconto e non chiede dove va la parte in più', async () => {
+        const w = await apri([], [], { });
+        await w.setProps({ persone: [{ id: BIANCHI, nome: 'Bianchi Luca', indirizzo: null, codice_fiscale: null, ha_rate: false }, ROSSI] } as never);
+        vm(w).form.cassa_id = 2;
+        vm(w).form.importo_totale = '200,00';
+        vm(w).form.versato_da_id = ROSSI.id;
+        await flushPromises();
+
+        expect(w.text().replace(/\s+/g, ' ')).toContain('L\'acconto è di Bianchi Luca: le note dell\'incasso e l\'estratto conto di Rossi Mario diranno chi ha versato.');
+        expect(w.text()).not.toContain('Il debito resta di');
+        expect(w.text()).not.toContain('La parte in più');
+        expect(registra(w).attributes('disabled')).toBeUndefined();
+
+        const inviato: any[] = [];
+        vi.spyOn(vm(w).form, 'transform').mockImplementation((fn: any) => { inviato.push(fn(vm(w).form.data())); return { post: vi.fn() } as any; });
+        await registra(w).trigger('click');
+        await flushPromises();
+        expect(inviato.find((x) => typeof x === 'object')).toMatchObject({ acconto: true, pagante_id: BIANCHI, versato_da_id: ROSSI.id, importo_totale: 200 });
+    });
+});

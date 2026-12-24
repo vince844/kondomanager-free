@@ -59,6 +59,15 @@ test('il lunedì dell Angelo non è un giorno lavorativo', function () {
         ->and(calendario()->isGiornoLavorativo($giorno))->toBeFalse();
 });
 
+test('Coda 1285 — il 4 ottobre, San Francesco, è festa nazionale dal 2026 e non prima', function () {
+    // Legge 8 ottobre 2025, n. 151: in vigore dal 1° gennaio 2026. Il 04/10/2027 è lunedì, il 04/10/2024 è venerdì.
+    expect(calendario()->isGiornoLavorativo(CarbonImmutable::parse('2027-10-04')))->toBeFalse()
+        ->and(calendario()->primoGiornoLavorativo(CarbonImmutable::parse('2027-10-04'))->format('Y-m-d'))->toEqual('2027-10-05')
+        ->and(calendario()->festivita(2026))->toContain('2026-10-04')
+        ->and(calendario()->isGiornoLavorativo(CarbonImmutable::parse('2024-10-04')))->toBeTrue()
+        ->and(calendario()->festivita(2025))->not->toContain('2025-10-04');
+});
+
 test('un martedì qualunque è lavorativo', function () {
     expect(calendario()->isGiornoLavorativo(CarbonImmutable::parse('2026-08-04')))->toBeTrue();
 });

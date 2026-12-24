@@ -15,6 +15,7 @@ use App\Services\Gestionale\CreditoService;
 use App\Services\Gestionale\InboxService;
 use App\Support\Portale\BonificoSegnalabile;
 use App\Support\Portale\PosizioneDelPortale;
+use App\Traits\HandleFlashMessages;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -42,7 +43,7 @@ use Illuminate\Support\Facades\DB;
  */
 class BonificoDelPortaleController extends Controller
 {
-    use AuthorizesRequests;
+    use AuthorizesRequests, HandleFlashMessages;
 
     public const CIFRE_CAMBIATE = 'Le cifre sono cambiate nel frattempo: ricarica la pagina.';
 
@@ -173,7 +174,7 @@ class BonificoDelPortaleController extends Controller
         // processo, rilegge.
         app()->forgetInstance(CreditoService::class);
 
-        return $esito !== null ? back()->withErrors(['bonifico' => $esito]) : back()->with('success', $senzaBonifico ? self::CREDITO_CHIESTO : self::SPEDITA);
+        return $esito !== null ? back()->withErrors(['bonifico' => $esito]) : back()->with($this->flashSuccess($senzaBonifico ? self::CREDITO_CHIESTO : self::SPEDITA));
     }
 
     /**

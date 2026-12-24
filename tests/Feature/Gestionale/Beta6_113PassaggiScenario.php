@@ -144,11 +144,11 @@ final class PassaggiNelConguaglio
         return $totale;
     }
 
-    public function fattura(int $anno, int $centesimi, string $il, string $voce = 'Servizi'): void
+    public function fattura(int $anno, int $centesimi, string $il, string $voce = 'Servizi', string $gestione = 'Ordinaria'): void
     {
         $this->fornitore ??= (int) DB::table('fornitori')->insertGetId(['ragione_sociale' => 'Servizi Magnolia Srl', 'soggetto_ritenuta' => false, 'ritenuta_decisa_il' => now(), 'perc_imponibile_ritenuta' => 100,
             'perc_ritenuta' => 4, 'giorni_scadenza' => 30, 'modalita_pagamento_default' => 'bonifico', 'created_at' => now(), 'updated_at' => now()]);
-        $this->riesce($this->io()->post(route('admin.gestionale.fatture.store', [$this->s->c]), ['fornitore_id' => $this->fornitore, 'esercizio_id' => $this->e[$anno]->id, 'gestione_id' => $this->g(),
+        $this->riesce($this->io()->post(route('admin.gestionale.fatture.store', [$this->s->c]), ['fornitore_id' => $this->fornitore, 'esercizio_id' => $this->e[$anno]->id, 'gestione_id' => $this->g($gestione),
             'tipo_documento' => 'fattura', 'numero_documento' => 'M-' . $this->s->c->id . '-' . ++$this->fatture, 'data_documento' => $il, 'data_scadenza' => $il, 'modalita_pagamento' => 'bonifico', 'stato_approvazione' => 'sforo_motivato',
             'dati_extra' => ['fiscal' => [], 'competenza' => null, 'override_budget' => ['strada' => 'rendiconto', 'motivazione' => 'Spesa oltre il preventivo', 'strategia_rientro' => 'conguaglio_fine_anno', 'importo_sforo' => max(0, $centesimi - (int) $this->s->voci[$voce]['importo'])]],
             'righe' => [['descrizione' => $voce, 'importo_imponibile' => $centesimi / 100, 'aliquota_iva' => 0, 'conto_id' => $this->s->voci[$voce]['conto']->id, 'is_sopravvenienza' => false]]]), "fattura $centesimi");

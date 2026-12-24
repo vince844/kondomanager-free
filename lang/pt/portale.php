@@ -557,7 +557,7 @@ return [
                 'oggetto'      => ['titolo' => 'O assunto e o texto', 'testo' => 'O assunto diz numa linha do que se trata. Exemplo: «Jantar no pátio no sábado, 20 de junho».'],
                 'condomini'    => ['titolo' => 'Onde aparece', 'testo' => 'Escolha o edifício: leem-no os vizinhos desse edifício. Se tem casa em dois edifícios, pode escolher os dois.'],
                 'privata'      => ['titolo' => 'Privado', 'testo' => 'Ativado, só fica visível para si e para a administração.'],
-                'approvazione' => ['titolo' => 'Quando aparece', 'testo' => 'Se a administração rever os avisos antes de os publicar, o seu aparece no mural depois de aprovado.'],
+                'approvazione' => ['titolo' => 'Quando aparece', 'testo' => 'Se a administração rever os avisos antes de os publicar, o seu aparece no mural depois de aprovado. Até lá só o vê você, com «Por aprovar».'],
             ],
             'evento'        => [
                 'titolo'       => 'Marcar uma data na agenda',
@@ -565,7 +565,7 @@ return [
                 'quando'       => ['titolo' => 'Início e fim', 'testo' => 'Escolha o dia e a hora. Exemplo: sábado, 13 de junho, das 9 às 12 para a limpeza do pátio.'],
                 'ripete'       => ['titolo' => 'Repete-se', 'testo' => 'Para uma data que volta. Exemplo: todas as semanas à terça-feira, até 30 de junho. «Até» pode ficar vazio.'],
                 'categoria'    => ['titolo' => 'Categoria e edifícios', 'testo' => 'A categoria dá a cor na agenda; os edifícios dizem onde aparece a data.'],
-                'approvazione' => ['titolo' => 'Quando aparece', 'testo' => 'Se a administração rever as datas primeiro, a sua aparece na agenda depois de aprovada.'],
+                'approvazione' => ['titolo' => 'Quando aparece', 'testo' => 'Se a administração rever as datas primeiro, a sua aparece na agenda depois de aprovada. Até lá só a vê você, com «Por aprovar».'],
             ],
             'segnalazione'  => [
                 'titolo'      => 'Alterar uma ocorrência',
@@ -1118,7 +1118,7 @@ return [
             'bacheca'     => ['titolo' => 'O mural', 'testo' => 'As comunicações da administração para o seu edifício, a partir da mais recente. Exemplo: o corte de água.'],
             'in_evidenza' => ['titolo' => 'Em destaque', 'testo' => 'A administração coloca no topo as que mais importam, enquanto forem necessárias.'],
             'conferma'    => ['titolo' => 'Ler e confirmar', 'testo' => 'A administração pede-lhe para confirmar que a leu. Confirmar não significa concordar.'],
-            'solo_per_te' => ['titolo' => 'Apenas para si', 'testo' => 'Uma comunicação enviada apenas para si: só você e a administração a leem.'],
+            'solo_per_te' => ['titolo' => 'Apenas para si', 'testo' => 'Uma comunicação que a administração enviou a pessoas escolhidas, não a todo o condomínio. Os comentários são uma conversa entre si e a administração.'],
             'commenti'    => ['titolo' => 'Os comentários', 'testo' => 'Os condóminos do edifício veem-nos, após a administração. A administração abre-os ou encerra-os.'],
             'allegati'    => ['titolo' => 'Os anexos', 'testo' => 'PDF e fotografias, até cinco. «Descarregar» guarda-os no telemóvel ou no computador.'],
             'email'       => ['titolo' => 'Os e-mails', 'testo' => 'Quando a administração lhe pede para confirmar a leitura, recebe um e-mail. Para o receber em todas as comunicações, ative «Nova comunicação» em «Avisos por e-mail».'],
@@ -1131,7 +1131,7 @@ return [
             'filtri'      => ['titolo' => 'Filtros e calendário do mês', 'testo' => 'Alterne entre tudo, as suas quotas ou o condomínio. No computador, clique num dia com ponto para o destacar.'],
             'caselle'     => ['titolo' => 'As caixas e a pesquisa', 'testo' => '«Próximos» mostra as datas a partir de hoje; «As minhas prestações» também as vencidas, com o seu estado. A pesquisa procura no título e na descrição. Exemplo: «limpeza».'],
             'rate'        => ['titolo' => 'As suas quotas', 'testo' => 'Abra a janela da quota daqui para ver os detalhes: «Fiz a transferência» leva-o a «A minha posição», com a janela já aberta nessa quota.'],
-            'calendario'  => ['titolo' => 'No meu calendário', 'testo' => 'Descarregue um ficheiro .ics com as próximas datas para importar no Apple Calendar, Google Calendar ou Outlook.'],
+            'calendario'  => ['titolo' => 'No meu calendário', 'testo' => 'Descarregue um ficheiro .ics com as datas da agenda, quotas incluídas, para importar no Apple Calendar, Google Calendar ou Outlook.'],
         ],
     ],
     'assemblee' => [
@@ -1652,6 +1652,7 @@ return [
             'scegli'                 => 'Adicionar fotografias ou documentos',
             'limite'                 => 'até :massimo, também um PDF',
             'troppe'                 => 'No máximo :massimo ficheiros: os restantes não foram adicionados.',
+            'un_momento'             => 'Um momento…',
             'togli'                  => 'Remover :nome',
             'urgente_no'             => 'Não',
             'urgente_si'             => 'Sim, há perigo',
@@ -1708,6 +1709,7 @@ return [
             'annulla'                       => 'Cancelar',
             'apri_foto'                     => 'Abrir :nome',
             'commenti'                      => 'Os comentários',
+            'tu'                            => 'Você',
             'lo_studio'                     => 'A administração',
             'sigla_studio'                  => 'Ad',
             'in_attesa'                     => 'A aguardar a administração',
@@ -1876,7 +1878,7 @@ return [
             'ogni_accesso'        => 'Em cada início de sessão',
             'ogni_accesso_valore' => 'a palavra-passe e depois o código da aplicação',
             'codici'              => 'Códigos de recuperação',
-            'codici_valore'       => 'oito, um de cada vez',
+            'codici_valore'       => '{0} nenhum disponível|{1} 1 disponível|[2,*] :count disponíveis, um de cada vez',
             'nuovi_codici'        => 'Novos códigos de recuperação',
             'disattiva'           => 'Desativar',
         ],
@@ -1898,7 +1900,7 @@ return [
             'comunicazione_da_confermare' => ['titolo' => 'Comunicação por confirmar', 'testo' => 'Recebe uma notificação quando a administração pede a confirmação de leitura de uma comunicação'],
             'commento_comunicazione'      => ['titolo' => 'Novo comentário (comunicações)', 'testo' => 'Recebe uma notificação quando é adicionado um comentário a uma comunicação em que participou'],
             'studio_risponde'             => ['titolo' => 'Resposta da administração', 'testo' => 'Recebe uma notificação quando a administração adiciona um comentário a uma das suas ocorrências'],
-            'a_che_punto'                 => ['titolo' => 'Atualização de ocorrência', 'testo' => 'Recebe uma notificação quando a administração aprova uma das suas ocorrências, ou quando a atualiza e decide avisar'],
+            'a_che_punto'                 => ['titolo' => 'Atualização de ocorrência', 'testo' => 'Recebe uma notificação quando a administração aprova uma das suas ocorrências, ou quando a atualiza e decide avisar, e quando a administração publica a ocorrência de outro condómino'],
             'commento_vicino'             => ['titolo' => 'Comentário de um vizinho', 'testo' => 'Recebe uma notificação quando outro condómino comenta uma das suas ocorrências públicas'],
             'assemblea_nel_portale'       => ['titolo' => 'Nova assembleia no portal', 'testo' => 'Recebe uma notificação quando a administração coloca no portal uma assembleia para a qual está convocado, com as datas e a ordem de trabalhos'],
             // Che cosa la voce governa (decisione 1554 (2)): l'email al delegato, quando la delega nasce e quando non vale più. A chi delega non parte un'email.
@@ -2095,6 +2097,8 @@ return [
             'per_email'        => 'Por e-mail',
             'mandata_il'       => 'enviada em :giorno',
             'aperture'         => 'A administração vê quando abre esta comunicação',
+            'da_approvare'     => 'Vão vê-la quando a administração a aprovar.',
+            'bozza'            => 'Está aprovada e ainda não publicada: por agora só a vê você.',
         ],
         'commenti_card' => [
             'titolo'               => 'Os comentários',
@@ -2142,6 +2146,7 @@ return [
         'dettagli'      => [
             'titolo' => 'Detalhes',
             'pubblicata' => 'Publicada',
+            'inviata'    => 'Enviada',
             'commenti_aperti' => 'Abertos',
             'commenti_chiusi' => 'Fechados',
             'commenti_moderati' => 'A administração revê-os antes',
@@ -2163,6 +2168,7 @@ return [
             'assemblea'  => 'Assembleia',
             'condominio' => 'O condomínio',
         ],
+        'non_uscita'          => ['da_approvare' => 'Por aprovar', 'bozza' => 'Não publicado'],
         'stati_rata'          => [
             'scaduta'     => 'Em atraso',
             'in_verifica' => 'Transferência em verificação',
@@ -2244,6 +2250,8 @@ return [
     ],
     'elenco' => [
         'nessun_commento'      => 'Sem comentários nem anexos',
+        'da_approvare'         => 'Por aprovar',
+        'non_pubblicata'       => 'Não publicada',
         'dettagli'             => 'Detalhes',
         'nascondi'             => 'Ocultar',
         'in_evidenza'          => 'Em destaque',
@@ -2298,8 +2306,8 @@ return [
             'titolo'      => 'Documentos do condomínio',
             'descrizione' => 'Como procurar e descarregar regulamentos, atas, contas e contratos publicados pela administração.',
             'nuovi'       => [
-                'titolo' => 'Novos no topo',
-                'testo'  => 'Os documentos carregados nos últimos 30 dias aparecem logo no topo com a etiqueta «Novo».',
+                'titolo' => 'Documentos novos',
+                'testo'  => 'Os documentos carregados nos últimos 30 dias aparecem à direita, na caixa «Novos»; no telemóvel fica por baixo das pastas. Dentro da pasta, os que ainda não abriu têm a etiqueta «Novo».',
             ],
             'ricerca'     => [
                 'titolo' => 'Pesquisa em todas as pastas',

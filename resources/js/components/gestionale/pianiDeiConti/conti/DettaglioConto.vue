@@ -18,6 +18,7 @@ import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/co
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { ContoHelpers, type Conto } from '@/types/gestionale/conti'
 import { consuntivoDellaVoce } from '@/lib/gestionale/pianiConti/consuntivoDellaVoce'
+import { aDueDecimali } from '@/lib/gestionale/pianiConti/percentuale'
 import { motivoDelNuovoPianoSpento } from '@/lib/gestionale/pianiRate/nuovoPiano'
 import LettureDiFineAnno from './LettureDiFineAnno.vue'
 
@@ -148,11 +149,11 @@ const getPercentualeSoggetto = (tabellaId: number, soggetto: string) => {
 }
 
 const sommaCoefficienti = computed(() =>
-  getTabelleAssociate().reduce((sum, t) => sum + t.coefficiente, 0)
+  aDueDecimali(getTabelleAssociate().reduce((sum, t) => sum + Number(t.coefficiente), 0))
 )
 
 const residuoDisponibile = computed(() =>
-  Math.max(0, 100 - sommaCoefficienti.value)
+  Math.max(0, aDueDecimali(100 - sommaCoefficienti.value))
 )
 
 /**

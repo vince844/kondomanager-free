@@ -197,9 +197,9 @@ const INSTALLAZIONE = {
   portale: {
     titolo: 'Portale dei condòmini',
     esempio: 'Per esempio: lavori da solo sul portatile, all\'indirizzo «kondomanager.test». Spento, la comunicazione «Assemblea del 12/12» resta nell\'archivio come bozza e nessun condòmino riceve un\'email con un link che da fuori non si apre.',
-    spiegazione: 'Acceso: i condòmini entrano nel portale, ricevono gli inviti e le comunicazioni. Spento: per chi usa il programma da solo, senza accessi da fuori.',
+    spiegazione: 'Acceso: i condòmini entrano nel portale, ricevono gli inviti e le comunicazioni. Spento, per chi usa il programma da solo: si fermano gli inviti, la registrazione, le pubblicazioni e i loro avvisi per email. Chi ha già un account entra lo stesso.',
     acceso: 'Adesso: acceso. I condòmini entrano nel portale, si invitano e ricevono le comunicazioni pubblicate.',
-    spento: 'Adesso: spento. Una comunicazione si salva come bozza e non parte nessuna email.',
+    spento: 'Adesso: spento. Una comunicazione si salva come bozza e non parte nessuna email. Chi ha già un account entra ancora nel portale.',
   },
   pianificatore: {
     titolo: 'Pianificatore interno',

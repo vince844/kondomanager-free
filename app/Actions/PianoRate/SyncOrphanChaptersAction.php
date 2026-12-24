@@ -25,9 +25,18 @@ class SyncOrphanChaptersAction
      * @param PianoRate $pianoRate
      * @param array $specificIds Array di IDs di capitoli da sincronizzare (opzionale)
      * @return int Numero di capitoli sincronizzati
+     *
+     * @throws \DomainException con la frase per la pagina
      */
     public function execute(PianoRate $pianoRate, array $specificIds = []): int
     {
+        // Il piano straordinario chiede le fatture collegate (`calcolaDaFattureStraordinarie`) e non legge le voci: una voce scritta qui risultava coperta e
+        // nessuna rata la chiedeva.
+        if ($pianoRate->tipo === 'straordinario') {
+            throw new \DomainException('Un piano straordinario chiede le fatture collegate, non le voci del preventivo: per metterle a rate crea un piano «Dalle voci del preventivo». '
+                . 'Questo piano non è cambiato.');
+        }
+
         // 1. Carichiamo i conti orfani CON i loro sottoconti (Eager Loading profondo)
         //    Essenziale per calcolare la somma ricorsiva senza query N+1.
         //    2 livelli (sottoconti.sottoconti) coprono tutta la gerarchia supportata.
@@ -43,7 +52,7 @@ class SyncOrphanChaptersAction
             ->whereNull('parent_id')
             ->where('is_tecnico', false) // Esclude conti tecnici generati on-the-fly
             ->whereDoesntHave('pianiRate', function($q) {
-                $q->where('piani_rate.attivo', true);
+                $q->where('piani_rate.attivo', true)->cheChiedonoLeVoci();
             });
 
         if (!empty($specificIds)) {

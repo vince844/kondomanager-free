@@ -164,7 +164,7 @@ test('la pagina ha le prop di PaginaAgenda: gennaio e febbraio, marzo dietro «M
 
     expect($props['voci'][0])->toBe([
         'id' => 'ev-' . $pulizia->id, 'tipo' => 'condominio', 'giorno' => '2027-01-14', 'mese' => '2027-01', 'giorno_numero' => '14', 'mese_corto' => 'GEN',
-        'settimana' => 'gio', 'titolo' => 'Pulizia delle scale',
+        'settimana' => 'gio', 'titolo' => 'Pulizia delle scale', 'non_uscita' => null,
         'dettaglio' => 'dalle 9 alle 12 · Si puliscono le scale e il cortile: si prega di non lasciare…',
         // Tappa 5, rilievo V1: `richiesta_del_credito` (la segnalazione era la richiesta «Usa il credito»), falso per una data.
         'importo' => null, 'stato_rata' => null, 'richiesta_del_credito' => false, 'href' => null, 'azione' => null, 'promemoria' => null, 'segnalabile' => false,
@@ -299,6 +299,25 @@ test('niente voci delle segnalazioni (1486): l\'intervento legato a una segnalaz
         ->and($agenda['conteggi']['prossimi'])->toBe(1)
         ->and(pagIcs($this, $this->marta))->not->toContain('idraulico')
         ->and(collect(pagCasa($this, $this->marta)['agenda'])->pluck('titolo')->all())->toBe(['Pulizia delle scale']);
+});
+
+test('la guida di «Nel mio calendario» dice ciò che il .ics porta: le date dell\'agenda, con le rate, anche quelle scadute e non pagate', function () {
+    pagData('Pulizia delle scale', '2027-01-14 09:00:00', '2027-01-14 12:00:00', [$this->roma]);
+    $scaduta = pagRata($this, $this->marta, 1, '2026-11-30', 30000);
+
+    $ics = pagIcs($this, $this->marta);
+
+    expect($ics)->toContain('UID:rata-' . $scaduta->id . '@')
+        ->and($ics)->toContain('DTSTART;VALUE=DATE:20261130')
+        ->and(substr_count($ics, 'BEGIN:VEVENT'))->toBe(2);
+
+    $frase = fn (string $chiave, string $lingua): string => collect(\Illuminate\Support\Arr::dot(require lang_path("{$lingua}/portale.php")))
+        ->filter(fn ($testo, string $dove) => str_ends_with($dove, $chiave))->sole();
+    foreach (['it' => 'le date dell\'agenda, rate comprese', 'en' => 'instalments included', 'es' => 'cuotas incluidas', 'pt' => 'quotas incluídas'] as $lingua => $attesa) {
+        expect($frase('agenda.calendario.testo', $lingua))->toContain($attesa);
+        // La guida dei documenti nomina la casella dei nuovi come la chiama la pagina.
+        expect($frase('documenti.guida.nuovi.testo', $lingua))->toContain('«' . $frase('documenti.nuovi_titolo', $lingua) . '»');
+    }
 });
 
 test('il .ics è a giornata intera, con l\'orario nella descrizione (P6), righe piegate a 75 byte e gli a capo della norma', function () {

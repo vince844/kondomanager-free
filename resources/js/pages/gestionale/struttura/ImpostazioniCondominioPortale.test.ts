@@ -100,6 +100,9 @@ describe('la sezione «Il portale dei condòmini» delle impostazioni del condom
         expect(segnalazioni.get('[data-testid="interruttore-segnalazioni"]').attributes('aria-checked')).toBe('true');
         // Il caso nella «i»: Anna, € 150,00 di credito e la rata 1 da € 100,00; lo studio che registra dall'estratto conto.
         expect(credito.get('[data-testid="info-credito"]').attributes('aria-label')).toContain('Anna ha € 150,00 di credito sull\'ordinaria e la rata 1 da € 100,00');
+        // Quando il credito copre tutte le rate già chieste, il portale non ha il pulsante e lo studio le compensa (Coda 1271).
+        expect(credito.get('[data-testid="info-credito"]').attributes('aria-label')).toContain('legge «Coperta dal tuo credito» e la compensi tu');
+        expect(pulito(credito.text())).toContain('quando il credito paga tutte le rate da versare adesso, il condòmino ti chiede di usarlo; quando copre tutte le rate già chieste di quella gestione non ti arriva nessuna richiesta, e le compensi tu.');
         expect(segnalazioni.get('[data-testid="info-segnalazioni"]').attributes('aria-label')).toContain('registra gli incassi dall\'estratto conto');
         // A portale spento non si cambiano.
         expect(credito.get('[data-testid="interruttore-credito"]').attributes('disabled')).toBeDefined();

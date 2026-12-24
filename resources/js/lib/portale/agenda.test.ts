@@ -56,6 +56,11 @@ describe('logica pura dell’Agenda', () => {
     test('i badge (bozza A): «La tua rata» grigia e lo stato; «Pagata» verde; una data «Il condominio»', () => {
         const testi = (v: Partial<VoceDellAgenda>) => badgeDellaVoce(voceDiProva(v)).map((b) => [b.chiave, b.testo, b.classi.split(' ').find((c) => c.startsWith('bg-'))]);
         expect(testi({})).toEqual([['tipo', 'portale.agenda.categorie.condominio', 'bg-slate-100']]);
+        // Un evento scritto da te che aspetta lo studio: il segno in ambra, per primo.
+        expect(testi({ non_uscita: 'da_approvare' })).toEqual([
+            ['stato', 'portale.agenda.non_uscita.da_approvare', 'bg-amber-50'],
+            ['tipo', 'portale.agenda.categorie.condominio', 'bg-slate-100'],
+        ]);
         expect(testi({ tipo: 'rata', importo: 31200, stato_rata: 'scaduta' })).toEqual([
             ['tipo', 'portale.agenda.categorie.rata', 'bg-slate-100'],
             ['stato', 'portale.agenda.stati_rata.scaduta', 'bg-red-50'],

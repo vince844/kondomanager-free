@@ -9,6 +9,7 @@ use App\Helpers\MoneyHelper;
 use App\Models\Gestionale\Conto;
 use App\Services\Gestionale\BloccoDellaVoce;
 use App\Services\Gestionale\CodiceDellaVoce;
+use App\Support\PercentualiDeiSoggetti;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -32,6 +33,8 @@ class UpdateContoRequest extends FormRequest
             'isSottoConto' => $this->boolean('isSottoConto'),
             'richiedeGiaVersato' => $this->boolean('richiedeGiaVersato'),
         ]);
+
+        PercentualiDeiSoggetti::conIlPunto($this);
     }
 
     public function authorize(): bool
@@ -62,9 +65,9 @@ class UpdateContoRequest extends FormRequest
             'default_fornitore_id'   => ['nullable', 'exists:fornitori,id'],
             'tipo_spesa'             => ['nullable', 'string', 'in:standard,professionista,lavori,utenza'],
             'tabella_millesimale_id' => 'nullable|exists:tabelle,id',
-            'percentuale_proprietario' => 'nullable|numeric|min:0|max:100',
-            'percentuale_inquilino' => 'nullable|numeric|min:0|max:100',
-            'percentuale_usufruttuario' => 'nullable|numeric|min:0|max:100',
+            'percentuale_proprietario' => 'nullable|' . PercentualiDeiSoggetti::REGOLE,
+            'percentuale_inquilino' => 'nullable|' . PercentualiDeiSoggetti::REGOLE,
+            'percentuale_usufruttuario' => 'nullable|' . PercentualiDeiSoggetti::REGOLE,
             // Conferma esplicita, distinta da isCapitolo: richiesta solo quando la
             // conversione in capitolo cancellerebbe una tabella millesimale reale
             // già collegata (vedi ContoController::update()).
@@ -76,9 +79,9 @@ class UpdateContoRequest extends FormRequest
             // vuoto; una voce di spesa no.
             $rules['importo'] = $this->input('tipo') === 'entrata' ? 'nullable|string' : 'required|string';
             $rules['tabella_millesimale_id'] = 'required|exists:tabelle,id';
-            $rules['percentuale_proprietario'] = 'required|numeric|min:0|max:100';
-            $rules['percentuale_inquilino'] = 'required|numeric|min:0|max:100';
-            $rules['percentuale_usufruttuario'] = 'required|numeric|min:0|max:100';
+            $rules['percentuale_proprietario'] = 'required|' . PercentualiDeiSoggetti::REGOLE;
+            $rules['percentuale_inquilino'] = 'required|' . PercentualiDeiSoggetti::REGOLE;
+            $rules['percentuale_usufruttuario'] = 'required|' . PercentualiDeiSoggetti::REGOLE;
         } else {
             $rules['importo'] = 'nullable';
         }
@@ -93,6 +96,7 @@ class UpdateContoRequest extends FormRequest
     public function messages(): array
     {
         return [
+            ...PercentualiDeiSoggetti::messaggi(),
             'nome.required' => 'Il nome è obbligatorio',
             'tipo.required' => 'Il tipo è obbligatorio',
             'importo.required' => 'L\'importo è obbligatorio per le voci di spesa',
@@ -218,11 +222,9 @@ class UpdateContoRequest extends FormRequest
             }
 
             if (!$this->boolean('isCapitolo')) {
-                $somma = $this->percentuale_proprietario +
-                    $this->percentuale_inquilino +
-                    $this->percentuale_usufruttuario;
+                $somma = PercentualiDeiSoggetti::somma($this->only(PercentualiDeiSoggetti::CAMPI));
 
-                if ($somma != 100) {
+                if ($somma !== null && $somma !== 100.0) {
                     $validator->errors()->add(
                         'percentuale_proprietario',
                         'La somma delle percentuali deve essere 100%'

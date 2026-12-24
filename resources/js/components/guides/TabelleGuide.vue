@@ -189,7 +189,7 @@ defineEmits(['update:open']);
                   <li class="flex gap-2"><!-- prova: resources/js/components/gestionale/tabelle/TabellaConAlcuneUnitaDialog.vue:15 «Riporta a 1000» --><ChevronRight class="mt-0.5 h-4 w-4 shrink-0 text-indigo-500" /><span>Nel caso dei box, 25 e 35 diventano 416.67 e 583.33: il totale fa 1000.</span></li>
                   <li class="flex gap-2"><!-- prova: app/Services/Gestionale/Tabelle/TabellaConAlcuneUnita.php:97 «max(2, $decimali)» --><ChevronRight class="mt-0.5 h-4 w-4 shrink-0 text-indigo-500" /><span>La tabella nuova ha almeno due decimali, anche se quella di partenza non ne ha.</span></li>
                   <li class="flex gap-2"><!-- prova: resources/js/lib/gestionale/tabelle/tabellaConAlcuneUnita.ts:325 «andrebbe a 0 e non pagherebbe niente: togli «Riporta a 1000»» --><ChevronRight class="mt-0.5 h-4 w-4 shrink-0 text-indigo-500" /><span>Un valore molto piccolo che finirebbe a zero ferma la creazione, e la finestra dice quale unità è.</span></li>
-                  <li class="flex gap-2"><!-- prova: resources/js/pages/gestionale/tabelle/quote/QuoteList.vue:818 ««Riporta a 1000» (Coda 1016» --><ChevronRight class="mt-0.5 h-4 w-4 shrink-0 text-indigo-500" /><span>Per una tabella che c'è già, lo stesso pulsante sta nella pagina dei suoi millesimi.</span></li>
+                  <li class="flex gap-2"><!-- prova: resources/js/pages/gestionale/tabelle/quote/QuoteList.vue:839 ««Riporta a 1000» (Coda 1016» --><ChevronRight class="mt-0.5 h-4 w-4 shrink-0 text-indigo-500" /><span>Per una tabella che c'è già, lo stesso pulsante sta nella pagina dei suoi millesimi.</span></li>
                 </ul>
               </div>
             </section>

@@ -16,7 +16,11 @@ use Tests\TestCase;
  * Interessi in centesimi = capitale × tasso × giorni / divisore, con il tasso in decimillesimi di punto (1,60 % = 16.000). Ogni cifra è rifatta a mano
  * accanto al caso.
  */
+require_once __DIR__ . '/../../Support/tassoLegaleFinoAl2026.php';
+
 uses(TestCase::class);
+
+beforeEach(fn () => tassoLegaleFinoAl2026());
 
 /** La tabella dei tassi scritti a mano, per anno, come la conservano le impostazioni. */
 function itmAMano(array $tassi): array

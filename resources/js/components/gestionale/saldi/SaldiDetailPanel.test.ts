@@ -212,6 +212,23 @@ describe('il saldo dell\'intero immobile (Coda 902)', () => {
 });
 
 
+describe('il segno prima dell\'euro, come nelle altre pagine (Coda 1270)', () => {
+    test.each([
+        ['un debito', 9000, '+ € 90,00'],
+        ['un credito', -9000, '− € 90,00'],
+    ])('%s: il saldo netto in testa e quello della gestione', async (_caso, saldo_iniziale, scritto) => {
+        const testo = montaPannello([saldo({ saldo_iniziale })]).text().replace(/\s+/g, ' ');
+        expect(testo.split(scritto as string).length - 1).toBe(2);
+        expect(testo).not.toMatch(/€ ?[+−-]/);
+    });
+
+    test('debiti e crediti pari: zero, senza segno', async () => {
+        const testo = montaPannello([saldo(), saldo({ id: 2, saldo_iniziale: -50000 })]).text().replace(/\s+/g, ' ');
+        expect(testo).toContain('€ 0,00');
+        expect(testo).not.toMatch(/[+−-] ?€ 0,00/);
+    });
+});
+
 describe('il saldo portato dall\'anno prima, al telefono', () => {
     test('crediti e debiti uno sotto l\'altro fino a 640 px, e «1 voce» al singolare', async () => {
         const wrapper = montaPannello([saldo({ e_riporto: true, e_bloccato: true, riporto_anno: '2025', descrizione: 'Dal 2025: conguaglio € 200,00, rate non pagate € 125,00' })]);

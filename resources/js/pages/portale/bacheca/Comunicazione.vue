@@ -21,7 +21,7 @@ import PortaleLayout from '@/layouts/PortaleLayout.vue';
 import { badgeDellaScheda, confermaLettura, pesoDelFile } from '@/lib/portale/bacheca';
 import { classiDelBadge, giornoCorto } from '@/lib/portale/casa';
 import { CLASSE_AZIONE_DEL_PIEDE, CLASSE_PULSANTE_CHIARO, CLASSE_PULSANTE_NERO } from '@/lib/portale/elenco';
-import { giornoInItaliano } from '@/lib/portale/posizione';
+import { classiDelTono, giornoInItaliano } from '@/lib/portale/posizione';
 import type { PaginaComunicazione } from '@/types/portale';
 
 /*
@@ -40,6 +40,7 @@ const badge = computed(() =>
         priorita: props.comunicazione.priorita,
         nuova: null,
         solo_per_te: props.comunicazione.solo_per_te,
+        non_uscita: props.comunicazione.non_uscita,
     }),
 );
 
@@ -273,14 +274,17 @@ function onConfermaLettura(): void {
                                 <span data-campo="per-email" class="font-medium text-foreground tabular-nums">{{ testoPerEmail }}</span>
                             </template>
                         </div>
-                        <p v-if="registra_aperture" data-campo="aperture" class="text-xs text-muted-foreground">
+                        <p v-if="comunicazione.non_uscita" data-campo="non-uscita" :class="['text-xs', classiDelTono('attenzione')]">
+                            {{ trans(`portale.bacheca.destinatari.${comunicazione.non_uscita}`) }}
+                        </p>
+                        <p v-else-if="registra_aperture" data-campo="aperture" class="text-xs text-muted-foreground">
                             {{ trans('portale.bacheca.destinatari.aperture') }}
                         </p>
                     </RiquadroLaterale>
 
                     <RiquadroLaterale :titolo="trans('portale.bacheca.dettagli.titolo')" riquadro="dettagli">
                         <div class="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3.5 gap-y-2.5 text-[13px]">
-                            <span class="text-muted-foreground">{{ trans('portale.bacheca.dettagli.pubblicata') }}</span>
+                            <span class="text-muted-foreground">{{ trans(comunicazione.non_uscita ? 'portale.bacheca.dettagli.inviata' : 'portale.bacheca.dettagli.pubblicata') }}</span>
                             <span data-campo="pubblicata" class="font-medium text-foreground tabular-nums">
                                 {{ trans('portale.bacheca.conferma.confermata_il', { giorno: giornoInItaliano(comunicazione.giorno), ora: comunicazione.ora }) }}
                             </span>

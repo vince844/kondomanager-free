@@ -533,6 +533,7 @@ export function accessoDelCaso(nome: string): PaginaAccesso {
         due_passaggi: {
             attiva: casoDelProfilo(nome).sicurezza.due_passaggi,
             attiva_dal: casoDelProfilo(nome).due_passaggi_dal,
+            codici_rimasti: casoDelProfilo(nome).sicurezza.due_passaggi ? 8 : 0,
             password_recente: false,
             password_url: '/user/profilo/due-passaggi/password',
             prepara_url: '/user/profilo/due-passaggi/prepara',

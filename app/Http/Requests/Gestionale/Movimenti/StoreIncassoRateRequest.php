@@ -51,6 +51,13 @@ class StoreIncassoRateRequest extends FormRequest
             // del database, anche di un altro palazzo.
             'pagante_id' => ['required', 'integer', $this->personaDelCondominio()],
 
+            // L'unità con cui la pagina ha cercato, se la ricerca era per unità: la riga è di quell'unità, e l'incasso paga solo le quote del pagante lì.
+            // Senza, la riga è della persona, con tutte le sue unità.
+            'unita_cercata_id' => [
+                'nullable', 'integer',
+                \Illuminate\Validation\Rule::exists('immobili', 'id')->where('condominio_id', $this->route('condominio')?->id),
+            ],
+
             // Coda 167, 1.11.0-beta.40 (decisione 30): chi ha versato davvero, se non è la posizione — il compratore che
             // salda l'arretrato del venditore, il figlio che paga per la madre. La stessa regola del pagante, e non
             // «qualunque anagrafica»: le anagrafiche sono comuni a tutti i condomìni, e un id qualunque legherebbe un

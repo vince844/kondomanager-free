@@ -153,7 +153,7 @@ it('il piano di soli saldi non ferma il piano con le voci che viene dopo sulla s
         'accetta_destinatari' => true, 'nota_destinatari' => 'Piano di prova',
     ])->assertRedirect();
 
-    expect(b15ssMessaggio())->toBeNull();
+    expect(session('message')['type'] ?? null, (string) b15ssMessaggio())->toBe('success');
     expect(PianoRate::where('gestione_id', $s['g']->id)->where('nome', 'Preventivo 2026')->exists(), (string) b15ssMessaggio())->toBeTrue();
 });
 

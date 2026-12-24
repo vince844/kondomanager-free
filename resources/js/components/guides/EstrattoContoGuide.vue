@@ -59,8 +59,9 @@ defineEmits(['update:open']);
                                 <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span><strong>Le cifre di un blocco.</strong> Quelle dell'esercizio letto da solo: i movimenti degli esercizi dopo non entrano. Se fra due blocchi resta una differenza (un saldo iniziale scritto a mano, un saldo non riportato), una riga la dice.</span></li>
                                 <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span><strong>Un esercizio chiuso.</strong> Si legge com'era alla sua fine e non si modifica: niente addebiti nuovi, «Compensa» o «Rimborsa». La fascia dice quanto deve la persona oggi e porta all'esercizio di oggi.</span></li>
                                 <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span>Sull'esercizio chiuso le rate hanno lo stato che avevano alla sua fine, e «Addebiti personali» conta quelli fino a quell'esercizio.</span></li>
-                                <li class="flex gap-2"><!-- prova: resources/js/components/gestionale/pianiRate/RigaRapidaAnniPrima.vue:48 «Dagli anni prima</span>» --><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span><strong>La riga «Dagli anni prima».</strong> Con l'esercizio in corso in testa, sopra le card dice quanto la persona deve ancora delle rate emesse negli esercizi finiti prima, anno per anno («Rate non pagate degli anni prima»: l'anno apre quell'esercizio).</span></li>
+                                <li class="flex gap-2"><!-- prova: resources/js/components/gestionale/pianiRate/RigaRapidaAnniPrima.vue:52 «Dagli anni prima</span>» --><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span><strong>La riga «Dagli anni prima».</strong> Con l'esercizio in corso in testa, sopra le card dice quanto la persona deve ancora delle rate emesse negli esercizi finiti prima, anno per anno («Rate non pagate degli anni prima»: l'anno apre quell'esercizio).</span></li>
                                 <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span>Dice anche i saldi riportati con l'origine dichiarata («Saldo riportato»; se è a credito, «Credito riportato»; se è di un'unità senza persona, lo dice: «sull'unità»).</span></li>
+                                <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span>Dopo una successione con il debito passato agli eredi, il saldo di chi è morto lo legge ogni erede, per la sua parte: € 150,00 di € 300,00, con «ereditato da» e il nome. Se il debito resta a chi è morto, resta nella sua riga.</span></li>
                                 <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span>Senza niente da dire non c'è, e non c'è con un esercizio chiuso in testa.</span></li>
                                 <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span><strong>Dopo l'esercizio di oggi.</strong> Se in un esercizio successivo, non scelto nel menu, ci sono movimenti della persona, una riga sotto il menu lo dice: le cifre di oggi non li contano.</span></li>
                                 <li class="flex gap-2"><ChevronRight class="w-4 h-4 text-blue-500 shrink-0 mt-0.5" /><span><strong>La stampa.</strong> Segue il menu: nella finestra di stampa sono già spuntati gli stessi, e lì li puoi cambiare. Con un esercizio chiuso in testa il saldo si chiama «Saldo al» con la sua data, nella stampa «A DEBITO» al posto di «DA VERSARE», e sotto l'intestazione c'è quanto deve oggi.</span></li>
@@ -246,6 +247,7 @@ defineEmits(['update:open']);
                                     <li>l'«Importo», al massimo quello che la finestra offre per quella quota.</li>
                                 </ul>
                                 <p>La nota è facoltativa. La quota si chiude per l'importo rimborsato; le rate emesse non cambiano.</p>
+                                <p>Dopo «Registra il rimborso» l'esito si legge in testa alla pagina, come per lo storno.</p>
                                 <p><strong>Mai oltre il credito netto della gestione.</strong></p>
                                 <ul class="list-disc space-y-1 pl-5">
                                     <li>Il credito che copre una rata non pagata, o il conguaglio di un passaggio, della stessa gestione non si rimborsa.</li>
@@ -266,7 +268,7 @@ defineEmits(['update:open']);
                                 </div>
                             </div>
                             <div class="space-y-2 border-b border-slate-200 p-4 dark:border-slate-700">
-                                <p>Il rimborso è una riga della tabella, con «Storna il rimborso»: lo storno rimette il denaro in cassa e il credito sulla quota, e il rimborso resta nel giornale come annullato.</p>
+                                <p>Il rimborso è una riga della tabella, con «Storna il rimborso»: lo storno rimette il denaro in cassa e il credito sulla quota, e il rimborso resta nel giornale come annullato. Se non si può fare, la finestra resta aperta e dice perché.</p>
                             </div>
                             <div class="space-y-2 p-4">
                                 <p>Il credito di un passaggio di proprietà ancora nei saldi della gestione non è ancora una quota: la card lo dice, e diventa rimborsabile quando il prossimo piano rate lo assorbe.</p>
@@ -322,8 +324,8 @@ defineEmits(['update:open']);
                     <section>
                         <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3 flex items-center gap-2"><Banknote class="w-4 h-4" /> I versamenti per conto di altri</h3>
                         <p>
-                            Il riquadro «Versamenti per conto di altri» elenca le rate di altre persone pagate da questa, con la data, la cifra, per conto di chi
-                            e il protocollo. Chiudono le rate di quelle persone e non cambiano il saldo di questa: per questo non sono righe della tabella. Un
+                            Il riquadro «Versamenti per conto di altri» elenca le rate e gli acconti di altre persone versati da questa, con la data, la cifra, per conto di chi
+                            e il protocollo. Sono nel conto di quelle persone e non cambiano il saldo di questa: per questo non sono righe della tabella. Un
                             versamento stornato resta, con «stornato».
                         </p>
                     </section>

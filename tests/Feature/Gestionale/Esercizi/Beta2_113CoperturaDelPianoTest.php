@@ -10,7 +10,8 @@
  * 1. L'ordinaria: Pulizie a € 1.230,00, «Sposta spesa» di € 200,00 nel piano 2026; nella pagina del piano 2027 Pulizie è scoperta per € 1.230,00, non
  *    per i € 200,00 che il piano del 2026 lascia (prima la pagina contava anche il piano dell'anno prima).
  * 2. La straordinaria che continua: Ponteggi a € 60.000,00 a rate nel piano «Facciata» del 2026; nel 2027 la voce resta coperta da quel piano, nella pagina
- *    di un piano 2027 della facciata e nel selettore (prima il selettore la dava libera per € 60.000,00).
+ *    di un piano 2027 della facciata fatto dalle voci e nel selettore (prima il selettore la dava libera per € 60.000,00). La pagina del piano «Facciata»,
+ *    fatto dalle fatture, non offre voci scoperte: quel piano non le chiede.
  */
 
 use App\Models\Esercizio;
@@ -85,18 +86,21 @@ it('la straordinaria che continua: Ponteggi, a rate nel piano «Facciata» del 2
         ->gestione('Ordinaria')->gestione('Rifacimento facciata', 'straordinaria');
     app(\App\Services\CondominioService::class)->ensureDefaultConti($s->c);
     $s->voce('Ordinaria', 'Pulizie', 123000, ['Proprietà' => 100])
-        ->voce('Rifacimento facciata', 'Ponteggi', 6000000, ['Proprietà' => 100])->voce('Rifacimento facciata', 'Intonaco', 1000000, ['Proprietà' => 100]);
+        ->voce('Rifacimento facciata', 'Ponteggi', 6000000, ['Proprietà' => 100])->voce('Rifacimento facciata', 'Intonaco', 1000000, ['Proprietà' => 100])
+        ->voce('Rifacimento facciata', 'Tinta', 300000, ['Proprietà' => 100]);
     $s->pianoOrdinario('Preventivo 2026', 'Ordinaria', numeroRate: 4, primaScadenza: '2026-02-05', capitoli: true)->genera('Preventivo 2026');
     $s->pianoStraordinario('Facciata', 'Rifacimento facciata', ['Ponteggi' => 6000000], '2026-09-15', 6, '2026-10-05')->genera('Facciata');
     DB::table('gestioni')->where('id', $s->gestioni['Rifacimento facciata']['g']->id)->update(['data_fine' => '2027-06-30']);
     $this->travelTo('2027-01-04 10:00:00');
     $e2027 = a3bcApri($this, $s, [$s->gestioni['Rifacimento facciata']['g']->id]);
     $piano2027 = PianoRate::create(['condominio_id' => $s->c->id, 'gestione_id' => $s->gestioni['Rifacimento facciata']['g']->id, 'esercizio_id' => $e2027->id,
-        'nome' => 'Intonaco 2027', 'tipo' => 'straordinario', 'stato' => 'bozza', 'numero_rate' => 3, 'attivo' => true]);
+        'nome' => 'Tinta 2027', 'tipo' => 'ordinario', 'stato' => 'bozza', 'numero_rate' => 3, 'attivo' => true]);
+    $piano2027->capitoli()->attach(a3bcVoce($s, 'Tinta'), ['importo' => null, 'note' => null]);
 
     $orfani = a3bcOrfani($this, $s, $e2027, $piano2027);
 
-    expect($orfani)->not->toHaveKey(a3bcVoce($s, 'Ponteggi'))
+    expect(a3bcOrfani($this, $s, $s->e->fresh(), $s->piano('Facciata')))->toBe([])
+        ->and($orfani)->not->toHaveKey(a3bcVoce($s, 'Ponteggi'))
         ->and($orfani[a3bcVoce($s, 'Intonaco')]['importo'])->toBe(1000000)
         ->and(a3bcNelSelettore($this, $s, 'Rifacimento facciata', $e2027, 'Ponteggi'))->toEqual(['residuo' => 0, 'disabled' => true, 'note' => 'Interamente finanziato/Esaurito'])
         ->and(a3bcNelSelettore($this, $s, 'Rifacimento facciata', $e2027, 'Intonaco')['note'])->toBe('Disp: € 10.000,00');

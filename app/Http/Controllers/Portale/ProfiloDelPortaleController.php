@@ -17,6 +17,7 @@ use App\Models\User;
 use App\Services\Assemblee\Convocazione\MezzoDiConvocazione;
 use App\Services\Assemblee\TabellaDiProprieta;
 use App\Services\Portale\RichiesteDalPortale;
+use App\Support\Accesso\CodiciDiRecupero;
 use App\Support\Portale\AvvisiDelPortale;
 use App\Support\Portale\TelaioDelPortale;
 use Illuminate\Http\RedirectResponse;
@@ -84,6 +85,8 @@ class ProfiloDelPortaleController extends Controller
             'due_passaggi' => [
                 'attiva' => $attiva,
                 'attiva_dal' => $attiva ? DateHelper::istanteUtente(Carbon::parse($utente->two_factor_confirmed_at), 'Y-m-d') : null,
+                // Quanti ne restano, mai quali, come nella pagina dello studio: dopo due accessi con un codice ne restano sei (Coda 1272).
+                'codici_rimasti' => $attiva ? CodiciDiRecupero::rimasti($utente) : 0,
                 'password_recente' => ! ConfermaPasswordRecente::scaduta($request),
                 'password_url' => route('password.confirm.store'),
                 'prepara_url' => route('two-factor.enable'),

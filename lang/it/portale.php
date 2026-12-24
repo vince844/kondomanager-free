@@ -572,7 +572,7 @@ return [
                 'oggetto'      => ['titolo' => 'L\'oggetto e il testo', 'testo' => 'L\'oggetto dice in una riga di che cosa parli. Per esempio: «Cena di cortile sabato 20 giugno».'],
                 'condomini'    => ['titolo' => 'Dove compare', 'testo' => 'Scegli il condominio: la leggono i vicini di quel palazzo. Se hai casa in due palazzi, puoi sceglierli tutti e due.'],
                 'privata'      => ['titolo' => 'Privata', 'testo' => 'Accesa, la leggete solo tu e lo studio.'],
-                'approvazione' => ['titolo' => 'Quando compare', 'testo' => 'Se lo studio controlla le comunicazioni prima di pubblicarle, la tua compare in bacheca quando l\'ha approvata.'],
+                'approvazione' => ['titolo' => 'Quando compare', 'testo' => 'Se lo studio controlla le comunicazioni prima di pubblicarle, la tua compare in bacheca quando l\'ha approvata. Fino ad allora la vedi solo tu, con «Da approvare».'],
             ],
             'evento'        => [
                 'titolo'       => 'Mettere una data in agenda',
@@ -580,7 +580,7 @@ return [
                 'quando'       => ['titolo' => 'Inizio e fine', 'testo' => 'Scegli il giorno e l\'ora. Per esempio: sabato 13 giugno dalle 9 alle 12 per la pulizia del cortile.'],
                 'ripete'       => ['titolo' => 'Si ripete', 'testo' => 'Per una data che torna. Per esempio: ogni settimana il martedì, fino al 30 giugno. «Fino al» si può lasciare vuoto.'],
                 'categoria'    => ['titolo' => 'Categoria e condomini', 'testo' => 'La categoria dà il colore in agenda; i condomini dicono dove compare la data.'],
-                'approvazione' => ['titolo' => 'Quando compare', 'testo' => 'Se lo studio controlla le date prima, la tua compare in agenda quando l\'ha approvata.'],
+                'approvazione' => ['titolo' => 'Quando compare', 'testo' => 'Se lo studio controlla le date prima, la tua compare in agenda quando l\'ha approvata. Fino ad allora la vedi solo tu, con «Da approvare».'],
             ],
             'segnalazione'  => [
                 'titolo'      => 'Modificare una segnalazione',
@@ -1133,7 +1133,7 @@ return [
             'bacheca'     => ['titolo' => 'La bacheca', 'testo' => 'Le comunicazioni dello studio per il tuo condominio, dalla più recente. Esempio: la chiusura dell\'acqua.'],
             'in_evidenza' => ['titolo' => 'In evidenza', 'testo' => 'Lo studio mette in testa quelle che contano di più, finché servono.'],
             'conferma'    => ['titolo' => 'Leggi e conferma', 'testo' => 'Lo studio ti chiede di dire che l\'hai letta. Confermare non vuol dire essere d\'accordo.'],
-            'solo_per_te' => ['titolo' => 'Solo per te', 'testo' => 'Una comunicazione mandata solo a te: la leggete tu e lo studio.'],
+            'solo_per_te' => ['titolo' => 'Solo per te', 'testo' => 'Una comunicazione che lo studio ha mandato a persone scelte, non a tutto il condominio. I commenti sono una conversazione tra te e lo studio.'],
             'commenti'    => ['titolo' => 'I commenti', 'testo' => 'Li vedono tutti nel condominio, dopo lo studio. Li apre o li chiude lo studio.'],
             'allegati'    => ['titolo' => 'Gli allegati', 'testo' => 'PDF e foto, fino a cinque. «Scarica» li salva sul telefono o sul computer.'],
             'email'       => ['titolo' => 'Le email', 'testo' => 'Quando lo studio ti chiede di confermare la lettura, ti arriva un\'email. Per riceverla a ogni comunicazione accendi «Nuova comunicazione» in «Avvisi per email».'],
@@ -1146,7 +1146,7 @@ return [
             'filtri'      => ['titolo' => 'Filtri e calendario del mese', 'testo' => 'Scegli tra tutto, le tue rate o le date del condominio. Al computer clicca un giorno con il pallino per filtrarlo.'],
             'caselle'     => ['titolo' => 'Le caselle e la ricerca', 'testo' => '«Prossimi» mostra le date da oggi; «Le mie rate» anche quelle scadute, con il loro stato. La ricerca guarda il titolo e la descrizione. Esempio: «pulizia».'],
             'rate'        => ['titolo' => 'Le tue rate', 'testo' => 'Apri la finestra della rata da qui per vedere il dettaglio: «Ho fatto il bonifico» ti porta in «La mia posizione», con la finestra già aperta su quella rata.'],
-            'calendario'  => ['titolo' => 'Nel mio calendario', 'testo' => 'Scarica un file .ics con le prossime date da importare su Apple Calendar, Google Calendar o Outlook.'],
+            'calendario'  => ['titolo' => 'Nel mio calendario', 'testo' => 'Scarica un file .ics con le date dell\'agenda, rate comprese, da importare su Apple Calendar, Google Calendar o Outlook.'],
         ],
     ],
     'assemblee' => [
@@ -1672,6 +1672,7 @@ return [
             'scegli'                 => 'Aggiungi foto o documenti',
             'limite'                 => 'fino a :massimo, anche un PDF',
             'troppe'                 => 'Al massimo :massimo file: gli altri non sono stati aggiunti.',
+            'un_momento'             => 'Un momento…',
             'togli'                  => 'Togli :nome',
             'urgente_no'             => 'No',
             'urgente_si'             => 'Sì, c\'è un pericolo',
@@ -1729,6 +1730,7 @@ return [
             'annulla'                       => 'Annulla',
             'apri_foto'                     => 'Apri :nome',
             'commenti'                      => 'I commenti',
+            'tu'                            => 'Tu',
             'lo_studio'                     => 'Lo studio',
             'sigla_studio'                  => 'St',
             'in_attesa'                     => 'In attesa dello studio',
@@ -1898,7 +1900,7 @@ return [
             'ogni_accesso'        => 'A ogni accesso',
             'ogni_accesso_valore' => 'la password, poi il codice dell\'app',
             'codici'              => 'Codici di recupero',
-            'codici_valore'       => 'otto, uno per volta',
+            'codici_valore'       => '{0} nessuno disponibile|{1} 1 disponibile|[2,*] :count disponibili, uno per volta',
             'nuovi_codici'        => 'Nuovi codici di recupero',
             'disattiva'           => 'Disattiva',
         ],
@@ -1920,7 +1922,7 @@ return [
             'comunicazione_da_confermare' => ['titolo' => 'Comunicazione da confermare', 'testo' => 'Ricevi una notifica quando lo studio richiede la conferma di lettura di una comunicazione'],
             'commento_comunicazione'      => ['titolo' => 'Nuovo commento (comunicazioni)', 'testo' => 'Ricevi una notifica quando viene aggiunto un commento a una comunicazione a cui hai partecipato'],
             'studio_risponde'             => ['titolo' => 'Risposta dello studio', 'testo' => 'Ricevi una notifica quando lo studio aggiunge un commento a una tua segnalazione'],
-            'a_che_punto'                 => ['titolo' => 'Aggiornamento segnalazione', 'testo' => 'Ricevi una notifica quando lo studio approva una tua segnalazione, o quando la aggiorna e sceglie di avvisarti'],
+            'a_che_punto'                 => ['titolo' => 'Aggiornamento segnalazione', 'testo' => 'Ricevi una notifica quando lo studio approva una tua segnalazione, o quando la aggiorna e sceglie di avvisarti, e quando lo studio pubblica la segnalazione di un altro condòmino'],
             'commento_vicino'             => ['titolo' => 'Commento di un vicino', 'testo' => 'Ricevi una notifica quando un altro condòmino commenta una tua segnalazione pubblica'],
             // Che cosa fa partire la voce (decisione 1554 (3)): lo studio mostra l'assemblea ai convocati, la prima volta. La delega dal portale lo studio la può spegnere.
             'assemblea_nel_portale'       => ['titolo' => 'Nuova assemblea nel portale', 'testo' => 'Ricevi una notifica quando lo studio mette nel portale un\'assemblea a cui sei convocato, con le date e l\'ordine del giorno'],
@@ -2122,6 +2124,8 @@ return [
             'per_email'        => 'Per email',
             'mandata_il'       => 'mandata il :giorno',
             'aperture'         => 'Lo studio vede quando apri questa comunicazione',
+            'da_approvare'     => 'La vedranno quando lo studio l\'approva.',
+            'bozza'            => 'È approvata e non ancora pubblicata: per ora la vedi solo tu.',
         ],
         'commenti_card' => [
             'titolo'               => 'I commenti',
@@ -2169,6 +2173,7 @@ return [
         'dettagli'      => [
             'titolo' => 'Dettagli',
             'pubblicata' => 'Pubblicata',
+            'inviata'    => 'Inviata',
             'commenti_aperti' => 'Aperti',
             'commenti_chiusi' => 'Chiusi',
             'commenti_moderati' => 'Li legge prima lo studio',
@@ -2190,6 +2195,7 @@ return [
             'assemblea'  => 'Assemblea',
             'condominio' => 'Il condominio',
         ],
+        'non_uscita'          => ['da_approvare' => 'Da approvare', 'bozza' => 'Non pubblicato'],
         'stati_rata'          => [
             'scaduta'     => 'Scaduta',
             'in_verifica' => 'Bonifico in verifica',
@@ -2271,6 +2277,8 @@ return [
     ],
     'elenco' => [
         'nessun_commento'      => 'Nessun commento o allegato',
+        'da_approvare'         => 'Da approvare',
+        'non_pubblicata'       => 'Non pubblicata',
         'dettagli'             => 'Dettagli',
         'nascondi'             => 'Nascondi',
         'in_evidenza'          => 'In evidenza',
@@ -2325,8 +2333,8 @@ return [
             'titolo'      => 'I documenti del condominio',
             'descrizione' => 'Come trovare e scaricare regolamenti, verbali, rendiconti e contratti pubblicati dallo studio.',
             'nuovi'       => [
-                'titolo' => 'I nuovi in testa',
-                'testo'  => 'I documenti caricati negli ultimi 30 giorni compaiono subito in alto con il badge «Nuovo», così non li perdi.',
+                'titolo' => 'I documenti nuovi',
+                'testo'  => 'I documenti caricati negli ultimi 30 giorni compaiono a destra, nella casella «Nuovi»; sul telefono è sotto le cartelle. Dentro la cartella, quelli che non hai ancora aperto hanno il badge «Nuovo».',
             ],
             'ricerca'     => [
                 'titolo' => 'Ricerca in tutte le cartelle',

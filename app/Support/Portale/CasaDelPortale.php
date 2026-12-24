@@ -439,6 +439,7 @@ final class CasaDelPortale
                 'allegati' => $allegati,
                 'dettaglio' => implode(' · ', array_filter([$data, $allegati > 0 ? ($allegati === 1 ? '1 allegato' : $allegati . ' allegati') : null])),
                 'stato' => $stato,
+                'non_uscita' => NonAncoraUscito::stato($c),
                 'href' => route('user.comunicazioni.show', $c->id),
             ];
         })->values()->all();
@@ -470,6 +471,7 @@ final class CasaDelPortale
             'giorno' => $r['giorno'],
             'dettaglio' => self::dettaglioDellaSegnalazione($r),
             'stato' => $r['stato'],
+            'non_uscita' => $r['non_uscita'],
             'href' => $r['href'],
         ], $righe);
     }

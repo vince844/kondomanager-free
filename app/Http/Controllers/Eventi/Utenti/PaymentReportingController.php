@@ -10,6 +10,7 @@ use App\Models\Evento;
 use App\Enums\EventoTipo;
 use App\Services\Gestionale\InboxService;
 use App\Support\Portale\BonificoSegnalabile;
+use App\Traits\HandleFlashMessages;
 use App\Helpers\MoneyHelper; 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -18,7 +19,7 @@ use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 
 class PaymentReportingController extends Controller
 {
-    use AuthorizesRequests;
+    use AuthorizesRequests, HandleFlashMessages;
 
     public function __invoke(Request $request, Evento $evento)
     {
@@ -42,10 +43,10 @@ class PaymentReportingController extends Controller
         $currentStatus = $evento->meta['status'] ?? 'pending';
 
         // Blocchi di sicurezza
-        if ($currentStatus === 'paid') return back()->with('error', $this->giaAPosto($evento->meta ?? []));
+        if ($currentStatus === 'paid') return $this->detto('error', $this->giaAPosto($evento->meta ?? []));
         // Già segnalata, a meno che il suo bonifico non la paghi più (Coda 1244). Sotto lock si ricontrolla che la segnalazione sia ancora quella.
         $diNuovo = $currentStatus === 'reported' && BonificoSegnalabile::daSegnalareDiNuovo($request, $evento) ? ($evento->meta['segnalazione_id'] ?? 0) : null;
-        if ($currentStatus === 'reported' && $diNuovo === null) return back()->with('info', 'Già segnalato.');
+        if ($currentStatus === 'reported' && $diNuovo === null) return $this->detto('info', 'Già segnalato.');
 
         // Su una rata senza niente da versare, o che lo studio non ha ancora emesso, la segnalazione non ha oggetto: si rifiuta prima di scrivere
         // qualsiasi cosa. «Niente da versare» viene prima: quella rata non si segnala nemmeno dopo l'emissione.
@@ -62,7 +63,7 @@ class PaymentReportingController extends Controller
         // segnala un altro. Se ne copre una parte, questo è del resto.
         $giaSegnalato = BonificoSegnalabile::giaSegnalato($request, $evento);
         if ($giaSegnalato === null) {
-            return back()->with('info', 'Già segnalato.');
+            return $this->detto('info', 'Già segnalato.');
         }
 
         $persona = $evento->anagrafiche->first()?->id;
@@ -181,11 +182,17 @@ class PaymentReportingController extends Controller
 
         return match ($esito) {
             'non_segnalabile' => back()->withErrors(['evento' => $rifiuto]),
-            'paid' => back()->with('error', $this->giaAPosto($evento->fresh()?->meta ?? [])),
-            'reported' => back()->with('info', 'Già segnalato.'),
-            'sparito' => back()->with('error', 'Questa rata è cambiata nel frattempo: ricarica la pagina.'),
-            default => back()->with('success', 'Segnalazione inviata con successo.'),
+            'paid' => $this->detto('error', $this->giaAPosto($evento->fresh()?->meta ?? [])),
+            'reported' => $this->detto('info', 'Già segnalato.'),
+            'sparito' => $this->detto('error', 'Questa rata è cambiata nel frattempo: ricarica la pagina.'),
+            default => $this->detto('success', 'Segnalazione inviata con successo.'),
         };
+    }
+
+    /** L'esito, anche nella chiave `message`: è la sola che la pagina legge, e senza la finestra si chiudeva in silenzio. */
+    private function detto(string $tipo, string $testo): \Illuminate\Http\RedirectResponse
+    {
+        return back()->with($tipo, $testo)->with($this->flashMessage($tipo, $testo));
     }
 
     /** La rata non ha niente da versare: è pagata, o la chiusura dell'esercizio l'ha portata nel nuovo (1.13.0-beta.3). */

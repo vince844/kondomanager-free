@@ -16,12 +16,14 @@ use App\Models\Assemblee\MemoDellAssemblea;
 use App\Models\Assemblee\SedutaDellAssemblea;
 use App\Models\Condominio;
 use App\Models\Palazzina;
+use App\Models\RegistroModifica;
 use App\Models\Scala;
 use App\Models\Tabella;
 use App\Models\User;
 use App\Services\Assemblee\Convocazione\CompitiDellaConvocazione;
 use App\Services\RegistroModifiche\GestiDelRegistro;
 use App\Services\RegistroModifiche\RegistroModifiche;
+use App\Services\RegistroModifiche\Schede\AssembleaNelRegistro;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -128,21 +130,40 @@ final class PreparazioneDellAssemblea
      * alle 18:30 → 16/12/2026 alle 18:30»).
      *
      * @param array<string, mixed> $dati
+     * @param int|null|false $tabellaVista la tabella che c'era nella pagina di chi salva; `false` se la pagina non la manda
      */
-    public static function aggiorna(Assemblea $assemblea, array $dati, User $utente): Assemblea
+    public static function aggiorna(Assemblea $assemblea, array $dati, User $utente, int|null|false $tabellaVista = false): Assemblea
     {
-        OrdineDelGiorno::siPuoCambiare($assemblea);
+        $soloLaTabella = array_keys($dati) === ['tabella_id'] && ! empty($dati['tabella_id']);
+        self::siPuoAggiornare($assemblea, $soloLaTabella);
         $condominio = $assemblea->condominio;
         $sedute = array_key_exists('sedute', $dati) ? self::sedute($dati['sedute']) : null;
 
         self::ilGruppoResta($assemblea, $dati);
 
-        return DB::transaction(function () use ($assemblea, $condominio, $dati, $sedute, $utente) {
+        $vista = $tabellaVista === false ? $assemblea->tabella_id : $tabellaVista;
+
+        return DB::transaction(function () use ($assemblea, $condominio, $dati, $sedute, $utente, $soloLaTabella, $vista) {
+            if ($soloLaTabella) {
+                $adesso = Assemblea::query()->whereKey($assemblea->id)->lockForUpdate()->firstOrFail();
+                self::siPuoAggiornare($adesso, true);
+                // Due persone dello studio insieme: resta la tabella scelta per prima, e l'altra legge qual è prima di cambiarla.
+                if ($adesso->stato === StatoAssemblea::CONVOCATA && (int) $adesso->tabella_id !== (int) $vista) {
+                    throw ValidationException::withMessages(['assemblea' => 'Intanto un\'altra persona dello studio ha scelto la tabella «' . $adesso->tabella?->nome
+                        . '»: ricarica la pagina, e se non è quella giusta cambiala.']);
+                }
+            }
             $campi = self::campi($condominio, $dati);
             if (array_key_exists('ambito', $dati)) {
                 [$campi['ambito'], $campi['palazzina_id'], $campi['scala_id']] = MemoriaDelCondominio::perimetro($condominio, $dati);
             }
-            $assemblea->fill($campi + ['updated_by' => $utente->id])->save();
+            $assemblea->fill($campi + ['updated_by' => $utente->id]);
+            if ($soloLaTabella && $assemblea->stato === StatoAssemblea::CONVOCATA && $assemblea->isDirty('tabella_id')) {
+                RegistroModifiche::durante(GestiDelRegistro::tabellaDopoLaConvocazione($assemblea, Tabella::query()->find($assemblea->getOriginal('tabella_id')),
+                    Tabella::query()->findOrFail($assemblea->tabella_id)), fn () => $assemblea->save());
+            } else {
+                $assemblea->save();
+            }
             if ($sedute !== null) {
                 self::scriviLeSedute($assemblea, $sedute);
                 self::dopoLeDate($assemblea);
@@ -254,6 +275,44 @@ final class PreparazioneDellAssemblea
                 $seduta->delete();
             }
         }
+    }
+
+    /**
+     * Convocata senza la tabella del valore (Coda 1241): si sceglie ancora, finché una seduta non è in corso. Senza, la sala conterebbe 0,00 millesimi e nessuna
+     * maggioranza in valore tornerebbe. Dopo l'apertura i millesimi sono quelli della fotografia.
+     */
+    public static function tabellaDaScegliere(Assemblea $assemblea): bool
+    {
+        return $assemblea->stato === StatoAssemblea::CONVOCATA && $assemblea->tabella_id === null && $assemblea->ambito !== AmbitoAssemblea::GRUPPO;
+    }
+
+    /**
+     * La tabella scelta dopo la convocazione si corregge finché la sala è chiusa (decisione 1754): lo studio ha preso «Box» invece di «Proprietà», e in sala i
+     * millesimi sarebbero sbagliati. Quella scelta prima, con cui è partito l'avviso, resta ferma.
+     */
+    public static function tabellaDaCorreggere(Assemblea $assemblea): bool
+    {
+        return $assemblea->stato === StatoAssemblea::CONVOCATA && $assemblea->tabella_id !== null && $assemblea->ambito !== AmbitoAssemblea::GRUPPO
+            && self::tabellaSceltaDopoLaConvocazione($assemblea);
+    }
+
+    /** Se la tabella è stata scelta quando l'assemblea era già convocata (e dopo `$dal`, se c'è): lo dice il segno nella riga del registro delle modifiche. */
+    public static function tabellaSceltaDopoLaConvocazione(Assemblea $assemblea, ?\DateTimeInterface $dal = null): bool
+    {
+        return RegistroModifica::query()->where('oggetto_tipo', AssembleaNelRegistro::TIPO)->where('oggetto_id', $assemblea->id)
+            ->where('lotto->' . GestiDelRegistro::TABELLA_DOPO_LA_CONVOCAZIONE, true)->when($dal !== null, fn ($q) => $q->where('avvenuta_il', '>', $dal))->exists();
+    }
+
+    /** In preparazione si cambia tutto; da convocata solo la tabella del valore, se manca o se è stata scelta dopo la convocazione. */
+    private static function siPuoAggiornare(Assemblea $assemblea, bool $soloLaTabella): void
+    {
+        if ($soloLaTabella && (self::tabellaDaScegliere($assemblea) || self::tabellaDaCorreggere($assemblea))) {
+            return;
+        }
+        if ($soloLaTabella && $assemblea->stato === StatoAssemblea::CONVOCATA && $assemblea->tabella_id !== null) {
+            throw ValidationException::withMessages(['assemblea' => 'La tabella del valore di questa assemblea è stata scelta prima della convocazione, e non si cambia più.']);
+        }
+        OrdineDelGiorno::siPuoCambiare($assemblea);
     }
 
     /** @param array<string, mixed> $dati @return array<string, mixed> */

@@ -77,6 +77,8 @@ final class PerLePagine
             'a_mano' => $a->eAMano(),
             'tenuta_fuori' => $a->stato === StatoAssemblea::REGISTRATA_A_MANO && ! $a->eAMano(),
             'in_preparazione' => $a->eInPreparazione(),
+            'tabella_da_scegliere' => \App\Services\Assemblee\PreparazioneDellAssemblea::tabellaDaScegliere($a),
+            'tabella_da_correggere' => \App\Services\Assemblee\PreparazioneDellAssemblea::tabellaDaCorreggere($a),
             // Il numero che la riunione di carta prenderebbe nel registro dei verbali («Tenuta su carta»): proposto e correggibile.
             'numero_verbale_proposto' => $a->eInPreparazione() ? app(\App\Services\Assemblee\Verbale\RegistroDeiVerbali::class)->prossimoNumero($condominio,
                 \App\Services\Assemblee\Verbale\VerbaliDellAssemblea::registroDi($a)) : null,

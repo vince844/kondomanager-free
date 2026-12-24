@@ -177,6 +177,7 @@ defineEmits(['update:open']);
                                 <li><strong>Che cosa fa:</strong> il già versato si toglie una volta sola, fra tutti i piani della voce nell'esercizio. Ogni piano toglie quello che gli altri non hanno già tolto.</li>
                                 <li><strong>Quando la voce cambia:</strong> se uno sforo alza la voce, o la abbassi da «Modifica», il piano dopo toglie il resto del già versato sulla parte della voce che resta da chiedere.</li>
                                 <li><strong>Che cosa vedi:</strong> voce € 1.200,00, € 300,00 di già versato tolti dal preventivo, fattura da € 6.100,00: il piano integrativo chiede € 4.900,00, i due piani insieme € 5.800,00.</li>
+                                <li><strong>Se correggi la cifra dopo:</strong> le rate già emesse non cambiano, e la differenza la chiede il conguaglio. Da € 200,00 a € 150,00, il conguaglio chiede € 50,00 a quell'unità; il messaggio del salvataggio lo dice. Se nessuna rata è emessa, ricalcola il piano.</li>
                                 <li><strong>Che cosa fai:</strong> niente, per i piani nuovi. Sui piani di prima la pagina del piano dice «Il già versato è stato tolto due volte»: ricalcola il piano in bozza; se le rate sono emesse, prima annulla le emissioni.</li>
                             </ul>
                         </section>
@@ -261,6 +262,10 @@ defineEmits(['update:open']);
                                     conto, la risposta è sì — e la scelta giusta è la seconda.
                                 </p>
                             </div>
+                            <p class="mt-3">
+                                Se correggi in meno e quei soldi sono già usciti, la cassa va sotto zero. Il programma salva
+                                lo stesso, e ti dice di controllare le uscite già registrate.
+                            </p>
                             <p class="mt-3" data-testid="guida-cassa-diversa">
                                 Se l'elenco dice <strong>«La cassa non corrisponde»</strong>, un salvataggio fatto con una versione di
                                 prima ha lasciato la cassa con di più o con di meno. Apri la voce: l'avviso in alto dice di quanto,

@@ -352,3 +352,21 @@ it('Coda 202 — «reinvia» chiude solo le sessioni del reinvitato: chi reinvit
     $this->withCookie($nome, $ricordamiDelVicino)->get(route('user.profilo.accesso'))->assertOk();
     $this->assertAuthenticatedAs($vicino);
 });
+
+// Coda 1288: «Invia» azzera la password subito, prima ancora che la persona apra l'email. La finestra di conferma lo deve dire, in ogni lingua.
+test('la finestra di «Invia di nuovo l\'accesso» dice che la password di prima smette di valere, e «Invia» la azzera davvero', function (string $lingua, string $frase) {
+    $testo = trans('users.dialogs.invite_user_description', [], $lingua);
+
+    expect($testo)->toContain($frase);
+
+    $this->actingAs($this->amministratore)
+        ->post(route('utenti.reinvite', ['email' => $this->condomino->email]))
+        ->assertRedirect(route('utenti.index'));
+
+    expect($this->condomino->fresh()->password)->toBeNull();
+})->with([
+    'italiano'   => ['it', 'Se aveva già una password, appena premi «Invia» non vale più.'],
+    'inglese'    => ['en', 'If they already had a password, it stops working as soon as you send the email.'],
+    'spagnolo'   => ['es', 'If they already had a password, it stops working as soon as you send the email.'],
+    'portoghese' => ['pt', 'Se já tinha uma palavra-passe, deixa de ser válida assim que enviar o email.'],
+]);

@@ -159,7 +159,7 @@ final class StudioMonitoraggioService
                 $nome = (string) $rendiconto['esercizio']['nome'];
                 $anomalie[] = $rendiconto['giorni'] < 0
                     ? $this->anomalia('adempimenti', 'Rendiconto', "Rendiconto «{$nome}» non approvato: i 180 giorni sono finiti il {$data}", 'critico', $rendiconto['url'])
-                    : $this->anomalia('adempimenti', 'Rendiconto', "Rendiconto «{$nome}» da approvare entro il {$data}", 'attenzione', $rendiconto['url']);
+                    : $this->anomalia('adempimenti', 'Rendiconto', "Rendiconto «{$nome}» da portare in assemblea entro il {$data}", 'attenzione', $rendiconto['url']);
             } elseif (isset($senzaAssemblea[$cid])) {
                 $anomalie[] = $this->anomalia('adempimenti', 'Assemblee', 'Nessuna assemblea registrata nell’anno corrente', 'attenzione',
                     route('admin.gestionale.assemblee.index', ['condominio' => $cid]));

@@ -99,8 +99,8 @@ const senzaDocumento = computed(
 const mezzoDellaPersona = computed(() => parolaDelMezzo(props.anagrafica.mezzo_convocazione as string | null));
 const pecComunicataIl = computed(() => (props.anagrafica.pec_comunicata_il as string | null) ?? null);
 
-/** Il collegamento all'utente: dice se questa persona ha accesso all'area riservata (Coda 909 lato core). */
-const utente = computed(() => (props.anagrafica.user as { id: number; email: string } | null) ?? null);
+/** L'account della persona, se c'è: attivo o sospeso (chi è sospeso non entra). */
+const utente = computed(() => (props.anagrafica.user as { id: number; email: string; sospeso?: boolean } | null) ?? null);
 
 /** Il ruolo sull'unità si legge come sta scritto sulla pivot, con la prima lettera maiuscola. */
 function etichettaRuolo(tipologia: string | null): string {
@@ -290,14 +290,23 @@ function formattaDataUnita(data: string | null): string | null {
 
                         <!-- COLONNA DESTRA: Area riservata, Documento d'identità, Condomini -->
                         <div class="min-w-0 space-y-4">
-                            <!-- Card 3: Area riservata (legge props.anagrafica.user come oggi — Coda 909) -->
+                            <!-- Card 3: Area riservata -->
                             <section class="overflow-hidden rounded-xl border border-border bg-card shadow-2xs">
                                 <div class="border-b border-border/70 px-4 py-3">
                                     <h2 class="text-sm font-semibold text-foreground">Area riservata</h2>
                                 </div>
 
                                 <div v-if="utente">
-                                    <div class="space-y-2 p-4">
+                                    <div v-if="utente.sospeso" class="space-y-2 p-4">
+                                        <BadgeElenco class="border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-300">
+                                            <span class="size-1.5 rounded-full bg-amber-500" aria-hidden="true" />
+                                            <span>Accesso sospeso</span>
+                                        </BadgeElenco>
+                                        <p class="text-xs leading-relaxed text-muted-foreground">
+                                            L'account c'è, ma è sospeso: questa persona non entra finché non lo riattivi da «Utenti».
+                                        </p>
+                                    </div>
+                                    <div v-else class="space-y-2 p-4">
                                         <BadgeElenco class="border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300">
                                             <span class="size-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
                                             <span>Ha un accesso</span>
@@ -353,7 +362,7 @@ function formattaDataUnita(data: string | null): string | null {
                                 </div>
                             </section>
 
-                            <!-- Card 4: Documento d'identità (legge i campi documento come oggi — Coda 909) -->
+                            <!-- Card 4: Documento d'identità -->
                             <section class="overflow-hidden rounded-xl border border-border bg-card shadow-2xs">
                                 <div class="border-b border-border/70 px-4 py-3">
                                     <h2 class="text-sm font-semibold text-foreground">Documento d'identità</h2>

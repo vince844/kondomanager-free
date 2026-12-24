@@ -552,6 +552,10 @@ class IncassoRateController extends Controller
         InboxService::clearAdminCache();
 
         $nome = (string) Anagrafica::whereKey((int) $request->validated('pagante_id'))->value('nome');
+        $versatoDa = (int) $request->validated('versato_da_id');
+        if ($versatoDa !== 0 && $versatoDa !== (int) $request->validated('pagante_id')) {
+            $nome .= ', versato da ' . Anagrafica::whereKey($versatoDa)->value('nome') . ',';
+        }
         $spostamento = \App\Services\Gestionale\Esercizi\EsercizioDellaData::per((int) $condominio->id, (string) $request->validated('data_pagamento'))
             ->fraseDelloSpostamento('l\'acconto è andato');
         $importo = \App\Helpers\MoneyHelper::format((int) $scrittura->righe()->where('tipo_riga', 'dare')->sum('importo'));

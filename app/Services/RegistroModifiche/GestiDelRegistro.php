@@ -873,6 +873,20 @@ final class GestiDelRegistro
         return Gesto::sulModello($delibera)->perche($motivo)->rimando('delibera', (int) $delibera->id, 'La delibera')->riepilogo($frase);
     }
 
+    /** Nel lotto della riga: la tabella del valore scelta quando l'assemblea era già convocata (decisione 1754). */
+    public const TABELLA_DOPO_LA_CONVOCAZIONE = 'tabella_dopo_la_convocazione';
+
+    /**
+     * «Assemblea ordinaria del 15/12/2026: la tabella del valore, scelta dopo la convocazione», con il campo «nessuna → Proprietà». Il segno nel lotto dice al
+     * programma che questa tabella si può ancora correggere finché la sala è chiusa: quella scelta prima della convocazione no.
+     */
+    public static function tabellaDopoLaConvocazione(\App\Models\Assemblee\Assemblea $assemblea, ?\App\Models\Tabella $prima, \App\Models\Tabella $dopo): Gesto
+    {
+        return self::sullAssemblea($assemblea)->riepilogo(self::nomeDellAssemblea($assemblea) . ': la tabella del valore, ' . ($prima === null ? 'scelta' : 'cambiata') . ' dopo la convocazione')
+            ->campo('tabella_id', 'Tabella del valore', $prima?->nome, (string) $dopo->nome, $prima === null ? null : (int) $prima->id, (int) $dopo->id)
+            ->lotto([self::TABELLA_DOPO_LA_CONVOCAZIONE => true]);
+    }
+
     /** «Assemblea ordinaria del 15/12/2026 convocata» (il passaggio di stato; la spedizione ha il suo gesto). */
     public static function assembleaConvocata(\App\Models\Assemblee\Assemblea $assemblea): Gesto
     {

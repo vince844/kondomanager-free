@@ -331,6 +331,20 @@ it('la regola dopo il piano con la rata nuova di Ettore a credito (X2P, Q2): nes
     expect($lettera['totale'] ?? null)->toBe(438)->and($lettera['credito'] ?? null)->toBe(0);
 });
 
+it('la regola con un saldo degli anni prima di Ettore passato agli eredi (Coda 1262): prima del piano e dopo, a debito e a credito', function (int $anniPrima, int $voce) {
+    $s = ideCaso($this);
+    \App\Models\Saldo::create(['esercizio_id' => $s['e']->id, 'condominio_id' => $s['c']->id, 'anagrafica_id' => $s['persone']['Neri']->id, 'immobile_id' => $s['unita']['U1']->id,
+        'gestione_id' => $s['g']->id, 'saldo_iniziale' => $anniPrima, 'origine' => 'manuale', 'is_applicato' => false]);
+    ideRegistra($this, $s, ideSuccessione($s));
+    // Prima del piano Ettore non ha niente in «Rate scadute»: con il credito di prima la rata di aprile restava anche a suo nome.
+    expect(ldrRegola($this, $s, '2026-12-31', LDR_TRE)['violazioni'])->toBe([])
+        ->and(ldrRegola($this, $s, '2026-12-31', LDR_TRE)['cifre']['Neri']['pagine'])->toBe(0);
+    idePianoNuovo($this, $s, voceCents: $voce);
+    foreach (['2027-02-20', '2027-04-30'] as $alla) {
+        expect(ldrRegola($this, $s, $alla, LDR_TRE)['violazioni'])->toBe([]);
+    }
+})->with(['a debito' => 39400, 'a credito' => -38700, 'un credito piccolo' => -10000])->with(['rata nuova a credito' => 1000, 'rata nuova a debito' => 100000]);
+
 /*
  * La finestra della 516 per gli eredi: verde anche con il codice di prima. Il defunto dopo l'emissione è nelle prove di Q1 e Q2 (rosso con il codice di
  * prima in ogni stato dopo l'emissione: la sua rata nuova è a debito o a credito).

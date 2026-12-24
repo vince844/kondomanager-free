@@ -15,6 +15,7 @@
  */
 
 import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { router } from '@inertiajs/vue3';
 import { flushPromises, shallowMount } from '@vue/test-utils';
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
 
@@ -118,5 +119,48 @@ describe('lo storno dello spostamento di un acconto dall\'estratto conto', () =>
 
         expect(await clicStorna(w)).toBe('Storna il rimborso');
         expect(conferma(w).text()).toContain('il credito torna disponibile sulla quota');
+    });
+});
+
+describe('lo storno rifiutato dall\'estratto conto', () => {
+    /** Conferma lo storno del rimborso come fa la finestra vera: il clic la chiude, poi arriva `confirm`. */
+    async function confermaLoStorno() {
+        const post = vi.spyOn(router, 'post').mockImplementation(() => undefined as never);
+        const w = monta([riga('rimborso', 'RIM-2026-00004')]);
+        await clicStorna(w);
+        conferma(w).vm.$emit('update:modelValue', false);
+        conferma(w).vm.$emit('confirm');
+        await flushPromises();
+        expect(post).toHaveBeenCalledTimes(1);
+        expect(conferma(w).props('modelValue')).toBe(false);
+        const richiesta = post.mock.calls[0][2] as any;
+        post.mockRestore();
+
+        return { w, richiesta };
+    }
+
+    test.each([
+        ['un errore', (r: any, frase: string) => r.onError({ esercizio_in_corso_mancante: frase })],
+        ['un messaggio', (r: any, frase: string) => r.onSuccess({ props: { flash: { message: { type: 'error', message: frase } } } })],
+    ])('il motivo arrivato come %s riapre la conferma, con lo stesso movimento', async (_come, rispondi) => {
+        const { w, richiesta } = await confermaLoStorno();
+        const frase = 'Il condominio non ha un esercizio in corso: non c\'è un esercizio dove registrare.';
+        rispondi(richiesta, frase);
+        richiesta.onFinish();
+        await flushPromises();
+
+        expect(conferma(w).props('modelValue')).toBe(true);
+        expect(w.get('[data-testid="motivo-storno-rifiutato"]').text()).toBe(frase);
+        expect(conferma(w).text()).toContain('RIM-2026-00004');
+    });
+
+    test('lo storno riuscito lascia la conferma chiusa', async () => {
+        const { w, richiesta } = await confermaLoStorno();
+        richiesta.onSuccess({ props: { flash: { message: { type: 'success', message: 'Storno completato.' } } } });
+        richiesta.onFinish();
+        await flushPromises();
+
+        expect(conferma(w).props('modelValue')).toBe(false);
+        expect(w.find('[data-testid="motivo-storno-rifiutato"]').exists()).toBe(false);
     });
 });

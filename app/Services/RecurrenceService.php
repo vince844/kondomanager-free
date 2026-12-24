@@ -10,6 +10,7 @@ use App\Models\Anagrafica;
 use App\Models\Evento;
 use App\Models\User;
 use App\Services\Assemblee\AccessoAlleAssemblee;
+use App\Services\Gestionale\Inbox\CompitoDaModerare;
 use Carbon\Carbon;
 use App\Enums\Permission;
 use App\Enums\Role;
@@ -89,6 +90,33 @@ class RecurrenceService
             ->concat($this->getUserScopedRecurringEvents($inizio, $fine, [], $anagrafica, $condominioIds))
             ->sortBy('occurs_at')
             ->values();
+    }
+
+    /**
+     * Gli eventi che questa persona ha scritto dal portale e gli altri non vedono ancora, fra due istanti: li mostra solo a lei la pagina dell'agenda, con il
+     * loro segno. Da approvare, oppure approvati e rimasti «Solo lo studio» perché chi li ha scritti non può pubblicarli; per chi può, «Solo lo studio» è una scelta.
+     */
+    public function propriNonUsciti(Carbon $inizio, Carbon $fine, User $autore): Collection
+    {
+        $pubblica = $autore->hasPermissionTo(Permission::PUBLISH_EVENTS->value);
+        $eventi = Evento::query()
+            ->with(['ricorrenza', 'categoria', 'condomini', 'anagrafiche'])
+            ->where('created_by', $autore->id)
+            ->where(fn (Builder $q) => $q->where('is_approved', false)
+                ->when(! $pubblica, fn (Builder $z) => $z->orWhere('visibility', 'hidden')))
+            ->where(fn (Builder $q) => $q->whereNotNull('recurrence_id')->orWhereBetween('start_time', [$inizio, $fine]))
+            ->get()
+            ->filter(fn (Evento $e) => CompitoDaModerare::eUnEventoDellAgenda($e));
+
+        return $eventi->flatMap(function (Evento $e) use ($inizio, $fine) {
+            if ($e->recurrence_id !== null) {
+                return $this->expandRecurringEvent($e, $inizio, $fine, []);
+            }
+            $copia = clone $e;
+            $copia->occurs_at = $copia->start_time;
+
+            return [$copia];
+        })->sortBy('occurs_at')->values();
     }
 
     /**

@@ -154,7 +154,8 @@ final class SpesaDaMettereARate
 
     /**
      * Quanto la voce prevede e i piani della gestione non chiedono ancora: l'importo della voce (il valore assoluto, come lo conta il preventivo) meno ciò che
-     * le righe dei piani in bozza o approvati tengono (la riga vuota vale l'importo della voce). Mai sotto zero.
+     * le righe dei piani in bozza o approvati tengono (la riga vuota vale l'importo della voce). Mai sotto zero. Le righe rimaste in un piano straordinario
+     * non contano: le sue rate non le chiedono (`PianoRate::chiedeLeVoci`).
      *
      * Con `$esercizioId` (l'esercizio della fattura) contano solo i piani di quell'esercizio, e quelli senza esercizio come prima: il piano 2027 sulla stessa
      * voce chiede il preventivo del 2027, non la spesa del 2026 (decisione 1140).
@@ -164,7 +165,7 @@ final class SpesaDaMettereARate
         $previsto = abs((int) $voce->importo);
         $chiesto = 0;
         $righe = DB::table('piano_rate_capitoli')->join('piani_rate', 'piani_rate.id', '=', 'piano_rate_capitoli.piano_rate_id')
-            ->where('piani_rate.gestione_id', $gestioneId)->whereIn('piani_rate.stato', ['bozza', 'approvato'])
+            ->where('piani_rate.gestione_id', $gestioneId)->where('piani_rate.tipo', '!=', 'straordinario')->whereIn('piani_rate.stato', ['bozza', 'approvato'])
             ->when($esercizioId !== null, fn ($q) => $q->where(fn ($w) => $w->where('piani_rate.esercizio_id', $esercizioId)->orWhereNull('piani_rate.esercizio_id')))
             ->where('piano_rate_capitoli.conto_id', $voce->id)->pluck('piano_rate_capitoli.importo');
         foreach ($righe as $importo) {

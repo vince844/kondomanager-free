@@ -404,7 +404,7 @@ class FatturaPassiva extends Model
      *
      * Quattro gradi, dal più avanzato: `incassato` (una quota ha un incasso, o un credito compensato o rimborsato:
      * `importo_pagato ≠ 0`), `emesso` (una quota è a giornale), `approvato`, `bozza`. I movimenti si leggono prima dello
-     * stato, perché il server lascia riportare in bozza anche un piano già emesso.
+     * stato, perché fino alla 1.13.0-beta.6 il server lasciava riportare in bozza anche un piano già emesso, e quei piani ci sono ancora.
      *
      * @return list<array{piano: PianoRate, grado: string}>
      */

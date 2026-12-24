@@ -19,6 +19,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import GestionaleLayout from '@/layouts/GestionaleLayout.vue';
 import PageHeaderGuide from '@/components/PageHeaderGuide.vue';
 import RegistraDeliberaAMano from '@/components/assemblee/RegistraDeliberaAMano.vue';
+import EsitoDellaPagina from '@/components/assemblee/EsitoDellaPagina.vue';
 import AssembleaGuide from '@/components/guides/AssembleaGuide.vue';
 import { cardDellArchivio } from '@/lib/assemblee/cardDellaGuida';
 import { usePermission } from '@/composables/permissions';
@@ -140,6 +141,8 @@ const etichetta = 'mb-1 block text-xs font-medium text-slate-600 dark:text-slate
                         data-testid="prepara">Prepara l'assemblea</Link>
                 </template>
             </PageHeaderGuide>
+
+            <EsitoDellaPagina />
 
             <p v-if="raccolta && puo.gestire" class="rounded-xl border border-sky-200 bg-sky-50 px-4 py-2.5 text-sm text-sky-900 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-200" data-testid="raccolta">
                 {{ raccolta.frase.replace(/: raccoglile$/, '') }}: <Link :href="raccogli" class="font-medium underline">raccoglile</Link>

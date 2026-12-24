@@ -11,12 +11,15 @@ use App\Services\RegistroModifiche\RegistroModifiche;
 use App\Helpers\DateHelper;
 use App\Actions\Cassa\RegistraContributoInCassaAction;
 use App\Enums\EventoTipo;
+use App\Helpers\MoneyHelper;
 use App\Http\Controllers\Assemblee\DeliberaNelleSchede;
 use App\Http\Controllers\Controller;
 use App\Models\Condominio;
 use App\Models\Gestionale\Cassa;
 use App\Models\Gestionale\Conto;
 use App\Models\Gestionale\ContributoVersato;
+use App\Models\Gestionale\PianoRate;
+use App\Models\Gestionale\RigaRiparto;
 use App\Models\Immobile;
 use App\Models\TitolaritaImmobile;
 use App\Services\Assemblee\CollegamentiDelleDelibere;
@@ -43,6 +46,9 @@ use App\Services\Riparto\RisolutoreTitolari;
  */
 class ContributoVersatoController extends Controller
 {
+    /** La fine della frase di una cassa che la correzione porta, o lascia, sotto zero. */
+    private const CASSA_SOTTO_ZERO = '. Controlla le uscite già registrate.';
+
     use HasEsercizio;
 
     /** Elenco delle voci di spesa con lo stato della copertura già versata. */
@@ -960,6 +966,7 @@ class ContributoVersatoController extends Controller
 
         // P4 del registro delle modifiche: il «già versato» della voce si salva tutto insieme; la riga dice, unità per unità, com'era e com'è.
         $giaVersatoPrima = GestiDelRegistro::giaVersato($conto);
+        $perUnitaPrima = $this->versatoPerUnita($conto, $esercizioId);
         $gesto = Gesto::sulModello($conto)->soloSeCambia()->allaFine(fn (Gesto $g) => $g
             ->campi(GestiDelRegistro::campiDelGiaVersato($giaVersatoPrima, $dopo = GestiDelRegistro::giaVersato($conto)))
             ->perche(GestiDelRegistro::percheDelGiaVersato($giaVersatoPrima, $dopo))
@@ -1047,10 +1054,76 @@ class ContributoVersatoController extends Controller
             return $movimenti;
         });
 
+        // Una cassa scesa sotto zero non ferma il salvataggio (decisione 1752): è un avviso, giallo, con che cosa guardare.
         return back()->with('message', [
-            'type' => 'success',
-            'text' => implode(' ', ['Contributi già versati aggiornati: il riparto chiederà solo il residuo.', ...$movimenti]),
+            'type' => array_filter($movimenti, fn (string $f) => str_ends_with($f, self::CASSA_SOTTO_ZERO)) === [] ? 'success' : 'warning',
+            'text' => implode(' ', ['Contributi già versati aggiornati: il riparto chiederà solo il residuo.', ...$movimenti, ...$this->giaToltoDaiPiani($conto, $perUnitaPrima, $esercizioId, $restringe)]),
         ]);
+    }
+
+    /** @return array<int, int>  unità => centesimi registrati sulla voce che valgono per l'esercizio (`null`: per tutti) */
+    private function versatoPerUnita(Conto $conto, ?int $esercizioId): array
+    {
+        return ContributoVersato::where('target_type', Conto::class)->where('target_id', $conto->id)
+            ->when($esercizioId !== null, fn ($q) => $q->where(fn ($r) => $r->where('esercizio_id', $esercizioId)->orWhereNull('esercizio_id')))->groupBy('immobile_id')->selectRaw('immobile_id, sum(importo_cents) as t')
+            ->pluck('t', 'immobile_id')->map(fn ($t) => (int) $t)->all();
+    }
+
+    /**
+     * Il già versato sceso sotto la cifra che un piano rate ha già tolto dalle rate (Coda 1258): con le rate emesse la differenza la chiede il conguaglio
+     * (`ConsuntivoPerPersona`), con il piano ancora da emettere basta ricalcolarlo. Il messaggio del salvataggio lo dice, solo per le unità scese adesso, e
+     * guarda i piani dell'esercizio salvato: corretto il 2027, il piano del 2026 non c'entra.
+     *
+     * Un salvataggio che restringe a un esercizio il già versato di «Tutti gli esercizi» (`$ristretto`) lo toglie agli altri: si guardano i piani di ognuno, con
+     * ciò che adesso vale lì. I € 200,00 di Sarti ristretti al 2027 non valgono più per il 2026, il cui piano li aveva già tolti, e il messaggio lo dice.
+     *
+     * @param  array<int, int>  $prima  {@see versatoPerUnita()} letto prima di scrivere
+     * @param  int|null  $esercizioId  l'esercizio salvato, `null` per «Tutti gli esercizi»
+     * @return list<string>
+     */
+    private function giaToltoDaiPiani(Conto $conto, array $prima, ?int $esercizioId, bool $ristretto = false): array
+    {
+        $righe = RigaRiparto::where('conto_id', $conto->id)->where('tipo', RigaRiparto::TIPO_NETTING)->whereIn('immobile_id', array_keys($prima))->whereNotNull('piano_rate_id')
+            ->groupBy('immobile_id', 'piano_rate_id')->selectRaw('immobile_id, piano_rate_id, -sum(importo) as t')->get();
+        // Con «Tutti gli esercizi» il già versato si divide fra i piani di ogni esercizio, e si guardano insieme; se no ognuno con ciò che vale nel suo (0: un
+        // piano senza esercizio, dove valgono le sole righe per tutti).
+        $competenza = app(\App\Services\Riparto\CompetenzaDelPiano::class);
+        $esercizi = $esercizioId === null ? collect() : PianoRate::whereIn('id', $righe->pluck('piano_rate_id')->unique())->get()
+            ->mapWithKeys(fn (PianoRate $p) => [(int) $p->id => (int) ($competenza->esercizioDelPiano($p)?->id ?? 0)])->filter(fn (int $e) => $ristretto || $e === $esercizioId);
+        $gruppi = $esercizioId === null ? [[null, $righe]]
+            : $esercizi->unique()->map(fn (int $e) => [$e, $righe->whereIn('piano_rate_id', $esercizi->filter(fn (int $suo) => $suo === $e)->keys())])->values()->all();
+        $tolto = [];
+        $differenza = 0;
+        $piani = [];
+        $altrove = false;
+        foreach ($gruppi as [$esercizio, $delGruppo]) {
+            $adesso = $this->versatoPerUnita($conto, $esercizio);
+            foreach ($delGruppo->groupBy('immobile_id') as $iid => $sue) {
+                $cents = (int) $sue->sum(fn ($r) => (int) $r->t);
+                if ($cents <= ($adesso[$iid] ?? 0) || ($prima[$iid] ?? 0) <= ($adesso[$iid] ?? 0)) {
+                    continue;
+                }
+                $tolto[(int) $iid] = ($tolto[(int) $iid] ?? 0) + $cents;
+                $differenza += $cents - ($adesso[$iid] ?? 0);
+                $piani = [...$piani, ...$sue->pluck('piano_rate_id')->all()];
+                $altrove = $altrove || $esercizio !== $esercizioId;
+            }
+        }
+        if ($tolto === []) {
+            return [];
+        }
+        $deiPiani = PianoRate::whereIn('id', array_unique($piani))->orderBy('id')->get();
+        [$emessi, $daEmettere] = $deiPiani->partition(fn (PianoRate $p) => $p->haRateEmesse());
+        $daRicalcolare = $emessi->isEmpty();
+        $unita = Immobile::whereIn('id', array_keys($tolto))->orderBy('interno')->orderBy('id')->get();
+        $elenco = $unita->take(3)->map(fn (Immobile $u) => $u->etichetta . ' (' . MoneyHelper::format($tolto[(int) $u->id]) . ')')->implode(', ')
+            . ($unita->count() > 3 ? ' e altre ' . ($unita->count() - 3) . ' unità' : '');
+        $soloPer = $altrove ? 'Il già versato prima valeva per tutti gli esercizi, adesso solo per «' . \App\Models\Esercizio::whereKey($esercizioId)->value('nome') . '». ' : '';
+
+        return [$soloPer . ($deiPiani->count() === 1 ? 'Il piano rate «' . $deiPiani->first()->nome . '» aveva' : 'I piani rate avevano') . ' già tolto dalle rate la cifra di prima: ' . $elenco . '. '
+            . ($daRicalcolare ? 'Le rate non sono ancora emesse: ricalcola il piano, e chiederà ' . MoneyHelper::format($differenza) . ' in più.'
+                : 'Le rate emesse restano come sono, e la differenza, ' . MoneyHelper::format($differenza) . ', la chiede il conguaglio.'
+                    . ($daEmettere->isEmpty() ? '' : ' Senza rate emesse c\'è ' . $daEmettere->map(fn (PianoRate $p) => '«' . $p->nome . '»')->implode(' e ') . ': ricalcolalo.'))];
     }
 
     /**
@@ -1085,8 +1158,10 @@ class ContributoVersatoController extends Controller
                     'cassa_id' => RegistraContributoInCassaAction::motivoDelRifiuto($cassa) ?? RegistraContributoInCassaAction::SENZA_PASSATE_GESTIONI,
                 ]);
             }
-            $frasi[] = 'La cassa «' . $cassa->nome . '» ' . ($movimento > 0 ? 'sale' : 'scende') . ' di ' . \App\Helpers\MoneyHelper::format(abs($movimento)) . ', a '
-                . \App\Helpers\MoneyHelper::format(app(SaldoCassaService::class)->saldoDisponibile($cassa)) . '.';
+            $saldo = app(SaldoCassaService::class)->saldoDisponibile($cassa);
+            $detto = ($saldo < 0 ? '− ' : '') . MoneyHelper::format(abs($saldo));
+            $frasi[] = 'La cassa «' . $cassa->nome . '» ' . ($movimento > 0 ? 'sale' : 'scende') . ' di ' . MoneyHelper::format(abs($movimento))
+                . ($movimento < 0 && $saldo < 0 ? ' e ' . ($saldo - $movimento < 0 ? 'resta' : 'va') . ' sotto zero: ' . $detto . self::CASSA_SOTTO_ZERO : ', a ' . $detto . '.');
         }
 
         return $frasi;

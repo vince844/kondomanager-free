@@ -38,6 +38,8 @@ test('la gestione di un altro condominio in un piano nuovo: errore su «gestione
     expect(PianoConto::count())->toBe($prima)
         ->and(PianoConto::where('gestione_id', $gestioneBelvedere->id)->where('condominio_id', $aurora->id)->exists())->toBeFalse();
 
+    // La propria, senza un altro piano dei conti: una gestione ne ha uno solo.
+    PianoConto::where('gestione_id', $gestioneAurora->id)->delete();
     $this->actingAs($this->user)->post($rotta, ['nome' => 'Ordinaria 2026 bis', 'descrizione' => 'Il piano', 'gestione_id' => $gestioneAurora->id])
         ->assertSessionHasNoErrors();
     expect(PianoConto::where('nome', 'Ordinaria 2026 bis')->value('gestione_id'))->toBe($gestioneAurora->id);

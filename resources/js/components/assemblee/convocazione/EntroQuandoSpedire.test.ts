@@ -119,7 +119,7 @@ describe('la data proposta: «Entro quando spedire» e «Come conto» affiancati
         expect(inertia.patch).not.toHaveBeenCalled();
         await scegliIlGiorno(w!.get('#raccomandate-entro'), '2026-12-04');
         expect(inertia.patch).toHaveBeenLastCalledWith(ROTTA, { giorno: '2026-12-04' },
-            expect.objectContaining({ preserveScroll: true, only: ['convocazione', 'passi', 'diario', 'assemblea', 'proposte'] }));
+            expect.objectContaining({ preserveScroll: true, only: ['convocazione', 'passi', 'diario', 'assemblea', 'proposte', 'flash'] }));
         expect(giornoMostrato(w!.get('#raccomandate-entro'))).toBe('04/12/2026');
         await scegliIlGiorno(w!.get('#raccomandate-entro'), '2026-12-03');
         expect(inertia.patch).toHaveBeenLastCalledWith(ROTTA, { giorno: null }, expect.anything());
@@ -221,7 +221,7 @@ describe('la destinazione d\'uso (art. 1117-ter)', () => {
         await scegliIlGiorno(w!.get('[data-testid="affissione-al"]'), '2026-11-30');
         expect(inertia.patch).not.toHaveBeenCalled();
         await w!.find('[data-testid="salva-affissione"]').trigger('click');
-        expect(inertia.patch).toHaveBeenCalledWith('/a/1', { affissione_dal: '2026-11-01', affissione_al: '2026-11-30' }, expect.objectContaining({ only: ['convocazione', 'passi', 'diario', 'assemblea', 'proposte'] }));
+        expect(inertia.patch).toHaveBeenCalledWith('/a/1', { affissione_dal: '2026-11-01', affissione_al: '2026-11-30' }, expect.objectContaining({ only: ['convocazione', 'passi', 'diario', 'assemblea', 'proposte', 'flash'] }));
     });
 
     test('da convocata le date non si scrivono più', async () => {

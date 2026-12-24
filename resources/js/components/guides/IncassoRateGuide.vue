@@ -84,7 +84,8 @@ defineEmits(['update:open']);
                                     <strong>«Usa credito» non compare su nessuna riga</strong> e al suo posto trovi
                                     «N/D». Non manca il credito: manca la persona a cui attribuirlo.
                                 </p>
-                                <p>Allocando su una riga che porta anche il debito di un altro, i soldi saldano solo le quote del pagante:</p>
+                                <p>Allocando su una riga che porta anche il debito di un altro, i soldi saldano solo la quota del pagante su quell'unità,
+                                anche se sulla stessa rata deve altro per un'altra sua unità:</p>
                                 <ul class="ml-4 list-disc space-y-1">
                                     <li>se sulla riga ne distribuisci più di quanto vale la sua quota, la parte che non è sua non ha dove andare e
                                     l'incasso <strong>si ferma</strong>, senza scrivere niente: sopra il pulsante di conferma un messaggio dice quanto
@@ -136,7 +137,9 @@ defineEmits(['update:open']);
                                 <li>come pagante resta chi deve, e chi ha versato si sceglie in <strong>«Versato da»</strong>;</li>
                                 <li>il denaro chiude le rate del pagante, come sempre;</li>
                                 <li>le note dell'incasso dicono chi ha versato, e l'estratto conto di chi ha versato lo elenca in «Versamenti per conto
-                                di altri», senza toccare il suo saldo.</li>
+                                di altri», senza toccare il suo saldo;</li>
+                                <li>vale anche per un acconto: Bianchi non ha rate da pagare e il bonifico di € 200,00 lo fa Rossi. L'acconto è di Bianchi, e le note
+                                dicono che l'ha versato Rossi.</li>
                             </ul>
                             <p class="mt-3">Due cose dipendono da come si sono accordati, e le scegli tu.</p>
                             <div class="mt-2 overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800">
@@ -219,8 +222,8 @@ defineEmits(['update:open']);
                                 al suo residuo prima di passare alla successiva.
                             </p>
                             <p class="mt-2">
-                                In <strong>manuale</strong> scrivi riga per riga, e ogni valore viene tagliato al
-                                residuo di quella riga. Appena tocchi una riga, «Importo versato» in alto viene
+                                In <strong>manuale</strong> scrivi riga per riga. Scrivendo più del residuo di una riga, la
+                                casella si ferma al residuo. Appena tocchi una riga, «Importo versato» in alto viene
                                 <strong>riscritto</strong> con la somma di tutte le righe.
                             </p>
                             <p class="mt-2 text-xs text-slate-500">
@@ -705,6 +708,8 @@ defineEmits(['update:open']);
                             </div>
                             <p class="mt-2">Se l'esercizio che contiene la data del versamento è approvato o bloccato, o non c'è, la registrazione sbagliata va nell'esercizio in corso, dal suo primo giorno; il versamento tornato vale da oggi.</p>
                             <p class="mt-2">Poi scrive lo specchio dell'incasso e della sua compensazione, sugli stessi conti, e le rate tornano da pagare.</p>
+                            <p class="mt-2" data-testid="guida-storno-rifiutato"><!-- prova: app/Http/Controllers/Gestionale/Movimenti/StornoIncassoController.php «perLaPagina» -->Se lo storno non si può fare, la finestra
+                                resta aperta e dice perché: per esempio, il condominio non ha un esercizio in corso dove registrarlo. L'incasso è com'era.</p>
                             <p class="mt-2" data-testid="guida-storno-rimetti-in-ordine">Se è il versamento di una persona sola e, tolto, i suoi versamenti dopo
                                 cambierebbero rata, la finestra ha la casella <strong>«Rimetti in ordine anche i versamenti dopo»</strong>, già spuntata: i versamenti
                                 dopo si registrano di nuovo nell'ordine delle date, con ricevute nuove.</p>

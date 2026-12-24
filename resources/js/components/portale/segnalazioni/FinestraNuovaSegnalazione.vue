@@ -9,6 +9,7 @@ import { Camera, Check, FileText, Upload, X } from 'lucide-vue-next';
 import { trans, transChoice } from 'laravel-vue-i18n';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { FILA_PULSANTI, ICONA, PULSANTE_CHIARO, PULSANTE_SCURO } from '@/lib/finestre/pulsanti';
+import { preparaImmagine } from '@/lib/allegati/preparaImmagine';
 import { mandaLaSegnalazione } from '@/lib/portale/segnalazioni';
 import { classeDelSegmento, CORNICE_DEI_SEGMENTI, SEGMENTO } from '@/lib/portale/segmenti';
 import type {
@@ -63,6 +64,9 @@ const doveAltro = ref('');
 const LIMITE_DOVE_ALTRO = 60;
 const fotoScelte = ref<FotoScelta[]>([]);
 const troppeFoto = ref(false);
+// Le foto scelte si stanno rimpicciolendo: intanto non se ne scelgono altre e «Manda» aspetta.
+const inPreparazione = ref(false);
+let turnoDelleFoto = 0;
 const urgente = ref(false);
 const pubblica = ref(false);
 const inCorso = ref(false);
@@ -78,6 +82,8 @@ function rilasciaAnteprime(): void {
 
 function ripartiVuota(): void {
     rilasciaAnteprime();
+    turnoDelleFoto++;
+    inPreparazione.value = false;
     titolo.value = props.giaScritta?.titolo ?? '';
     descrizione.value = props.giaScritta?.descrizione ?? '';
     dove.value = props.giaScritta?.dove ?? null;
@@ -99,6 +105,7 @@ watch(
 );
 
 onBeforeUnmount(() => {
+    turnoDelleFoto++;
     rilasciaAnteprime();
 });
 
@@ -127,6 +134,7 @@ const erroreAllegati = computed<string | null>(() => {
 const puoMandare = computed<boolean>(
     () =>
         !inCorso.value &&
+        !inPreparazione.value &&
         titolo.value.trim() !== '' &&
         descrizione.value.trim() !== '' &&
         dove.value !== null &&
@@ -139,30 +147,36 @@ function scegliDove(parte: DoveDellaSegnalazione): void {
     delete errori.value.dove_altro;
 }
 
-function onAggiungiFile(evento: Event): void {
+// Le foto si rimpiccioliscono prima di partire, come nello studio (Coda 1269): quattro foto da 6 MB dal telefono facevano 24 MB. Una alla volta, in fila
+// (decisione 296, F1): una foto da 12 megapixel aperta occupa circa 48 MB. Se la finestra si chiude intanto, ciò che resta si lascia perdere.
+async function onAggiungiFile(evento: Event, scattata = false): Promise<void> {
     const bersaglio = evento.target as HTMLInputElement | null;
     const selezionati = Array.from(bersaglio?.files ?? []);
-    if (selezionati.length === 0) {
+    if (selezionati.length === 0 || inPreparazione.value) {
         return;
     }
 
     const rimasti = Math.max(0, props.nuova.massimo_foto - fotoScelte.value.length);
     troppeFoto.value = selezionati.length > rimasti;
 
-    const daAggiungere = selezionati.slice(0, rimasti).map<FotoScelta>((file) => ({
-        id: prossimoIdFoto++,
-        file,
-        anteprima: file.type.startsWith('image/') ? URL.createObjectURL(file) : null,
-    }));
-
-    if (daAggiungere.length > 0) {
-        fotoScelte.value = [...fotoScelte.value, ...daAggiungere];
-    }
-
     delete errori.value.allegati;
     if (bersaglio) {
         bersaglio.value = '';
     }
+
+    const turno = turnoDelleFoto;
+    inPreparazione.value = true;
+    for (const scelto of selezionati.slice(0, rimasti)) {
+        const file = await preparaImmagine(scelto, { scattata });
+        if (turno !== turnoDelleFoto) {
+            return;
+        }
+        fotoScelte.value = [
+            ...fotoScelte.value,
+            { id: prossimoIdFoto++, file, anteprima: file.type.startsWith('image/') ? URL.createObjectURL(file) : null },
+        ];
+    }
+    inPreparazione.value = false;
 }
 
 function togliFoto(indice: number): void {
@@ -345,6 +359,7 @@ function inviaSegnalazione(): void {
                         <label
                             data-azione="scatta"
                             class="hidden h-8 w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-neutral-300 bg-card px-3 text-[13px] font-medium whitespace-nowrap text-slate-700 shadow-2xs transition-colors hover:bg-muted/60 pointer-coarse:inline-flex sm:w-auto dark:text-neutral-200 dark:border-neutral-700 dark:bg-neutral-800 dark:hover:bg-neutral-700"
+                            :class="{ 'pointer-events-none opacity-50': inPreparazione }"
                         >
                             <Camera class="size-3.5 shrink-0" aria-hidden="true" />
                             <span>{{ trans('portale.segnalazioni.finestra.scatta') }}</span>
@@ -352,14 +367,16 @@ function inviaSegnalazione(): void {
                                 type="file"
                                 accept="image/*"
                                 capture="environment"
+                                :disabled="inPreparazione"
                                 class="sr-only"
-                                @change="onAggiungiFile"
+                                @change="onAggiungiFile($event, true)"
                             />
                         </label>
 
                         <label
                             data-azione="scegli"
                             class="inline-flex h-8 w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-neutral-300 bg-card px-3 text-[13px] font-medium whitespace-nowrap text-slate-700 shadow-2xs transition-colors hover:bg-muted/60 sm:w-auto dark:text-neutral-200 dark:border-neutral-700 dark:bg-neutral-800 dark:hover:bg-neutral-700"
+                            :class="{ 'pointer-events-none opacity-50': inPreparazione }"
                         >
                             <Upload class="size-3.5 shrink-0" aria-hidden="true" />
                             <span>{{ trans('portale.segnalazioni.finestra.scegli') }}</span>
@@ -367,12 +384,13 @@ function inviaSegnalazione(): void {
                                 type="file"
                                 accept="image/*,application/pdf"
                                 multiple
+                                :disabled="inPreparazione"
                                 class="sr-only"
-                                @change="onAggiungiFile"
+                                @change="onAggiungiFile($event)"
                             />
                         </label>
 
-                        <span data-campo="limite" class="text-xs text-muted-foreground">{{ trans('portale.segnalazioni.finestra.limite', { massimo: nuova.massimo_foto }) }}</span>
+                        <span data-campo="limite" role="status" class="text-xs text-muted-foreground">{{ inPreparazione ? trans('portale.segnalazioni.finestra.un_momento') : trans('portale.segnalazioni.finestra.limite', { massimo: nuova.massimo_foto }) }}</span>
                     </div>
 
                     <div v-if="fotoScelte.length > 0" class="mt-2.5 grid grid-cols-3 gap-2 sm:grid-cols-5">

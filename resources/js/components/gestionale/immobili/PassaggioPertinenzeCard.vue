@@ -70,8 +70,8 @@ function toggle(id: number, checked: boolean) {
     </ul>
 
     <p v-if="successione" class="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400 border-t border-dashed border-slate-200 dark:border-slate-700 pt-3">
-      <template v-if="legato">Con il legato le pertinenze passano a chi riceve l'unità insieme all'unità. Togli la spunta solo se il testamento le assegna ad altri.</template>
-      <template v-else>Con la successione le pertinenze passano agli eredi insieme all'unità. Togli la spunta solo se il testamento o la divisione le assegnano ad altri.</template>
+      <template v-if="legato">Con il legato le pertinenze passano a chi riceve l'unità insieme all'unità: spuntale. Lascia senza spunta solo quelle che il testamento assegna ad altri, e quelle che non sono di chi è morto.</template>
+      <template v-else>Con la successione le pertinenze passano agli eredi insieme all'unità: spuntale. Lascia senza spunta solo quelle che il testamento o la divisione assegnano ad altri, e quelle che non sono di chi è morto.</template>
     </p>
     <p v-else-if="locazione" class="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400 border-t border-dashed border-slate-200 dark:border-slate-700 pt-3">
       <template v-if="inizio">Spunta le pertinenze che il contratto di locazione comprende: la data del passaggio vale insieme per l'unità e per le pertinenze spuntate.</template>

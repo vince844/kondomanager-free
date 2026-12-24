@@ -68,11 +68,13 @@ class StoreIncassoRateAction
      * (`:281-297`), che permette al credito di un comproprietario di pagare il debito del
      * pagante quando i due condividono l'unità. Qui si guarda solo chi ha il **debito**.
      *
+     * Con l'unità cercata si guarda solo quella: il debito del pagante su un'altra sua unità della stessa rata non è il debito della riga.
+     *
      * @param  array<int,array{rata_id:int,importo:float}>  $pagamentiOrdinari
      *
      * @throws DebitoNonDelPaganteException
      */
-    private function guardiaDebitoDelPagante(array $pagamentiOrdinari, int $paganteId): void
+    private function guardiaDebitoDelPagante(array $pagamentiOrdinari, int $paganteId, ?int $unitaCercata = null): void
     {
         foreach ($pagamentiOrdinari as $pagamento) {
             $quotaFaro = RataQuote::find($pagamento['rata_id']);
@@ -82,8 +84,7 @@ class StoreIncassoRateAction
             }
 
 
-            $paganteHaDebito = RataQuote::where('rata_id', $quotaFaro->rata_id)
-                ->where('anagrafica_id', $paganteId)
+            $paganteHaDebito = self::quoteDelPagante((int) $quotaFaro->rata_id, $paganteId, $unitaCercata)
                 ->where('importo', '>', 0)
                 ->exists();
 
@@ -104,6 +105,7 @@ class StoreIncassoRateAction
             // rifiuto su una riga che sullo schermo sembra sua e non capisce di chi sia.
             $intestatari = RataQuote::with('anagrafica')
                 ->where('rata_id', $quotaFaro->rata_id)
+                ->when($unitaCercata !== null, fn ($q) => $q->where('immobile_id', $unitaCercata))
                 ->where('importo', '>', 0)
                 ->get()
                 // `anagrafiche` non ha una colonna `cognome`: `nome` porta il nome intero
@@ -116,7 +118,8 @@ class StoreIncassoRateAction
             // Decisione 529: il pagante è un erede dell'intestatario, con la successione e l'arretrato agli eredi: il suo versamento si registra a nome suo,
             // sul debito ereditato, non sulla rata del defunto.
             $ereditatoDa = null;
-            $defunti = RataQuote::where('rata_id', $quotaFaro->rata_id)->where('importo', '>', 0)->pluck('anagrafica_id')->map(fn ($id) => (int) $id)->all();
+            $defunti = RataQuote::where('rata_id', $quotaFaro->rata_id)->when($unitaCercata !== null, fn ($q) => $q->where('immobile_id', $unitaCercata))
+                ->where('importo', '>', 0)->pluck('anagrafica_id')->map(fn ($id) => (int) $id)->all();
             foreach ((new \App\Services\Gestionale\Accessori\DebitoEreditato())->successioni((int) ($quotaFaro->rata?->pianoRate?->condominio_id ?? 0)) as $s) {
                 if (in_array((int) $s->anagrafica_uscente_id, $defunti, true)
                     && collect($s->registro['eredi'] ?? [])->contains(fn ($e) => (int) ($e['anagrafica_id'] ?? 0) === $paganteId)) {
@@ -245,10 +248,24 @@ class StoreIncassoRateAction
         return (int) $ids[0];
     }
 
-    /** La quota più grande del pagante su una rata (le sue unità sono più d'una: il motore paga la più grande per prima). */
-    private function quotaPiuGrandeDelPagante(int $rataId, int $paganteId): ?RataQuote
+    /**
+     * Le quote del pagante su una rata: tutte le sue unità, o la sola unità con cui la pagina ha cercato (`unita_cercata_id`).
+     *
+     * Cercando per persona la riga somma le sue unità, e il versamento le paga tutte. Cercando per unità la riga è di quell'unità: con € 243,99 di Marco e
+     * € 16,10 di Anna sull'interno 1, i € 16,10 finivano sul box di Marco, che sta nella stessa rata, e Anna restava debitrice.
+     *
+     * @return \Illuminate\Database\Eloquent\Builder<RataQuote>
+     */
+    private static function quoteDelPagante(int $rataId, int $paganteId, ?int $unitaCercata): \Illuminate\Database\Eloquent\Builder
     {
-        return RataQuote::where('rata_id', $rataId)->where('anagrafica_id', $paganteId)->where('importo', '>', 0)->orderByDesc('importo')->first();
+        return RataQuote::where('rata_id', $rataId)->where('anagrafica_id', $paganteId)
+            ->when($unitaCercata !== null, fn ($q) => $q->where('immobile_id', $unitaCercata));
+    }
+
+    /** La quota più grande del pagante su una rata (le sue unità sono più d'una: il motore paga la più grande per prima). */
+    private function quotaPiuGrandeDelPagante(int $rataId, int $paganteId, ?int $unitaCercata): ?RataQuote
+    {
+        return self::quoteDelPagante($rataId, $paganteId, $unitaCercata)->where('importo', '>', 0)->orderByDesc('importo')->first();
     }
 
     private static function perimetroDelPagante(int $condominioId, int $paganteId, bool $versamentoAccordo): \Closure
@@ -335,7 +352,10 @@ class StoreIncassoRateAction
             );
         }
 
-        $this->guardiaDebitoDelPagante($pagamentiOrdinari, (int) $validated['pagante_id']);
+        // Cercando per unità la riga è di quell'unità sola: si pagano le quote del pagante lì, e non quelle delle sue altre unità sulla stessa rata.
+        $unitaCercata = ! empty($validated['unita_cercata_id']) ? (int) $validated['unita_cercata_id'] : null;
+
+        $this->guardiaDebitoDelPagante($pagamentiOrdinari, (int) $validated['pagante_id'], $unitaCercata);
 
         // Coda 167, 1.11.0-beta.40 (decisione 30): il pagante è la **posizione**, cioè il debitore, e il motore
         // continua a saldare le sue quote; `versato_da_id` dice chi ha versato davvero, se è un'altra persona. Non
@@ -522,6 +542,7 @@ class StoreIncassoRateAction
             $pagamentiOrdinari,
             $pagamentiCredito,
             $paganteId,
+            $unitaCercata,
             $versatoDaId,
             $piano,
             $gestioneId,
@@ -621,8 +642,7 @@ class StoreIncassoRateAction
                 $quotaFaro = RataQuote::findOrFail($pagamento['rata_id']);
                 $ultimaQuotaFaro = $quotaFaro;
 
-                $quoteDaSaldare = RataQuote::where('rata_id', $quotaFaro->rata_id)
-                    ->where('anagrafica_id', $validated['pagante_id'])
+                $quoteDaSaldare = self::quoteDelPagante((int) $quotaFaro->rata_id, $paganteId, $unitaCercata)
                     ->where('importo', '>', 0)
                     ->lockForUpdate()
                     ->get();
@@ -688,7 +708,7 @@ class StoreIncassoRateAction
                     // parte non ha dove andare: contata come eccedenza si perdeva, e la scrittura usciva sbilanciata (una pagina 500). Ci si ferma qui,
                     // dentro la transazione, con la frase che dice di chi è il resto.
                     throw $this->oltreLaQuota($scritturaIncasso, $quotaFaro, $quoteOrdinate, $nomePagante, (int) $validated['pagante_id'],
-                        MoneyHelper::toCents($pagamento['importo']), $nomeVersatoDa, (string) $validated['data_pagamento']);
+                        MoneyHelper::toCents($pagamento['importo']), $nomeVersatoDa, (string) $validated['data_pagamento'], $unitaCercata);
                 }
             }
 
@@ -764,7 +784,7 @@ class StoreIncassoRateAction
                         $quotaAccredito = $quotaPerEccedenza;
 
                         if (! $quotaAccredito && $ultimaQuotaFaro) {
-                            $quotaAccredito = $this->quotaPiuGrandeDelPagante((int) $ultimaQuotaFaro->rata_id, (int) $validated['pagante_id']);
+                            $quotaAccredito = $this->quotaPiuGrandeDelPagante((int) $ultimaQuotaFaro->rata_id, $paganteId, $unitaCercata);
                         }
                     }
                 }
@@ -836,15 +856,15 @@ class StoreIncassoRateAction
 
                     // La quota passata dal frontend identifica la RATA di origine del
                     // credito. Su quella rata raccogliamo TUTTE le quote del pagante
-                    // che portano credito, in entrambe le forme supportate:
+                    // (cercando per unità, quelle dell'unità) che portano credito, in
+                    // entrambe le forme supportate:
                     // - saldo iniziale / anticipo (importo negativo non consumato)
                     // - strapagamento (importo_pagato > importo)
                     $quotaRef = RataQuote::with('rata.pianoRate.gestione:id,nome')
                         ->lockForUpdate()
                         ->findOrFail($pagamentoCredito['rata_id']);
 
-                    $quoteCredito = RataQuote::where('rata_id', $quotaRef->rata_id)
-                        ->where('anagrafica_id', $validated['pagante_id'])
+                    $quoteCredito = self::quoteDelPagante((int) $quotaRef->rata_id, $paganteId, $unitaCercata)
                         ->with('rata.pianoRate.gestione:id,nome')
                         ->lockForUpdate()
                         ->get()
@@ -956,8 +976,7 @@ class StoreIncassoRateAction
                         $quotaFaroOrd = RataQuote::find($pagOrd['rata_id']);
                         if (!$quotaFaroOrd) continue;
 
-                        $quoteOrdConResiduo = RataQuote::where('rata_id', $quotaFaroOrd->rata_id)
-                            ->where('anagrafica_id', $validated['pagante_id'])
+                        $quoteOrdConResiduo = self::quoteDelPagante((int) $quotaFaroOrd->rata_id, $paganteId, $unitaCercata)
                             ->where('importo', '>', 0)
                             ->with('rata.pianoRate.gestione:id,nome')
                             ->lockForUpdate()
@@ -1088,17 +1107,18 @@ class StoreIncassoRateAction
      * sulla stessa unità della riga; con «Versato da», la frase nomina chi ha versato. Importi in centesimi; la riga arriva in euro dal modulo e si
      * converte qui, una volta. Se la rata l'ha pagata un versamento con una data dopo `$dataPagamento` che sta in un esercizio approvato o bloccato, la
      * frase dice quanto ha pagato e che resta dov'è anche con «Rimetti in ordine» (Coda 1120); se il modulo non l'ha proposto lo aggiunge il controller.
+     * Cercando per unità la frase nomina l'unità: sulla stessa rata il pagante può dovere altro per un'altra sua.
      *
      * @param  \Illuminate\Support\Collection<int, RataQuote>  $quoteDelPagante
      */
     private function oltreLaQuota(ScritturaContabile $incasso, RataQuote $quotaFaro, \Illuminate\Support\Collection $quoteDelPagante, string $nomePagante,
-        int $paganteId, int $rigaCents, ?string $nomeVersatoDa, string $dataPagamento): \App\Exceptions\Gestionale\IncassoOltreLaQuotaException
+        int $paganteId, int $rigaCents, ?string $nomeVersatoDa, string $dataPagamento, ?int $unitaCercata = null): \App\Exceptions\Gestionale\IncassoOltreLaQuotaException
     {
         $deveCents = (int) DB::table('quota_scrittura')->where('scrittura_contabile_id', $incasso->id)
             ->whereIn('rate_quota_id', $quoteDelPagante->pluck('id'))->sum('importo_pagato');
         $altre = RataQuote::with('anagrafica')->where('rata_id', $quotaFaro->rata_id)->where('anagrafica_id', '!=', $paganteId)
             ->where('importo', '>', 0)->whereColumn('importo_pagato', '<', 'importo')
-            ->when($quotaFaro->immobile_id, fn ($q) => $q->where('immobile_id', $quotaFaro->immobile_id))
+            ->when($unitaCercata ?? $quotaFaro->immobile_id, fn ($q, $unita) => $q->where('immobile_id', $unita))
             ->orderBy('id')->get();
 
         // La rata del pagante portata nel nuovo esercizio dalla chiusura (1.13.0-beta.3): la frase lo dice, invece di «non deve più niente».
@@ -1120,6 +1140,7 @@ class StoreIncassoRateAction
             $nomeVersatoDa,
             $riportata === null ? null : (string) $riportata->riportataNel(),
             $inUnAnnoChiuso,
+            $unitaCercata === null ? null : \App\Models\Immobile::find($unitaCercata)?->etichetta,
         );
     }
 }

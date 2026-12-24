@@ -106,7 +106,8 @@ final class AgendaDelPortale
         $palazzo = TelaioDelPortale::palazzoScelto($request);
         $oggi = DateHelper::oggiUtente();
 
-        $eventi = self::senzaLeSegnalazioniEsaurite($request, self::eventi($user, $scelto), $scelto);
+        // I propri eventi che aspettano lo studio stanno solo qui, con il loro segno: non nella Casa né nel calendario, che portano le date confermate.
+        $eventi = self::senzaLeSegnalazioniEsaurite($request, self::eventi($user, $scelto), $scelto)->concat(self::propriNonUsciti($user, $scelto));
         $righe = self::conLaPosizione($request, self::righe($request, $eventi), $scelto);
         $tutte = self::conIDatiDellaScheda($righe, $scelto, self::modifiche($user, $eventi));
         $cerca = self::cerca($request);
@@ -149,7 +150,7 @@ final class AgendaDelPortale
             'mesi_dopo' => $esistonoMesiDopo && ! $mostraTutti ? count($filtrate) - count($iniziali) : 0,
             'mostra_tutti_mesi' => $mostraTutti,
             'prossima_rata' => self::prossimaRata($righe, $oggi),
-            'calendario_url' => $scelto !== null && $tutte !== [] ? route('user.eventi.calendario', ['condominio' => $scelto]) : null,
+            'calendario_url' => $scelto !== null && in_array(null, array_column($tutte, 'non_uscita'), true) ? route('user.eventi.calendario', ['condominio' => $scelto]) : null,
             'nuova_href' => CollegamentiDelPortale::nuovoEvento($user),
             'conteggi_menu' => TelaioDelPortale::conteggi($request),
         ];
@@ -265,6 +266,17 @@ final class AgendaDelPortale
         return self::conLoStorico($eventi, (int) $anagrafica->id, $suoi);
     }
 
+    /** @return Collection<int, Evento>  {@see RecurrenceService::propriNonUsciti()} nel palazzo dato, da adesso a un anno */
+    private static function propriNonUsciti(User $user, ?int $palazzo): Collection
+    {
+        $adesso = DateHelper::adessoComeSiLegge();
+
+        return $palazzo === null ? collect() : app(RecurrenceService::class)->propriNonUsciti($adesso, $adesso->copy()->addDays(self::GIORNI), $user)
+            ->filter(fn (Evento $e) => $e->condomini->contains('id', $palazzo))
+            ->each(fn (Evento $e) => $e->non_uscita = $e->is_approved ? 'bozza' : 'da_approvare')
+            ->values();
+    }
+
     /**
      * Le rate segnalate che il loro bonifico non paga più (1.13.0-beta.6, Coda 1244, {@see BonificiInViaggio::liberate()}) si leggono come senza la segnalazione:
      * «scaduta», non «bonifico in verifica», e con «Ho fatto il bonifico». Solo nel palazzo scelto, dove c'è la posizione; il promemoria salvato non cambia.
@@ -340,6 +352,7 @@ final class AgendaDelPortale
                 'mese_corto' => self::MESI[(int) $data->format('n')],
                 'settimana' => self::SETTIMANA[(int) $data->format('N')],
                 'titolo' => $rata ? self::titoloDellaRata($e, $meta) : (string) $e->title,
+                'non_uscita' => $e->non_uscita,
                 'dettaglio' => $rata ? self::dettaglioDellaRata($conCifre ? $meta : [], $stato, $unita[(int) ($meta['context']['rata_id'] ?? 0)] ?? '') : self::dettaglio($e),
                 'importo' => $conCifre ? self::importoDellaRata($meta) : null,
                 'stato_rata' => $stato,
@@ -383,7 +396,7 @@ final class AgendaDelPortale
             'unita' => (string) $v['_unita'],
             'posizione_href' => $v['_con_cifre'] && Route::has('user.posizione') && ($v['_palazzo'] ?? null) !== null
                 ? route('user.posizione', ['condominio' => $v['_palazzo']]) : null,
-            'calendario_url' => $scelto !== null ? route('user.eventi.calendario', ['condominio' => $scelto, 'voce' => $v['id']]) : null,
+            'calendario_url' => $scelto !== null && $v['non_uscita'] === null ? route('user.eventi.calendario', ['condominio' => $scelto, 'voce' => $v['id']]) : null,
             'modifica_href' => $modifiche[$v['id']]['data'] ?? null,
             'modifica_serie_href' => $modifiche[$v['id']]['serie'] ?? null,
         ], $righe));

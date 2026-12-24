@@ -18,6 +18,7 @@ use App\Enums\StatoPianoRate;
 use App\Events\Gestionale\PianoRateStatusUpdated;
 use App\Models\Evento;
 use App\Models\User;
+use App\Services\Gestionale\ApprovazioneDelPiano;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Facades\DB;
 
@@ -91,11 +92,12 @@ it('la catena: l\'incasso pieno della rata 1 chiude la verifica, lo storno la ri
     expect(t6e_verifiche($this->s, 1, true))->toHaveCount(1);
 });
 
-/** Il piano riportato in bozza e approvato di nuovo, dalla rotta della pagina. */
+/** Il piano riportato in bozza e approvato di nuovo. */
 function t6x_bozzaEApprovato($test, ?\Closure $inBozza = null): void
 {
     $url = route('admin.gestionale.piani-rate.update-stato', ['condominio' => $test->s['c']->id, 'esercizio' => $test->s['e']->id, 'pianoRate' => $test->s['piano']->id]);
-    $test->actingAs($test->user)->put($url, ['approvato' => false])->assertSessionHasNoErrors();
+    // Fino alla 1.13.0-beta.6 la rotta lo riportava in bozza anche con delle rate emesse, e quei piani ci sono ancora: ora lo rifiuta, e qui passa dal servizio.
+    ApprovazioneDelPiano::cambiaStato($test->s['piano']->fresh(), false, null, null, null, null, $test->user, $test->s['e']);
     expect($test->s['piano']->fresh()->stato)->toBe(StatoPianoRate::BOZZA);
     if ($inBozza !== null) {
         $inBozza();

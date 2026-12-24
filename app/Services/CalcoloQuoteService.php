@@ -577,7 +577,8 @@ class CalcoloQuoteService
 
     /**
      * Coda 438 (decisione 183.2): gli altri piani attivi della gestione che sono dello stesso esercizio di questo (`CompetenzaDelPiano::esercizioDelPiano`).
-     * Sono loro a impegnare le voci di un piano creato senza sceglierle: un piano di un altro esercizio della gestione usata in più esercizi no.
+     * Sono loro a impegnare le voci di un piano creato senza sceglierle: un piano di un altro esercizio della gestione usata in più esercizi no, e un piano
+     * straordinario nemmeno, perché le sue rate non le chiedono (`PianoRate::chiedeLeVoci`).
      *
      * @return Collection<int, PianoRate>
      */
@@ -586,7 +587,7 @@ class CalcoloQuoteService
         $mio = $this->esercizioDi($pianoRate)?->id;
 
         return PianoRate::where('gestione_id', $gestione->id)->where('attivo', true)->where('id', '!=', $pianoRate->id)->orderBy('id')->get()
-            ->filter(fn (PianoRate $p) => $this->esercizioDi($p)?->id === $mio)->values();
+            ->filter(fn (PianoRate $p) => $p->chiedeLeVoci() && $this->esercizioDi($p)?->id === $mio)->values();
     }
 
     /**
@@ -910,7 +911,7 @@ class CalcoloQuoteService
             return [];
         }
         $esito = [];
-        foreach ($this->altriPianiAttiviDelloStessoEsercizio($questo, $gestione)->reject(fn (PianoRate $p) => $p->tipo === 'straordinario' || $p->eDegliAddebiti() || $p->eDiSoliSaldi()) as $altro) {
+        foreach ($this->altriPianiAttiviDelloStessoEsercizio($questo, $gestione)->reject(fn (PianoRate $p) => $p->eDegliAddebiti() || $p->eDiSoliSaldi()) as $altro) {
             // Un piano senza righe che non si ricalcola più (rate emesse, incassi, conguaglio) ha chiesto le voci che c'erano quando è stato generato: una voce
             // nata dopo di lui non la chiede, e non si ricalcola per prenderla.
             $senzaRighe = ! DB::table('piano_rate_capitoli')->where('piano_rate_id', $altro->id)->exists();

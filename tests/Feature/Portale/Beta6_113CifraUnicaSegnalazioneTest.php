@@ -74,7 +74,10 @@ function cusCompito(): Evento
 test('due rate, un bonifico: le due vanno in verifica con la stessa segnalazione, e lo studio riceve un compito solo con l\'incasso già compilato', function () {
     $s = cusAnna($this);
     cusSegnala($this, $s['condomino'], $s['c']->id, [$s['lavori1'], $s['ordinaria1']], 20000)->assertSessionHasNoErrors()
-        ->assertSessionHas('success', BonificoDelPortaleController::SPEDITA);
+        ->assertSessionHas('message', ['type' => 'success', 'message' => BonificoDelPortaleController::SPEDITA]);
+    // La pagina legge solo `flash.message`: fino alla 1.13.0-beta.6 la conferma non ci arrivava.
+    $this->actingAs($s['condomino'])->get(route('user.posizione', ['condominio' => $s['c']->id]))
+        ->assertInertia(fn (\Inertia\Testing\AssertableInertia $p) => $p->where('flash.message.message', BonificoDelPortaleController::SPEDITA));
 
     $compito = cusCompito();
     $ordinaria = $s['ordinaria1']->fresh();

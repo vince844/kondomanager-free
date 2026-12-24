@@ -38,7 +38,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { nuovaDelPalazzo } from '@/lib/portale/casiDiProva';
 import type { NuovaSegnalazione } from '@/types/portale';
 
-const richieste = vi.hoisted(() => ({ manda: vi.fn() }));
+const richieste = vi.hoisted(() => ({ manda: vi.fn(), prepara: vi.fn() }));
 vi.mock('laravel-vue-i18n', () => ({
     trans: (chiave: string, valori?: Record<string, unknown>) => (valori ? `${chiave} ${JSON.stringify(valori)}` : chiave),
     transChoice: (chiave: string, numero: number, valori?: Record<string, unknown>) => `${chiave}#${numero}${valori ? ` ${JSON.stringify(valori)}` : ''}`,
@@ -50,6 +50,8 @@ vi.mock('@/lib/portale/segnalazioni', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@/lib/portale/segnalazioni')>()),
     mandaLaSegnalazione: richieste.manda,
 }));
+// jsdom non apre le immagini: `preparaImmagine()` è finta; che cosa fa davvero lo prova `resources/js/lib/allegati/preparaImmagine.test.ts`.
+vi.mock('@/lib/allegati/preparaImmagine', () => ({ preparaImmagine: richieste.prepara }));
 (globalThis as Record<string, unknown>).route = () => ({ has: () => true, current: () => false });
 (globalThis as Record<string, unknown>).ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
 // jsdom non disegna le immagini: l'indirizzo dell'immagine scelta è finto.
@@ -103,6 +105,7 @@ async function compila() {
 
 beforeEach(() => {
     richieste.manda.mockReset();
+    richieste.prepara.mockReset().mockImplementation(async (f: File) => f);
 });
 afterEach(() => {
     w?.unmount();
@@ -218,6 +221,61 @@ describe('le foto', () => {
         await scegli('[data-azione="scegli"] input', [foto('a.jpg'), foto('b.jpg'), foto('c.jpg')]);
         expect(qq('[data-foto-scelta]').length).toBe(2);
         expect(q('[data-campo="troppe"]')!.textContent).toBe('portale.segnalazioni.finestra.troppe {"massimo":2}');
+    });
+});
+
+describe('le foto rimpicciolite prima di partire (Coda 1269)', () => {
+    test('ogni file passa da `preparaImmagine()`, scattato o scelto, e parte quello ridotto', async () => {
+        richieste.prepara.mockImplementation(async (f: File, { scattata }: { scattata: boolean }) =>
+            f.type === 'application/pdf' ? f : new File(['r'], scattata ? 'foto-20261223-093005.jpg' : f.name, { type: f.type }));
+        await apri();
+        await compila();
+        await scegli('[data-azione="scatta"] input', [foto('image.jpg')]);
+        const pdf = foto('preventivo.pdf', 'application/pdf');
+        await scegli('[data-azione="scegli"] input', [foto('ascensore.jpg'), pdf]);
+        expect(richieste.prepara.mock.calls.map(([f, o]) => [(f as File).name, o])).toEqual([
+            ['image.jpg', { scattata: true }], ['ascensore.jpg', { scattata: false }], ['preventivo.pdf', { scattata: false }]]);
+
+        await clic('[data-azione="manda"]');
+        const allegati = richieste.manda.mock.calls[0][1].allegati as File[];
+        expect(allegati.map((f) => f.name)).toEqual(['foto-20261223-093005.jpg', 'ascensore.jpg', 'preventivo.pdf']);
+        expect(await allegati[1].text()).toBe('r');
+        expect(allegati[2]).toBe(pdf);
+    });
+
+    test('una alla volta; intanto «Manda» aspetta e non se ne scelgono altre', async () => {
+        const pronte: Array<() => void> = [];
+        richieste.prepara.mockImplementation((f: File) => new Promise<File>((fatto) => pronte.push(() => fatto(f))));
+        await apri();
+        await compila();
+        expect(manda().disabled).toBe(false);
+        await scegli('[data-azione="scegli"] input', [foto('a.jpg'), foto('b.jpg')]);
+        expect(richieste.prepara).toHaveBeenCalledTimes(1);
+        expect(manda().disabled).toBe(true);
+        expect(q('[data-azione="scegli"]')!.classList.contains('pointer-events-none')).toBe(true);
+        pronte[0]();
+        await aspetta();
+        expect(richieste.prepara).toHaveBeenCalledTimes(2);
+        expect(qq('[data-foto-scelta]').length).toBe(1);
+        pronte[1]();
+        await aspetta();
+        expect(qq('[data-foto-scelta]').length).toBe(2);
+        expect(manda().disabled).toBe(false);
+        expect(q('[data-azione="scegli"]')!.classList.contains('pointer-events-none')).toBe(false);
+    });
+
+    test('chiusa mentre una foto si prepara, la finestra riaperta è vuota e si può mandare', async () => {
+        let pronta = () => {};
+        richieste.prepara.mockImplementation((f: File) => new Promise<File>((fatto) => { pronta = () => fatto(f); }));
+        await apri();
+        await scegli('[data-azione="scegli"] input', [foto('a.jpg')]);
+        await w!.setProps({ open: false } as never);
+        await w!.setProps({ open: true } as never);
+        pronta();
+        await aspetta();
+        expect(qq('[data-foto-scelta]').length).toBe(0);
+        await compila();
+        expect(manda().disabled).toBe(false);
     });
 });
 

@@ -34,6 +34,7 @@ import ConfirmDialog from '@/components/ConfirmDialog.vue';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import VerbaleGuide from '@/components/guides/VerbaleGuide.vue';
 import AvvisoDelleCifre from '@/components/assemblee/verbale/AvvisoDelleCifre.vue';
+import EsitoDellaPagina from '@/components/assemblee/EsitoDellaPagina.vue';
 import AnnullaLaRegistrazione from '@/components/assemblee/verbale/AnnullaLaRegistrazione.vue';
 import ChiScrive from '@/components/assemblee/verbale/ChiScrive.vue';
 import DichiarazioneDalVerbale from '@/components/assemblee/verbale/DichiarazioneDalVerbale.vue';
@@ -276,6 +277,8 @@ const breadcrumbs = computed(() => [
                     </DropdownMenu>
                 </template>
             </PageHeaderGuide>
+
+            <EsitoDellaPagina />
 
             <!-- La rete: la scritta del salvataggio, il lavoro ritrovato, le due versioni, i testi non accettati, il browser che non tiene il testo -->
             <div class="space-y-2" data-innesto="rete" data-testid="innesto-rete">

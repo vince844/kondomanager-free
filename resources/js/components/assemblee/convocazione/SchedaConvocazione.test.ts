@@ -97,13 +97,13 @@ describe('i pulsanti', () => {
         await flushPromises();
         expect(file.chiesto.at(-1)).toEqual(['/a/1/convocazione/lettere', { formato: 'pdf' }, { responseType: 'blob' }]);
         // La prima spedizione cambia lo stato dell'assemblea: la visita rilegge anche l'assemblea (il badge, le date, l'ordine del giorno) e i proposti.
-        expect(inertia.reload).toHaveBeenCalledWith({ only: ['convocazione', 'passi', 'diario', 'assemblea', 'proposte'] });
+        expect(inertia.reload).toHaveBeenCalledWith({ only: ['convocazione', 'passi', 'diario', 'assemblea', 'proposte', 'flash'] });
         // La stampa non spedisce: la frase lo dice.
         expect(w!.get('[data-testid="esito-scheda"]').text()).toContain('Le lettere sono stampate, non ancora spedite: registra la spedizione quando le spedisci. '
             + 'L\'assemblea diventa «convocata» alla prima spedizione registrata.');
         await pulsante('Manda le PEC (11)')!.trigger('click');
         expect(inertia.post).toHaveBeenLastCalledWith('/a/1/convocazione/pec', {}, expect.objectContaining({ preserveScroll: true,
-            only: ['convocazione', 'passi', 'diario', 'assemblea', 'proposte'] }));
+            only: ['convocazione', 'passi', 'diario', 'assemblea', 'proposte', 'flash'] }));
     });
 
     test('con le lettere stampate prima che cambiassero date o punti: «Hai stampato le lettere il 26/11: ristampale»', async () => {
@@ -260,7 +260,7 @@ describe('mentre partono, e la ricevuta trascinata', () => {
         const ricevuta = new File(['From: posta-certificata@pec.gestore-prova.it'], 'ricevuta-consegna.eml', { type: 'message/rfc822' });
         await rossi.trigger('dragover', { dataTransfer: { files: [ricevuta] } });
         await rossi.trigger('drop', { dataTransfer: { files: [ricevuta] } });
-        expect(inertia.post).toHaveBeenCalledWith('/a/1/invii/101/ricevuta', { ricevuta }, expect.objectContaining({ forceFormData: true, only: ['convocazione', 'passi', 'diario', 'assemblea', 'proposte'] }));
+        expect(inertia.post).toHaveBeenCalledWith('/a/1/invii/101/ricevuta', { ricevuta }, expect.objectContaining({ forceFormData: true, only: ['convocazione', 'passi', 'diario', 'assemblea', 'proposte', 'flash'] }));
         // Su una riga senza la ricevuta (una raccomandata) il file non va da nessuna parte.
         inertia.post.mockClear();
         await righeDellaTabella()[3].trigger('drop', { dataTransfer: { files: [ricevuta] } });

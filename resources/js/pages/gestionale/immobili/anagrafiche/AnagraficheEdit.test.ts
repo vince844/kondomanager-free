@@ -6,7 +6,8 @@
 /**
  * La modifica di una titolarità (`gestionale/immobili/anagrafiche/AnagraficheEdit.vue`) con la persona come la manda il
  * server: della rubrica l'id e il nome, della riga l'id della persona, il nome e il legame con l'unità (`pivot`), Coda 408.
- * Aperta e salvata senza toccare niente, il modulo manda alla riga dell'indirizzo gli stessi dati che ha ricevuto.
+ * Aperta e salvata senza toccare niente, il modulo manda alla riga dell'indirizzo gli stessi dati che ha ricevuto, con la
+ * quota scritta con la virgola.
  */
 
 import { describe, expect, test, vi } from 'vitest';
@@ -41,7 +42,7 @@ const passa = { template: '<div><slot /></div>' };
 describe('la modifica di una titolarità con la persona ridotta', () => {
     test('aperta e salvata senza toccare niente, manda alla riga dell\'indirizzo i dati ricevuti', async () => {
         const riga = {
-            id: 7, tipologia: 'proprietario', quota: '33.333', data_inizio: '2020-01-01', data_fine: null, attivo: true,
+            id: 7, tipologia: 'proprietario', quota: '33.33', data_inizio: '2020-01-01', data_fine: null, attivo: true,
             note: "Quota dell'erede «Mario» & C. <da verificare>\nseconda riga",
         };
         const pagina = mount(AnagraficheEdit, {
@@ -63,13 +64,16 @@ describe('la modifica di una titolarità con la persona ridotta', () => {
         // La tendina bloccata mostra la persona della riga per nome.
         expect(pagina.find('[data-tendina]').text()).toBe("Mario D'Àngelo");
 
+        // La quota si riapre con la virgola, e con la virgola si salva (il server la prende così).
+        expect((pagina.find('#quota').element as HTMLInputElement).value).toBe('33,33');
+
         await pagina.find('form').trigger('submit');
 
         expect(inviato.put).toHaveBeenCalledTimes(1);
         const [url, corpo] = inviato.put.mock.calls[0];
         expect(url).toBe('/admin.gestionale.immobili.anagrafiche.update?condominio=18&immobile=24&titolarita=7');
         expect(corpo).toEqual({
-            tipologia: 'proprietario', data_inizio: '2020-01-01', data_fine: '', quota: '33.333',
+            tipologia: 'proprietario', data_inizio: '2020-01-01', data_fine: '', quota: '33,33',
             note: "Quota dell'erede «Mario» & C. <da verificare>\nseconda riga", anagrafica_id: 41,
         });
     });

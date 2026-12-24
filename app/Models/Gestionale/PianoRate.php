@@ -172,6 +172,22 @@ class PianoRate extends Model
         return $query->where(fn ($q) => $q->whereNull($q->qualifyColumn('natura'))->orWhere($q->qualifyColumn('natura'), '!=', self::NATURA_ADDEBITI));
     }
 
+    /**
+     * Le rate del piano chiedono le voci dei suoi capitoli? Quelle di un piano straordinario no: chiedono le fatture collegate. Una voce rimasta fra i suoi
+     * capitoli («Sincronizza» ce la metteva fino alla 1.13.0-beta.6) non la chiede nessuno, quindi è libera per gli altri piani dovunque si guardi: nella
+     * copertura, nel selettore, in «Ricalcola», in «lascia vuoto». Il blocco dell'importo della voce (`Conto::pianiCheBloccanoLaVoce`) la tiene ancora.
+     */
+    public function chiedeLeVoci(): bool
+    {
+        return $this->tipo !== 'straordinario';
+    }
+
+    /** I piani le cui rate chiedono le voci dei loro capitoli: la regola di `chiedeLeVoci()`, per le letture nel database. */
+    public function scopeCheChiedonoLeVoci($query)
+    {
+        return $query->where($query->qualifyColumn('tipo'), '!=', 'straordinario');
+    }
+
     /** I piani degli addebiti. */
     public function scopeDegliAddebiti($query)
     {

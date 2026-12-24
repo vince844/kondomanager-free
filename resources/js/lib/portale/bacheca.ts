@@ -6,6 +6,7 @@ import type { VisitOptions } from '@inertiajs/core';
 import { router } from '@inertiajs/vue3';
 import { trans, transChoice } from 'laravel-vue-i18n';
 import { badge, giornoDelPiede, type BadgeDellaScheda, type PassoDelPiede } from '@/lib/portale/elenco';
+import { etichettaNonUscita } from '@/lib/portale/nonAncoraUscito';
 import type { ComunicazioneNellaBacheca, FiltroDellaBacheca, OrdineDellaBacheca, PrioritaDellaBacheca } from '@/types/portale';
 
 export interface ParametriDellaBacheca {
@@ -62,13 +63,16 @@ export function pesoDelFile(byte: number, perEccesso = false): string {
 
 /**
  * I badge della scheda nell'elenco (tappa 14): per primo lo stato della lettura con il pallino («Da confermare» ambra, «Da leggere» azzurro,
- * «Letta» grigio; niente senza le aperture registrate), poi la priorità («Urgente» rosso, «Importante» ambra), poi «Solo per te».
+ * «Letta» grigio; niente senza le aperture registrate; una tua non ancora uscita dice «Da approvare» in ambra, mai «Letta»), poi la priorità («Urgente» rosso, «Importante» ambra), poi «Solo per te».
  */
 export function badgeDellaScheda(
-    voce: Pick<ComunicazioneNellaBacheca, 'da_confermare' | 'priorita' | 'nuova' | 'solo_per_te'>,
+    voce: Pick<ComunicazioneNellaBacheca, 'da_confermare' | 'priorita' | 'nuova' | 'solo_per_te' | 'non_uscita'>,
 ): BadgeDellaScheda[] {
     const elenco: BadgeDellaScheda[] = [];
-    if (voce.da_confermare) {
+    const nonUscita = etichettaNonUscita(voce.non_uscita);
+    if (nonUscita) {
+        elenco.push(badge('stato', nonUscita, 'ambra', true));
+    } else if (voce.da_confermare) {
         elenco.push(badge('stato', trans('portale.bacheca.stato.da_confermare'), 'ambra', true));
     } else if (voce.nuova === true) {
         elenco.push(badge('stato', trans('portale.bacheca.stato.da_leggere'), 'azzurro', true));
@@ -92,7 +96,7 @@ export function badgeDellaScheda(
  * della lettura non si scrive. Con le aperture spente il secondo passo c'è solo per «Da confermare».
  */
 export function passiDellaComunicazione(
-    voce: Pick<ComunicazioneNellaBacheca, 'mittente' | 'giorno' | 'da_confermare' | 'nuova'>,
+    voce: Pick<ComunicazioneNellaBacheca, 'mittente' | 'giorno' | 'da_confermare' | 'nuova' | 'non_uscita'>,
     oggi: string,
 ): PassoDelPiede[] {
     const giorno = giornoDelPiede(voce.giorno, oggi);
@@ -105,7 +109,10 @@ export function passiDellaComunicazione(
             fatto: true,
         },
     ];
-    if (voce.da_confermare) {
+    const nonUscita = etichettaNonUscita(voce.non_uscita);
+    if (nonUscita) {
+        passi.push({ chiave: 'lettura', testo: nonUscita, fatto: false, tono: 'ambra' });
+    } else if (voce.da_confermare) {
         passi.push({ chiave: 'lettura', testo: trans('portale.bacheca.stato.da_confermare'), fatto: false, tono: 'ambra' });
     } else if (voce.nuova === true) {
         passi.push({ chiave: 'lettura', testo: trans('portale.bacheca.stato.da_leggere'), fatto: false, tono: 'azzurro' });

@@ -7,8 +7,9 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 import { ref } from 'vue';
 import { Camera, Upload } from 'lucide-vue-next';
 import { trans } from 'laravel-vue-i18n';
+import { preparaImmagine } from '@/lib/allegati/preparaImmagine';
 import { pesoDelFile } from '@/lib/portale/bacheca';
-import { aggiungiLeFoto, divideIFile } from '@/lib/portale/segnalazioni';
+import { aggiungiLeFoto, divideIFile, type FileRifiutato } from '@/lib/portale/segnalazioni';
 import type { AggiungiFoto } from '@/types/portale';
 
 defineOptions({
@@ -26,7 +27,32 @@ const emit = defineEmits<{
 
 const inCorso = ref(false);
 
-function onSceglieFile(evento: Event): void {
+// Le foto si rimpiccioliscono prima di partire, come nello studio (Coda 1269): il peso si guarda dopo, una foto da 22 MB ridotta si può mandare. Una alla volta,
+// in fila (decisione 296, F1): una foto da 12 megapixel aperta occupa circa 48 MB. Un file di un altro tipo si scarta prima di aprirlo.
+async function preparaIFile(selezionati: File[], scattata: boolean): Promise<{ buoni: File[]; rifiutati: FileRifiutato[]; troppe: boolean }> {
+    const buoni: File[] = [];
+    const rifiutati: FileRifiutato[] = [];
+    let troppe = false;
+    for (const voce of selezionati) {
+        const formato = divideIFile([voce], { formati: props.aggiungiFoto.formati });
+        rifiutati.push(...formato.rifiutati);
+        if (formato.buoni.length === 0) {
+            continue;
+        }
+        // Oltre i posti rimasti la foto non parte: si conta senza aprirla, e il suo peso non c'entra.
+        if (buoni.length >= props.aggiungiFoto.rimaste) {
+            troppe = true;
+            continue;
+        }
+        const peso = divideIFile([await preparaImmagine(voce, { scattata })], props.aggiungiFoto);
+        buoni.push(...peso.buoni);
+        rifiutati.push(...peso.rifiutati);
+    }
+
+    return { buoni, rifiutati, troppe };
+}
+
+async function onSceglieFile(evento: Event, scattata = false): Promise<void> {
     const bersaglio = evento.target as HTMLInputElement | null;
     const selezionati = Array.from(bersaglio?.files ?? []);
     if (bersaglio) {
@@ -37,22 +63,23 @@ function onSceglieFile(evento: Event): void {
         return;
     }
 
-    const { buoni, rifiutati } = divideIFile(selezionati, props.aggiungiFoto);
+    inCorso.value = true;
+    const { buoni, rifiutati, troppe } = await preparaIFile(selezionati, scattata);
     const frasi = rifiutati.map((voce) =>
         voce.motivo === 'peso'
             ? trans('portale.segnalazioni.scheda.file_troppo_grande', { nome: voce.nome, peso: pesoDelFile(voce.peso, true), limite: props.aggiungiFoto.limite })
             : trans('portale.segnalazioni.scheda.file_di_un_altro_tipo', { nome: voce.nome }),
     );
-    if (buoni.length > props.aggiungiFoto.rimaste) {
+    if (troppe) {
         frasi.push(trans('portale.segnalazioni.finestra.troppe', { massimo: props.aggiungiFoto.rimaste }));
     }
     emit('rifiutati', frasi);
     if (buoni.length === 0) {
+        inCorso.value = false;
         return;
     }
 
     const file = buoni.slice(0, props.aggiungiFoto.rimaste);
-    inCorso.value = true;
 
     aggiungiLeFoto(props.aggiungiFoto.carica_url, file, {
         // Ciò che decide solo il server: un file che non è quello che dice il suo nome, lo spazio dello studio finito.
@@ -81,7 +108,7 @@ function onSceglieFile(evento: Event): void {
                 capture="environment"
                 :disabled="inCorso"
                 class="sr-only"
-                @change="onSceglieFile"
+                @change="onSceglieFile($event, true)"
             />
         </label>
 
@@ -100,13 +127,13 @@ function onSceglieFile(evento: Event): void {
                 multiple
                 :disabled="inCorso"
                 class="sr-only"
-                @change="onSceglieFile"
+                @change="onSceglieFile($event)"
             />
         </label>
 
-        <span data-campo="ancora" class="text-xs text-muted-foreground tabular-nums sm:ml-auto">
+        <span data-campo="ancora" role="status" class="text-xs text-muted-foreground tabular-nums sm:ml-auto">
             {{
-                trans('portale.segnalazioni.scheda.ancora', {
+                inCorso ? trans('portale.segnalazioni.finestra.un_momento') : trans('portale.segnalazioni.scheda.ancora', {
                     rimaste: aggiungiFoto.rimaste,
                     limite: aggiungiFoto.limite,
                 })

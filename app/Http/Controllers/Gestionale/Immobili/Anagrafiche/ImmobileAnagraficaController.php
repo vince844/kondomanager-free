@@ -66,9 +66,10 @@ class ImmobileAnagraficaController extends Controller
         // Get the current active and open esercizio this is important to navigate gestioni menu
         $esercizio = $this->getEsercizioCorrente($condominio);
     
+        // Senza un esercizio aperto (tutti chiusi) nessun saldo: la pagina si apre lo stesso.
         $immobile->loadMissing(['anagrafiche.saldi' => function($query) use ($immobile, $esercizio) {
             $query->where('immobile_id', $immobile->id)
-                ->where('esercizio_id', $esercizio->id)
+                ->where('esercizio_id', $esercizio?->id)
                 ->with('esercizio');
         }]);
 

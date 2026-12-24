@@ -506,7 +506,7 @@ final class PassiDellAssemblea
 
     /**
      * La voce del foglio della sala: «non ancora stampato» (informa, «Stampa il foglio»), «stampato il 13/12 alle 17:00» (fatta, verde, «Stampa di nuovo»),
-     * o, quando una delega è cambiata dopo la stampa, da rifare in arancio con «Ristampa il foglio» (la voce non è più fatta). L'ora della stampa è un
+     * o, quando una delega o la tabella del valore è cambiata dopo la stampa, da rifare in arancio con «Ristampa il foglio» (la voce non è più fatta). L'ora della stampa è un
      * istante: si legge a Roma.
      *
      * @return array<string, mixed>
@@ -522,7 +522,7 @@ final class PassiDellAssemblea
         $alle = $quando->format('d/m') . ' alle ' . $quando->format('H:i');
 
         return $foglio['da_ristampare']
-            ? self::voce('foglio', false, 'Il foglio della sala', 'una delega è cambiata dopo la stampa del ' . $alle . ': ristampalo', 'Ristampa il foglio')
+            ? self::voce('foglio', false, 'Il foglio della sala', (isset($foglio['per_la_tabella']) ? 'la tabella del valore' : 'una delega') . ' è cambiata dopo la stampa del ' . $alle . ': ristampalo', 'Ristampa il foglio')
                 + ['rifare' => true]
             : self::voce('foglio', true, 'Il foglio della sala', 'stampato il ' . $alle . ', con le deleghe ricevute fino ad allora', 'Stampa di nuovo');
     }

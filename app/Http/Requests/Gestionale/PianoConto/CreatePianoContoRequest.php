@@ -5,6 +5,7 @@
 
 namespace App\Http\Requests\Gestionale\PianoConto;
 
+use App\Services\Gestionale\GestioneDelPianoDeiConti;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -37,7 +38,13 @@ class CreatePianoContoRequest extends FormRequest
             'condominio_id'       => ['required', 'integer', Rule::exists('condomini', 'id')],
             // La gestione è di questo condominio: quella di un altro, mandata con una richiesta costruita, darebbe al suo preventivo e al suo
             // riparto le voci di un piano che non è loro.
-            'gestione_id'         => ['required', 'integer', Rule::exists('gestioni', 'id')->where('condominio_id', $this->route('condominio')->id)],
+            // E non ne ha già uno: le voci di un secondo piano dei conti non si potrebbero mettere a rate (`GestioneDelPianoDeiConti`).
+            'gestione_id'         => ['bail', 'required', 'integer', Rule::exists('gestioni', 'id')->where('condominio_id', $this->route('condominio')->id),
+                function (string $campo, mixed $valore, \Closure $rifiuta) {
+                    if (($frase = GestioneDelPianoDeiConti::occupata((int) $valore)) !== null) {
+                        $rifiuta($frase);
+                    }
+                }],
         ];
     }
 

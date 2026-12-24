@@ -820,6 +820,15 @@ describe('Casa — i pannelli delle linguette', () => {
         expect(riga(w, '[data-comunicazione="991001"]').findComponent({ name: 'Link' }).exists() || riga(w, '[data-comunicazione="991001"]').element.tagName === 'A').toBe(true);
     });
 
+    test('ciò che hai mandato e aspetta lo studio dice «Da approvare», mai «Letta»; approvato torna il suo stato', () => {
+        const casa = casaDelCaso('con_assemblea');
+        casa.bacheca = [{ ...casa.bacheca![0], stato: 'letta', non_uscita: 'da_approvare' }, { ...casa.bacheca![1], stato: 'letta', non_uscita: null }];
+        const righe = pannello(monta(casa), 'bacheca').findAll('[data-comunicazione]');
+        expect(righe[0].text()).toContain('portale.elenco.da_approvare');
+        expect(righe[0].text()).not.toContain('portale.casa.bacheca.letta');
+        expect(righe[1].text()).toContain('portale.casa.bacheca.letta');
+    });
+
     test('la bacheca: gli allegati vengono dal campo numerico (presenti sì, zero o assente no anche con il testo nel dettaglio)', () => {
         const casa = casaDelCaso('con_assemblea');
         const senzaCampo = { ...casa.bacheca![0], dettaglio: '20/11 · 2 allegati' };

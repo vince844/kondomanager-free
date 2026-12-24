@@ -39,6 +39,7 @@ import {
 import { useSceltaDelPalazzo } from '@/composables/useSceltaDelPalazzo';
 import { pesoDelFile } from '@/lib/portale/bacheca';
 import { etichettaStatoDocumento, etichettaTipoDocumento } from '@/lib/portale/documenti';
+import { etichettaNonUscita } from '@/lib/portale/nonAncoraUscito';
 import { CLASSE_AZIONE_DEL_PIEDE, CLASSE_AZIONE_DEL_PIEDE_PIENA } from '@/lib/portale/elenco';
 import { chiaveDelMotivo, giornoInItaliano } from '@/lib/portale/posizione';
 import type { PaginaCasa, StatoDelDocumentoPortale, TipoDocumentoPortale } from '@/types/portale';
@@ -629,8 +630,8 @@ function giornoCorto(data: string | null | undefined): string {
                                     :data-comunicazione="comunicazione.id"
                                     :icona="Megaphone"
                                     :titolo="comunicazione.titolo"
-                                    :badge="trans(`portale.casa.bacheca.${comunicazione.stato}`)"
-                                    :tono="tonoDellaComunicazione(comunicazione.stato)"
+                                    :badge="etichettaNonUscita(comunicazione.non_uscita) ?? trans(`portale.casa.bacheca.${comunicazione.stato}`)"
+                                    :tono="comunicazione.non_uscita ? 'attenzione' : tonoDellaComunicazione(comunicazione.stato)"
                                     :dettagli="[
                                         etichettaInvio(comunicazione.mittente, comunicazione.giorno, oggi, comunicazione.data),
                                         allegatiDellaComunicazione(comunicazione) > 0
@@ -660,8 +661,8 @@ function giornoCorto(data: string | null | undefined): string {
                                     :data-segnalazione="segnalazione.id"
                                     :icona="Tags"
                                     :titolo="segnalazione.titolo"
-                                    :badge="trans(`portale.casa.segnalazioni.${segnalazione.stato}`)"
-                                    :tono="tonoDellaSegnalazione(segnalazione.stato)"
+                                    :badge="etichettaNonUscita(segnalazione.non_uscita) ?? trans(`portale.casa.segnalazioni.${segnalazione.stato}`)"
+                                    :tono="segnalazione.non_uscita ? 'attenzione' : tonoDellaSegnalazione(segnalazione.stato)"
                                     :dettagli="[
                                         segnalazione.mittente || segnalazione.giorno ? etichettaInvio(segnalazione.mittente, segnalazione.giorno, oggi) : null,
                                         segnalazione.giorno ? dettaglioSenzaDataIniziale(segnalazione.dettaglio) : segnalazione.dettaglio,

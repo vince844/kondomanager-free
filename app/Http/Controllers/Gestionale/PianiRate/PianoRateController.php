@@ -57,6 +57,10 @@ class PianoRateController extends Controller
 {
     use HandleFlashMessages, HasCondomini, OrdinaElenco, PaginaElenco;
 
+    /** Il rifiuto di tornare in bozza con delle rate a giornale: lo stesso motivo dell'interruttore della pagina, con la strada. */
+    public const RIFIUTO_BOZZA_CON_EMISSIONI = 'Il piano resta approvato: ci sono rate già emesse in contabilità. Annulla prima le emissioni, con la freccia circolare '
+        . 'sull\'intestazione di ogni rata emessa, poi riportalo in bozza.';
+
     /**
      * Costruttore del controller.
      * Inietta i servizi necessari per l'estrazione delle quote, la creazione dei piani e la verifica dei saldi pregressi.
@@ -1096,8 +1100,8 @@ class PianoRateController extends Controller
     }
 
     /**
-     * Coda 438, decisione 183.2: i piani della gestione, in bozza o approvati, dello stesso esercizio della pagina (`CompetenzaDelPiano::esercizioDelPiano`),
-     * in ordine di creazione; senza il piano `$tranne`, quello appena creato.
+     * Coda 438, decisione 183.2: i piani della gestione che chiedono le voci (`PianoRate::chiedeLeVoci`), in bozza o approvati, dello stesso esercizio della
+     * pagina (`CompetenzaDelPiano::esercizioDelPiano`), in ordine di creazione; senza il piano `$tranne`, quello appena creato.
      *
      * @return \Illuminate\Support\Collection<int, PianoRate>
      */
@@ -1107,7 +1111,7 @@ class PianoRateController extends Controller
 
         return PianoRate::where('gestione_id', $gestione->id)->whereIn('stato', ['bozza', 'approvato'])
             ->when($tranne !== null, fn ($q) => $q->where('id', '!=', $tranne))->orderBy('id')->get()
-            ->filter(fn (PianoRate $p) => $competenzaDelPiano->esercizioDelPiano($p)?->id === (int) $esercizio->id)
+            ->filter(fn (PianoRate $p) => $p->chiedeLeVoci() && $competenzaDelPiano->esercizioDelPiano($p)?->id === (int) $esercizio->id)
             ->values();
     }
 
@@ -1186,9 +1190,10 @@ class PianoRateController extends Controller
         // Il piano di un esercizio fotografato mostra il preventivo di quell'esercizio (decisione 1122).
         \App\Services\Gestionale\ImportoDellaVoce::sulPiano($pianoRate);
 
-        // Calcolo voci di bilancio non coperte da questo (o altri) piani rate attivi
+        // Calcolo voci di bilancio non coperte da questo (o altri) piani rate attivi. Il piano straordinario chiede le fatture collegate e non le voci:
+        // lì «Sincronizza» non ne può aggiungere, e la pagina offre solo «Ricalcola».
         $orfani = [];
-        if ($pianoRate->gestione) {
+        if ($pianoRate->gestione && $pianoRate->tipo !== 'straordinario') {
             $coverageService = app(BudgetCoverageService::class);
             
             // 1. Recupero Veloce Fatturato e Virtuale
@@ -1642,6 +1647,11 @@ class PianoRateController extends Controller
         // Decisione 1117: lo stato del piano di un anno terminato, approvato o bloccato non cambia.
         if (($rifiuto = $pianoRate->fraseDellEsercizio()) !== null) {
             return back()->with($this->flashError($rifiuto));
+        }
+
+        // La guardia dell'interruttore della pagina, qui: le rate emesse sono chieste ai condòmini, e il piano non torna in bozza con loro a giornale.
+        if ($request->has('approvato') && ! $request->boolean('approvato') && $pianoRate->stato === StatoPianoRate::APPROVATO && $pianoRate->haRateEmesse()) {
+            return back()->with($this->flashError(self::RIFIUTO_BOZZA_CON_EMISSIONI));
         }
 
         // Con «Urgenza» (art. 1135 co. 2 c.c.) non c'è una delibera da registrare: la data non si chiede e, se
@@ -2219,6 +2229,6 @@ class PianoRateController extends Controller
             'condominio' => $condominio->id, 
             'esercizio' => $esercizio->id, 
             'pianoRate' => $pianoRate->id
-        ])->with('success', $message);
+        ])->with($competenzeNonApplicate === [] ? $this->flashSuccess($message) : $this->flashWarning($message));
     }
 }

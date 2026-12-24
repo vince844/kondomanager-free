@@ -20,7 +20,7 @@ use App\Services\Gestionale\VersioniDelRendiconto;
  * Assemblea, Approva, Chiedi il conguaglio, Blocca —, ognuno fatto, di adesso o dopo, con la data o una riga grigia. Un solo pulsante nero, quello del passo di
  * adesso; dopo l'approvazione, fino al blocco, anche «Rifai le scelte» e «Annulla l'approvazione», chiari.
  *
- * Non scrive niente e non calcola il riporto: legge ciò che è già scritto. Va sull'esercizio più vecchio terminato o approvato, non bloccato, con un esercizio
+ * Non scrive niente e legge ciò che è già scritto; calcola il riporto solo con righe rimaste fuori, per sapere se si possono ancora riportare. Va sull'esercizio più vecchio terminato o approvato, non bloccato, con un esercizio
  * dopo; se ce n'è un altro, lo dice con una riga grigia sotto.
  */
 final class StradaDellaChiusura
@@ -73,8 +73,14 @@ final class StradaDellaChiusura
         $versione = $approvato ? VersioniDelRendiconto::perLaChiusura($e) : null;
         $riparto = $versione === null ? null : ChiusuraDellEsercizio::ripartoDi($versione);
         $saldiLiberi = $chiusura === null ? 0 : Saldo::query()->where('chiusura_id', $chiusura->id)->whereNull('piano_rate_id')->where('is_applicato', false)->where('saldo_iniziale', '!=', 0)->count();
-        $conguaglioChiesto = $approvato && ! $rinviato && $fuori === [] && $saldiLiberi === 0;
-        $blocco = $approvato ? ChiusuraDellEsercizio::quandoSiBlocca($e) : ['dal' => null, 'perche' => 'non_approvato'];
+        // Una riga rimasta fuori che non ha ancora una cifra non ferma la strada: resta fuori, e la finestra «Blocca» ne chiede la conferma (Coda 1172).
+        $siRiportaAncora = $approvato && ! $rinviato && $fuori !== [] && ChiusuraDellEsercizio::leRigheFuoriSiRiportano($condominio, $e);
+        $conguaglioChiesto = $approvato && ! $rinviato && ! $siRiportaAncora && $saldiLiberi === 0;
+        $blocco = match (true) {
+            ! $approvato => ['dal' => null, 'perche' => 'non_approvato'],
+            $fuori !== [] && ! $rinviato && ! $siRiportaAncora => ChiusuraDellEsercizio::quandoSiBloccaDa($versione, false, []),
+            default => ChiusuraDellEsercizio::quandoSiBlocca($e),
+        };
         $inAssemblea = $ultima === null || $approvata !== null ? null : self::assemblea($ultima, $condominio);
 
         $fatti = [true, $versioni->isNotEmpty(), $approvata !== null, $approvato, $conguaglioChiesto, false];
@@ -102,7 +108,7 @@ final class StradaDellaChiusura
         return [
             'esercizio' => ['id' => (int) $e->id, 'nome' => (string) $e->nome, 'il' => $il, 'anno' => AperturaDellEsercizio::anno($e), 'stato' => $e->stato],
             'passi' => $passi,
-            'azione' => self::azione((int) $adesso, $e, $condominio, $c, $riparto, $rinviato, $fuori, $saldiLiberi, $chiusura, $dopo, $inAssemblea, $il),
+            'azione' => self::azione((int) $adesso, $e, $condominio, $c, $riparto, $rinviato, $siRiportaAncora, $chiusura, $dopo, $inAssemblea, $il),
             'secondarie' => $approvato ? array_merge(
                 // Il verbale non diceva del riparto e il conguaglio è già riportato (1313 (3)): la delibera del riparto si registra dopo, senza toccare una cifra.
                 $riparto === 'non_detto' && ! $rinviato ? [['chiave' => 'riparto', 'etichetta' => 'Registra l\'approvazione del riparto']] : [],
@@ -140,11 +146,10 @@ final class StradaDellaChiusura
      * Il pulsante nero del passo di adesso: `link` (una pagina) o `finestra` (un gesto con la sua finestra).
      *
      * @param array<string,int> $c
-     * @param list<array<string,mixed>> $fuori
      * @param array{frase:string, assemblea_id:int}|null $inAssemblea
      * @return array<string,mixed>
      */
-    private static function azione(int $adesso, Esercizio $e, Condominio $condominio, array $c, ?string $riparto, bool $rinviato, array $fuori, int $saldiLiberi, ?ChiusuraEsercizio $chiusura,
+    private static function azione(int $adesso, Esercizio $e, Condominio $condominio, array $c, ?string $riparto, bool $rinviato, bool $siRiportaAncora, ?ChiusuraEsercizio $chiusura,
         Esercizio $dopo, ?array $inAssemblea, string $il): array
     {
         $pagina = route('admin.gestionale.esercizi.approvazione', $c, false);
@@ -155,7 +160,7 @@ final class StradaDellaChiusura
                 ['condominio' => $condominio->id, 'assemblea' => $inAssemblea['assemblea_id']], false)],
             $adesso === 2 => ['tipo' => 'link', 'etichetta' => 'Registra l\'approvazione del rendiconto', 'href' => route('admin.gestionale.esercizi.rendiconto.sintesi', $c, false)],
             $adesso === 3 => ['tipo' => 'link', 'etichetta' => 'Approva ' . $il, 'href' => $pagina],
-            $adesso === 4 && ($rinviato || $fuori !== []) => $riparto !== null && $riparto !== 'si' && $rinviato
+            $adesso === 4 && ($rinviato || $siRiportaAncora) => $riparto !== null && $riparto !== 'si' && $rinviato
                 ? ['tipo' => 'finestra', 'chiave' => 'riparto', 'etichetta' => 'Registra l\'approvazione del riparto']
                 : ['tipo' => 'link', 'etichetta' => 'Riporta il conguaglio', 'href' => $pagina],
             $adesso === 4 => ['tipo' => 'link', 'etichetta' => 'Rendi incassabili questi saldi', 'href' => route('admin.gestionale.esercizi.piani-rate.create', [

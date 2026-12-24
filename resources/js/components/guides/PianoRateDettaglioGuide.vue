@@ -91,6 +91,10 @@ defineEmits(['update:open']);
                                 vanno annullate le emissioni con la freccia circolare che compare passando
                                 sull'intestazione della colonna.
                             </p>
+                            <p class="mt-2 text-xs text-slate-500">
+                                Prima di tornare in Bozza una finestra chiede conferma e dice che cosa si perde: il numero del verbale e la nota
+                                dell'approvazione, i compiti di emissione e le scadenze nell'agenda dei condòmini. La data della delibera resta.
+                            </p>
                         </section>
 
                         <div class="flex items-start gap-3 rounded-lg bg-amber-50 p-4 dark:bg-amber-900/20">
@@ -145,6 +149,11 @@ defineEmits(['update:open']);
                                 <strong>attuali</strong>. Il pulsante cambia nome in <strong>Sincronizza e ricalcola</strong>
                                 quando esistono voci di spesa "orfane" (scoperte da un'altra pagina) che questo
                                 piano può includere: in quel caso ti viene chiesto quali aggiungere.
+                            </p>
+                            <p class="mt-2">
+                                In un <strong>piano straordinario</strong> resta <strong>Ricalcola</strong>: quel piano chiede le fatture
+                                collegate, e una voce scoperta si mette a rate con un piano «Dalle voci del preventivo». Se una versione
+                                precedente ne aveva aggiunta una, il ricalcolo la toglie e lo dice.
                             </p>
 
                             <h4 class="mb-1 mt-4 font-semibold text-slate-900 dark:text-slate-100">Quando è bloccato</h4>
@@ -387,7 +396,7 @@ defineEmits(['update:open']);
                             <p class="mt-2">Se le voci con la copia negativa sono più d'una, si elimina il piano e si ricrea.</p>
                             <p class="mt-2">«Ricalcola» si ferma anche per un capitolo che nel piano ha una copia a zero o negativa da dividere fra i sottoconti, se uno di questi ha un importo negativo, anche di entrata: corretto il sottoconto, «Ricalcola» passa, ma la copia del capitolo resta com'era, e per cambiarla si elimina il piano e si ricrea.</p>
                             <p class="mt-2">Un piano approvato va prima riportato in bozza, e questo azzera il numero del verbale e la nota
-                                dell'approvazione: annotali prima.</p>
+                                dell'approvazione. La finestra di conferma li scrive, così puoi copiarli prima, e restano nel registro delle modifiche.</p>
                         </section>
 
                         <p class="text-xs italic text-slate-400">

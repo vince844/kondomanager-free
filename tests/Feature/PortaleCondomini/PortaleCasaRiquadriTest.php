@@ -180,7 +180,7 @@ test('la bacheca della Casa: le prime cinque della bacheca del palazzo scelto, c
         ->and($bacheca[0])->toBe([
             'id' => $daConfermare->id, 'titolo' => 'Convocazione assemblea', 'incipit' => 'Martedì dalle 9 alle 12.',
             'mittente' => 'Studio Bianchi Amministrazioni', 'giorno' => '2026-11-12', 'data' => '12/11', 'allegati' => 0, 'dettaglio' => '12/11',
-            'stato' => 'da_confermare', 'href' => route('user.comunicazioni.show', $daConfermare->id),
+            'stato' => 'da_confermare', 'non_uscita' => null, 'href' => route('user.comunicazioni.show', $daConfermare->id),
         ])
         ->and(collect($bacheca)->pluck('stato', 'id')->all())->toBe([
             $daConfermare->id => 'da_confermare', $letta->id => 'letta', $diMarta->id => 'letta', $vecchie[3]->id => 'da_leggere', $vecchie[2]->id => 'da_leggere',

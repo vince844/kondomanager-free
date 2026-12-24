@@ -16,7 +16,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { defineComponent, h } from 'vue';
 import { salaDaAprire } from '@/components/assemblee/sala/salaDiProva';
 
-const inertia = vi.hoisted(() => ({ reload: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() }));
+const inertia = vi.hoisted(() => ({ reload: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn(), on: vi.fn(() => () => {}) }));
 vi.mock('@inertiajs/vue3', () => ({
     router: inertia,
     Head: { render: () => null },

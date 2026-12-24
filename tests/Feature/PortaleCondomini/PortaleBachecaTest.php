@@ -235,6 +235,17 @@ test('il vuoto del palazzo scelto non propone più l\'altro palazzo della person
         ->and($props)->not->toHaveKey('altro_palazzo');
 });
 
+test('la Guida non promette «solo a te»: la stessa scritta compare con due destinatari (Coda 1281)', function (string $lingua, string $persone, string $conversazione) {
+    $testo = trans('portale.guida.bacheca.solo_per_te.testo', [], $lingua);
+
+    expect($testo)->toContain($persone)->toContain($conversazione);
+})->with([
+    'it' => ['it', 'a persone scelte, non a tutto il condominio', 'tra te e lo studio'],
+    'en' => ['en', 'to selected people, not to the whole building', 'between you and the office'],
+    'es' => ['es', 'a personas elegidas, no a toda la comunidad', 'entre tú y la administración'],
+    'pt' => ['pt', 'a pessoas escolhidas, não a todo o condomínio', 'entre si e a administração'],
+]);
+
 test('«Solo per te» (B11): mandata a Marta e a Luigi, ognuno legge solo la sua conversazione con lo studio', function () {
     $c = pbaComunicazione($this->admin, [$this->roma], ['subject' => 'Il tuo conguaglio'], [$this->marta, $this->luigi]);
     pbaCommento($c, $this->admin, 'Marta, il conguaglio è di € 40,00.', discussione: $this->marta);

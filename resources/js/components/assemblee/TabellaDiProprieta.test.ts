@@ -44,6 +44,15 @@ describe('la tabella del valore dell\'assemblea', () => {
         expect(document.body.querySelector('[data-testid="cambia-tabella"]')).not.toBeNull();
     });
 
+    test('convocata (Coda 1241): con la tabella è ferma; senza, si sceglie ancora', async () => {
+        await monta(dellAssemblea({ in_preparazione: false, tabella_da_scegliere: false }));
+        expect(document.body.querySelector('[data-testid="cambia-tabella"]')).toBeNull();
+        w?.unmount();
+        await monta(dellAssemblea({ in_preparazione: false, tabella_da_scegliere: true, tabella: null, tabella_di_proprieta: null }));
+        // Il pulsante, non le parole: «Scegli la tabella» sta anche nella frase sopra.
+        expect(document.body.querySelector('[data-testid="scegli-tabella"]')).not.toBeNull();
+    });
+
     test('l\'assemblea dei condòmini della tabella «Box»: la tabella del gruppo, ferma, senza «Cambia»', async () => {
         await monta(dellAssemblea({ ambito: 'gruppo', perimetro: 'Solo i condòmini della tabella «Box»', perimetro_tipo: 'gruppo', perimetro_id: 7,
             tabella: { id: 7, nome: 'Box', controllo: { frase: '8 unità su 8 · 1.000,00 millesimi', avvisi: [] } }, tabella_di_proprieta: { id: 7, nome: 'Box' },
@@ -51,5 +60,35 @@ describe('la tabella del valore dell\'assemblea', () => {
         expect(riga()).toBe('Tabella «Box» · la tabella del gruppo · 8 unità su 8 · 1.000,00 millesimi');
         expect(document.body.querySelector('[data-testid="cambia-tabella"]')).toBeNull();
         expect(document.body.textContent).not.toContain('di proprietà generale di i condòmini');
+    });
+
+    test('scelta dopo la convocazione: «Cambia» resta finché la sala è chiusa, la riga lo dice, e «Salva» manda la tabella che si vedeva', async () => {
+        const { router } = await import('@inertiajs/vue3');
+        const conTabella = dellAssemblea({ in_preparazione: false, tabella_da_scegliere: false, tabella_da_correggere: true });
+        await monta(conTabella);
+        expect(document.body.querySelector('[data-testid="tabella-fino-alla-sala"]')?.textContent?.trim()).toBe('L\'hai scelta dopo la convocazione: puoi cambiarla finché non apri la sala.');
+        (document.body.querySelector('[data-testid="cambia-tabella"]') as HTMLElement).click();
+        await flushPromises();
+        (document.body.querySelector('[data-testid="salva-tabella"]') as HTMLElement).click();
+        expect(vi.mocked(router.patch).mock.calls.at(-1)?.[1]).toEqual({ tabella_id: conTabella.tabella!.id, tabella_vista: conTabella.tabella!.id });
+
+        document.body.innerHTML = '';
+        await monta(dellAssemblea({ in_preparazione: false, tabella_da_scegliere: false, tabella_da_correggere: false }));
+        expect(document.body.querySelector('[data-testid="cambia-tabella"]')).toBeNull();
+        expect(document.body.querySelector('[data-testid="tabella-fino-alla-sala"]')).toBeNull();
+    });
+
+    test('«Salva» rifiutato, perché l\'ha già scelta un\'altra persona dello studio: la finestra resta aperta e dice il perché', async () => {
+        const { router } = await import('@inertiajs/vue3');
+        const frase = 'Intanto un\'altra persona dello studio ha scelto la tabella «Proprietà»: ricarica la pagina, e se non è quella giusta cambiala.';
+        vi.mocked(router.patch).mockImplementationOnce(((_u: string, _d: unknown, o: { onError: (e: Record<string, string>) => void }) => o.onError({ assemblea: frase })) as never);
+        await monta(dellAssemblea({ in_preparazione: false, tabella_da_scegliere: true, tabella: null }));
+        (document.body.querySelector('[data-testid="scegli-tabella"]') as HTMLElement).click();
+        await flushPromises();
+        expect(document.body.querySelector('[data-testid="rifiuto-tabella"]')).toBeNull();
+        (document.body.querySelector('[data-testid="salva-tabella"]') as HTMLElement).click();
+        await flushPromises();
+        expect(document.body.querySelector('[data-testid="finestra-tabella"] [role="alert"]')?.textContent).toBe(frase);
+        expect((document.body.querySelector('[data-testid="salva-tabella"]') as HTMLButtonElement).disabled).toBe(false);
     });
 });

@@ -144,6 +144,16 @@ describe('la forma della pagina dello studio (decisione 1533)', () => {
         }
     });
 
+    test('una tua che aspetta lo studio: il segno in alto, chi la vedrà e «Inviata» al posto di «Pubblicata»; niente riga delle aperture', () => {
+        const caso = comunicazioneDelCaso('con_assemblea', 991001);
+        const w = monta({ ...caso, comunicazione: { ...caso.comunicazione, non_uscita: 'da_approvare' } });
+        expect(w.find('[data-riquadro="testo"] [data-badge="stato"]').text()).toBe('portale.elenco.da_approvare');
+        const destinatari = w.find('[data-riquadro="destinatari"]');
+        expect(destinatari.find('[data-campo="non-uscita"]').text()).toBe('portale.bacheca.destinatari.da_approvare');
+        expect(destinatari.find('[data-campo="aperture"]').exists()).toBe(false);
+        expect(w.find('[data-riquadro="dettagli"]').text()).toContain('portale.bacheca.dettagli.inviata');
+    });
+
     test('a destra «Dettagli»: quando è uscita, i commenti, gli allegati solo se ci sono', () => {
         const dettagli = monta(comunicazioneDelCaso('con_assemblea', 991001)).find('[data-riquadro="dettagli"]');
 

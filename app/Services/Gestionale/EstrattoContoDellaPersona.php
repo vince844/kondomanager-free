@@ -262,7 +262,10 @@ final class EstrattoContoDellaPersona
                 || ($saldo->gestione_id !== null && (int) $saldo->gestione_id !== (int) $piano->gestione_id)) {
                 continue;
             }
+            // Le righe degli addebiti accessori (un sollecito, gli interessi) non portano mai un riporto: con la sola loro il saldo sembrava già nelle quote,
+            // e a chi l'arretrato era passato a un erede restava un credito che non esiste (Coda 1262).
             $sue = $quote->filter(fn (RataQuote $q) => (int) $q->rata?->piano_rate_id === (int) $piano->id
+                && $q->tipo !== RataQuote::TIPO_ACCESSORIO
                 && ($saldo->immobile_id === null || (int) $q->immobile_id === (int) $saldo->immobile_id));
             if ($sue->isEmpty()) {
                 continue;

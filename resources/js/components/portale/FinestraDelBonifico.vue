@@ -151,7 +151,8 @@ function invia(): void {
         route('user.posizione.bonifico'),
         { condominio: props.condominio, promemoria: chiaviScelte.value, importo: somma.value },
         {
-            preserveScroll: true,
+            // Mandata, la pagina torna in cima: la conferma e «In verifica» sono lì, e su un telefono da una riga in fondo non si vedevano. Rifiutata, resta dov'è.
+            preserveScroll: 'errors',
             onSuccess: () => {
                 inCorso.value = false;
                 emit('update:open', false);

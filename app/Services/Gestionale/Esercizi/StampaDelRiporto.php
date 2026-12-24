@@ -5,6 +5,7 @@
 
 namespace App\Services\Gestionale\Esercizi;
 
+use App\Actions\PianoRate\GenerateSaldiAction;
 use App\Enums\RuoloAnagraficaImmobile;
 use App\Helpers\DateHelper;
 use App\Models\Anagrafica;
@@ -77,9 +78,9 @@ final class StampaDelRiporto
         $scelte = array_filter($voci, fn (array $v) => match ($chi) {
             'tutte' => true,
             // Il conguaglio già scritto a mano nel nuovo esercizio (Coda 1227) la persona lo deve, anche se la chiusura non porta niente.
-            'a_debito' => $v['passa'] + $v['gia_scritto'] + $v['restano_cents'] > 0,
-            'a_credito' => $v['passa'] + $v['gia_scritto'] + $v['restano_cents'] < 0,
-            default => $v['passa'] !== 0 || $v['gia_scritto'] !== 0 || $v['restano_cents'] !== 0 || ($v['acconto_dopo'] ?? null) !== null || ($v['acconto_resta'] ?? null) !== null,
+            'a_debito' => $v['passa'] + $v['gia_scritto'] + $v['restano_cents'] - $v['credito_cents'] > 0,
+            'a_credito' => $v['passa'] + $v['gia_scritto'] + $v['restano_cents'] - $v['credito_cents'] < 0,
+            default => $v['passa'] !== 0 || $v['gia_scritto'] !== 0 || $v['restano_cents'] !== 0 || $v['credito_cents'] !== 0 || ($v['acconto_dopo'] ?? null) !== null || ($v['acconto_resta'] ?? null) !== null,
         });
 
         return array_values(array_map(fn (array $v) => (int) $v['anagrafica_id'], $scelte));
@@ -214,12 +215,13 @@ final class StampaDelRiporto
         }
 
         $restano = self::rateRimaste((int) $esercizio->id);
+        $crediti = self::creditiRimasti((int) $esercizio->id);
         $portate = self::rateEmesseAcuiLaChiusuraHaTolto((int) $c->id);
         // L'acconto che la persona ha versato in questo esercizio per le rate del nuovo (tappa 7, decisione 1352 (2)): una riga sua, che non è nel riporto.
         $accontiDopo = self::accontiPerLEsercizioDopo($c, (int) $esercizio->id);
         // L'acconto che la chiusura ha passato all'ordinaria nuova («Resta un acconto», Coda 1078): non è nel riporto, ma la persona lo ritrova, e la pagina lo dice.
         $accontiResta = self::accontiRimasti($c);
-        $ids = array_keys($riporto + $restano + $accontiDopo + $accontiResta + array_fill_keys(array_map(fn (array $r) => (int) $r['anagrafica_id'], $letta['conguaglio']['righe'] ?? []), true) + $altre);
+        $ids = array_keys($riporto + $restano + $crediti + $accontiDopo + $accontiResta + array_fill_keys(array_map(fn (array $r) => (int) $r['anagrafica_id'], $letta['conguaglio']['righe'] ?? []), true) + $altre);
         $anagrafiche = $ids === [] ? collect() : Anagrafica::whereIn('id', $ids)->get(['id', 'nome', 'indirizzo'])->keyBy('id');
         $unita = [];
         foreach ($riporto as $righe) {
@@ -261,6 +263,8 @@ final class StampaDelRiporto
             }
             $rimaste = $restano[$aid] ?? [];
             $restanoTotale = (int) array_sum(array_column($rimaste, 'residuo'));
+            $suoiCrediti = $crediti[$aid] ?? [];
+            $creditoTotale = (int) array_sum(array_column($suoiCrediti, 'credito'));
             $conPiano = $piani[$aid] ?? null;
 
             $nelNuovoRighe = [];
@@ -280,17 +284,18 @@ final class StampaDelRiporto
 
             $voci[$aid] = [
                 'anagrafica_id' => $aid, 'nome' => $nome, 'indirizzo' => trim((string) ($anagrafiche[$aid]->indirizzo ?? '')),
-                'passa' => $passa, 'conguaglio' => $conguaglio, 'restano_cents' => $restanoTotale, 'gia_scritto' => (int) array_sum(array_column($righe, 'gia_scritto')),
+                'passa' => $passa, 'conguaglio' => $conguaglio, 'restano_cents' => $restanoTotale, 'credito_cents' => $creditoTotale, 'gia_scritto' => (int) array_sum(array_column($righe, 'gia_scritto')),
                 'da_dove' => ['rendiconto' => AperturaDellEsercizio::anno($esercizio), 'approvato_il' => $approvata === null ? null : $giorno($approvata)],
                 'quando' => $passa === 0 ? null : self::quando($passa, $conPiano, $nelNuovo, $giorno),
                 'sezioni' => $sezioni,
-                'restano' => $rimaste === [] ? null : self::fraseDelleRimaste($rimaste, $vecchio, $passa, $restanoTotale, $giorno, $oggi),
+                'restano' => $rimaste === [] ? null : self::fraseDelleRimaste($rimaste, $vecchio, $passa, $restanoTotale, $creditoTotale, $giorno, $oggi),
+                'credito' => $suoiCrediti === [] ? null : self::fraseDelCredito($suoiCrediti, $vecchio, $nelNuovo, $passa + $restanoTotale, $creditoTotale),
                 'nel_nuovo' => $altri === [] ? null : ['righe' => $nelNuovoRighe, 'parte_da' => $passa + (int) array_sum(array_column($altri, 'importo')), 'nel' => $nelNuovo],
                 'acconto_dopo' => isset($accontiDopo[$aid]) ? ['importo' => $accontiDopo[$aid], 'etichetta' => 'Acconto per ' . self::perIlNuovo($nuovo),
                     'testo' => 'Acconto per ' . self::perIlNuovo($nuovo) . ': ' . \App\Helpers\MoneyHelper::format($accontiDopo[$aid])] : null,
                 'acconto_resta' => isset($accontiResta[$aid]) ? ['importo' => $accontiResta[$aid]['importo'], 'etichetta' => 'Acconto rimasto ' . $nelNuovo,
                     'testo' => 'Acconto rimasto ' . $nelNuovo . ': ' . \App\Helpers\MoneyHelper::format($accontiResta[$aid]['importo']) . ', portato dalla ' . implode(' e dalla ', $accontiResta[$aid]['gestioni'])] : null,
-                'nessuna' => $passa === 0 && $sezioni === [] && $rimaste === [] && ! isset($accontiDopo[$aid]) && ! isset($accontiResta[$aid]),
+                'nessuna' => $passa === 0 && $sezioni === [] && $rimaste === [] && $suoiCrediti === [] && ! isset($accontiDopo[$aid]) && ! isset($accontiResta[$aid]),
                 'come_leggere' => self::comeLeggere($vecchio, $nelNuovo, $nelSaldo, $rimaste !== []),
                 'in_fondo' => self::inFondo($passa, $conPiano, $nelNuovo, $giorno),
             ];
@@ -514,22 +519,46 @@ final class StampaDelRiporto
     }
 
     /**
-     * «Resta da pagare sul piano del 2026: rata 4, scaduta il 30/11/2026, € 200,00. In tutto deve ancora € 300,00.»
+     * «Resta da pagare sul piano del 2026: rata 4, scaduta il 30/11/2026, € 200,00. In tutto deve ancora € 300,00.» Con un credito rimasto su una rata il totale
+     * lo dice la frase del credito, che viene dopo ({@see fraseDelCredito}).
      *
      * @param  list<array{numero:int, scadenza:?string, residuo:int}>  $rimaste
      * @return array{frase:string, totale:int, in_tutto:?int}
      */
-    private static function fraseDelleRimaste(array $rimaste, string $vecchio, int $passa, int $totale, \Closure $giorno, string $oggi): array
+    private static function fraseDelleRimaste(array $rimaste, string $vecchio, int $passa, int $totale, int $credito, \Closure $giorno, string $oggi): array
     {
         $dette = array_map(function (array $q) use ($giorno, $oggi) {
             $quando = $q['scadenza'] === null ? '' : ($q['scadenza'] < $oggi ? ', scaduta il ' : ', in scadenza il ') . $giorno($q['scadenza']);
 
             return 'rata ' . $q['numero'] . $quando . ', ' . ApprovazioneDellEsercizio::euro((int) $q['residuo']);
         }, $rimaste);
-        $inTutto = $passa + $totale;
+        $inTutto = $passa + $totale - $credito;
 
         return ['frase' => 'Resta da pagare sul piano ' . $vecchio . ': ' . implode('; ', $dette) . '.'
-            . ($inTutto > 0 && $passa !== 0 ? ' In tutto deve ancora ' . ApprovazioneDellEsercizio::euro($inTutto) . '.' : ''), 'totale' => $totale, 'in_tutto' => $passa !== 0 ? $inTutto : null];
+            . ($inTutto > 0 && $passa !== 0 && $credito === 0 ? ' In tutto deve ancora ' . ApprovazioneDellEsercizio::euro($inTutto) . '.' : ''), 'totale' => $totale, 'in_tutto' => $passa !== 0 ? $inTutto : null];
+    }
+
+    /**
+     * «Ha ancora un credito di € 100,00 sulla rata 3 del 2026: non è in ciò che passa nel 2027. In tutto deve ancora € 200,00.» (Coda 1086): chi ha versato più di
+     * una rata tiene lì la parte in più, e il saldo del nuovo anno non la conta.
+     *
+     * @param  list<array{numero:int, credito:int}>  $crediti
+     */
+    private static function fraseDelCredito(array $crediti, string $vecchio, string $nelNuovo, int $deve, int $totale): string
+    {
+        $numeri = array_values(array_unique(array_column($crediti, 'numero')));
+        sort($numeri);
+        $ultima = array_pop($numeri);
+        $rate = $numeri === [] ? 'sulla rata ' . $ultima : 'sulle rate ' . implode(', ', $numeri) . ' e ' . $ultima;
+        $inTutto = $deve - $totale;
+
+        return 'Ha ancora un credito di ' . ApprovazioneDellEsercizio::euro($totale) . ' ' . $rate . ' ' . $vecchio . ': non è in ciò che passa ' . $nelNuovo . '.'
+            . match (true) {
+                $deve === 0 => '',
+                $inTutto > 0 => ' In tutto deve ancora ' . ApprovazioneDellEsercizio::euro($inTutto) . '.',
+                $inTutto < 0 => ' In tutto ha un credito di ' . ApprovazioneDellEsercizio::euro(-$inTutto) . '.',
+                default => ' In tutto è in pari.',
+            };
     }
 
     private static function comeLeggere(string $vecchio, string $nelNuovo, bool $nelSaldo, bool $restano): string
@@ -563,6 +592,25 @@ final class StampaDelRiporto
             $scadenza = $q->scadenza_quota ?? $q->scadenza_rata;
             $per[(int) $q->anagrafica_id][] = ['numero' => (int) $q->numero_rata, 'scadenza' => $scadenza === null ? null : substr((string) $scadenza, 0, 10),
                 'residuo' => (int) $q->importo - (int) ($q->importo_pagato ?? 0)];
+        }
+
+        return $per;
+    }
+
+    /**
+     * La parte versata in più sulle rate emesse dell'esercizio, e i crediti emessi e non ancora usati, per persona: restano sulla loro rata.
+     *
+     * @return array<int, list<array{numero:int, credito:int}>>
+     */
+    private static function creditiRimasti(int $esercizioId): array
+    {
+        $per = [];
+        foreach (DB::table('rate_quote as q')->join('rate as r', 'r.id', '=', 'q.rata_id')->join('piani_rate as p', 'p.id', '=', 'r.piano_rate_id')
+            ->where('p.esercizio_id', $esercizioId)->whereNotNull('q.scrittura_contabile_id')->whereNotNull('q.anagrafica_id')->where('q.stato', '!=', 'annullata')
+            ->where(fn ($t) => $t->whereNull('q.tipo')->orWhere('q.tipo', '!=', \App\Models\Gestionale\RataQuote::TIPO_ACCESSORIO))
+            ->whereRaw('q.importo - COALESCE(q.importo_pagato, 0) < 0')->orderBy('r.numero_rata')->orderBy('q.id')
+            ->get(['q.anagrafica_id', 'r.numero_rata', 'q.importo', 'q.importo_pagato']) as $q) {
+            $per[(int) $q->anagrafica_id][] = ['numero' => (int) $q->numero_rata, 'credito' => (int) ($q->importo_pagato ?? 0) - (int) $q->importo];
         }
 
         return $per;
@@ -641,7 +689,8 @@ final class StampaDelRiporto
     }
 
     /**
-     * I saldi che la persona ha nel nuovo esercizio e che non vengono da questa chiusura (un acconto scritto a mano, un riporto di un'altra chiusura).
+     * I saldi che la persona ha nel nuovo esercizio e che non vengono da questa chiusura (un acconto scritto a mano, un riporto di un'altra chiusura). Di un saldo
+     * scritto per tutta l'unità è la sua parte (Coda 1257): quella che la chiusura ha contato come già il conguaglio, o quella del piano rate.
      *
      * @param  list<int>  $ids
      * @return array<int, list<array{id:int, descrizione:string, importo:int, del_passaggio:bool}>>
@@ -653,6 +702,23 @@ final class StampaDelRiporto
             ->where(fn ($q) => $q->whereNull('chiusura_id')->orWhere('chiusura_id', '!=', $c->id))->orderBy('id')->get(['id', 'anagrafica_id', 'saldo_iniziale', 'descrizione', 'subentro_id']) as $s) {
             $per[(int) $s->anagrafica_id][] = ['id' => (int) $s->id, 'descrizione' => trim((string) $s->descrizione) === '' ? 'Un saldo scritto a mano' : trim((string) $s->descrizione), 'importo' => (int) $s->saldo_iniziale,
                 'del_passaggio' => $s->subentro_id !== null];
+        }
+
+        $contati = [];
+        foreach ((array) ($c->righe['persone'] ?? []) as $r) {
+            foreach ((array) ($r['gia_scritti'] ?? []) as $g) {
+                $contati[(int) $g['saldo_id']][(int) $r['anagrafica_id']] = ($contati[(int) $g['saldo_id']][(int) $r['anagrafica_id']] ?? 0) + (int) $g['importo'];
+            }
+        }
+        $dellUnita = Saldo::where('esercizio_id', $nuovo->id)->whereNull('anagrafica_id')->whereNotNull('immobile_id')->whereNull('fornitore_id')->where('saldo_iniziale', '!=', 0)
+            ->orderBy('id')->get();
+        $quote = $dellUnita->isEmpty() ? [] : app(GenerateSaldiAction::class)->quoteDeiSaldiDellUnita($dellUnita->reject(fn (Saldo $s) => isset($contati[(int) $s->id])));
+        foreach ($dellUnita as $s) {
+            $parti = $contati[(int) $s->id] ?? $quote[(int) $s->id] ?? [];
+            $descrizione = trim((string) $s->descrizione) === '' ? 'Un saldo scritto a mano per l\'unità' : trim((string) $s->descrizione);
+            foreach (array_intersect_key($parti, array_flip($ids)) as $aid => $parte) {
+                $per[(int) $aid][] = ['id' => (int) $s->id, 'descrizione' => $descrizione . (count($parti) > 1 ? ', la sua parte' : ''), 'importo' => $parte, 'del_passaggio' => false];
+            }
         }
 
         return $per;

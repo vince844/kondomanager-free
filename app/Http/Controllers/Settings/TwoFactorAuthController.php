@@ -13,6 +13,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Middleware\DueFattoriPerIlPannello;
 use App\Models\User;
 use App\Services\Notifiche\AvvisiDiSicurezza;
+use App\Support\Accesso\CodiciDiRecupero;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -47,28 +48,12 @@ class TwoFactorAuthController extends Controller
         // `no-store`: chi torna indietro con il browser non deve ritrovare la pagina com'era, con i codici a video.
         $risposta = Inertia::render('settings/TwoFactor', [
             'confirmed' => $confirmed,
-            'codiciRimasti' => $this->codiciRimasti($user),
+            'codiciRimasti' => CodiciDiRecupero::rimasti($user),
             'obbligatoria' => $bloccata,
         ])->toResponse($request);
         $risposta->headers->set('Cache-Control', 'no-store, private');
 
         return $risposta;
-    }
-
-    /** Quanti codici di recupero restano: 0 senza verifica o se non si leggono più (la chiave dell'applicazione è cambiata, Coda 760). */
-    private function codiciRimasti(User $user): int
-    {
-        if (is_null($user->two_factor_secret) || is_null($user->two_factor_recovery_codes)) {
-            return 0;
-        }
-
-        try {
-            $codici = json_decode(decrypt($user->two_factor_recovery_codes), true);
-        } catch (DecryptException) {
-            return 0;
-        }
-
-        return is_array($codici) ? count($codici) : 0;
     }
 
     /**

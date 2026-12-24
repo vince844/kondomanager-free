@@ -18,6 +18,7 @@ use App\Models\Condominio;
 use App\Models\Immobile;
 use App\Models\Esercizio;
 use App\Models\Gestionale\PianoRate;
+use App\Services\RegistroModifiche\RegistroModifiche;
 use App\Traits\HandleFlashMessages;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -132,6 +133,14 @@ class PianoRateGenerationController extends Controller
                 $appenaSincronizzate = array_values(array_diff($this->vociDelPiano($pianoRate), $vociPrima));
             }
 
+            // Le voci del preventivo rimaste in un piano straordinario: fino alla 1.13.0-beta.6 «Sincronizza» ce le metteva, risultavano coperte e nessuna
+            // rata le chiedeva. Il ricalcolo le toglie, e tornano fra quelle da mettere a rate.
+            $vociTolte = [];
+            if ($pianoRate->tipo === 'straordinario' && $this->vociDelPiano($pianoRate) !== []) {
+                $vociTolte = $pianoRate->capitoli()->orderBy('conti.nome')->pluck('conti.nome')->all();
+                RegistroModifiche::legame($pianoRate, 'capitoli', 'Capitoli', fn () => $pianoRate->capitoli()->detach());
+            }
+
             // 4. Reset e Rigenerazione Inbox
             $vecchioStato = $pianoRate->stato;
             
@@ -185,6 +194,12 @@ class PianoRateGenerationController extends Controller
                     . "la sincronizzazione automatica raggiunge solo i capitoli di primo livello. "
                     . "Per includere un sotto-conto, elimina il piano e ricrealo selezionando la voce."
                 ));
+            }
+
+            if ($vociTolte !== []) {
+                $msg .= count($vociTolte) === 1
+                    ? " La voce «{$vociTolte[0]}» non è più nel piano: le sue rate non la chiedevano. Se nessun altro piano la chiede, mettila a rate con un piano «Dalle voci del preventivo»."
+                    : ' Le voci «' . implode('», «', $vociTolte) . '» non sono più nel piano: le sue rate non le chiedevano. Se nessun altro piano le chiede, mettile a rate con un piano «Dalle voci del preventivo».';
             }
 
             $msg .= ($frase = $saldiAction->fraseDelPregressoCambiato($pianoRate, $pregressoDiPrima)) !== null ? ' ' . $frase : '';

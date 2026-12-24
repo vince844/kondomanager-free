@@ -132,6 +132,11 @@ watch(() => form.codice, () => {
 const closeModal = () => {
   emit('update:show', false)
   form.reset()
+  form.clearErrors()
+  // Gli interruttori con il modulo: la finestra resta montata, e riaperta li mostrerebbe accesi con il modulo che dice di no.
+  isCapitolo.value = false
+  isSottoConto.value = false
+  richiedeGiaVersato.value = false
 }
 
 // «Una tabella con alcune unità» (Coda 1016): la finestra si apre sopra questa, e la tabella nata torna scelta nella voce **senza** toccare ciò che c'è già scritto
@@ -176,25 +181,13 @@ const submit = () => {
     pianoConto: props.pianoContoId 
   }), {
     preserveScroll: true,
+    // Dopo un rifiuto la finestra resta com'è, con ogni motivo sotto la sua casella: si corregge e si salva di nuovo la stessa voce. Spegnere «È un
+    // sotto-conto» toglieva il capitolo, e il secondo «Salva» creava la voce fuori.
     onSuccess: () => {
-      form.reset()
-      isCapitolo.value = false
-      isSottoConto.value = false
-      richiedeGiaVersato.value = false
       resetCapitoli()
       emit('success')
       closeModal()
     },
-    onError: (errors) => {
-      console.error('Errore nella creazione della voce di spesa:', errors)
-      // Il codice già usato: si cambia il codice e si salva di nuovo la stessa voce, con le scelte fatte (capitolo, sotto-conto).
-      if (errors.codice) return
-      isCapitolo.value = false
-      // Il rifiuto del tipo sotto il capitolo (`CreateContoRequest`): il capitolo scelto resta, si cambia il tipo o il capitolo e si salva di nuovo.
-      if (!errors.tipo) {
-        isSottoConto.value = false
-      }
-    }
   })
 }
 </script>
@@ -275,6 +268,7 @@ const submit = () => {
                  <Switch id="richiedeGiaVersato" v-model="richiedeGiaVersato" />
                </div>
             </div>
+            <InputError :message="form.errors.isCapitolo ?? form.errors.isSottoConto ?? form.errors.richiedeGiaVersato" />
 
             <div v-if="isSottoConto">
               <Label>Capitolo padre</Label>
@@ -315,6 +309,7 @@ const submit = () => {
                       class="mt-1"
                    />
                    <p class="text-[10px] text-slate-500 dark:text-slate-400 mt-1">Verrà precompilato nelle fatture.</p>
+                   <InputError :message="form.errors.default_fornitore_id" />
                 </div>
 
                 <div>
@@ -328,6 +323,7 @@ const submit = () => {
                       :clearable="false"
                       class="mt-1"
                    />
+                   <InputError :message="form.errors.tipo_spesa" />
                 </div>
             </div>
 
@@ -388,6 +384,9 @@ const submit = () => {
                 <Label class="text-xs">{{ trans('gestionale.list_pages.piani_conti.show.new_entry_modal.labels.usufructuary_percent') }}</Label>
                 <Input v-model="form.percentuale_usufruttuario" placeholder="0" class="h-8 mt-1" />
               </div>
+              <!-- «La somma delle percentuali deve essere 100%» arriva sul proprietario: sotto le tre caselle, come in «Modifica voce». -->
+              <InputError class="col-span-3" data-errore-percentuali
+                :message="form.errors.percentuale_proprietario ?? form.errors.percentuale_inquilino ?? form.errors.percentuale_usufruttuario" />
             </div>
 
             <SuggerimentoEntrataUsufrutto v-if="!isCapitolo && form.tipo === 'entrata'" />

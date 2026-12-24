@@ -13,6 +13,8 @@ return [
     'error_update_event'                 => "Si è verificato un errore durante l'aggiornamento dell'evento in agenda.",
     'error_sposta_serie'                 => "Questa serie, spostata così, non si ripeterebbe più allo stesso modo: cambiala da «Modifica».",
     'success_approve_event'              => "L'evento in agenda è stato approvato con successo.",
+    'success_unapprove_event'            => "Approvazione tolta: i condòmini non vedono più l'evento finché non lo approvi di nuovo.",
+    'unapprove_event_not_allowed'        => "Una rata, un compito o un'assemblea in agenda la scrive il programma: l'approvazione non si toglie.",
     'error_approve_event'                => "Si è verificato un errore durante l'approvazione dell'evento in agenda.",
     /* ------------------------------------------------------------------
      | Front-end strings

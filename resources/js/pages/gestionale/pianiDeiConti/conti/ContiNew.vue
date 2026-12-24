@@ -33,6 +33,7 @@ import FinestraRiprendiDalleSpese, { type FinestraRiprendi } from '@/components/
 import FinestraPianoDellaDifferenza, { type FinestraDifferenza } from '@/components/gestionale/pianiDeiConti/nuovoAnno/FinestraPianoDellaDifferenza.vue'
 import { euro as euroDelPiano } from '@/lib/gestionale/fatture/fatturaRettificata'
 import ModalAssociaTabella from '@/components/gestionale/pianiDeiConti/conti/ModalAssociaTabella.vue'
+import { aDueDecimali } from '@/lib/gestionale/pianiConti/percentuale'
 import { useCurrencyFormatter } from '@/composables/useCurrencyFormatter'
 import { trans } from 'laravel-vue-i18n';
 import type { BreadcrumbItem } from '@/types'
@@ -410,9 +411,9 @@ const contiTecnici    = computed(() => props.conti.filter(c => c.is_tecnico))
 const residuoDisponibile = computed(() => {
   if (!contoSelezionato.value?.tabelle_millesimali) return 100
   const somma = contoSelezionato.value.tabelle_millesimali.reduce(
-    (acc, tm) => acc + (tm.coefficiente ?? 0), 0
+    (acc, tm) => acc + Number(tm.coefficiente ?? 0), 0
   )
-  return Math.max(0, 100 - somma)
+  return Math.max(0, aDueDecimali(100 - somma))
 })
 
 // ID delle tabelle già associate al conto selezionato (per filtrare il dropdown)

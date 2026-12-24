@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Impostazioni;
 
 use App\Http\Controllers\Controller;
 use App\Settings\GeneralSettings; 
+use App\Traits\HandleFlashMessages;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Cache;
@@ -14,6 +15,8 @@ use Inertia\Inertia;
 
 class CronSettingsController extends Controller
 {
+    use HandleFlashMessages;
+
     /**
      * Dove il pianificatore lo gestisce chi ospita l'installazione la pagina non c'è: lettura e scrittura rispondono 404. Le impostazioni già salvate
      * restano nel database e non si usano.
@@ -84,7 +87,7 @@ class CronSettingsController extends Controller
         // 3. Salva le modifiche nel DB (metodo di Spatie)
         $settings->save();
 
-        return back()->with('success', 'Impostazioni di automazione aggiornate.');
+        return back()->with($this->flashSuccess('Impostazioni di automazione aggiornate.'));
     }
 
     /**
@@ -97,6 +100,6 @@ class CronSettingsController extends Controller
         $settings->external_cron_token = Str::uuid()->toString();
         $settings->save();
 
-        return back()->with('success', 'Token di sicurezza rigenerato con successo.');
+        return back()->with($this->flashSuccess('Token di sicurezza rigenerato con successo.'));
     }
 }

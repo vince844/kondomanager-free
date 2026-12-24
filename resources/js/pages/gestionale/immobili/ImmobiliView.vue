@@ -127,7 +127,7 @@ const pageGuides = computed(() => [
             <CardContent class="grid grid-cols-2 gap-y-4">
               <div class="space-y-1">
                 <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400">Tipologia</p>
-                <p class="text-sm font-semibold text-indigo-600 dark:text-indigo-400">{{ immobile.tipologia.nome }}</p>
+                <p class="text-sm font-semibold text-indigo-600 dark:text-indigo-400">{{ immobile.tipologia?.nome ?? '—' }}</p>
               </div>
               <div class="space-y-1">
                 <p class="text-[10px] font-bold uppercase tracking-widest text-slate-400">Interno / Piano</p>

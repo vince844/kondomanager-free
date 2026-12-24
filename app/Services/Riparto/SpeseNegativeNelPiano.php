@@ -101,6 +101,7 @@ final class SpeseNegativeNelPiano
                 ->join('piani_rate', 'piano_rate_capitoli.piano_rate_id', '=', 'piani_rate.id')
                 ->where('piani_rate.gestione_id', $piano->gestione_id)
                 ->where('piani_rate.attivo', true)
+                ->where('piani_rate.tipo', '!=', 'straordinario') // le sue rate non chiedono le voci (`PianoRate::chiedeLeVoci`)
                 ->where('piani_rate.id', '!=', $piano->id)
                 ->pluck('conto_id')
                 ->map(fn ($id) => (int) $id)

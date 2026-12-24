@@ -40,6 +40,8 @@ class PreparaAssembleaRequest extends RichiestaDelleAssemblee
             'consenso_videoconferenza_modo' => ['nullable', 'string', 'max:255'],
             // Per i condòmini di un gruppo la tabella del valore è il gruppo (Coda 734): senza, l'assemblea non sa chi convocare.
             'tabella_id' => ['nullable', 'integer', 'required_if:ambito,gruppo'],
+            // La tabella che c'era nella pagina di chi salva: se intanto un'altra persona ne ha scelta una, non la si cambia senza dirlo (decisione 1754).
+            'tabella_vista' => ['nullable', 'integer'],
             // «Segna come tabella di proprietà generale»: solo per il condominio intero e solo se il condominio non ne ha già una.
             'segna_di_proprieta' => ['sometimes', 'boolean'],
             // L'affissione dell'avviso per la modifica della destinazione d'uso (art. 1117-ter: almeno trenta giorni consecutivi).

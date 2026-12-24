@@ -821,14 +821,14 @@ final class DebitoEreditato
         $lettura = app(\App\Services\Gestionale\Debiti\LetturaDebiti::class);
         $regole = (new RegoleDelRecupero())->delCondominio($condominioId);
         $delCondominio = RegoleDegliEredi::delCondominio($condominioId);
-        // Una lettura per condominio: le unità figlie di tutti i passaggi, le righe di `saldi` delle successioni (l'arretrato, il conguaglio e le righe legate),
-        // i nomi.
+        // Una lettura per condominio: le unità figlie di tutti i passaggi, le righe di `saldi` delle successioni (l'arretrato, il conguaglio e le righe legate) e i
+        // saldi del defunto che l'arretrato ha preso, i nomi.
         $figlie = Subentro::query()->whereIn('subentro_padre_id', $successioni->pluck('id')->all())->get(['subentro_padre_id', 'immobile_id'])->groupBy('subentro_padre_id');
         foreach ($successioni as $s) {
             $this->unita[(int) $s->id] ??= array_values(array_unique([(int) $s->immobile_id, ...($figlie[(int) $s->id] ?? collect())->pluck('immobile_id')->map(fn ($id) => (int) $id)->all()]));
         }
         $ids = $successioni->pluck('id')->map(fn ($id) => (int) $id)->all();
-        $tutteLeRighe = Saldo::where(fn ($q) => $q->whereIn('id', $successioni->flatMap(fn (Subentro $s) => $s->saldiDellArretrato())->all() ?: [0])
+        $tutteLeRighe = Saldo::where(fn ($q) => $q->whereIn('id', $successioni->flatMap(fn (Subentro $s) => [...$s->saldiDellArretrato(), ...$s->fontiDellArretrato()])->all() ?: [0])
             ->orWhereIn('passaggio_id', $ids)->orWhereIn('subentro_id', $ids))->get();
         $defunti = $successioni->pluck('anagrafica_uscente_id')->map(fn ($id) => (int) $id)->unique()->values()->all();
         $nomi = DB::table('anagrafiche')->whereIn('id', $defunti)->pluck('nome', 'id');
@@ -853,7 +853,7 @@ final class DebitoEreditato
 
         // Il defunto: il suo credito della successione non ancora usato, sulle sue rate vecchie.
         foreach ($successioni as $s) {
-            $this->sulDefunto($esito, $s, $righeDi($s), $lettureDeiDefunti[(int) $s->anagrafica_uscente_id] ?? null, $condominioId, $alla, $gestioneId);
+            $this->sulDefunto($esito, $s, $righeDi($s)->concat($tutteLeRighe->whereIn('id', $s->fontiDellArretrato()))->unique('id')->values(), $lettureDeiDefunti[(int) $s->anagrafica_uscente_id] ?? null, $condominioId, $alla, $gestioneId);
         }
 
         // Gli eredi: le loro chiavi ereditate. Il giornale dei defunti si legge una volta per tutti, come la proposta ({@see PropostaInteressi::giornaleDelDefunto()}).
@@ -1001,7 +1001,9 @@ final class DebitoEreditato
 
     /**
      * Decisione 536, il defunto dalle sue righe. Il suo **credito della successione** in ogni gruppo (gestione e unità) è il rovescio delle sue righe di `saldi`
-     * del passaggio (l'arretrato, il conguaglio, le coppie dei versamenti degli eredi), libere o già in un piano; meno quello che ha già compensato sulle rate
+     * del passaggio (l'arretrato, il conguaglio, le coppie dei versamenti degli eredi), libere o già in un piano, insieme ai saldi degli anni prima che
+     * l'arretrato ha preso ({@see Subentro::fontiDellArretrato()}): con € 387,00 di credito di prima e una rata scaduta da € 300,00 agli eredi passano
+     * € 87,00 di credito, e senza quel saldo la rata restava anche a nome del defunto (Coda 1262); meno quello che ha già compensato sulle rate
      * vecchie con il credito delle rate nuove («Usa credito», {@see compensatoDalPiano()}). Quel credito copre le sue rate vecchie del gruppo, dalla più
      * vecchia, al più il loro residuo: quella parte non è più sua (`nascosti`). Prima del piano il credito sta nel Wallet, che le pagine non mostrano; dopo
      * l'emissione del piano che assorbe sta nelle rate nuove (la contropartita, `saldo_usato` della quota): la parte nascosta presa da lì si sposta sulla rata

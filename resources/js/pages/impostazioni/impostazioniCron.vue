@@ -13,10 +13,11 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
  * che il programma accetta. L'interruttore si salva da solo, al clic: la pagina non ha una barra con «Salva».
  */
 import { computed, onMounted, onUnmounted, ref } from 'vue';
-import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3';
 import { trans } from 'laravel-vue-i18n';
 import { BookOpen, Check, ChevronLeft, ChevronRight, Clock, Copy, Mail, RefreshCw, ShieldCheck, X } from 'lucide-vue-next';
 import AppLayout from '@/layouts/AppLayout.vue';
+import Alert from '@/components/Alert.vue';
 import { Switch } from '@/components/ui/switch';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import SuggerimentoDellaI from '@/components/assemblee/convocazione/SuggerimentoDellaI.vue';
@@ -70,6 +71,10 @@ const TESTI = {
 };
 
 const form = useForm({ enabled: props.enabled });
+
+/** «Impostazioni di automazione aggiornate.», dal server dopo l'interruttore e «Nuova chiave». */
+const page = usePage();
+const flashMessage = computed(() => (page.props as { flash?: { message?: { message: string; type: string } } } | undefined)?.flash?.message);
 
 /** L'interruttore si salva al clic. */
 const cambiaCronEsterno = () => {
@@ -174,6 +179,8 @@ const coloreDelPianificatore = computed(() => (cardDelPianificatore.value.valore
                     <span>Guida</span>
                 </button>
             </div>
+
+            <Alert v-if="flashMessage" :message="flashMessage.message" :type="flashMessage.type" />
 
             <!-- Le card in alto: lo stato di adesso, riletto ogni 15 secondi. -->
             <div class="grid gap-3 sm:grid-cols-3" data-testid="stato-del-pianificatore">

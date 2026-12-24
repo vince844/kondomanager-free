@@ -194,12 +194,15 @@ const totaleInsieme = computed(() => props.conferma.riporto?.totale ?? colonne.v
                         <Link :href="s.href" prefetch :class="PULSANTE_DELLA_RIGA" data-azione="rendi-incassabili">Rendi incassabili questi saldi<ArrowUpRight class="size-3 shrink-0" aria-hidden="true" /></Link>
                     </div>
                 </div>
-                <div v-for="s in conferma.dell_unita" :key="'u' + s.saldo_id" :class="AVVISO_DA_FARE" data-testid="saldo-dell-unita">
-                    <div class="min-w-0 space-y-1">
-                        <p>{{ s.frase }}</p>
-                        <Link :href="s.href" prefetch :class="PULSANTE_DELLA_RIGA" data-azione="saldi-iniziali">Apri «Saldi iniziali»<ArrowUpRight class="size-3 shrink-0" aria-hidden="true" /></Link>
+                <!-- I saldi scritti a mano che il clic non conta: quelli dell'unità che non si sa dividere, e quelli di chi ha il conguaglio a zero -->
+                <template v-for="(lista, quale) in { 'saldo-dell-unita': conferma.dell_unita ?? [], 'saldo-senza-conguaglio': conferma.senza_conguaglio ?? [] }" :key="quale">
+                    <div v-for="s in lista" :key="s.saldo_id" :class="AVVISO_DA_FARE" :data-testid="quale">
+                        <div class="min-w-0 space-y-1">
+                            <p>{{ s.frase }}</p>
+                            <Link :href="s.href" prefetch :class="PULSANTE_DELLA_RIGA" data-azione="saldi-iniziali">Apri «Saldi iniziali»<ArrowUpRight class="size-3 shrink-0" aria-hidden="true" /></Link>
+                        </div>
                     </div>
-                </div>
+                </template>
                 <div class="grid gap-x-3 gap-y-0.5 py-1.5 text-xs leading-snug sm:grid-cols-[150px_minmax(0,1fr)]" data-testid="blocco">
                     <span class="text-muted-foreground">Il blocco</span><span class="break-words">{{ conferma.blocco.frase }}</span>
                 </div>

@@ -13,6 +13,7 @@ use App\Models\Gestionale\Conto;
 use App\Models\Gestionale\PianoConto;
 use App\Models\Gestionale\PianoRate;
 use App\Services\Gestionale\BudgetMovementService;
+use App\Traits\HandleFlashMessages;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
@@ -21,6 +22,8 @@ use Illuminate\Validation\ValidationException;
 
 class BudgetMovementController extends Controller
 {
+    use HandleFlashMessages;
+
     /** Il rifiuto di «Sposta spesa» in un piano straordinario. */
     public const RIFIUTO_STRAORDINARIO = 'Nei piani straordinari non si sposta budget: le voci del piano sono le fatture.';
 
@@ -109,7 +112,7 @@ class BudgetMovementController extends Controller
                 $userId
             );
 
-            return back()->with('success', 'Budget riallocato con successo.');
+            return back()->with($this->flashSuccess('Budget riallocato con successo.'));
 
         } catch (ValidationException $e) {
             return back()->withErrors($e->errors());
@@ -141,7 +144,7 @@ class BudgetMovementController extends Controller
         try {
             $this->budgetService->reverseMovement($budgetMovement, Auth::id());
 
-            return back()->with('success', 'Movimento stornato: i fondi sono tornati alla voce di origine.');
+            return back()->with($this->flashSuccess('Movimento stornato: i fondi sono tornati alla voce di origine.'));
         } catch (ValidationException $e) {
             return back()->withErrors($e->errors());
         } catch (\Exception $e) {

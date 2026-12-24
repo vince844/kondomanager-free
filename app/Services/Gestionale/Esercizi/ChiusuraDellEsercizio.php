@@ -271,6 +271,21 @@ final class ChiusuraDellEsercizio
         return self::ilRiportoDiDopo($condominio, $esercizio, $scelte)[1];
     }
 
+    /**
+     * Le righe rimaste fuori hanno adesso una cifra da portare? Se no, «Riporta il conguaglio» risponderebbe «Non c'è niente da riportare», e alla strada della
+     * chiusura resta «Blocca» (Coda 1172).
+     */
+    public static function leRigheFuoriSiRiportano(Condominio $condominio, Esercizio $esercizio): bool
+    {
+        try {
+            $riporto = self::anteprimaDelRiporto($condominio, $esercizio);
+        } catch (ChiusuraRifiutataException) {
+            return false;
+        }
+
+        return $riporto->righe !== [] || $riporto->quote !== [];
+    }
+
     /** @return array{0: ChiusuraEsercizio, 1: RiportoDellaChiusura, 2: Esercizio} */
     private static function ilRiportoDiDopo(Condominio $condominio, Esercizio $esercizio, array $scelte): array
     {

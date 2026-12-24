@@ -18,6 +18,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
 use App\Support\Errori\MessaggioPerLaPagina;
+use App\Support\PercentualiDeiSoggetti;
 use Illuminate\Support\Facades\Log;
 
 class AssociaTabellaController extends Controller
@@ -32,6 +33,7 @@ class AssociaTabellaController extends Controller
 
         // Un coefficiente zero non ripartisce niente: il motore salta la tabella in silenzio e la voce va sulle altre. Il dialogo lo
         // impedisce già; qui si rifiuta sulla sua casella, fuori dal `try`, perché l'errore arrivi al campo e non come messaggio generico.
+        PercentualiDeiSoggetti::conIlPunto($request, 'coefficiente');
         $request->validate(
             ['coefficiente' => 'required|numeric|gt:0|max:100'],
             ['coefficiente.gt' => 'Il coefficiente deve essere più di 0 e al massimo 100.', 'coefficiente.max' => 'Il coefficiente deve essere più di 0 e al massimo 100.'],
@@ -50,17 +52,15 @@ class AssociaTabellaController extends Controller
             $data = $request->validate([
                 'tabella_millesimale_id'    => 'required|exists:tabelle,id',
                 'coefficiente'              => 'required|numeric|gt:0|max:100',
-                'percentuale_proprietario'  => 'required|integer|min:0|max:100',
-                'percentuale_inquilino'     => 'required|integer|min:0|max:100',
-                'percentuale_usufruttuario' => 'required|integer|min:0|max:100',
-            ]);
+                'percentuale_proprietario'  => 'required|' . PercentualiDeiSoggetti::REGOLE,
+                'percentuale_inquilino'     => 'required|' . PercentualiDeiSoggetti::REGOLE,
+                'percentuale_usufruttuario' => 'required|' . PercentualiDeiSoggetti::REGOLE,
+            ], PercentualiDeiSoggetti::messaggi());
 
             // Verifica somma percentuali soggetti = 100
-            $sommaPercentuali = $data['percentuale_proprietario']
-                              + $data['percentuale_inquilino']
-                              + $data['percentuale_usufruttuario'];
+            $sommaPercentuali = PercentualiDeiSoggetti::somma(array_intersect_key($data, array_flip(PercentualiDeiSoggetti::CAMPI)));
 
-            if ($sommaPercentuali != 100) {
+            if ($sommaPercentuali !== 100.0) {
                 throw new \Exception("La somma delle percentuali deve essere 100%. Attuale: {$sommaPercentuali}%");
             }
 
@@ -80,10 +80,10 @@ class AssociaTabellaController extends Controller
                 ->where('conto_id', $conto->id)
                 ->sum('coefficiente');
 
-            $nuovaSomma = $sommaEsistente + $data['coefficiente'];
+            $nuovaSomma = round($sommaEsistente + (float) $data['coefficiente'], 2);
 
             if ($nuovaSomma > 100) {
-                $residuo = 100 - $sommaEsistente;
+                $residuo = round(100 - $sommaEsistente, 2);
                 throw new \Exception(
                     "Impossibile associare la tabella: la somma dei coefficienti supererebbe il 100% " .
                     "(attuale: {$sommaEsistente}%, aggiunta: {$data['coefficiente']}%). " .

@@ -93,7 +93,8 @@ return [
     ],
 
     'festivita_nazionali' => [
-        '01-01', '01-06', '04-25', '05-01', '06-02', '08-15', '11-01', '12-08', '12-25', '12-26',
+        // Il 4 ottobre dal 2026 (legge 8 ottobre 2025, n. 151).
+        '01-01', '01-06', '04-25', '05-01', '06-02', '08-15', '10-04', '11-01', '12-08', '12-25', '12-26',
     ],
 
     // Il tasso degli interessi legali (art. 1284 c.c.), dal 1° gennaio di ogni anno, in punti percentuali: lo legge la proposta degli interessi di
@@ -107,6 +108,8 @@ return [
         ['dal' => '2024-01-01', 'tasso' => 2.5],
         ['dal' => '2025-01-01', 'tasso' => 2.0],
         ['dal' => '2026-01-01', 'tasso' => 1.6],
+        // D.M. Economia e finanze 14/12/2026 (G.U. Serie generale n. 291 del 15/12/2026), art. 1.
+        ['dal' => '2027-01-01', 'tasso' => 3.4],
     ],
 
     // Come si aggregano più ritenute dello stesso mese in un'unica riga F24

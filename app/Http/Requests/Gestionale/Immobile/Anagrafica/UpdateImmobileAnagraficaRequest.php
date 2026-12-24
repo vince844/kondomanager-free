@@ -6,6 +6,7 @@
 namespace App\Http\Requests\Gestionale\Immobile\Anagrafica;
 
 use App\Support\DataDelModulo;
+use App\Support\DecimaleItaliano;
 use App\Enums\RuoloAnagraficaImmobile;
 use App\Traits\ValidatesImmobileAnagraficaPivot;
 use Illuminate\Foundation\Http\FormRequest;
@@ -71,6 +72,8 @@ class UpdateImmobileAnagraficaRequest extends FormRequest
 
         $this->merge([
             'data_fine' => DataDelModulo::leggi($this->input('data_fine')),
+            // «33,33» vale come «33.33», prima della regola e della somma per ruolo.
+            'quota'     => DecimaleItaliano::conIlPunto($this->input('quota')),
         ]);
     }
 }

@@ -601,6 +601,21 @@ describe('la cassa segue il già versato', () => {
         expect(testo('movimenti-della-cassa')).toBe('Con «Salva» la cassa «Banca Etrusca» scende di € 180,00: da € 5.073,72 a € 4.893,72.');
     });
 
+    test('la cassa che va sotto zero: la riga sopra «Salva» lo dice prima, e dopo il messaggio è giallo e resta di più', async () => {
+        monta({ in_cassa: [etrusca({ saldo_cents: 6327 })], casse: [{ ...CASSE[0], saldo_cents: 6327 }], righe: [riga('1:7', 1, 7, 186327)] });
+        await pagina!.findAllComponents({ name: 'MoneyInput' }).at(-1)!.vm.$emit('update:modelValue', '1683.27');
+        await flushPromises();
+        expect(testo('movimenti-della-cassa')).toBe('Con «Salva» la cassa «Banca Etrusca» scende di € 180,00: da € 63,27 a − € 116,73, sotto zero.');
+
+        await salva();
+        const opzioni = router.put.mock.calls.at(-1)![2] as unknown as { onSuccess: (p?: unknown) => void };
+        const text = 'La cassa «Banca Etrusca» scende di € 180,00 e va sotto zero: − € 116,73. Controlla le uscite già registrate.';
+        opzioni.onSuccess({ props: { flash: { message: { type: 'warning', text } } } });
+        expect(toast).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Salvato', description: text, duration: 20000, class: expect.stringContaining('bg-amber-50') }));
+        opzioni.onSuccess({ props: { flash: { message: { type: 'success', text: 'Fatto.' } } } });
+        expect(toast.mock.calls.at(-1)![0]).not.toHaveProperty('duration');
+    });
+
     test('una cassa già sbagliata: l\'avviso dice di quanto, e che cosa fa «Salva»', () => {
         monta({ in_cassa: [etrusca({ saldo_cents: 675699, accreditato: 354654, dichiarato: 168327 })], casse: CASSE, righe: [riga('1:7', 1, 7, 168327)] });
         expect(testo('cassa-diversa')).toContain('«Banca Etrusca» ha € 1.863,27 in più del già versato di questa voce: ne sono entrati € 3.546,54, e il già versato è € 1.683,27.');

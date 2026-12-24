@@ -15,6 +15,7 @@ import { useCurrencyFormatter } from '@/composables/useCurrencyFormatter';
 import { useFondiRiserva, type FondoRiserva } from '@/composables/useFondiRiserva';
 import ScegliLaDelibera from '@/components/assemblee/ScegliLaDelibera.vue';
 import { giornoItaliano } from '@/lib/giorno';
+import { aDueDecimali } from '@/lib/gestionale/pianiConti/percentuale';
 import type { DeliberaDelMenu } from '@/types/assemblee';
 
 const { euro } = useCurrencyFormatter();
@@ -94,12 +95,14 @@ const fondoSelezionato = computed(() => {
     return props.fondiRiserva.find(f => f.id === data.value.fondo_patrimoniale_id) ?? null;
 });
 
-const percentualiValide = computed(() => {
-    const p = Number(data.value.percentuale_proprietario);
-    const i = Number(data.value.percentuale_inquilino);
-    const u = Number(data.value.percentuale_usufruttuario);
-    return (p + i + u) === 100 && [p, i, u].every(v => v >= 0 && v <= 100);
-});
+const percentuali = computed(() => [data.value.percentuale_proprietario, data.value.percentuale_inquilino, data.value.percentuale_usufruttuario].map(Number));
+
+/** La colonna ne tiene due: 33,333 tre volte farebbe 100 qui e 99,99 nel piano dei conti. */
+const conPiuDiDueDecimali = computed(() => percentuali.value.some(v => v !== aDueDecimali(v)));
+
+const percentualiValide = computed(() =>
+    // La somma a due decimali: 33,4 + 33,3 + 33,3 in virgola mobile non fa 100.
+    aDueDecimali(percentuali.value.reduce((a, b) => a + b, 0)) === 100 && !conPiuDiDueDecimali.value && percentuali.value.every(v => v >= 0 && v <= 100));
 
 /** L'intervento d'urgenza (art. 1135 c.c.): la pagina lo registra come sforo da ratificare (`is_ordinario` nei dati emessi, il nome di sempre). */
 const isUrgenza = computed(() => data.value.origine_decisionale === 'gestione_corrente');
@@ -419,7 +422,8 @@ const handleConfirm = () => {
                             </button>
                             <div v-else class="grid grid-cols-3 gap-4">
                                 <div v-if="!percentualiValide" class="col-span-3 flex items-center gap-1.5 text-xs font-bold text-rose-600 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/40 px-2 py-1.5 rounded-md">
-                                    <AlertTriangle class="w-3 h-3" /> La somma tra proprietario, inquilino e usufruttuario deve essere 100%
+                                    <AlertTriangle class="w-3 h-3" />
+                                    {{ conPiuDiDueDecimali ? 'Scrivi la percentuale con al più due decimali, per esempio 33,33' : 'La somma tra proprietario, inquilino e usufruttuario deve essere 100%' }}
                                 </div>
                                 <div><Label class="text-xs font-bold text-slate-500 dark:text-slate-400 mb-1.5">Proprietario %</Label><Input type="number" min="0" max="100" v-model="data.percentuale_proprietario" class="h-9 bg-white dark:bg-slate-900" /></div>
                                 <div><Label class="text-xs font-bold text-slate-500 dark:text-slate-400 mb-1.5">Inquilino %</Label><Input type="number" min="0" max="100" v-model="data.percentuale_inquilino" class="h-9 bg-white dark:bg-slate-900" /></div>

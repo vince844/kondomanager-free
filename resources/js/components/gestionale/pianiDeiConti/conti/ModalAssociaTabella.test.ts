@@ -73,3 +73,95 @@ describe('ModalAssociaTabella — le percentuali salvate si riaprono uguali', ()
         expect([inviato.percentuale_proprietario, inviato.percentuale_inquilino, inviato.percentuale_usufruttuario]).toEqual([0, 100, 0]);
     });
 });
+
+/**
+ * «Associa» con i numeri scritti all'italiana, e solo con una tabella. `v-model.number` si fermava alla virgola: «33,33» salvava 33 mentre la casella
+ * mostrava ancora «33,33», e «Associa» si accendeva anche senza la tabella.
+ */
+describe('ModalAssociaTabella — la virgola vale come il punto, e senza tabella non si associa', () => {
+    async function apri(residuoDisponibile = 100) {
+        w = mount(ModalAssociaTabella, {
+            props: { show: false, conto: { id: 7, nome: 'Pulizie', tipo: 'spesa' } as never, condominioId: 1, residuoDisponibile, tabelleGiaAssociateIds: [] },
+            attachTo: document.body,
+        });
+        await w.setProps({ show: true });
+        await nextTick();
+        await new Promise((r) => setTimeout(r, 0));
+    }
+    const scrivi = async (id: string, valore: string) => {
+        const campo = document.querySelector(`input#${id}`) as HTMLInputElement;
+        campo.value = valore;
+        campo.dispatchEvent(new Event('input', { bubbles: true }));
+        await nextTick();
+    };
+    const scegliLaTabella = async (id: number) => {
+        w!.findComponent({ name: 'VSelectFinto' }).vm.$emit('update:modelValue', id);
+        await nextTick();
+    };
+    const associa = () => document.querySelector('button[type="submit"]') as HTMLButtonElement;
+    const manda = async () => {
+        associa().closest('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await nextTick();
+
+        return w!.emitted('success')?.[0]?.[0] as Record<string, unknown> | undefined;
+    };
+
+    test.each([['33,33', 33.33], ['33.33', 33.33], ['0,5', 0.5], ['100', 100]])('«%s» nel coefficiente si salva %s', async (scritto, salvato) => {
+        await apri();
+        await scegliLaTabella(3);
+        await scrivi('coefficiente', scritto);
+
+        expect(associa().disabled).toBe(false);
+        expect((await manda())!.coefficiente).toBe(salvato);
+    });
+
+    test('le percentuali con la virgola fanno 100 e si salvano come sono scritte', async () => {
+        await apri();
+        await scegliLaTabella(3);
+        await scrivi('proprietario', '33,33');
+        expect(document.body.textContent).toContain('Totale: 33,33%');
+        expect(document.body.textContent).toContain('(mancano 66,67%)');
+        expect(associa().disabled).toBe(true);
+        await scrivi('inquilino', '33,33');
+        await scrivi('usufruttuario', '33,34');
+
+        expect(document.body.textContent).toContain('Totale: 100%');
+        expect(await manda()).toMatchObject({ tabella_millesimale_id: 3, percentuale_proprietario: 33.33, percentuale_inquilino: 33.33, percentuale_usufruttuario: 33.34 });
+    });
+
+    test('senza la tabella «Associa» resta spento, e la richiesta non parte', async () => {
+        await apri();
+        expect(associa().disabled).toBe(true);
+        expect(await manda()).toBeUndefined();
+
+        await scegliLaTabella(3);
+        expect(associa().disabled).toBe(false);
+    });
+
+    test('oltre il residuo, o con qualcosa che non è un numero, resta spento', async () => {
+        await apri(66.67);
+        await scegliLaTabella(3);
+        expect(document.body.textContent).toContain('max 66,67% disponibile');
+        expect((document.querySelector('input#coefficiente') as HTMLInputElement).value).toBe('66,67');
+        expect(associa().disabled).toBe(false);
+        for (const scritto of ['66,68', '6,6,6', 'tutto', '', '0']) {
+            await scrivi('coefficiente', scritto);
+            expect(associa().disabled, scritto).toBe(true);
+        }
+    });
+
+    test('in modifica le caselle si riaprono con la virgola, e salvate senza toccarle non cambiano', async () => {
+        w = mount(ModalAssociaTabella, {
+            props: { show: false, conto: { id: 7, nome: 'Pulizie', tipo: 'spesa' } as never, condominioId: 1, residuoDisponibile: 0, tabelleGiaAssociateIds: [3],
+                tabellaEsistente: { id: 3, nome: 'Scala A', coefficiente: 33.33, ripartizioni: [{ soggetto: 'proprietario', percentuale: 62.5 }, { soggetto: 'inquilino', percentuale: 37.5 }] } } as never,
+            attachTo: document.body,
+        });
+        await w.setProps({ show: true });
+        await nextTick();
+        await new Promise((r) => setTimeout(r, 0));
+
+        const scritto = (id: string) => (document.querySelector(`input#${id}`) as HTMLInputElement).value;
+        expect(['coefficiente', 'proprietario', 'inquilino', 'usufruttuario'].map(scritto)).toEqual(['33,33', '62,5', '37,5', '0']);
+        expect(await manda()).toMatchObject({ coefficiente: 33.33, percentuale_proprietario: 62.5, percentuale_inquilino: 37.5, percentuale_usufruttuario: 0, _isEdit: true });
+    });
+});

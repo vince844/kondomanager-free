@@ -129,7 +129,7 @@ describe('il mezzo nella riga', () => {
         expect(inertia.patch).not.toHaveBeenCalled();
         await clic(menu.find('.opzione[data-valore="a_mano"]').element);
         expect(inertia.patch).toHaveBeenLastCalledWith('/a/1/convocazione/mezzo', { anagrafica_id: 100, mezzo: 'a_mano', ricorda: false },
-            expect.objectContaining({ preserveScroll: true, preserveState: true, only: ['convocazione', 'passi', 'diario', 'assemblea', 'proposte'] }));
+            expect.objectContaining({ preserveScroll: true, preserveState: true, only: ['convocazione', 'passi', 'diario', 'assemblea', 'proposte', 'flash'] }));
     });
 
     test('«Ricordalo nella sua scheda» si offre sotto il menu e manda lo stesso mezzo con «ricorda»', async () => {

@@ -97,7 +97,7 @@ const form = useForm({
   tipologia: '',
   data_inizio: '',
   data_fine: '',
-  quota: '100.00',
+  quota: '100,00',
   note: '',
   anagrafica_id: '',
 });
@@ -225,7 +225,8 @@ const submit = (nextRoute: NextRoute = null) => {
 
                     <Input
                       id="quota" 
-                      placeholder="es. 50.00" 
+                      inputmode="decimal"
+                      placeholder="es. 50,00" 
                       v-model="form.quota" 
                       class="w-full bg-white dark:bg-slate-950"
                       v-on:focus="form.clearErrors('quota')"

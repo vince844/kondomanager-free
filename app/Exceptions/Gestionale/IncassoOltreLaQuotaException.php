@@ -38,6 +38,7 @@ class IncassoOltreLaQuotaException extends IncassoNonRegistrabileException
      *                                                                                             pagato la rata e stanno in un esercizio approvato o bloccato (Coda
      *                                                                                             1120): la data «25/02/2026», quanto hanno messo sulla rata in
      *                                                                                             centesimi, il nome dell'esercizio e il suo stato
+     * @param  ?string  $unita  l'unità con cui si è cercato («Int. 1»), se la ricerca era per unità: le cifre sono quelle del pagante su quell'unità
      */
     public function __construct(
         protected string $pagante,
@@ -49,6 +50,7 @@ class IncassoOltreLaQuotaException extends IncassoNonRegistrabileException
         protected ?string $chiHaVersato = null,
         protected ?string $riportataNel = null,
         protected array $inUnAnnoChiuso = [],
+        protected ?string $unita = null,
     ) {
         parent::__construct($this->frase());
     }
@@ -80,9 +82,10 @@ class IncassoOltreLaQuotaException extends IncassoNonRegistrabileException
         $inPiuCents = max(0, $this->inseritoCents - $this->deveCents);
         $deve = MoneyHelper::format($this->deveCents);
         $inPiu = MoneyHelper::format($inPiuCents);
+        $sullaRata = "sulla rata n. {$this->numeroRata}" . ($this->unita !== null && $this->unita !== '' ? " per l'unità {$this->unita}" : '');
         $apertura = ($this->deveCents > 0
-                ? "{$this->pagante} deve ancora {$deve} sulla rata n. {$this->numeroRata}"
-                : "{$this->pagante} non deve più niente sulla rata n. {$this->numeroRata}")
+                ? "{$this->pagante} deve ancora {$deve} {$sullaRata}"
+                : "{$this->pagante} non deve più niente {$sullaRata}")
             . ' e hai inserito ' . MoneyHelper::format($this->inseritoCents) . '.';
 
         $fermi = $this->restanoFermi();

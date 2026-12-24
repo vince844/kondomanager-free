@@ -78,11 +78,11 @@ const STRADA = [
 ];
 
 const GESTI = [
-    { nome: 'Riporta il conguaglio', riga: 'Quando il riparto è approvato dopo l\'assemblea, o restano righe fuori: la stessa pagina, con le scelte che mancano.' },
+    { nome: 'Riporta il conguaglio', riga: 'Quando il riparto è approvato dopo l\'assemblea, o una riga rimasta fuori ha adesso la sua cifra: la stessa pagina, con le scelte che mancano.' },
     { nome: 'Registra l\'approvazione del riparto', riga: 'Il giorno della delibera e il numero del verbale, sulla versione già approvata. Non cambia una cifra.' },
     { nome: 'Annulla l\'approvazione', riga: 'Rimette tutto com\'era, con un motivo e una nota; la finestra dice a chi era stato fatto il riporto.' },
     { nome: 'Rifai le scelte', riga: 'Rimette tutto com\'era e lascia approvata la versione: la pagina riparte con le scelte di prima.' },
-    { nome: 'Blocca', riga: 'Con righe rimaste fuori chiede una conferma esplicita: da bloccato non si possono più riportare.' },
+    { nome: 'Blocca', riga: 'Con righe rimaste fuori senza una cifra le nomina e chiede la conferma «Blocco lo stesso»: da bloccato non si possono più riportare.' },
     { nome: 'Manda la stampa del riporto', riga: 'Dopo il conguaglio riportato: una pagina per condòmino con ciò che passa nel nuovo anno. Scegli chi la riceve: chi ha qualcosa che passa, tutti, chi è a debito, chi è a credito, chi ha un indirizzo.' },
 ];
 
@@ -146,7 +146,8 @@ const SEZIONI: Sezione[] = [
         scelte: [
             { nome: 'Sull\'ordinaria', fa: 'si somma ai saldi dell\'ordinaria, e ognuno ha un saldo solo.', quando: 'l\'opera è finita e il conguaglio si chiede con le rate di sempre.' },
             { nome: 'Su una gestione sua', fa: 'la gestione continua nel nuovo esercizio con i suoi saldi, e li chiedi con un piano rate suo.', quando: 'vuoi tenere i conti dell\'opera separati.' },
-        ] },
+        ],
+        nota: 'Se il nuovo anno non ha una gestione ordinaria, la strada è una sola ed è già scelta: resta su una gestione sua.' },
     { chiave: 'accordo', titolo: 'L\'accordo di rientro', icona: Handshake,
         caso: 'Una persona ha un accordo per pagare a rate ciò che deve, e qualche rata dell\'accordo cade dopo la fine dell\'anno. La scelta compare al passo «Rate non pagate», dopo «Vanno nel saldo».',
         scelte: [
@@ -175,7 +176,7 @@ const SEZIONI: Sezione[] = [
         esempio: 'Esempio: Rossi ha il Box 3 a credito di € 60,00, l\'Appartamento 2 a debito di € 200,00 e la Cantina 5 di € 100,00. Con «Compensa» il credito si divide € 40,00 e € 20,00. Se Rossi ha detto quale debito pagare, scrivi le cifre: la somma resta € 60,00, e nessuna unità prende più del suo debito.',
         nota: 'Non compaiono: chi ha il credito da proprietario e il debito da inquilino, o il contrario. Il debito dell\'unità in affitto è del proprietario (art. 63 disp. att. c.c.): si registra all\'incasso, con «Versato da». E le opere in corso, che non passano nel nuovo anno con il riporto.' },
     { chiave: 'saldo', titolo: 'Il saldo scritto a mano', icona: PencilLine,
-        caso: 'Sul nuovo esercizio c\'è già un saldo iniziale scritto a mano per quella persona, per esempio per emettere le prime rate prima di approvare. Per un saldo scritto come «Intero immobile (solidale)» la domanda non c\'è: lo nomina il riepilogo prima del clic.',
+        caso: 'Sul nuovo esercizio c\'è già un saldo iniziale scritto a mano per quella persona, per esempio per emettere le prime rate prima di approvare. Per un saldo scritto come «Intero immobile (solidale)» la domanda si fa una volta per unità, e la cifra si divide fra i proprietari come nel piano rate: € 98,03 fra due a metà sono € 49,02 e € 49,01.',
         scelte: [
             { nome: 'È già questo conguaglio', fa: 'resta, e il riporto aggiunge solo la differenza. Se le due cifre sono uguali non si aggiunge niente.', quando: 'il conguaglio l\'hai scritto tu prima di approvare, anche se un piano rate lo ha già preso.' },
             { nome: 'Tieni il saldo scritto', fa: 'resta, e il riporto si aggiunge come riga in più: la persona ha due righe.', quando: 'il saldo è un\'altra cosa, per esempio un acconto o un debito di prima.' },
@@ -190,7 +191,7 @@ const SEZIONI: Sezione[] = [
             { nome: 'Vanno nel saldo', fa: 'la rata vecchia risulta «portata», e ciò che manca entra nel saldo del nuovo esercizio. Le rate nuove lo chiedono: nel piano rate è il pallino rosso sulla rata.', quando: 'vuoi un conto solo per persona.',
                 altre: [{ etichetta: 'Attenzione', testo: 'interessi e solleciti già addebitati restano sulla rata vecchia.' }] },
         ],
-        nota: 'La scelta è una per il condominio, e la chiusura dopo la propone uguale.' },
+        nota: 'La scelta è una per il condominio, e la chiusura dopo la propone uguale. Se una persona ha versato di più su un\'altra rata, quel credito resta sulla sua rata e non entra nel saldo: la pagina lo dice qui, e la stampa del riporto lo scrive al condòmino.' },
 ];
 
 </script>

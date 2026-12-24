@@ -728,6 +728,9 @@ export interface AssembleaNellaCasa {
     delega_href: string | null;
 }
 
+/** Il segno di ciò che la persona ha mandato e gli altri non vedono ancora: aspetta l'approvazione dello studio, o è approvato e non pubblicato. */
+export type NonAncoraUscito = 'da_approvare' | 'bozza';
+
 /** Una comunicazione della bacheca, nella Casa. */
 export interface ComunicazioneNellaCasa {
     id: number;
@@ -744,6 +747,7 @@ export interface ComunicazioneNellaCasa {
     /** «Ieri · 2 allegati». */
     dettaglio: string;
     stato: 'da_confermare' | 'da_leggere' | 'letta';
+    non_uscita?: NonAncoraUscito | null;
     href: string;
 }
 
@@ -758,6 +762,7 @@ export interface SegnalazioneNellaCasa {
     giorno?: string | null;
     dettaglio: string;
     stato: 'aperta' | 'in_lavorazione' | 'chiusa';
+    non_uscita?: NonAncoraUscito | null;
     href: string;
 }
 
@@ -1282,6 +1287,7 @@ export interface SegnalazioneNellElenco {
     incipit?: string | null;
     mittente?: string | null;
     stato: StatoDellaSegnalazione;
+    non_uscita?: NonAncoraUscito | null;
     priorita: PrioritaDellaSegnalazione;
     /** Il giorno in cui è stata fatta, `AAAA-MM-GG`. */
     giorno: string;
@@ -1502,6 +1508,7 @@ export interface SegnalazioneNelPortale {
     dove: DoveDellaSegnalazione | null;
     /** Il posto scritto a parole con «Altro» (decisione 1601); `null` con le altre parti o senza testo. */
     dove_altro?: string | null;
+    non_uscita?: NonAncoraUscito | null;
     chi_la_vede: ChiVedeLaSegnalazione;
     /** Quello che è stato scritto, com'è (a capo compresi). */
     descrizione: string;
@@ -1731,6 +1738,8 @@ export interface DuePassaggi {
     attiva: boolean;
     /** Il giorno in cui sono stati attivati (`two_factor_confirmed_at`), `AAAA-MM-GG`; `null` se non sono attivi. */
     attiva_dal: string | null;
+    /** Quanti codici di recupero restano: il numero, mai i codici; 0 senza la verifica. */
+    codici_rimasti: number;
     /** La password è stata confermata da poco: la finestra comincia dal passo dopo la password. */
     password_recente: boolean;
     /** Conferma la password: POST `{ password }`; 422 con `errors.password` se è sbagliata (oggi `POST /confirm-password`). */
@@ -1918,6 +1927,7 @@ export interface GiornoEOra {
 export interface ComunicazioneNellaBacheca {
     id: number;
     titolo: string;
+    non_uscita?: NonAncoraUscito | null;
     incipit?: string | null;
     mittente?: string | null;
     /** `AAAA-MM-GG`, la data di pubblicazione. */
@@ -2024,6 +2034,7 @@ export interface PaginaComunicazione {
         in_evidenza: boolean;
         priorita: PrioritaDellaComunicazione;
         solo_per_te: boolean;
+        non_uscita?: NonAncoraUscito | null;
     };
     allegati: AllegatoDellaComunicazione[];
     chiedi_presa_visione: boolean;
@@ -2072,6 +2083,8 @@ export interface VoceDellAgenda {
     /** Giorno della settimana in tre lettere («gio», «mar»). */
     settimana: string;
     titolo: string;
+    /** Un evento scritto da te che gli altri non vedono ancora. */
+    non_uscita?: NonAncoraUscito | null;
     dettaglio: string;
     /** Solo per le rate: importo in centesimi interi, mai calcolato nel browser. */
     importo: number | null;
@@ -2175,7 +2188,7 @@ export type TipoDocumentoPortale = 'pdf' | 'foglio' | 'immagine' | 'testo' | 'al
  * Il segno di un tuo documento non ancora uscito (19/12/2026, come la Coda 389 per le segnalazioni e le comunicazioni): `da_approvare` finché lo
  * studio non l'approva, `bozza` se l'ha approvato senza pubblicarlo. Gli altri non lo vedono; per un documento uscito il server manda `null`.
  */
-export type StatoDelDocumentoPortale = 'da_approvare' | 'bozza';
+export type StatoDelDocumentoPortale = NonAncoraUscito;
 
 export interface DocumentoDelPortale {
     id: number;

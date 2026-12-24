@@ -137,7 +137,7 @@ class SystemFinalizer
                 Log::info('Migrations completed on attempt '.($attempts + 1));
 
                 return;
-            } catch (Exception $e) {
+            } catch (\Throwable $e) {
                 $attempts++;
 
                 if ($attempts >= $maxAttempts) {
@@ -183,7 +183,7 @@ class SystemFinalizer
             Log::info('Roles and permissions synchronised');
 
             return true;
-        } catch (Exception $e) {
+        } catch (\Throwable $e) {
             Log::warning('Roles and permissions sync failed', ['error' => $e->getMessage()]);
 
             return false;
@@ -225,7 +225,7 @@ class SystemFinalizer
             Log::info('Elenco comuni allineato');
 
             return true;
-        } catch (Exception $e) {
+        } catch (\Throwable $e) {
             Log::warning('Caricamento elenco comuni fallito', ['error' => $e->getMessage()]);
 
             return false;
@@ -267,7 +267,7 @@ class SystemFinalizer
             Log::info('Classificazione ATECO allineata');
 
             return true;
-        } catch (Exception $e) {
+        } catch (\Throwable $e) {
             Log::warning('Caricamento classificazione ATECO fallito', ['error' => $e->getMessage()]);
 
             return false;

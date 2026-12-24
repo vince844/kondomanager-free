@@ -311,10 +311,12 @@ function b60eCrea($test, array $s, string $anno, string $nome, ?array $capitoli)
     ] + ($capitoli !== null ? ['capitoli_config' => collect($capitoli)->map(fn ($euro, $voce) => ['id' => $s[$voce]->id, 'importo' => $euro])->values()->all()] : []));
 }
 
-/** Il messaggio d'errore della rotta (il flash della pagina). */
+/** Il messaggio d'errore della rotta (il flash della pagina); la conferma «Piano rate creato» non è un errore. */
 function b60eErrore($r): ?string
 {
-    return $r->getSession()->get('message')['message'] ?? null;
+    $messaggio = $r->getSession()->get('message');
+
+    return ($messaggio['type'] ?? null) === 'success' ? null : ($messaggio['message'] ?? null);
 }
 
 /** Ugo ha già versato € 300,00 per «Spese generali» (unità A), senza esercizio: vale per tutti i piani della voce. */
@@ -714,6 +716,6 @@ it('controprova — decisione 168: le fatture di due esercizi che sommate uguagl
     // Conto a mano: € 700,00 + € 500,00 = € 1.200,00 = la voce; la somma non la supera, e il rifiuto è per «supera».
     $r = b60eRicalcola($this, $s, $p26, '2026');
     expect($r->getSession()->get('message')['type'] ?? null)->not->toBe('error')
-        ->and(b60eErrore($r))->not->toContain('Impossibile generare')
+        ->and(b60eErrore($r))->toBeNull()
         ->and(b60eChiesto($p26->fresh(), $s))->toBe(['ugo' => 40000, 'bice' => 70000]);
 })->with(B60E_ORDINI);

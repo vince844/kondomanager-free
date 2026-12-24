@@ -38,6 +38,10 @@ export interface AssembleaDellaPagina {
     a_mano: boolean;
     tenuta_fuori: boolean;
     in_preparazione: boolean;
+    /** Convocata senza la tabella del valore: si sceglie ancora, finché la sala non è aperta (Coda 1241). */
+    tabella_da_scegliere?: boolean;
+    /** Scelta dopo la convocazione: si corregge finché la sala non è aperta (decisione 1754). */
+    tabella_da_correggere?: boolean;
     /** Il numero che la riunione di carta prenderebbe nel registro dei verbali, proposto in «Tenuta su carta»; null se il registro non sa da dove parte. */
     numero_verbale_proposto?: number | null;
     tipo: string;

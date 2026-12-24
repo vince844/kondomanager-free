@@ -170,7 +170,7 @@ const gestioniCambiate = computed(() => gestioniDaSalvare.value.some((g, i) => {
 // Il credito e le segnalazioni dal portale (1614 e 1615): accesi di serie, come il portale di prima.
 const usaCredito = ref(props.portale?.usa_credito ?? true);
 const segnalazioni = ref(props.portale?.segnalazioni ?? true);
-const ESEMPIO_CREDITO = 'Per esempio: Anna ha € 150,00 di credito sull\'ordinaria e la rata 1 da € 100,00. Acceso, vede la rata pagata dal credito e ti chiede di usarlo; spento, vede € 100,00 da versare e il credito a parte.';
+const ESEMPIO_CREDITO = 'Per esempio: Anna ha € 150,00 di credito sull\'ordinaria e la rata 1 da € 100,00. Acceso, legge «Coperta dal tuo credito» e la compensi tu; se hai già chiesto anche la rata 2 di marzo, da € 100,00, il credito non basta per tutte e due e ti chiede di usarlo per la rata 1. Spento, vede € 100,00 da versare e il credito a parte.';
 const ESEMPIO_SEGNALAZIONI = 'Per esempio: uno studio che registra gli incassi dall\'estratto conto e non vuole i compiti «Verifica incasso» lo spegne: i condòmini vedono cifre, IBAN e causale, ma non segnalano.';
 const portaleCambiato = computed(() => props.portale !== undefined
     && (portaleAcceso.value !== props.portale.mostra_situazione || contoDaSalvare.value !== props.portale.conto_corrente_id || gestioniCambiate.value
@@ -388,7 +388,7 @@ const breadcrumbs = computed(() => [
                                             </Tooltip>
                                         </TooltipProvider>
                                     </div>
-                                    <p class="text-sm text-muted-foreground">Acceso, di serie: la cifra da versare toglie già il credito di ogni gestione e, quando il credito paga tutto, il condòmino ti chiede di usarlo. Spento: la cifra resta intera e il credito si vede a parte; come usarlo lo decidi tu, secondo quello che decide l'assemblea.</p>
+                                    <p class="text-sm text-muted-foreground">Acceso, di serie: la cifra da versare toglie già il credito di ogni gestione e, quando il credito paga tutte le rate da versare adesso, il condòmino ti chiede di usarlo; quando copre tutte le rate già chieste di quella gestione non ti arriva nessuna richiesta, e le compensi tu. Spento: la cifra resta intera e il credito si vede a parte; come usarlo lo decidi tu, secondo quello che decide l'assemblea.</p>
                                 </div>
                                 <Switch id="interruttore-credito" v-model="usaCredito" :disabled="!portaleAcceso || !puo_modificare" data-testid="interruttore-credito" />
                             </div>

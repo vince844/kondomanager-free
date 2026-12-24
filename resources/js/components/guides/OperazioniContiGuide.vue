@@ -52,6 +52,10 @@ defineEmits(['update:open']);
                 </li>
                 <li class="flex gap-2">
                   <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
+                  <span><strong>La gestione:</strong> ogni gestione ha un solo piano dei conti. Dalla modifica del piano dei conti puoi spostarlo su una gestione che non ne ha, finché nessun piano rate chiede le sue voci: se uno le chiede, il messaggio dice quale e che cosa fare prima.</span>
+                </li>
+                <li class="flex gap-2">
+                  <ChevronRight class="w-4 h-4 text-indigo-500 shrink-0 mt-0.5" />
                   <span><strong>Due livelli, non tre:</strong> il capitolo raggruppa, il sottoconto porta l'importo e la tabella millesimale. Come <em>capitolo padre</em> si può scegliere solo una voce di primo livello — un sottoconto non può averne altri sotto di sé.</span>
                 </li>
                 <li class="flex gap-2">
@@ -124,14 +128,14 @@ defineEmits(['update:open']);
                   <li><!-- prova: app/Services/Gestionale/MillesimiConIlTerminato.php:825 «Da quando vale la nuova divisione di» -->Se cambi le tabelle o le percentuali di una voce e un esercizio già fatto ha spese su quella voce, la finestra chiede da quando vale la nuova divisione: «Dal 2027» o «Anche per il 2026».</li>
                   <li><!-- prova: app/Http/Controllers/Gestionale/PianiConti/Conti/ContoController.php:215 «MillesimiConIlTerminato::apri» -->Vale per le quattro strade: aggiungere, cambiare e togliere una tabella dalla voce, e la scheda «Modifica».</li>
                   <li><!-- prova: app/Services/Subentro/AnteprimaPassaggio.php:2959 «Gli anni già fatti non cambiano» -->Lo spostamento di una voce sull'usufruttuario vale per i piani che verranno: gli anni già fatti si dividono come prima.</li>
-                  <li><!-- prova: resources/js/pages/gestionale/pianiDeiConti/conti/ContiNew.vue:793 «conti.usa-anche» -->Sopra la scheda della voce una frase dice la divisione di prima e quella di adesso, e «Usa questi anche per il 2026» la estende all'anno fatto.</li>
+                  <li><!-- prova: resources/js/pages/gestionale/pianiDeiConti/conti/ContiNew.vue:794 «conti.usa-anche» -->Sopra la scheda della voce una frase dice la divisione di prima e quella di adesso, e «Usa questi anche per il 2026» la estende all'anno fatto.</li>
                 </ul>
                 <!-- Decisioni 1138 e 1140 (1.13.0-beta.2). -->
                 <p class="mt-3 text-[13px] text-slate-600 dark:text-slate-400" data-testid="guida-importo-fermo">Nella pagina di un esercizio terminato il preventivo è fermato all'apertura dell'esercizio dopo:</p>
                 <ul class="mt-1 list-disc space-y-1 pl-5 text-[13px] text-slate-600 dark:text-slate-400">
                   <li><!-- prova: resources/js/components/gestionale/pianiDeiConti/conti/ModalModificaConto.vue:625 «data-testid="importo-fermo"» -->in «Modifica» l'importo è spento, con la ragione sotto; per esempio Pulizie a € 1.200,00 nel 2026 terminato non passa a € 1.300,00 da lì: si cambia dalla pagina dell'esercizio in corso;</li>
                   <li>una voce non diventa capitolo, perché porterebbe a € 0,00 il preventivo dell'esercizio in corso; un capitolo può tornare voce;</li>
-                  <li><!-- prova: resources/js/components/gestionale/pianiDeiConti/conti/ModalNuovoConto.vue:347 «La voce nasce a € 0,00.» -->una voce nuova nasce a € 0,00.</li>
+                  <li><!-- prova: resources/js/components/gestionale/pianiDeiConti/conti/ModalNuovoConto.vue:343 «La voce nasce a € 0,00.» -->una voce nuova nasce a € 0,00.</li>
                 </ul>
               </div>
 
@@ -260,7 +264,7 @@ defineEmits(['update:open']);
               <div class="p-4 bg-white dark:bg-slate-900 rounded-lg border shadow-sm">
                 <h4 class="font-bold text-slate-800 dark:text-slate-200 mb-1">Come si associa</h4>
                 <p class="text-[13px] text-slate-600 dark:text-slate-400">
-                  Seleziona la voce foglia dall'albero di sinistra, poi "Aggiungi" nel pannello di destra. Scegli la tabella e assegnale un coefficiente.
+                  Seleziona la voce foglia dall'albero di sinistra, poi "Aggiungi" nel pannello di destra. Scegli la tabella e assegnale un coefficiente, anche con due decimali: «33,33» o «33.33». «Associa» si accende quando c'è la tabella e i conti tornano.
                 </p>
               </div>
 
@@ -341,7 +345,7 @@ defineEmits(['update:open']);
               <li><strong>Coperto da fondo</strong> — l'eccedenza attinge al fondo di riserva.</li>
               <li><strong>A consuntivo</strong> — la differenza entra nel conguaglio per persona, calcolato nel rendiconto come proposta per l'assemblea.</li>
               <li><strong>Da coprire con rata integrativa</strong> — serve una nuova emissione. Solo in questo caso compare il collegamento <em>"Crea il piano rate"</em>, che apre la creazione con gestione e tipo già impostati: negli altri due una rata non sarebbe la risposta.</li>
-              <li><!-- prova: resources/js/components/gestionale/pianiDeiConti/conti/DettaglioConto.vue:592 «sforo-piano-spento» --><strong>Nella pagina di un esercizio terminato, approvato o bloccato</strong> il collegamento non c'è: i piani rate si creano nell'anno in corso, e la riga lo dice.</li>
+              <li><!-- prova: resources/js/components/gestionale/pianiDeiConti/conti/DettaglioConto.vue:593 «sforo-piano-spento» --><strong>Nella pagina di un esercizio terminato, approvato o bloccato</strong> il collegamento non c'è: i piani rate si creano nell'anno in corso, e la riga lo dice.</li>
             </ul>
           </section>
 

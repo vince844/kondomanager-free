@@ -51,7 +51,7 @@ class TerminiDellaConvocazione
 
     /** Le feste nazionali a data fissa, con il nome per «Come conto». */
     private const NOMI_DELLE_FESTE = ['01-01' => 'Capodanno', '01-06' => 'l\'Epifania', '04-25' => 'la Liberazione', '05-01' => 'la festa del lavoro',
-        '06-02' => 'la festa della Repubblica', '08-15' => 'Ferragosto', '11-01' => 'Ognissanti', '12-08' => 'l\'Immacolata', '12-25' => 'Natale',
+        '06-02' => 'la festa della Repubblica', '08-15' => 'Ferragosto', '10-04' => 'San Francesco', '11-01' => 'Ognissanti', '12-08' => 'l\'Immacolata', '12-25' => 'Natale',
         '12-26' => 'Santo Stefano'];
 
     public function __construct(private readonly CalendarioFiscaleService $calendario) {}

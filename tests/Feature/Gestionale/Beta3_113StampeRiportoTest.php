@@ -103,6 +103,44 @@ it('«Restano sulle rate»: passa solo il conguaglio, e la pagina dice che cosa 
     expect(StampaDelRiporto::persone($c, 'a_debito'))->toHaveCount(2)->and(StampaDelRiporto::persone($c, 'a_credito'))->toBe([]);
 });
 
+/** Bianchi versa € 400,00 sulla rata 3, che è di € 300,00, e non paga la rata 4: i € 100,00 in più restano un credito sulla rata 3 (Coda 1086). */
+function strConUnCredito($test): array
+{
+    return chiCaso($test, ['pagate' => ['bianchi' => [1 => 30000, 2 => 30000], 'rossi' => [1 => 30000, 2 => 30000, 3 => 30000, 4 => 30000]],
+        'prima_di_terminare' => fn (array $s) => lcdIncassa($test, $s, 'bianchi', [lcdQuota($s, 'bianchi', 3) => 30000], '2026-12-10', 10000)]);
+}
+
+it('la parte versata in più su una rata resta un credito lì: la pagina la dice accanto a ciò che passa, e il totale è quello dell\'estratto', function (string $scelta, int $passa, ?string $restano) {
+    $s = strConUnCredito($this);
+    expect(chiResta($s, 'bianchi', 3))->toBe(-10000)->and(chiResta($s, 'bianchi', 4))->toBe(30000);
+    $c = chiApprova($this, $s, ['rate_non_pagate' => $scelta]);
+    $d = strDati($c);
+
+    // La cifra che passa non cambia: il credito è una riga in più, e «in tutto» lo conta.
+    expect($d['Bianchi'])->toMatchArray(['passa' => $passa, 'conguaglio' => 10000, 'credito_cents' => 10000])
+        ->and($d['Bianchi']['credito'])->toBe('Ha ancora un credito di € 100,00 sulla rata 3 del 2026: non è in ciò che passa nel 2027. In tutto deve ancora € 300,00.')
+        ->and($d['Bianchi']['restano']['frase'] ?? null)->toBe($restano)->and($d['Rossi']['credito'])->toBeNull();
+    strCoincide($c);
+    expect(chiSaldi($s, 'bianchi'))->toBe([$passa])->and(lcdEstratto($this, $s, 'bianchi'))->toBe(30000);
+    // La riga è anche sul foglio stampato.
+    $foglio = null;
+    \Illuminate\Support\Facades\View::composer(StampaDelRiporto::VISTA, function ($vista) use (&$foglio) { $foglio = $vista; });
+    StampaDelRiporto::pdf($c->fresh(), [$s['persone']['bianchi']->id]);
+    expect(html_entity_decode((string) $foglio?->render()))->toContain('Ha ancora un credito di');
+})->with([
+    'vanno nel saldo' => [ChiusuraEsercizio::NEL_SALDO, 40000, null],
+    'restano sulle rate' => [ChiusuraEsercizio::RESTANO, 10000, 'Resta da pagare sul piano del 2026: rata 4, scaduta il 05/06/2026, € 300,00.'],
+]);
+
+it('il passo «Rate non pagate» dice prima della scelta che il credito resta sulla sua rata', function () {
+    $s = strConUnCredito($this);
+    $this->withoutVite();
+    $rate = $this->actingAs($this->user)->get(route('admin.gestionale.esercizi.approvazione', [$s['c'], $s['e26']]))->assertOk()->viewData('page')['props']['rate_non_pagate'];
+
+    expect($rate['totale'])->toBe(30000)->and($rate['crediti'])
+        ->toBe('Una di queste persone ha anche un credito su una rata del 2026: Bianchi, € 100,00 sulla rata 3. Il credito resta su quella rata e non entra nel saldo.');
+});
+
 it('le rate mai emesse: una riga «mai chieste» prima del totale, e il saldo è il conguaglio più la rata', function () {
     $s = chiCaso($this, ['emesse' => [1, 2, 3], 'pagate' => ['bianchi' => [1 => 30000, 2 => 30000, 3 => 30000], 'rossi' => [1 => 30000, 2 => 30000, 3 => 30000]]]);
     $c = chiApprova($this, $s);

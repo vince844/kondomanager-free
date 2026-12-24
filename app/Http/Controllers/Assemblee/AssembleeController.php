@@ -213,10 +213,16 @@ class AssembleeController extends Controller
         if ($request->has('sedute')) {
             $dati['sedute'] = $request->sedute();
         }
-        PreparazioneDellAssemblea::aggiorna($assemblea, $dati, $request->user());
+        PreparazioneDellAssemblea::aggiorna($assemblea, $dati, $request->user(), $request->has('tabella_vista') ? (((int) $request->validated('tabella_vista')) ?: null) : false);
 
-        // Con le lettere già stampate e l'avviso cambiato, il messaggio lo dice: «Hai stampato le lettere il …: ristampale».
-        return back()->with($this->flashSuccess(app(ElencoDeiConvocati::class)->fraseDopoIlSalvataggio($assemblea->refresh(), 'Salvato.')));
+        // Con le lettere già stampate e l'avviso cambiato, il messaggio lo dice: «Hai stampato le lettere il …: ristampale». Con la tabella cambiata dopo la
+        // convocazione dice anche le deleghe rifiutate per il quinto che adesso ci starebbero.
+        $rifiutate = array_key_exists('tabella_id', $dati) && $assemblea->refresh()->stato === StatoAssemblea::CONVOCATA ? app(\App\Services\Assemblee\Sala\DelegheDellAssemblea::class)->fraseDelleRifiutate($assemblea) : null;
+
+        $frase = app(ElencoDeiConvocati::class)->fraseDopoIlSalvataggio($assemblea->refresh(), $rifiutate === null ? 'Salvato.' : 'Salvato. ' . $rifiutate);
+
+        // Il verde si chiude da solo: una frase che chiede qualcosa allo studio è gialla, e resta.
+        return back()->with($rifiutate === null ? $this->flashSuccess($frase) : $this->flashWarning($frase));
     }
 
     /** Le date dell'avviso, una per una (la riga di ogni seduta cambiata nel registro). */

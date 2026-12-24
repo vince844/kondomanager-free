@@ -16,6 +16,8 @@ return [
     'error_update_event'                  => "An error occurred while updating the agenda event.",
     'error_sposta_serie'                 => "Esta serie, movida así, ya no se repetiría del mismo modo: cámbiala desde «Editar».",
     'success_approve_event'              => "El evento de la agenda se ha aprobado correctamente.",
+    'success_unapprove_event'            => "Aprobación retirada: los propietarios no verán el evento hasta que lo apruebes de nuevo.",
+    'unapprove_event_not_allowed'        => "Las cuotas, las tareas y las juntas de la agenda las escribe el programa: su aprobación no se puede retirar.",
     'error_approve_event'                => "Se ha producido un error al aprobar el evento de la agenda.",
 
     /* ------------------------------------------------------------------

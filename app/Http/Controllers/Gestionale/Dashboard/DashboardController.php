@@ -310,6 +310,8 @@ class DashboardController extends Controller
                                 'gestione'    => $gestione->nome,
                                 'gestione_id' => $gestione->id,
                                 'is_sforo'    => isset($fatturatoMap[$item['id']]) && $fatturatoMap[$item['id']] > $item['budget_teorico'],
+                                // Un piano rate ne chiede una parte: `importo` è quella che manca, e la pagina non dice «Senza piano rate».
+                                'in_parte'    => $pianificato > 0,
                                 'strategia'   => $tipoStrategia,
                                 'spesa_negativa' => $spesaNegativa,
                                 // Coda 693 (f): la voce nata da «Fuori preventivo» (generata dal programma) sta già fra le fatture in sospeso: la pagina la riconosce

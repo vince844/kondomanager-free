@@ -162,7 +162,7 @@ describe('«Aggiungi un documento»', () => {
         aggiungi().click();
         await flushPromises();
         expect(inertia.post).toHaveBeenCalledWith('/a/1/fascicolo/punti/13/documenti', { documenti: [41], file: pdf },
-            expect.objectContaining({ forceFormData: true, preserveScroll: true, only: ['fascicolo', 'passi', 'diario'] }));
+            expect.objectContaining({ forceFormData: true, preserveScroll: true, only: ['fascicolo', 'passi', 'diario', 'flash'] }));
         inertia.post.mock.calls[0][2].onSuccess();
         await flushPromises();
         expect(w!.emitted('update:open')).toEqual([[false]]);

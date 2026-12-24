@@ -154,8 +154,12 @@ class BudgetCoverageService
         $tuttiContiFlat = $this->appiattisciConti($contiRadice);
         $contiById      = $tuttiContiFlat->keyBy('id');
 
+        // Le rate di un piano straordinario chiedono le sue fatture (passo 3), mai le voci: quelle che «Sincronizza» ci metteva fino alla 1.13.0-beta.6
+        // risultavano coperte, e con le rate emesse non si potevano più mettere a rate («Giardino», € 300,00 che nessuno chiedeva).
+        $conLeVoci = collect($pianiRate)->reject(fn ($p) => ($p->tipo ?? null) === 'straordinario');
+
         // STEP 1: PUSH-DOWN DAI PADRI CON LIMITE BUDGET
-        foreach ($pianiRate as $piano) {
+        foreach ($conLeVoci as $piano) {
             foreach ($piano->capitoli as $capitolo) {
                 $contoModel = $contiById[$capitolo->id] ?? null;
 
@@ -244,7 +248,7 @@ class BudgetCoverageService
         }
 
         // STEP 2: ASSEGNAZIONE DIRETTA SULLE FOGLIE
-        foreach ($pianiRate as $piano) {
+        foreach ($conLeVoci as $piano) {
             foreach ($piano->capitoli as $capitolo) {
                 $contoModel = $contiById[$capitolo->id] ?? null;
 

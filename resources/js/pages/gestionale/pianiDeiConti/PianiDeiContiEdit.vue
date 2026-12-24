@@ -54,7 +54,7 @@ const pageGuides = computed(() => [
   },
   {
     title: 'Gestione associata',
-    description: 'Se modifichi la gestione associata, assicurati che la nuova gestione non abbia già un altro piano dei conti collegato.',
+    description: 'Il menu offre la gestione di adesso e quelle senza un piano dei conti. Se un piano rate chiede le voci di questo piano, la gestione non si cambia: elimina prima il piano rate.',
     icon: Layers,
     colorVariant: 'amber' as const,
   },

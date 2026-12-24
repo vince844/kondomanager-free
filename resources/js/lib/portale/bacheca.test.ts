@@ -54,6 +54,7 @@ vi.mock('laravel-vue-i18n', () => ({
 }));
 
 const {
+    badgeDellaScheda,
     confermaLettura,
     eliminaCommento,
     giornoEMese,
@@ -61,6 +62,7 @@ const {
     modificaCommento,
     nomeDelMese,
     parametriDellaBacheca,
+    passiDellaComunicazione,
     pesoDelFile,
 } = await import('./bacheca');
 
@@ -90,6 +92,24 @@ describe('le date e il peso degli allegati', () => {
         expect(pesoDelFile(10485760, true)).toBe('10 MB');
         expect(pesoDelFile(22 * 1024 * 1024, true)).toBe('22 MB');
         expect(pesoDelFile(512 * 1024 + 1, true)).toBe('513 KB');
+    });
+});
+
+describe('una tua comunicazione che gli altri non vedono ancora', () => {
+    const voce = { da_confermare: false, priorita: 'media' as const, nuova: false, solo_per_te: false, mittente: 'Mario Rossi', giorno: '2026-12-22' };
+
+    test('dice «Da approvare» in ambra, mai «Letta», nei badge e nel piede', () => {
+        const badge = badgeDellaScheda({ ...voce, non_uscita: 'da_approvare' });
+        expect(badge[0].testo).toBe('portale.elenco.da_approvare');
+        expect(badge[0].classi).toContain('bg-amber-50');
+        expect(badge.map((b) => b.testo)).not.toContain('portale.bacheca.stato.letta');
+        const lettura = passiDellaComunicazione({ ...voce, non_uscita: 'da_approvare' }, '2026-12-22').find((p) => p.chiave === 'lettura');
+        expect(lettura).toMatchObject({ testo: 'portale.elenco.da_approvare', fatto: false });
+    });
+
+    test('approvata e non pubblicata lo dice; uscita torna «Letta»', () => {
+        expect(badgeDellaScheda({ ...voce, non_uscita: 'bozza' })[0].testo).toBe('portale.elenco.non_pubblicata');
+        expect(badgeDellaScheda({ ...voce, non_uscita: null })[0].testo).toBe('portale.bacheca.stato.letta');
     });
 });
 

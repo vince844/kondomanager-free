@@ -114,6 +114,7 @@ function metodiCheScrivonoRipartizioni(): array
             $corpo = implode('', array_slice($righe, $inizioMetodo, $n - $inizioMetodo));
 
             $valida = str_contains($corpo, "array_sum(array_column(\$ripartizioni, 'percentuale'))")
+                || str_contains($corpo, "PercentualiDeiSoggetti::somma(array_column(\$ripartizioni, 'percentuale'))")
                 || str_contains($corpo, '$sommaPercentuali');
 
             $chiave = basename($percorso).'::'.$metodoCorrente;

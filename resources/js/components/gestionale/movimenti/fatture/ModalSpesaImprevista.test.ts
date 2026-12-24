@@ -370,3 +370,30 @@ describe('754 (5) — la finestra della pregressa parte senza origine', () => {
         expect(frase.className).toMatch(/dark:text-/);
     });
 });
+
+describe('le percentuali con i decimali', () => {
+    async function conLePercentuali(p: number, i: number, u: number) {
+        await apri();
+        await compila('gestione_corrente', 'conguaglio_fine_anno');
+        await scrivi('Perdita improvvisa dalla colonna di scarico');
+        Object.assign(stato(), { show_advanced_percentages: true, percentuale_proprietario: p, percentuale_inquilino: i, percentuale_usufruttuario: u });
+        await flushPromises();
+    }
+
+    // In virgola mobile 33,4 + 33,3 + 33,3 fa 99,99999999999999: la finestra diceva «deve essere 100%» e «Conferma voce» restava spento.
+    test.each([[33.4, 33.3, 33.3], [70.1, 19.8, 10.1], [33.33, 33.33, 33.34], [60, 30, 10]])('%s + %s + %s fa 100, e la voce si conferma', async (p, i, u) => {
+        await conLePercentuali(p, i, u);
+        expect([conferma().disabled, testo().includes('deve essere 100%')]).toEqual([false, false]);
+    });
+
+    test('una somma diversa da 100 resta fermata', async () => {
+        await conLePercentuali(33.3, 33.3, 33.3);
+        expect([conferma().disabled, testo().includes('deve essere 100%')]).toEqual([true, true]);
+    });
+
+    test('con tre decimali dice di scriverne due: nel piano dei conti ne restano due, e la somma farebbe 99,99', async () => {
+        await conLePercentuali(33.333, 33.333, 33.334);
+        expect(conferma().disabled).toBe(true);
+        expect(testo()).toContain('Scrivi la percentuale con al più due decimali, per esempio 33,33');
+    });
+});

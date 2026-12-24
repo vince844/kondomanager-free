@@ -376,7 +376,7 @@ class ContoController extends Controller
                  * riga serve a fermare l'errore **dove lo si commette**, con un messaggio che dice
                  * cosa fare, invece di scoprirlo generando il piano.
                  */
-                if (array_sum(array_column($ripartizioni, 'percentuale')) != 100) {
+                if (round((float) array_sum(array_column($ripartizioni, 'percentuale')), 2) !== 100.0) {
                     throw new \Exception("La somma delle percentuali deve essere 100%");
                 }
 

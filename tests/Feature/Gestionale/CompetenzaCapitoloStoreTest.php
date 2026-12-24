@@ -97,7 +97,8 @@ it('su una voce che nel piano non c\'è la competenza non si applica, e il messa
     $r->assertRedirect()->assertSessionHasNoErrors();
 
     expect(CompetenzaCapitolo::count())->toBe(0)
-        ->and(session('success'))->toContain('«Gas»')->toContain('non è stata applicata');
+        ->and(session('message.type'))->toBe('warning')
+        ->and(session('message.message'))->toContain('«Gas»')->toContain('non è stata applicata');
 });
 
 it('rifiuta con 422 i tratti fuori dall\'esercizio, con la fine prima dell\'inizio, e con un giorno in comune', function () {

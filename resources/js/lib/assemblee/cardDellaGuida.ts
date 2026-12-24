@@ -102,7 +102,7 @@ export function cardDellaPreparazione(): GuideItem[] {
             // prova: resources/js/pages/gestionale/assemblee/Prepara.vue:273 «Fino alla convocazione cambi tutto.»
             // prova: app/Http/Controllers/Assemblee/AssembleeController.php:130 «'scheda' => $fatto ? 'documenti' : 'date'»
             // prova: app/Services/Assemblee/PassiDellAssemblea.php:79 «quando il primo passo è fatto: le date valgono»
-            // prova: resources/js/pages/gestionale/assemblee/Assemblea.vue:421 «data-testid="documenti-visti"»
+            // prova: resources/js/pages/gestionale/assemblee/Assemblea.vue:424 «data-testid="documenti-visti"»
             description: 'L\'assemblea resta in preparazione: niente parte ai condòmini, e date e punti si cambiano ancora. Poi la pagina dell\'assemblea apre «Documenti» se le date valgono e c\'è almeno un punto, altrimenti «Date e ordine del giorno»; «Convocazione» con «Avanti» dai documenti.',
             icon: Route,
             colorVariant: 'emerald',

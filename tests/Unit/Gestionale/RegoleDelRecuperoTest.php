@@ -29,9 +29,12 @@ it('il tasso legale dell\'anno, dal 2019; prima, e dopo l\'ultimo anno scritto, 
         ->and(RegoleDelRecupero::tassoLegale('2025-12-31'))->toBe(20000)
         ->and(RegoleDelRecupero::tassoLegale('2026-12-31'))->toBe(16000)
         ->and(RegoleDelRecupero::tassoLegale('2018-12-31'))->toBeNull()
-        ->and(RegoleDelRecupero::tassoLegale('2027-01-01'))->toBeNull()
+        // D.M. 14/12/2026, G.U. n. 291 del 15/12/2026 (Coda 1090).
+        ->and(RegoleDelRecupero::tassoLegale('2027-01-01'))->toBe(34000)
+        ->and(RegoleDelRecupero::tassoLegale('2027-12-31'))->toBe(34000)
+        ->and(RegoleDelRecupero::tassoLegale('2028-01-01'))->toBeNull()
         ->and(RegoleDelRecupero::fraseTassoMancante(2018))->toBe('Manca il tasso legale del 2018: scrivi un tasso con la sua fonte nelle regole del recupero.')
-        ->and(RegoleDelRecupero::fraseTassoMancante(2027))->toBe('Il tasso legale del 2027 non è ancora nel programma: puoi proporre gli interessi fino al 31/12/2026. '
+        ->and(RegoleDelRecupero::fraseTassoMancante(2028))->toBe('Il tasso legale del 2028 non è ancora nel programma: puoi proporre gli interessi fino al 31/12/2027. '
             . 'Il tasso di un anno nuovo entra nel programma con un aggiornamento; intanto chi gestisce le impostazioni generali lo può scrivere a mano, con il '
             . 'decreto e la Gazzetta Ufficiale, nella tabella del tasso legale della pagina «Recupero dei crediti».');
 });

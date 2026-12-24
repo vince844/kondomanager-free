@@ -92,6 +92,27 @@ it('correggere € 1.863,27 in € 1.683,27 fa scendere la cassa di € 180,00, 
         ->and($righe->pluck('importo')->map(fn ($i) => (int) $i)->all())->toBe([18000, 18000]);
 });
 
+it('la cassa che va sotto zero non ferma il salvataggio: l\'avviso dice a quanto va, e se c\'era già che ci resta', function () {
+    [$s, $conto] = b6gcScenario($this);
+    $lavori = b6gcCassa($s, 'Cassa lavori', 0);
+    b6gcSalva($this, $s, $conto, $s->e->id, B6GC_SBAGLIATO, $lavori)->assertSessionHasNoErrors()->assertSessionHas('message', fn ($m) => $m['type'] === 'success');
+    // Dei € 1.863,27 ne escono € 1.800,00: ne restano € 63,27.
+    $lavori->update(['saldo_iniziale' => -180000]);
+    $messaggio = fn () => ['type' => session('message')['type'], 'text' => str_replace("\u{00A0}", ' ', session('message')['text'])];
+
+    b6gcSalva($this, $s, $conto, $s->e->id, B6GC_GIUSTO, $lavori)->assertSessionHasNoErrors();
+    expect($messaggio()['type'])->toBe('warning')
+        ->and($messaggio()['text'])->toContain('La cassa «Cassa lavori» scende di € 180,00 e va sotto zero: − € 116,73. Controlla le uscite già registrate.')
+        ->and(b6gcSaldo($lavori))->toBe(-11673);
+
+    b6gcSalva($this, $s, $conto, $s->e->id, ['1' => 50000] + B6GC_GIUSTO, $lavori)->assertSessionHasNoErrors();
+    expect($messaggio())->type->toBe('warning')->text->toContain('scende di € 100,00 e resta sotto zero: − € 216,73.');
+
+    // In su, anche se resta sotto zero, è la correzione che la rimette a posto: niente giallo.
+    b6gcSalva($this, $s, $conto, $s->e->id, B6GC_GIUSTO, $lavori)->assertSessionHasNoErrors();
+    expect($messaggio())->type->toBe('success')->text->toContain('La cassa «Cassa lavori» sale di € 100,00, a − € 116,73.');
+});
+
 it('azzerare tutte le righe toglie i soldi dalla cassa, e riscriverle li rimette una volta sola', function () {
     [$s, $conto, , $cassa] = b6gcScenario($this);
 

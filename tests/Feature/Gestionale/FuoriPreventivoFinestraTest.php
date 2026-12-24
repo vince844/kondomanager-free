@@ -146,6 +146,17 @@ it('E1, 693 (a) — urgenza con «Usa fondo riserva» e il giustificativo scritt
         ->and($f->dati_extra['log_legale_sopravvenienza']['motivazione_urgenza'] ?? null)->toBe('Perdita improvvisa dalla colonna di scarico');
 });
 
+it('le percentuali scelte nella finestra restano della voce, anche quando in virgola mobile la somma non fa 100 tondo', function () {
+    $r = fp693Scenario($this);
+    $finestra = ['percentuale_proprietario' => 33.4, 'percentuale_inquilino' => 33.3, 'percentuale_usufruttuario' => 33.3, 'show_advanced_percentages' => true]
+        + fp693Finestra($r, 'gestione_corrente', 'conguaglio_fine_anno');
+    fp693Registra($this, $r, [fp693RigaImprevisto()], ['log_legale_sopravvenienza' => $finestra, 'override_budget' => fp693SforoDellImprevisto($finestra)])->assertSessionHasNoErrors();
+
+    // Prima la voce nasceva tutta sul proprietario, senza dirlo.
+    $voce = Conto::where('nome', 'like', '%Riparazione colonna%')->sole();
+    expect($voce->ripartizioni()->pluck('percentuale', 'soggetto')->map(fn ($p) => (float) $p)->all())->toBe(['proprietario' => 33.4, 'inquilino' => 33.3, 'usufruttuario' => 33.3]);
+});
+
 it('E1 — controprova: con il giustificativo vuoto (la pagina di prima con il fondo) il server rifiuta ancora, con il messaggio della motivazione', function () {
     $r = fp693Scenario($this);
     $fondo = fp693Fondo($r);

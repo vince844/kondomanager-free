@@ -7,6 +7,29 @@ e il progetto adotta il [Versionamento Semantico](https://semver.org/lang/it/).
 
 ---
 
+## [1.13.0-beta.7] - Solo correzioni: il tasso legale del 2027, ciò che aspetta lo studio nel portale, l'incasso cercato per unità
+
+**Non tocca il database.** Nessuna migrazione, nessun permesso nuovo; i requisiti non cambiano. Dopo l'aggiornamento ricarica le pagine già aperte.
+
+**Che cosa fa la beta.** Nessuna funzione nuova: è l'ultima beta prevista prima della 1.13.0 stabile.
+- **Il tasso legale del 2027**: 3,40 % dal 1° gennaio. Un ritardo a cavallo dei due anni usa i due tassi, ognuno per i suoi giorni.
+- **Nel portale si vede ciò che aspetta lo studio**: una segnalazione, una comunicazione, un documento o un evento da approvare è «Da approvare» nell'elenco, nella Casa e nella scheda, per chi l'ha scritto. I vicini continuano a non vederlo.
+- **L'incasso cercato per unità** paga solo quell'unità: ciò che deve un'altra persona non finisce più su un'altra unità di chi paga.
+- **«Manuale» in «Registra incasso»** si scrive di seguito e si ferma a quanto resta da pagare.
+- **Chi è morto e i suoi eredi**: la scheda di chi è morto torna a € 0,00 quando l'arretrato o il credito passa agli eredi, e una rata non compare più due volte in «Rate scadute». La riga «Dagli anni prima» la legge l'erede, ognuno per la sua parte.
+- **«Approva il …»**: il saldo già scritto per tutta l'unità ha la sua domanda e non si conta due volte; una gestione con una strada sola è già scelta; un credito che resta su una rata si legge nel passo e nella stampa; «Blocca» nomina le righe che non si possono riportare e chiede conferma. Un saldo scritto a mano di chi ha il conguaglio a € 0,00 si legge nel riepilogo, senza fermare.
+- **Il «Già versato» abbassato dopo l'emissione**: la differenza la chiede il conguaglio. Se la correzione porta la cassa sotto zero, si salva con un avviso.
+- **Il piano rate**: «Riporta in bozza» chiede conferma; un piano dalle fatture non prende più le voci del preventivo, che tornano da mettere a rate.
+- **Il piano dei conti**: le percentuali anche con la virgola; una gestione ha un piano dei conti solo, che non si sposta finché un piano rate chiede le sue voci; una voce senza rate e senza spese è «Senza piano rate».
+- **L'assemblea convocata senza la tabella del valore**: la tabella si sceglie, e si corregge, anche dopo la convocazione, finché la sala non è aperta.
+- **Il 4 ottobre**, San Francesco, è festa nazionale dal 2026: i termini della convocazione e dell'impugnazione non lo contano più come giorno di lavoro. In «Monitoraggio» un rendiconto è «da portare in assemblea entro il …», non più «da approvare».
+- **Le pagine delle assemblee** mostrano le risposte del programma, che prima non si vedevano: perché una PEC non è partita, perché una delega è rifiutata, la conferma di un salvataggio.
+- **La scheda della persona** dice se ha un accesso, anche sospeso, e mostra il documento d'identità registrato: prima leggevi sempre «Nessun accesso» e «Nessun documento registrato».
+- **Corretto**: la riga «Gestione» nel dettaglio di un incasso, vuota quando la gestione era una sola; «Invia di nuovo l'accesso», che ora avverte che la password di prima smette subito di valere; l'acconto versato da un'altra persona; il motivo di uno storno rifiutato; le foto grandi del telefono nelle segnalazioni; il numero dei codici di recupero rimasti; la scheda di un'unità senza tipologia; la quota di una persona con la virgola; un evento creato dal portale da chi può approvare; l'approvazione che si toglieva a una rata; la casella del giorno scelto in «Forza in giorni specifici» del piano rate nuovo; la pagina dell'aggiornamento quando un passaggio fallisce.
+- **Librerie aggiornate** per tre avvisi di sicurezza: `league/commonmark`, `mtdowling/jmespath.php` ed `es-toolkit`.
+
+---
+
 ## [1.13.0-beta.6] - Una cifra sola da versare nel portale, lo scadenziario «Solo quanto resta» e il conguaglio giusto dopo un passaggio
 
 **Tocca il database.** L'aggiornamento esegue da solo tre migrazioni nuove; nessuna cifra registrata cambia.

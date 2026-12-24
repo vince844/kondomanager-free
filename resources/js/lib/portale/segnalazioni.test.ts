@@ -214,6 +214,15 @@ describe('la scheda nell\'elenco (tappa 14)', () => {
         expect(badgeDellaSegnalazione({ stato: 'aperta', priorita: 'media', dove: null }).map((b) => b.classi.split(' ')[1])).toEqual(['bg-emerald-50', 'bg-sky-50']);
     });
 
+    test('una tua segnalazione che aspetta lo studio: «Da approvare» in ambra prima dello stato; approvata e non pubblicata lo dice', () => {
+        const segni = (non_uscita: 'da_approvare' | 'bozza' | null) =>
+            badgeDellaSegnalazione({ stato: 'aperta', priorita: 'media', dove: null, non_uscita }).map((b) => [b.testo, b.classi.split(' ')[1]]);
+        expect(segni('da_approvare')[0]).toEqual(['portale.elenco.da_approvare', 'bg-amber-50']);
+        expect(segni('da_approvare')[1][0]).toBe('portale.segnalazioni.stati.aperta');
+        expect(segni('bozza')[0]).toEqual(['portale.elenco.non_pubblicata', 'bg-amber-50']);
+        expect(segni(null)[0][0]).toBe('portale.segnalazioni.stati.aperta');
+    });
+
     test('i tre passi: inviata sempre fatta; presa in carico dal giorno o dallo stato; risolta solo se chiusa, con il giorno', () => {
         const aperta = passiDellaSegnalazione({ giorno: '2026-12-17', stato: 'aperta', autore: null, passi: { presa_in_carico: null, chiusa: null, assemblea: null } }, '2026-12-18');
         expect(aperta.map((p) => [p.chiave, p.fatto])).toEqual([['inviata', true], ['presa_in_carico', false], ['risolta', false]]);

@@ -799,6 +799,7 @@ class ConsuntivoPerPersona
         $versatoPersona = [];
         $versatoUnita = [];
         $usato = [];
+        $toltoDaiPiani = [];
         foreach (DB::table('righe_riparto as rr')->join('piani_rate as p', 'p.id', '=', 'rr.piano_rate_id')
             ->whereIn('rr.piano_rate_id', $pianiIds)->where('rr.tipo', RigaRiparto::TIPO_NETTING)
             ->get(['p.gestione_id', 'rr.anagrafica_id', 'rr.immobile_id', 'rr.conto_id', 'rr.importo', 'rr.riga_descrizione']) as $r) {
@@ -811,6 +812,15 @@ class ConsuntivoPerPersona
             }
             $chi = $dellaPersona ? (int) $r->anagrafica_id : 0;
             $usato[$g][(int) $r->immobile_id][$chi] = ($usato[$g][(int) $r->immobile_id][$chi] ?? 0) - (int) $r->importo;
+            $toltoDaiPiani[$g][(int) $r->immobile_id][$chi][(int) $r->conto_id] = ($toltoDaiPiani[$g][(int) $r->immobile_id][$chi][(int) $r->conto_id] ?? 0) - (int) $r->importo;
+        }
+        // La cifra di oggi, non quella che i piani hanno tolto (Coda 1258): dove il già versato è sceso dopo, la differenza la chiede il conguaglio.
+        foreach ($this->giaVersatoNonPiuRegistrato($esercizio, $toltoDaiPiani, $opere['esercizi_prima'] ?? []) as [$g, $iid, $chi, $conto, $cents]) {
+            if ($chi === 0) {
+                $versatoUnita[$g][$conto][$iid] -= $cents;
+            } else {
+                $versatoPersona[$g][$chi][$iid] -= $cents;
+            }
         }
         // Il già versato non usato: quello della persona resta suo; quello dell'unità va una volta sola, ai titolari di diritto reale alla data, per
         // quota (mai all'inquilino), nell'ordine della catena del saldo pregresso della gestione (ordinaria: prima l'usufruttuario; straordinaria:
@@ -1781,27 +1791,13 @@ class ConsuntivoPerPersona
      */
     private function giaVersatoNonUsato(Esercizio $esercizio, array $usato, array $eserciziPrima = []): array
     {
-        $voci = DB::table('conti')->join('piani_conti as pc', 'pc.id', '=', 'conti.piano_conto_id')
-            ->join('esercizio_gestione as eg', 'eg.gestione_id', '=', 'pc.gestione_id')->where('eg.esercizio_id', $esercizio->id)
-            ->pluck('pc.gestione_id', 'conti.id')->all();
+        [$voci, $versati] = $this->giaVersatoRegistrato($esercizio, $eserciziPrima);
         if ($voci === []) {
             return [];
         }
         $registrato = [];
-        foreach (DB::table('contributi_versati')->where('condominio_id', $esercizio->condominio_id)->where('target_type', \App\Models\Gestionale\Conto::class)
-            ->whereIn('target_id', array_keys($voci))
-            ->where(fn ($q) => $q->whereIn('esercizio_id', [(int) $esercizio->id, ...array_merge([], ...array_values($eserciziPrima))])->orWhereNull('esercizio_id'))
-            ->get(['target_id', 'immobile_id', 'anagrafica_id', 'importo_cents', 'esercizio_id', 'data_versamento', 'a_chi']) as $r) {
-            $g = (int) $voci[(int) $r->target_id];
-            if ($r->esercizio_id !== null && (int) $r->esercizio_id !== (int) $esercizio->id && ! in_array((int) $r->esercizio_id, $eserciziPrima[$g] ?? [], true)) {
-                continue;
-            }
-            $ambito = $r->esercizio_id === null ? 'tutti_gli_esercizi' : 'questo_esercizio';
-            // Il versamento senza persona con il giorno è di chi era titolare quel giorno, come nel motore (`ContributoVersato::aChiVa`).
-            foreach (\App\Models\Gestionale\ContributoVersato::aChiVa((int) $r->importo_cents, $r->anagrafica_id === null ? null : (int) $r->anagrafica_id, $r->data_versamento, (int) $r->immobile_id, (int) $r->target_id, $r->a_chi, (int) $esercizio->id) as $chi => $cents) {
-                $chi = (int) ($chi === '' ? 0 : $chi);
-                $registrato[$g][(int) $r->immobile_id][$chi][$ambito] = ($registrato[$g][(int) $r->immobile_id][$chi][$ambito] ?? 0) + $cents;
-            }
+        foreach ($versati as [$g, $iid, $chi, , $ambito, $cents]) {
+            $registrato[$g][$iid][$chi][$ambito] = ($registrato[$g][$iid][$chi][$ambito] ?? 0) + $cents;
         }
         // Quello per tutti gli esercizi lo usano anche i piani degli altri esercizi della gestione: di ogni esercizio, quello che i suoi piani hanno usato
         // oltre il già versato registrato per lui.
@@ -1825,20 +1821,107 @@ class ConsuntivoPerPersona
     }
 
     /**
+     * Il già versato registrato oggi sulle voci delle gestioni dell'esercizio, una riga per versamento e per persona (`0` per l'unità).
+     *
+     * @return array{0: array<int, int>, 1: list<array{0:int, 1:int, 2:int, 3:int, 4:string, 5:int}>}  le voci (voce => gestione), e le righe: gestione, unità,
+     *                                                                                                 persona, voce, ambito, centesimi
+     */
+    private function giaVersatoRegistrato(Esercizio $esercizio, array $eserciziPrima = []): array
+    {
+        $voci = DB::table('conti')->join('piani_conti as pc', 'pc.id', '=', 'conti.piano_conto_id')
+            ->join('esercizio_gestione as eg', 'eg.gestione_id', '=', 'pc.gestione_id')->where('eg.esercizio_id', $esercizio->id)
+            ->pluck('pc.gestione_id', 'conti.id')->map(fn ($g) => (int) $g)->all();
+        $righe = [];
+        foreach ($voci === [] ? [] : DB::table('contributi_versati')->where('condominio_id', $esercizio->condominio_id)->where('target_type', \App\Models\Gestionale\Conto::class)
+            ->whereIn('target_id', array_keys($voci))
+            ->where(fn ($q) => $q->whereIn('esercizio_id', [(int) $esercizio->id, ...array_merge([], ...array_values($eserciziPrima))])->orWhereNull('esercizio_id'))
+            ->get(['target_id', 'immobile_id', 'anagrafica_id', 'importo_cents', 'esercizio_id', 'data_versamento', 'a_chi']) as $r) {
+            $g = $voci[(int) $r->target_id];
+            if ($r->esercizio_id !== null && (int) $r->esercizio_id !== (int) $esercizio->id && ! in_array((int) $r->esercizio_id, $eserciziPrima[$g] ?? [], true)) {
+                continue;
+            }
+            // Il versamento senza persona con il giorno è di chi era titolare quel giorno, come nel motore (`ContributoVersato::aChiVa`).
+            foreach (\App\Models\Gestionale\ContributoVersato::aChiVa((int) $r->importo_cents, $r->anagrafica_id === null ? null : (int) $r->anagrafica_id, $r->data_versamento, (int) $r->immobile_id, (int) $r->target_id, $r->a_chi, (int) $esercizio->id) as $chi => $cents) {
+                $righe[] = [$g, (int) $r->immobile_id, (int) ($chi === '' ? 0 : $chi), (int) $r->target_id, $r->esercizio_id === null ? 'tutti_gli_esercizi' : 'questo_esercizio', $cents];
+            }
+        }
+
+        return [$voci, $righe];
+    }
+
+    /**
+     * Il già versato che i piani hanno tolto dalle rate e che oggi non è più registrato, da togliere al conguaglio (Coda 1258). Il caso: Sarti ha € 200,00 già
+     * versati, il piano li toglie e le rate si emettono; poi lo studio corregge a € 150,00 e la cassa scende di € 50,00. Le rate emesse non cambiano: i € 50,00
+     * li chiede il conguaglio. Fino alla 1.13.0-beta.6 il conguaglio toglieva ancora € 200,00, e la differenza non la chiedeva nessuno.
+     *
+     * Si confronta il totale dell'unità nella gestione, non la singola voce né la persona: un versato spostato da una voce all'altra, o dall'unità a chi l'ha
+     * versato, c'è ancora. Quello «per tutti gli esercizi» lo consumano prima i piani degli esercizi prima di questo. Una voce che non è più nella gestione non
+     * si confronta: il suo versato non si legge più.
+     *
+     * @param  array<int, array<int, array<int, array<int,int>>>>  $tolto  le righe `netting` dei piani dell'esercizio, positive: gestione, unità, persona, voce
+     * @return list<array{0:int, 1:int, 2:int, 3:int, 4:int}>  gestione, unità, persona, voce, centesimi da non togliere più
+     */
+    private function giaVersatoNonPiuRegistrato(Esercizio $esercizio, array $tolto, array $eserciziPrima = []): array
+    {
+        if ($tolto === []) {
+            return [];
+        }
+        [$voci, $versati] = $this->giaVersatoRegistrato($esercizio, $eserciziPrima);
+        $registrato = $perAmbito = [];
+        foreach ($versati as [$g, $iid, $chi, $conto, $ambito, $cents]) {
+            $registrato[$g][$iid][$chi][$conto] = ($registrato[$g][$iid][$chi][$conto] ?? 0) + $cents;
+            $perAmbito[$g][$iid][$ambito] = ($perAmbito[$g][$iid][$ambito] ?? 0) + $cents;
+        }
+        $usatoPrima = null;
+        $esito = [];
+        foreach ($tolto as $g => $perUnita) {
+            foreach ($perUnita as $iid => $perChi) {
+                $perChi = array_filter(array_map(fn (array $perVoce) => array_filter($perVoce, fn (int $conto) => ($voci[$conto] ?? null) === $g, ARRAY_FILTER_USE_KEY), $perChi));
+                $tutti = $perAmbito[$g][$iid]['tutti_gli_esercizi'] ?? 0;
+                if ($tutti > 0) {
+                    $usatoPrima ??= $this->usatoDaTuttiNegliAltriEsercizi($esercizio, array_keys($tolto), array_keys($voci), $eserciziPrima, true);
+                    $tutti = max(0, $tutti - (int) array_sum($usatoPrima[$g][$iid] ?? []));
+                }
+                $manca = (int) array_sum(array_map('array_sum', $perChi)) - $tutti - ($perAmbito[$g][$iid]['questo_esercizio'] ?? 0);
+                // Prima dove il versato è sceso, poi dal resto (un «per tutti gli esercizi» già consumato prima di questo).
+                foreach ([true, false] as $doveScende) {
+                    foreach ($perChi as $chi => $perVoce) {
+                        foreach ($perVoce as $conto => $cents) {
+                            $parte = min($manca, $doveScende ? max(0, $cents - ($registrato[$g][$iid][$chi][$conto] ?? 0)) : $cents);
+                            if ($parte > 0) {
+                                $esito[] = [$g, $iid, $chi, $conto, $parte];
+                                $perChi[$chi][$conto] -= $parte;
+                                $manca -= $parte;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        return $esito;
+    }
+
+    /**
      * Il già versato per tutti gli esercizi usato dai piani degli **altri** esercizi delle gestioni, per gestione, unità e persona (`0` per l'unità):
      * di ogni esercizio, quello che i suoi piani hanno tolto (le righe `netting`) oltre il già versato registrato per quell'esercizio. Un piano senza
      * un esercizio conta tutto su quello per tutti gli esercizi.
      *
      * @param  list<int>  $gestioni
      * @param  list<int>  $voci  le voci delle gestioni dell'esercizio
+     * @param  bool  $soloPrima  solo gli esercizi cominciati prima di questo
      * @return array<int, array<int, array<int,int>>>
      */
-    private function usatoDaTuttiNegliAltriEsercizi(Esercizio $esercizio, array $gestioni, array $voci, array $eserciziPrima = []): array
+    private function usatoDaTuttiNegliAltriEsercizi(Esercizio $esercizio, array $gestioni, array $voci, array $eserciziPrima = [], bool $soloPrima = false): array
     {
         $competenza = app(CompetenzaDelPiano::class);
         $esercizioDi = [];
         foreach (PianoRate::whereIn('gestione_id', $gestioni)->get() as $p) {
-            $e = (int) ($competenza->esercizioDelPiano($p)?->id ?? 0);
+            $suo = $competenza->esercizioDelPiano($p);
+            $e = (int) ($suo?->id ?? 0);
+            if ($soloPrima && ($suo === null || substr((string) $suo->data_inizio, 0, 10) >= substr((string) $esercizio->data_inizio, 0, 10))) {
+                continue;
+            }
             if ($e !== (int) $esercizio->id && ! in_array($e, $eserciziPrima[(int) $p->gestione_id] ?? [], true)) {
                 $esercizioDi[(int) $p->id] = $e;
             }

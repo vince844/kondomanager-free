@@ -303,22 +303,8 @@ final class DocumentiDelPortale
             'cartella_nome' => (string) ($cartella?->name ?? ''),
             'scarica_url' => route('user.documenti.download', $d->id),
             'modifica_href' => $user !== null ? CollegamentiDelPortale::modificaDocumento($user, $d) : null,
-            'stato' => self::statoNonUscito($d),
+            'stato' => NonAncoraUscito::stato($d),
         ];
-    }
-
-    /**
-     * Il segno di un proprio documento non ancora uscito (19/12/2026), come la Coda 389 per le segnalazioni e le comunicazioni: `da_approvare` finché
-     * lo studio non l'approva, `bozza` se l'ha approvato senza pubblicarlo, `null` se è uscito. Nelle righe ci sono solo i propri non usciti
-     * ({@see delPalazzo()}), quindi il segno lo legge solo chi l'ha caricato.
-     */
-    private static function statoNonUscito(Documento $d): ?string
-    {
-        return match (true) {
-            ! (bool) $d->is_approved => 'da_approvare',
-            ! (bool) $d->is_published => 'bozza',
-            default => null,
-        };
     }
 
     /** La prima cartella in ordine di nome (P11). Un documento dell'archivio ne ha sempre almeno una (`CreateDocumentoRequest`). */
@@ -330,7 +316,7 @@ final class DocumentiDelPortale
     /** Nuovo per la persona: recente, uscito e non ancora aperto (`aperto` viene da {@see delPalazzo()}); lo stesso conto di {@see nuovi()}. */
     private static function eNuovo(Documento $d): bool
     {
-        return self::eRecente($d) && self::statoNonUscito($d) === null && ! (bool) ($d->aperto ?? false);
+        return self::eRecente($d) && NonAncoraUscito::stato($d) === null && ! (bool) ($d->aperto ?? false);
     }
 
     private static function eRecente(Documento $d): bool

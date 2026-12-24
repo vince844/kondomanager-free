@@ -19,6 +19,7 @@ import type { TabellaDropdown } from '@/types/gestionale/tabelle'
 import type { Conto } from '@/types/gestionale/conti'
 import SuggerimentoEntrataUsufrutto from './SuggerimentoEntrataUsufrutto.vue'
 import { trans } from 'laravel-vue-i18n'
+import { aDueDecimali, percentualeDalTesto, percentualeScritta } from '@/lib/gestionale/pianiConti/percentuale'
 
 interface TabellaAssociata {
   id: number
@@ -67,32 +68,33 @@ const tabelleDisponibili = computed(() => {
 
 const maxCoefficiente = computed(() => {
   if (isEditMode.value && props.tabellaEsistente) {
-    return (props.residuoDisponibile ?? 100) + props.tabellaEsistente.coefficiente
+    return aDueDecimali((props.residuoDisponibile ?? 100) + Number(props.tabellaEsistente.coefficiente))
   }
-  return props.residuoDisponibile ?? 100
+  return aDueDecimali(props.residuoDisponibile ?? 100)
 })
 
 const form = useForm({
   tabella_millesimale_id: null as number | null,
-  coefficiente:              100 as number,
-  percentuale_proprietario:  100 as number,
-  percentuale_inquilino:       0 as number,
-  percentuale_usufruttuario:   0 as number,
+  // Come sono scritte nelle caselle: si leggono con `percentualeDalTesto`, che prende la virgola come il punto.
+  coefficiente:              100 as number | string,
+  percentuale_proprietario:  100 as number | string,
+  percentuale_inquilino:       0 as number | string,
+  percentuale_usufruttuario:   0 as number | string,
 })
 
 const resetForm = () => {
   if (isEditMode.value && props.tabellaEsistente) {
     const t = props.tabellaEsistente
     form.tabella_millesimale_id    = t.id
-    form.coefficiente              = t.coefficiente
+    form.coefficiente              = percentualeScritta(Number(t.coefficiente))
     // Le righe a zero non si salvano: una riga assente vale 0 se ce n'è un'altra, e senza nessuna riga la voce è tutta del proprietario.
     // È la regola del motore e di «Modifica voce».
-    form.percentuale_proprietario  = t.ripartizioni.find(r => r.soggetto === 'proprietario')?.percentuale  ?? (t.ripartizioni.length === 0 ? 100 : 0)
-    form.percentuale_inquilino     = t.ripartizioni.find(r => r.soggetto === 'inquilino')?.percentuale     ?? 0
-    form.percentuale_usufruttuario = t.ripartizioni.find(r => r.soggetto === 'usufruttuario')?.percentuale ?? 0
+    form.percentuale_proprietario  = percentualeScritta(Number(t.ripartizioni.find(r => r.soggetto === 'proprietario')?.percentuale  ?? (t.ripartizioni.length === 0 ? 100 : 0)))
+    form.percentuale_inquilino     = percentualeScritta(Number(t.ripartizioni.find(r => r.soggetto === 'inquilino')?.percentuale     ?? 0))
+    form.percentuale_usufruttuario = percentualeScritta(Number(t.ripartizioni.find(r => r.soggetto === 'usufruttuario')?.percentuale ?? 0))
   } else {
     form.reset()
-    form.coefficiente              = props.residuoDisponibile ?? 100
+    form.coefficiente              = percentualeScritta(props.residuoDisponibile ?? 100)
     form.percentuale_proprietario  = 100
     form.percentuale_inquilino     = 0
     form.percentuale_usufruttuario = 0
@@ -120,24 +122,28 @@ const onDropdownTabelleOpen = () => {
   if (tabelle.value.length === 0) fetchTabelle(props.condominioId)
 }
 
-// FIX: Number() esplicito per garantire somma aritmetica (non concatenazione di stringhe)
-const sommaPercentuali = computed(() =>
-  Number(form.percentuale_proprietario) +
-  Number(form.percentuale_inquilino) +
-  Number(form.percentuale_usufruttuario)
-)
+const sommaPercentuali = computed(() => aDueDecimali(
+  percentualeDalTesto(form.percentuale_proprietario) +
+  percentualeDalTesto(form.percentuale_inquilino) +
+  percentualeDalTesto(form.percentuale_usufruttuario)
+))
 
-const coefficienteNonValido = computed(() =>
-  !form.coefficiente ||
-  Number(form.coefficiente) <= 0 ||
-  Number(form.coefficiente) > maxCoefficiente.value
-)
+const coefficiente = computed(() => percentualeDalTesto(form.coefficiente))
+const coefficienteNonValido = computed(() => !(coefficiente.value > 0 && coefficiente.value <= maxCoefficiente.value))
+
+// Senza la tabella non c'è niente da associare: il pulsante resta spento, invece di mandare una richiesta che il server rifiuta.
+const senzaTabella = computed(() => !isEditMode.value && !form.tabella_millesimale_id)
 
 const submit = () => {
   if (!props.conto) return
 
+  if (senzaTabella.value) {
+    form.setError('tabella_millesimale_id', 'Scegli la tabella millesimale.')
+    return
+  }
+
   if (coefficienteNonValido.value) {
-    form.setError('coefficiente', `Il coefficiente deve essere compreso tra 1 e ${maxCoefficiente.value}%`)
+    form.setError('coefficiente', `Il coefficiente deve essere più di 0 e al massimo ${percentualeScritta(maxCoefficiente.value)}%`)
     return
   }
 
@@ -148,10 +154,10 @@ const submit = () => {
 
   emit('success', {
     tabella_millesimale_id:    form.tabella_millesimale_id,
-    coefficiente:              Number(form.coefficiente),
-    percentuale_proprietario:  Number(form.percentuale_proprietario),
-    percentuale_inquilino:     Number(form.percentuale_inquilino),
-    percentuale_usufruttuario: Number(form.percentuale_usufruttuario),
+    coefficiente:              coefficiente.value,
+    percentuale_proprietario:  percentualeDalTesto(form.percentuale_proprietario),
+    percentuale_inquilino:     percentualeDalTesto(form.percentuale_inquilino),
+    percentuale_usufruttuario: percentualeDalTesto(form.percentuale_usufruttuario),
     _tabellaId: isEditMode.value ? props.tabellaEsistente!.id : null,
     _isEdit:    isEditMode.value,
   })
@@ -223,17 +229,16 @@ const submit = () => {
                 ? 'bg-red-50 text-red-600 border-red-200'
                 : 'bg-emerald-50 text-emerald-700 border-emerald-200'"
             >
-              max {{ maxCoefficiente }}% disponibile
+              max {{ percentualeScritta(maxCoefficiente) }}% disponibile
             </Badge>
           </div>
 
           <div class="relative">
             <Input
               id="coefficiente"
-              v-model.number="form.coefficiente"
+              v-model="form.coefficiente"
+              inputmode="decimal"
               placeholder="100"
-              min="1"
-              :max="maxCoefficiente"
               class="pr-12"
               :class="coefficienteNonValido && form.coefficiente ? 'border-red-400' : ''"
             />
@@ -244,7 +249,7 @@ const submit = () => {
 
           <p class="text-xs text-gray-500 mt-1">
             Percentuale della voce attribuita a questa tabella
-            <span class="font-medium">(1–{{ maxCoefficiente }}%)</span>
+            <span class="font-medium">(al massimo {{ percentualeScritta(maxCoefficiente) }}%)</span>
           </p>
           <InputError :message="form.errors.coefficiente" />
         </div>
@@ -255,33 +260,29 @@ const submit = () => {
           <div class="grid grid-cols-3 gap-4">
             <div>
               <Label for="proprietario" class="text-xs">{{ trans('gestionale.list_pages.piani_conti.show.new_entry_modal.labels.owner_percent') }}</Label>
-              <!-- FIX: type="number" + v-model.number su tutti e tre i campi -->
               <Input
                 id="proprietario"
-                v-model.number="form.percentuale_proprietario"
+                v-model="form.percentuale_proprietario"
+                inputmode="decimal"
                 placeholder="100"
-                min="0"
-                max="100"
               />
             </div>
             <div>
               <Label for="inquilino" class="text-xs">{{ trans('gestionale.list_pages.piani_conti.show.new_entry_modal.labels.tenant_percent') }}</Label>
               <Input
                 id="inquilino"
-                v-model.number="form.percentuale_inquilino"
+                v-model="form.percentuale_inquilino"
+                inputmode="decimal"
                 placeholder="0"
-                min="0"
-                max="100"
               />
             </div>
             <div>
               <Label for="usufruttuario" class="text-xs">{{ trans('gestionale.list_pages.piani_conti.show.new_entry_modal.labels.usufructuary_percent') }}</Label>
               <Input
                 id="usufruttuario"
-                v-model.number="form.percentuale_usufruttuario"
+                v-model="form.percentuale_usufruttuario"
+                inputmode="decimal"
                 placeholder="0"
-                min="0"
-                max="100"
               />
             </div>
           </div>
@@ -289,9 +290,12 @@ const submit = () => {
           <div class="flex justify-between items-center mt-2">
             <p class="text-xs font-medium"
                :class="sommaPercentuali === 100 ? 'text-emerald-600' : 'text-red-500'">
-              Totale: {{ sommaPercentuali }}%
-              <span v-if="sommaPercentuali === 100"></span>
-              <span v-else> (mancano {{ 100 - sommaPercentuali }}%)</span>
+              <template v-if="Number.isNaN(sommaPercentuali)">Scrivi le percentuali in cifre.</template>
+              <template v-else>
+                Totale: {{ percentualeScritta(sommaPercentuali) }}%
+                <span v-if="sommaPercentuali < 100"> (mancano {{ percentualeScritta(100 - sommaPercentuali) }}%)</span>
+                <span v-else-if="sommaPercentuali > 100"> ({{ percentualeScritta(sommaPercentuali - 100) }}% in più)</span>
+              </template>
             </p>
             <Button
               v-if="sommaPercentuali !== 100"
@@ -309,7 +313,7 @@ const submit = () => {
           <Button type="button" variant="outline" @click="closeModal">Annulla</Button>
           <Button
             type="submit"
-            :disabled="form.processing || coefficienteNonValido || sommaPercentuali !== 100"
+            :disabled="form.processing || senzaTabella || coefficienteNonValido || sommaPercentuali !== 100"
           >
             {{ form.processing ? 'Salvataggio...' : submitLabel }}
           </Button>

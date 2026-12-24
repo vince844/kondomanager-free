@@ -74,7 +74,7 @@ describe('PianoRateDettaglioGuide — la voce di spesa negativa', () => {
     test('un piano approvato va prima riportato in bozza, e questo azzera il numero del verbale e la nota dell\'approvazione', () => {
         const testo = testoDellaGuida();
 
-        expect(testo).toContain('Un piano approvato va prima riportato in bozza, e questo azzera il numero del verbale e la nota dell\'approvazione: annotali prima.');
+        expect(testo).toContain('Un piano approvato va prima riportato in bozza, e questo azzera il numero del verbale e la nota dell\'approvazione. La finestra di conferma li scrive, così puoi copiarli prima, e restano nel registro delle modifiche.');
     });
 
     test('«Sposta spesa» non lavora con la voce che il piano conta con un importo negativo, e non dà budget a una spesa scritta con il meno', () => {

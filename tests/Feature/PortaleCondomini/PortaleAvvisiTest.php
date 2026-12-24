@@ -414,6 +414,17 @@ test('a portale spento il predefinito non vale: il commento dello studio non par
         ->and(PreferenzeDegliAvvisi::soloAccesi(User::query()->whereKey($marta->id), NotificationType::NEW_COMMENT_FROM_STUDIO->value)->exists())->toBeFalse();
 });
 
+test('«Aggiornamento segnalazione» governa anche l\'avviso per la segnalazione di un vicino, e la frase lo dice in ogni lingua (Coda 1282)', function (string $lingua, string $vicino) {
+    // `NEW_TICKET` è il tipo con cui il vicino riceve la segnalazione approvata (`SendApprovedSegnalazioneNotificationToUser`).
+    expect(AvvisiDelPortale::VOCI['a_che_punto'])->toContain(NotificationType::NEW_TICKET)
+        ->and(trans('portale.avvisi_email.voci.a_che_punto.testo', [], $lingua))->toContain($vicino);
+})->with([
+    'it' => ['it', 'pubblica la segnalazione di un altro condòmino'],
+    'en' => ['en', 'publishes another owner\'s report'],
+    'es' => ['es', 'publica la incidencia de otro vecino'],
+    'pt' => ['pt', 'publica a ocorrência de outro condómino'],
+]);
+
 test('la nota della pagina dice i quattro modi in cui la convocazione vale, anche il fax (art. 66 disp. att. c.c.), in ogni lingua', function (string $lingua, array $modi) {
     $frase = (require lang_path("{$lingua}/portale.php"))['avvisi_email']['nota_grassetto_vale'];
 

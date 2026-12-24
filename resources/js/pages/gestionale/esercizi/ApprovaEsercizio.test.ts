@@ -290,6 +290,19 @@ describe('D5: il «prima e dopo» mostra le cifre del server e non somma niente'
         expect(nelSaldo).not.toContain('€ 2.640,00');
     });
 
+    test('un credito che resta su una rata si legge sotto le due schede, prima della scelta', async () => {
+        monta({ rate_non_pagate: { ...PROPS.rate_non_pagate, crediti: 'Una di queste persone ha anche un credito su una rata del 2026: Bianchi, € 100,00 sulla rata 3.' } });
+        await avanti().trigger('click');
+        await avanti().trigger('click');
+        expect(w!.get('[data-testid="crediti-che-restano"]').text()).toContain('Bianchi, € 100,00 sulla rata 3');
+        w!.unmount();
+
+        monta();
+        await avanti().trigger('click');
+        await avanti().trigger('click');
+        expect(w!.find('[data-testid="crediti-che-restano"]').exists()).toBe(false);
+    });
+
     test('senza esempio la pagina scrive le frasi generiche e nessuna tabella', async () => {
         monta({ rate_non_pagate: { ...PROPS.rate_non_pagate, esempio: null } });
         await avanti().trigger('click');
@@ -423,6 +436,17 @@ describe('La conferma dice solo ciò che è scelto', () => {
         expect(avviso.text()).toContain(frase);
         expect(avviso.get('a').attributes('href')).toBe('/saldi');
         expect(avviso.get('a').text()).toBe('Apri «Saldi iniziali»');
+    });
+
+    test('«E poi»: il saldo scritto a mano di chi ha il conguaglio a zero è un avviso, e il pulsante resta acceso', async () => {
+        const frase = 'Ada, Int. 1, ha già nel 2027 un saldo scritto a mano di € 98,03, e il suo conguaglio del 2026 è € 0,00.';
+        await allaConferma({ senza_conguaglio: [{ saldo_id: 9, frase, href: '/saldi' }] });
+
+        const avviso = w!.get('[data-testid="saldo-senza-conguaglio"]');
+        expect(avviso.text()).toContain(frase);
+        expect(avviso.get('a').text()).toBe('Apri «Saldi iniziali»');
+        expect(w!.find('[data-testid="saldo-dell-unita"]').exists()).toBe(false);
+        expect(w!.get('[data-azione="avanti"]').attributes('disabled')).toBeUndefined();
     });
 
     test('«E poi» dice che cosa fa il clic dell\'accordo di rientro e del saldo scritto a mano, con la loro frase', async () => {

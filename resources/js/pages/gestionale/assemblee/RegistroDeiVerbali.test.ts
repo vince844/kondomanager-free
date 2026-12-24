@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { registroDiProva } from '@/components/assemblee/verbale/verbaleDiProva';
 
-const inertia = vi.hoisted(() => ({ post: vi.fn(), get: vi.fn(), patch: vi.fn(), reload: vi.fn() }));
+const inertia = vi.hoisted(() => ({ post: vi.fn(), get: vi.fn(), patch: vi.fn(), reload: vi.fn(), on: vi.fn(() => () => {}) }));
 vi.mock('@inertiajs/vue3', () => ({ router: inertia, Head: { render: () => null }, Link: { props: ['href'], template: '<a :href="href"><slot /></a>' },
     usePage: () => ({ url: '/', props: { auth: { user: { name: 'Andrea Costa', roles: ['amministratore'], permissions: [] } }, flash: {} } }) }));
 vi.mock('vue-select', async () => {

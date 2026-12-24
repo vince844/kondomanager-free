@@ -569,7 +569,7 @@ const submit = (dal?: ValoreDellaScelta) => {
               <Label class="text-xs">{{ trans('gestionale.list_pages.piani_conti.show.new_entry_modal.labels.usufructuary_percent') }}</Label>
               <Input v-model="form.percentuale_usufruttuario" class="h-8 mt-1" placeholder="0" :disabled="isBloccata" />
             </div>
-            <InputError :message="form.errors.percentuale_proprietario" />
+            <InputError class="col-span-3" :message="form.errors.percentuale_proprietario ?? form.errors.percentuale_inquilino ?? form.errors.percentuale_usufruttuario" />
           </div>
 
           <SuggerimentoEntrataUsufrutto v-if="!isCapitolo && !suPiuTabelle && form.tipo === 'entrata'" />

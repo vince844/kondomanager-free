@@ -272,6 +272,43 @@ final class DelegheDellAssemblea
     }
 
     /**
+     * Le deleghe rifiutate dal programma per il quinto che con i millesimi di adesso ci starebbero: la frase per chi ha appena cambiato la tabella del valore
+     * dopo la convocazione (decisione 1754). Il caso: con «Box» la delega di Rossi a Neri portava 302,50 millesimi su 154,00 ammessi; con «Proprietà» sono
+     * 65,00 su 200,00. Lo studio decide se registrarla di nuovo: il programma non la riaccetta da solo, perché nel frattempo Rossi può averne parlato con
+     * altri. Quelle rifiutate dal presidente, e quelle di chi ha già un'altra delega valida, no.
+     */
+    public function fraseDelleRifiutate(Assemblea $assemblea): ?string
+    {
+        $deleghe = DelegaDellAssemblea::query()->where('assemblea_id', $assemblea->id)->orderBy('id')->get();
+        $valide = $deleghe->where('stato', StatoDelega::VALIDA);
+        $rifiutate = $deleghe->filter(fn (DelegaDellAssemblea $d) => $d->stato === StatoDelega::RIFIUTATA && ! isset($d->dati['decisa_il'])
+            && ! $valide->contains('delegante_anagrafica_id', $d->delegante_anagrafica_id))->keyBy('delegante_anagrafica_id');
+        if ($rifiutate->isEmpty()) {
+            return null;
+        }
+        $fotografia = $this->fotografiaDiAdesso($assemblea);
+        $portate = [];
+        foreach ($valide as $d) {
+            $portate[self::chiDelDelegato($d->delegato_anagrafica_id, $d->delegato_nome)][] = (int) $d->delegante_anagrafica_id;
+        }
+        $chi = [];
+        foreach ($rifiutate as $d) {
+            $delegato = self::chiDelDelegato($d->delegato_anagrafica_id, $d->delegato_nome);
+            $sue = [...($portate[$delegato] ?? []), (int) $d->delegante_anagrafica_id];
+            if (! self::quintoDi($fotografia, $sue, $d->delegato_anagrafica_id)['oltre']) {
+                $portate[$delegato] = $sue;
+                $chi[] = $d->delegante_nome . ' a ' . $d->delegato_nome;
+            }
+        }
+
+        return match (count($chi)) {
+            0 => null,
+            1 => 'La delega di ' . $chi[0] . ' era stata rifiutata perché superava il quinto: con questa tabella ci sta. Se vale ancora, registrala di nuovo.',
+            default => 'Queste deleghe erano state rifiutate perché superavano il quinto, e con questa tabella ci stanno: ' . implode('; ', $chi) . '. Se valgono ancora, registrale di nuovo.',
+        };
+    }
+
+    /**
      * Il quinto di un delegato: le teste della costituzione che porta per delega (quelle dei deleganti dati), senza la sua, e il loro valore.
      *
      * @param array<string, mixed> $fotografia

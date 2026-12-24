@@ -5,7 +5,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
 -->
 <script setup lang="ts">
 
-import { computed, ref, watch, onMounted } from 'vue';
+import { computed, nextTick, ref, watch, onMounted } from 'vue';
 import { Head, useForm, Link, router, usePage } from '@inertiajs/vue3';
 import ScopertoWarning, { type ScopertoCents } from '@/components/gestionale/pianiRate/ScopertoWarning.vue';
 import DestinatariWarning, { type DestinatarioCambiato } from '@/components/gestionale/pianiRate/DestinatariWarning.vue';
@@ -26,6 +26,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { Separator } from '@/components/ui/separator';
 import MoneyInput from '@/components/MoneyInput.vue'
 import { useCurrencyFormatter } from '@/composables/useCurrencyFormatter';
+import { euroConMeno, euroConSegno } from '@/lib/gestionale/euroConMeno';
 import { Plus, LoaderCircle, List, AlertTriangle, CheckCircle, Wallet, Ban, Info, Trash2, Users, CalendarDays, TrendingDown, BookOpen, ArrowRightLeft, ReceiptText, CalendarRange, Search } from 'lucide-vue-next';
 import { usePermission } from '@/composables/permissions';
 import type { Building } from '@/types/buildings';
@@ -55,6 +56,7 @@ import {
 } from '@/lib/gestionale/pianiRate/ripianamento';
 import type { DeliberaDelMenu } from '@/types/assemblee';
 import SuggerimentoDellaI from '@/components/assemblee/convocazione/SuggerimentoDellaI.vue';
+import { menuFuoriDallaFinestra } from '@/components/assemblee/verbale/finestra';
 
 interface Capitolo {
   id: number;
@@ -211,6 +213,7 @@ function includiEsercizioDeiSaldi(esercizioId: number, incluso: boolean) {
 const isLoadingSaldi = ref(false);
 const isModaleSaldiAperta = ref(false);
 const { euro } = useCurrencyFormatter({ fromCents: false });
+const euroDaCentesimi = (centesimi: number) => euro(centesimi / 100);
 // 1. Variabile per mostrare l'avviso di "Automazione"
 const showBannerPreselezione = ref(false);
 // Salva gli ID fatture dal deep-link PRIMA che Inertia sovrascriva l'URL
@@ -250,6 +253,14 @@ const scopertiWarning = computed<ScopertoCents[] | null>(
 const destinatariWarning = computed<DestinatarioCambiato[] | null>(
     () => usePage<{ flash: { destinatari_warning?: DestinatarioCambiato[] } }>().props.flash?.destinatari_warning ?? null
 )
+// Il pannello che ferma il salvataggio compare sopra il pulsante, con la pagina ferma dov'era: su un piano con molte voci restava fuori dallo schermo, e
+// «Salva piano rate» sembrava non fare niente. Quando arriva lo si porta sotto gli occhi, dal suo titolo.
+const pannelloDiStop = ref<HTMLElement | null>(null);
+watch([scopertiWarning, destinatariWarning], async ([scoperti, destinatari]) => {
+  if (!scoperti && !destinatari) return;
+  await nextTick();
+  pannelloDiStop.value?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+});
 
 const segniPregresso = ['debiti', 'crediti'] as const;
 type SegnoPregresso = typeof segniPregresso[number];
@@ -1314,7 +1325,7 @@ const submit = () => {
           class="space-y-1 rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200">
           <p class="font-semibold">Nuovo piano rate, già compilato</p>
           <p><strong>Voci</strong>: nessuna: il piano chiede solo i saldi.</p>
-          <p>Il piano nasce in bozza con una rata da {{ euroDeiSaldi(props.precompilato.totale) }}. Si approva con la data della delibera del consuntivo da cui vengono i saldi, poi si emette.</p>
+          <p>Il piano nasce in bozza con una rata da {{ euroConMeno(props.precompilato.totale, euroDeiSaldi) }}. Si approva con la data della delibera del consuntivo da cui vengono i saldi, poi si emette.</p>
         </div>
 
         <div v-if="showBannerPreselezione" class="bg-amber-100 border border-amber-300 text-amber-900 p-4 rounded-xl shadow-sm flex items-start gap-4">
@@ -1528,7 +1539,7 @@ const submit = () => {
                       <!-- Il più sta sul DEBITO, come in SaldiDetailPanel: positivo = debito è
                            la convenzione dei dati, e questa pagina la stampava al rovescio. -->
                       <strong :class="saldoGestioneCorrente.totale > 0 ? 'text-red-700' : 'text-emerald-700'">
-                        {{ euro(saldoGestioneCorrente.totale / 100, { forcePlus: true }) }}
+                        {{ euroConSegno(saldoGestioneCorrente.totale, euroDaCentesimi) }}
                       </strong>
                     </p>
                   </div>
@@ -1895,7 +1906,8 @@ const submit = () => {
                       </div>
                     </div>
                     <div class="shrink-0 w-full sm:w-72">
-                      <!-- Decisione 392: il menu con v-select, come gli altri della pagina (era il <select> del browser). -->
+                      <!-- Decisione 392: il menu con v-select, come gli altri della pagina (era il <select> del browser). Appeso al documento: l'elenco
+                           delle voci scorre dentro il suo riquadro, e con una o due voci tagliava il menu. -->
                       <v-select
                         :options="OPZIONI_PRESET"
                         :model-value="competenzaDi(voce.id).preset"
@@ -1903,6 +1915,8 @@ const submit = () => {
                         :clearable="false"
                         :searchable="false"
                         :aria-label="`Competenza della voce ${voce.nome}`"
+                        append-to-body
+                        :calculate-position="menuFuoriDallaFinestra"
                         class="bg-white dark:bg-slate-950 text-xs"
                         :class="{ 'text-slate-400': competenzaDi(voce.id).preset === 'gestione' }"
                         @update:modelValue="(p: PresetCompetenza) => cambiaPreset(voce.id, p)"
@@ -2389,7 +2403,8 @@ const submit = () => {
                   <Label class="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2 block">Forza in giorni specifici</Label>
                   <div class="flex flex-wrap gap-2">
                     <div v-for="day in weekdays" :key="day.value" @click="toggleDay(day.value)" class="flex items-center gap-2 bg-white px-3 py-1.5 rounded border cursor-pointer hover:border-primary/50">
-                      <Checkbox :checked="form.recurrence_by_day.includes(day.value)" @update:checked="toggleDay(day.value)" />
+                      <!-- Il clic lo prende la riga, anche quello sulla casella: collegarli tutti e due conterebbe due volte. -->
+                      <Checkbox :model-value="form.recurrence_by_day.includes(day.value)" />
                       <label class="text-xs font-medium cursor-pointer">{{ day.label }}</label>
                     </div>
                   </div>
@@ -2462,20 +2477,22 @@ const submit = () => {
           </CardContent>
         </Card>
 
-        <ScopertoWarning
-            v-if="scopertiWarning"
-            :scoperti="scopertiWarning"
-            :processing="form.processing"
-            @procedi="handleProcedi"
-            class="mb-4"
-        />
-        <DestinatariWarning
-            v-if="destinatariWarning"
-            :destinatari="destinatariWarning"
-            :processing="form.processing"
-            @procedi="handleProcediDestinatari"
-            class="mb-4"
-        />
+        <div v-if="scopertiWarning || destinatariWarning" ref="pannelloDiStop" data-testid="pannello-di-stop" class="scroll-mt-4">
+          <ScopertoWarning
+              v-if="scopertiWarning"
+              :scoperti="scopertiWarning"
+              :processing="form.processing"
+              @procedi="handleProcedi"
+              class="mb-4"
+          />
+          <DestinatariWarning
+              v-if="destinatariWarning"
+              :destinatari="destinatariWarning"
+              :processing="form.processing"
+              @procedi="handleProcediDestinatari"
+              class="mb-4"
+          />
+        </div>
 
         <div v-if="flashMessage || erroriCarrello.length" class="space-y-2">
           <Alert v-if="flashMessage" :key="flashMessage.message" :message="flashMessage.message" :type="flashMessage.type" />
@@ -2545,7 +2562,7 @@ const submit = () => {
                     <span v-if="saldo.tipo === 'solidale' && toccaUnPassaggio(saldo.riparto_previsto)" class="rounded-md border border-amber-200 bg-amber-50 px-1.5 py-px text-xs font-semibold text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300" data-testid="tocca-un-passaggio">Tocca un passaggio</span>
                   </div>
                   <span class="shrink-0 text-base font-bold tabular-nums" :class="saldo.importo > 0 ? 'text-red-700 dark:text-red-400' : (saldo.importo < 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-500')">
-                    {{ euro(saldo.importo / 100, { forcePlus: true }) }}
+                    {{ euroConSegno(saldo.importo, euroDaCentesimi) }}
                   </span>
                 </div>
                 <p v-if="saldo.tipo === 'solidale'" class="text-xs text-slate-500 dark:text-slate-400">
@@ -2579,7 +2596,7 @@ const submit = () => {
                           <span class="truncate font-semibold text-slate-700 dark:text-slate-200">{{ q.nome }}</span>
                           <span class="flex shrink-0 items-center gap-3">
                             <span class="text-xs text-slate-500 dark:text-slate-400">quota {{ q.quota.toLocaleString('it-IT') }} %</span>
-                            <span class="font-bold tabular-nums" :class="q.importo > 0 ? 'text-red-700 dark:text-red-400' : 'text-emerald-700 dark:text-emerald-400'">{{ euro(q.importo / 100, { forcePlus: true }) }}</span>
+                            <span class="font-bold tabular-nums" :class="q.importo > 0 ? 'text-red-700 dark:text-red-400' : 'text-emerald-700 dark:text-emerald-400'">{{ euroConSegno(q.importo, euroDaCentesimi) }}</span>
                           </span>
                         </div>
                         <p v-if="fraseDelleQuote(saldo.riparto_previsto.avviso_quote)" data-testid="avviso-quote"

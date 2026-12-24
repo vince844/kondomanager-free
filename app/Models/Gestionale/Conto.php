@@ -377,9 +377,10 @@ class Conto extends Model
      * La leggono anche le voci che un passaggio d'usufrutto sposta (`VociDaSpostare`): il blocco è uno solo.
      *
      * @param  list<int>  $contiIds
+     * @param  list<string>  $stati  gli stati dei piani da guardare: quelli che bloccano la voce, se non si dice altro
      * @return \Illuminate\Support\Collection<int, object{conto_id: int, id: int, nome: string}>
      */
-    public static function righeDeiPianiStraordinari(array $contiIds): \Illuminate\Support\Collection
+    public static function righeDeiPianiStraordinari(array $contiIds, array $stati = self::STATI_CHE_BLOCCANO_L_IMPORTO): \Illuminate\Support\Collection
     {
         $suiConti = DB::table('righe_fattura')->whereIn('conto_id', $contiIds)->where('is_sopravvenienza', true)->whereNull('immobile_id')->select('conto_id', 'fattura_passiva_id')
             // Coda 742 (1.12.0-beta.14): anche la riga su una voce che nel preventivo vale € 0, che il motore ripartisce sulle tabelle della voce. Senza, il
@@ -392,7 +393,7 @@ class Conto extends Model
             ->join('piano_rate_fatture', 'piano_rate_fatture.fattura_passiva_id', '=', 'sui_conti.fattura_passiva_id')
             ->join('piani_rate', 'piani_rate.id', '=', 'piano_rate_fatture.piano_rate_id')
             ->where('piani_rate.tipo', 'straordinario')
-            ->whereIn('piani_rate.stato', self::STATI_CHE_BLOCCANO_L_IMPORTO)
+            ->whereIn('piani_rate.stato', $stati)
             ->distinct()
             ->get(['sui_conti.conto_id', 'piani_rate.id', 'piani_rate.nome']);
     }

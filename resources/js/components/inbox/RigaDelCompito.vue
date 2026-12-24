@@ -79,9 +79,9 @@ const PULSANTE = 'inline-flex h-[30px] min-w-0 flex-1 items-center justify-cente
                     {{ riga.priorita.charAt(0).toUpperCase() + riga.priorita.slice(1) }}
                 </BadgeElenco>
             </div>
-            <!-- L'incipit subito sotto il titolo, su una riga sua, intero nel suggerimento (le 978 e 981 del registro delle decisioni): accanto al condominio e a
-                 chi segue la segnalazione ne restavano poche parole. -->
-            <p v-if="incipit" data-testid="incipit" class="mt-0.5 truncate text-xs text-muted-foreground" :class="siApreNellaFinestra(riga) ? 'max-md:whitespace-normal' : ''" :title="riga.sotto">{{ riga.sotto }}</p>
+            <!-- L'incipit subito sotto il titolo, su una riga sua (le 978 e 981 del registro delle decisioni): accanto al condominio e a chi segue la
+                 segnalazione ne restavano poche parole. Il suggerimento ha il testo intero: `sotto` è solo la prima riga, già accorciata dal server. -->
+            <p v-if="incipit" data-testid="incipit" class="mt-0.5 truncate text-xs text-muted-foreground" :class="siApreNellaFinestra(riga) ? 'max-md:whitespace-normal' : ''" :title="riga.description || riga.sotto">{{ riga.sotto }}</p>
             <!-- Dal tablet in su una riga sola: il riquadrino del condominio e chi segue la segnalazione restano interi, la rata si accorcia per ultima. -->
             <p v-if="conCondominio || riga.assegnata || sottoInRiga" data-testid="sotto" class="mt-1 flex min-w-0 items-center gap-x-2 text-xs text-muted-foreground max-md:flex-wrap max-md:gap-y-1">
                 <!-- Gli spazi fra i pezzi stanno sulla stessa riga del sorgente: nel testo (il lettore dello schermo, le prove) restano, nella fila no. Chi segue la

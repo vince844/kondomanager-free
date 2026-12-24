@@ -57,10 +57,13 @@ const COLORE_DELLO_STATO: Record<Exclude<StatoRataDellAgenda, 'da_pagare'>, Colo
  * I badge della scheda (tappa 14, bozza A): «La tua rata» e il suo stato, grigi i due nomi; «Pagata» verde per una rata pagata con le cifre
  * accese (lo stato manca, l'importo c'è). Una data del palazzo ha «Il condominio», o «Assemblea».
  */
-export function badgeDellaVoce(voce: Pick<VoceDellAgenda, 'tipo' | 'stato_rata' | 'importo'> & Partial<Pick<VoceDellAgenda, 'richiesta_del_credito'>>): BadgeDellaScheda[] {
+export function badgeDellaVoce(voce: Pick<VoceDellAgenda, 'tipo' | 'stato_rata' | 'importo' | 'non_uscita'> & Partial<Pick<VoceDellAgenda, 'richiesta_del_credito'>>): BadgeDellaScheda[] {
     const elenco = [badge('tipo', trans(`portale.agenda.categorie.${voce.tipo}`), 'etichetta')];
     if (voce.tipo !== 'rata') {
-        return elenco;
+        // Un evento scritto da te che lo studio non ha ancora approvato, o approvato e non pubblicato: lo vedi solo tu.
+        const nonUscita = voce.non_uscita ? trans(`portale.agenda.non_uscita.${voce.non_uscita}`) : null;
+
+        return nonUscita ? [badge('stato', nonUscita, 'ambra', true), ...elenco] : elenco;
     }
 
     if (voce.stato_rata === null && voce.importo !== null) {

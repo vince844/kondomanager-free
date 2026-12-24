@@ -31,8 +31,8 @@ function pttvScenario($t, bool $dueAcconti = true): array
     \App\Models\CategoriaEvento::firstOrCreate(['name' => 'Scadenze amministrative'], ['description' => 'Auto']);
     $r = ['s' => $s, 'g' => $s->gestioni['Ordinaria 2026']['g'], 'pulizie' => $s->voci['Pulizie']['conto']];
     if ($dueAcconti) {
-        pttvPiano($t, $r, 'Acconto', ['capitoli_config' => [['id' => $r['pulizie']->id, 'importo' => '738,00']]])->assertSessionHas('success');
-        pttvPiano($t, $r, 'Saldo', ['capitoli_config' => [['id' => $r['pulizie']->id, 'importo' => '492,00']]])->assertSessionHas('success');
+        pttvPiano($t, $r, 'Acconto', ['capitoli_config' => [['id' => $r['pulizie']->id, 'importo' => '738,00']]])->assertSessionHas('message.type', 'success');
+        pttvPiano($t, $r, 'Saldo', ['capitoli_config' => [['id' => $r['pulizie']->id, 'importo' => '492,00']]])->assertSessionHas('message.type', 'success');
     }
 
     return $r;
@@ -77,8 +77,8 @@ it('un terzo piano con la voce chiesta per intero non nasce, nei tre modi della 
 
 it('l\'importo vuoto prende il residuo, non la voce intera: «Acconto» € 738,00, poi «Saldo» con la voce chiede € 492,00', function () {
     $r = pttvScenario($this, false);
-    pttvPiano($this, $r, 'Acconto', ['capitoli_config' => [['id' => $r['pulizie']->id, 'importo' => '738,00']]])->assertSessionHas('success');
-    pttvPiano($this, $r, 'Saldo', ['capitoli_config' => [['id' => $r['pulizie']->id, 'importo' => '']]])->assertSessionHas('success');
+    pttvPiano($this, $r, 'Acconto', ['capitoli_config' => [['id' => $r['pulizie']->id, 'importo' => '738,00']]])->assertSessionHas('message.type', 'success');
+    pttvPiano($this, $r, 'Saldo', ['capitoli_config' => [['id' => $r['pulizie']->id, 'importo' => '']]])->assertSessionHas('message.type', 'success');
     $saldo = PianoRate::query()->where('nome', 'Saldo')->sole();
     expect((int) DB::table('piano_rate_capitoli')->where('piano_rate_id', $saldo->id)->value('importo'))->toBe(49200)
         ->and(pttvChiestoSullaVoce($r))->toBe(123000);
@@ -98,7 +98,7 @@ it('la controprova: lo sforo vero (€ 1.800,00 spesi su € 1.230,00) si chiede
     ])->assertSessionHasNoErrors();
     expect(FatturaPassiva::query()->where('numero_documento', 'PR01')->exists())->toBeTrue();
     $voce = (int) $r['pulizie']->fresh()->importo;
-    pttvPiano($this, $r, 'Integrativo', ['capitoli_config' => [['id' => $r['pulizie']->id, 'importo' => '']]])->assertSessionHas('success');
+    pttvPiano($this, $r, 'Integrativo', ['capitoli_config' => [['id' => $r['pulizie']->id, 'importo' => '']]])->assertSessionHas('message.type', 'success');
     $integrativo = PianoRate::query()->where('nome', 'Integrativo')->sole();
     // A mano: il maggiore fra la voce e lo speso (€ 1.800,00) meno € 1.230,00 già chiesti = € 570,00.
     expect(max($voce, 180000) - 123000)->toBe(57000)
@@ -129,7 +129,7 @@ function pttvCapitolo($t): array
 
 it('il capitolo con la sua cifra guarda le sottovoci: «Ascensore» già chiesto per intero, il capitolo da € 1.000,00 non nasce', function (string $cifra, string $passa) {
     $r = pttvCapitolo($this);
-    pttvPiano($this, $r, 'Solo ascensore', ['capitoli_config' => [['id' => $r['ascensore']->id, 'importo' => '']]])->assertSessionHas('success');
+    pttvPiano($this, $r, 'Solo ascensore', ['capitoli_config' => [['id' => $r['ascensore']->id, 'importo' => '']]])->assertSessionHas('message.type', 'success');
     pttvPiano($this, $r, 'Capitolo intero', ['capitoli_config' => [['id' => $r['capitolo']->id, 'importo' => $cifra]]])->assertRedirect();
     $messaggio = (string) (session('message')['message'] ?? '');
     expect(PianoRate::query()->where('nome', 'Capitolo intero')->exists())->toBeFalse()
@@ -145,8 +145,8 @@ it('il capitolo con la sua cifra guarda le sottovoci: «Ascensore» già chiesto
 
 it('controprova — il capitolo che passa all\'Ascensore solo il suo residuo nasce: € 300,00 nel primo piano, il capitolo da € 500,00 gliene passa € 300,00', function () {
     $r = pttvCapitolo($this);
-    pttvPiano($this, $r, 'Metà ascensore', ['capitoli_config' => [['id' => $r['ascensore']->id, 'importo' => '300,00']]])->assertSessionHas('success');
-    pttvPiano($this, $r, 'Capitolo', ['capitoli_config' => [['id' => $r['capitolo']->id, 'importo' => '500,00']]])->assertSessionHas('success');
+    pttvPiano($this, $r, 'Metà ascensore', ['capitoli_config' => [['id' => $r['ascensore']->id, 'importo' => '300,00']]])->assertSessionHas('message.type', 'success');
+    pttvPiano($this, $r, 'Capitolo', ['capitoli_config' => [['id' => $r['capitolo']->id, 'importo' => '500,00']]])->assertSessionHas('message.type', 'success');
     // A mano: 300 + 500 = € 800,00 chiesti, l'Ascensore € 600,00 per intero (300 + 300), la Caldaia € 200,00 su € 400,00.
     expect(pttvChiestoSullaVoce($r))->toBe(80000);
 });

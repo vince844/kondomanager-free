@@ -24,6 +24,7 @@ use App\Enums\VisibilityStatus;
 use App\Events\Gestionale\PianoRateStatusUpdated;
 use App\Models\Evento;
 use App\Models\User;
+use App\Services\Gestionale\ApprovazioneDelPiano;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Facades\DB;
 
@@ -126,7 +127,8 @@ it('riportato in bozza e approvato di nuovo, la rata emessa tiene il suo promemo
     $segnalata->update(['meta' => ['status' => 'reported'] + $segnalata->meta]);
 
     $url = route('admin.gestionale.piani-rate.update-stato', ['condominio' => $this->s['c']->id, 'esercizio' => $this->s['e']->id, 'pianoRate' => $this->s['piano']->id]);
-    $this->actingAs($this->user)->put($url, ['approvato' => false])->assertSessionHasNoErrors();
+    // Fino alla 1.13.0-beta.6 la rotta lo riportava in bozza anche con delle rate emesse, e quei piani ci sono ancora: ora lo rifiuta, e qui passa dal servizio.
+    ApprovazioneDelPiano::cambiaStato($this->s['piano']->fresh(), false, null, null, null, null, $this->user, $this->s['e']);
     expect(repcEventi($this->s, EventoTipo::SCADENZA_RATA_CONDOMINO, 1))->toHaveCount(2)
         ->and(repcEventi($this->s, EventoTipo::SCADENZA_RATA_CONDOMINO, 2))->toHaveCount(0);
     $this->actingAs($this->user)->put($url, ['approvato' => true, 'data_delibera_assemblea' => '2026-01-01'])->assertSessionHasNoErrors();

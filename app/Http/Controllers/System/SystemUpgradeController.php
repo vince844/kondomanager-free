@@ -155,7 +155,7 @@ class SystemUpgradeController extends Controller
                 'version' => $release['version'],
             ]);
 
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             Log::error('Upgrade launch failed', [
                 'error' => $e->getMessage(),
                 'version' => $release['version'] ?? 'unknown',
@@ -366,7 +366,7 @@ class SystemUpgradeController extends Controller
             return Redirect::route('system.upgrade.changelog')
                 ->with('success', 'Sistema aggiornato con successo!');
 
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             // La causa (la migrazione, con file e riga) e l'eccezione intera: il registro scrive anche la traccia di quella originale (Coda 238).
             Log::error('Upgrade finalization failed', [
                 'error' => $e->getMessage(),
@@ -521,7 +521,7 @@ class SystemUpgradeController extends Controller
                 }
             }
 
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             Log::warning('Backup cleanup failed', ['error' => $e->getMessage()]);
         }
     }

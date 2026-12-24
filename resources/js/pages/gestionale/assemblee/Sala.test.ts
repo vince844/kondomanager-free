@@ -182,6 +182,16 @@ describe('la barra della costituzione e la rete', () => {
 });
 
 describe('prima dell\'apertura', () => {
+    test('convocata senza la tabella del valore (Coda 1241): «Scegli la tabella» porta alla pagina dell\'assemblea; con la tabella il collegamento non c\'è', async () => {
+        const controllo = { problemi: [], da_guardare: [{ tipo: 'tabella', frase: 'Manca la tabella del valore.' }], serve_la_scelta: false, frase: '' };
+        const senza = salaDaAprire({ controllo } as never);
+        await monta({ ...senza, fotografia: { ...senza.fotografia!, tabella: null }, rotte: { ...senza.rotte, tabella: '/assemblea?scheda=date#tabella-del-valore' } } as never);
+        expect(document.body.querySelector('[data-testid="scegli-la-tabella"]')?.getAttribute('href')).toBe('/assemblea?scheda=date#tabella-del-valore');
+        document.body.innerHTML = '';
+        await monta(salaDaAprire({ controllo } as never));
+        expect(document.body.querySelector('[data-testid="scegli-la-tabella"]')).toBeNull();
+    });
+
     test('il controllo dell\'art. 1136 c. 6: «Apri, e il verbale lo scrive» chiede il motivo, e il gesto porta la scelta', async () => {
         await monta(salaDaAprire());
         expect(testo('[data-testid="controllo-apertura"]')).toContain('Bianchi Anna (Int. 14) non risulta fra i convocati');

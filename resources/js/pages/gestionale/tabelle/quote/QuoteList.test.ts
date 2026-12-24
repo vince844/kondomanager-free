@@ -36,6 +36,7 @@
 
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
+import VSelect from 'vue-select';
 
 /**
  * `<Head>` pretende il contesto di una pagina Inertia vera, che qui non c'è e non serve. Non
@@ -69,7 +70,7 @@ function immobile(i: number) {
     return { id: i, nome: `Int ${i}`, interno: String(i), piano: '1', superficie: 80, palazzina: null, scala: null };
 }
 
-function monta(valori: number[], decimali = 2) {
+function monta(valori: number[], decimali = 2, unitaLibere = 0) {
     return mount(QuoteList, {
         props: {
             condominio: CONDOMINIO as never,
@@ -88,7 +89,7 @@ function monta(valori: number[], decimali = 2) {
                 valore: String(v),
                 coefficienti: null,
             })) as never,
-            immobili: valori.map((_, i) => immobile(i + 1)) as never,
+            immobili: Array.from({ length: valori.length + unitaLibere }, (_, i) => immobile(i + 1)) as never,
         },
         global: {
             mocks: { route: (name: string) => `/${name}` },
@@ -1088,5 +1089,63 @@ describe('«Aggiungi immobile» porta alla riga nuova (decisione 1241)', () => {
 
         w.unmount();
         Element.prototype.scrollIntoView = originale;
+    });
+});
+
+/**
+ * Gli errori del server stanno per posizione. Paolo salva i millesimi con la quinta riga senza unità: il server risponde «Specifica immobile da associare».
+ * Scegliendo l'unità l'errore restava, e togliendo la riga compariva «1 riga da correggere è nascosta dalla ricerca», senza nessuna ricerca.
+ */
+describe('l errore del server se ne va con la correzione', () => {
+    const FRASE = 'Specifica immobile da associare';
+    type Modulo = { form: { quote: unknown[]; errors: Record<string, string>; hasErrors: boolean; setError: (e: Record<string, string>) => void } };
+    const modulo = (w: ReturnType<typeof monta>) => (w.vm as never as Modulo).form;
+
+    async function conErrori(errori: Record<string, string>) {
+        const w = monta([100, 200, 300, 400], 2, 1);
+        await w.findAll('button').find((b) => b.text().includes('Aggiungi immobile'))!.trigger('click');
+        expect(modulo(w).quote.length).toBe(5);
+        modulo(w).setError(errori);
+        await w.vm.$nextTick();
+
+        return w;
+    }
+
+    test('scelta l unità, l errore della sua casella sparisce e gli altri restano', async () => {
+        const w = await conErrori({ 'quote.4.immobile.id': FRASE, 'quote.1.valore': 'Il valore millesimale deve essere numerico.' });
+        expect(w.text()).toContain(FRASE);
+
+        const tendina = w.findAllComponents(VSelect).at(-1)!;
+        tendina.vm.$emit('update:modelValue', immobile(5));
+        await w.vm.$nextTick();
+
+        expect(w.text()).not.toContain(FRASE);
+        expect(modulo(w).errors).toEqual({ 'quote.1.valore': 'Il valore millesimale deve essere numerico.' });
+    });
+
+    test('tolta la riga, il suo errore se ne va e nessun avviso parla di righe nascoste', async () => {
+        const w = await conErrori({ 'quote.4.immobile.id': FRASE });
+        (w.vm as never as { removeImmobile: (i: number) => void }).removeImmobile(4);
+        await w.vm.$nextTick();
+
+        expect(modulo(w).errors).toEqual({});
+        expect(modulo(w).hasErrors).toBe(false);
+        expect(w.text().toLowerCase()).not.toContain('nascosta dalla ricerca');
+    });
+
+    test('tolta una riga più su, l errore resta sulla sua riga, che sale di un posto', async () => {
+        const w = await conErrori({ 'quote.0.valore': 'Primo', 'quote.1.valore': 'Secondo', 'quote.4.immobile.id': FRASE, quote: 'Generale' });
+        (w.vm as never as { removeImmobile: (i: number) => void }).removeImmobile(1);
+        await w.vm.$nextTick();
+
+        expect(modulo(w).errors).toEqual({ 'quote.0.valore': 'Primo', 'quote.3.immobile.id': FRASE, quote: 'Generale' });
+        expect(w.text()).toContain(FRASE);
+    });
+
+    test('riscritta la cifra, l errore della cifra sparisce', async () => {
+        const w = await conErrori({ 'quote.1.valore': 'Il valore millesimale deve essere numerico.' });
+        await w.findAll('tbody input')[1].setValue('250');
+
+        expect(modulo(w).errors).toEqual({});
     });
 });

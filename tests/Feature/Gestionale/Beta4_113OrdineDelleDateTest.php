@@ -21,10 +21,12 @@ use Spatie\Permission\Models\Role;
 require_once __DIR__.'/GestionaleTestHelpers.php';
 require_once __DIR__.'/LetturaDebitiProva.php';
 require_once __DIR__.'/../../Support/Gestionale/ChiusuraDiProva.php';
+require_once __DIR__ . '/../../Support/tassoLegaleFinoAl2026.php';
 
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
+    tassoLegaleFinoAl2026();
     app()[\Spatie\Permission\PermissionRegistrar::class]->forgetCachedPermissions();
     $permesso = Permission::firstOrCreate(['name' => 'Accesso pannello amministratore', 'guard_name' => 'web']);
     $ruolo = Role::firstOrCreate(['name' => 'admin', 'guard_name' => 'web']);

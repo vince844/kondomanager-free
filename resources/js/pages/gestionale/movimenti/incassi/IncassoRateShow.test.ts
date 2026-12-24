@@ -146,6 +146,30 @@ describe('un incasso su due gestioni, nel dettaglio', () => {
         expect(w.findAll('tbody tr')[0].findAll('td')[0].text()).toBe('Rata 1');
     });
 
+    test('con una gestione sola il server manda l\'elenco dei nomi vuoto e il nome a parte: la riga «Gestione» la dice lo stesso', () => {
+        // Ciò che manda il server per un incasso di una gestione: nessun elenco del denaro, l'elenco dei nomi vuoto, il nome in `gestione_nome`.
+        const dettagli = [rata(91, 'Ordinaria 2026', '€ 120,00')];
+        const formattato = {
+            dettagli_rate: dettagli, pagante: { principale: 'Mario Rossi', altri_count: 0, lista_completa: 'Mario Rossi', ruolo: 'Proprietario', versato_da: null },
+            cassa_nome: 'Banca', cassa_tipo_label: 'Conto corrente', importo_totale_formatted: '€ 120,00', gestione_nome: 'Ordinaria 2026', gestioni_nomi: [],
+        };
+        const w = apri(dettagli, { gestioni: null, incassoFormatted: formattato });
+
+        expect(w.find('[data-testid="gestioni"] dt').text()).toBe('Gestione');
+        expect(w.find('[data-testid="gestioni"]').findAll('p').map((p: any) => p.text())).toEqual(['Ordinaria 2026']);
+    });
+
+    test('un incasso senza nessuna gestione non scrive una riga vuota', () => {
+        const formattato = {
+            dettagli_rate: [], pagante: { principale: 'Mario Rossi', altri_count: 0, lista_completa: 'Mario Rossi', ruolo: 'Proprietario', versato_da: null },
+            cassa_nome: 'Banca', cassa_tipo_label: 'Conto corrente', importo_totale_formatted: '€ 120,00', gestione_nome: '', gestioni_nomi: [],
+        };
+        const w = apri([], { gestioni: null, incassoFormatted: formattato });
+
+        expect(w.find('[data-testid="gestioni"] dt').text()).toBe('Gestione');
+        expect(w.find('[data-testid="gestioni"]').findAll('p')).toHaveLength(0);
+    });
+
     test('con la seconda gestione coperta dal credito dice tutte e due, e quale ha pagato il credito', () => {
         const dettagli = [rata(91, 'Ordinaria', '€ 100,00'), { ...rata(95, 'Tetto', '€ 300,00'), tipo: 'credito' }];
         const formattato = {

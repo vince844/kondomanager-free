@@ -127,7 +127,7 @@ describe('i casi che le pagine devono mostrare', () => {
 
     test('i due passaggi (compito 8): le cinque richieste, il giorno di attivazione nei casi attivi, la password mai recente nei dati', () => {
         expect(accessoDelCaso('in_regola').due_passaggi).toEqual({
-            attiva: true, attiva_dal: '2026-10-15', password_recente: false,
+            attiva: true, attiva_dal: '2026-10-15', codici_rimasti: 8, password_recente: false,
             password_url: '/user/profilo/due-passaggi/password', prepara_url: '/user/profilo/due-passaggi/prepara',
             conferma_url: '/user/profilo/due-passaggi/conferma', codici_url: '/user/profilo/due-passaggi/codici',
             disattiva_url: '/user/profilo/due-passaggi',

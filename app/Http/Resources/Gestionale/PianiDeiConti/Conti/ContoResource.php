@@ -71,7 +71,7 @@ class ContoResource extends JsonResource
             ));
         }
 
-        $fondiDiretti      = $this->pianiRate()->withPivot(['importo', 'note'])->get();
+        $fondiDiretti      = $this->pianiRate()->cheChiedonoLeVoci()->withPivot(['importo', 'note'])->get();
         $dettaglioPiani    = [];
 
         foreach ($fondiDiretti as $piano) {
@@ -121,7 +121,7 @@ class ContoResource extends JsonResource
         // La parte che viene dal capitolo: anche quando il capitolo ha la copia nulla (il piano addebita i sottoconti per il loro importo), e anche
         // quando la voce ha una copia nulla sua, che conta solo per sé.
         if ($quotaPushDownTarget > 0 && $this->parent_id && $this->parent) {
-            $fondiPadre = $this->parent->pianiRate()->withPivot('importo')->get();
+            $fondiPadre = $this->parent->pianiRate()->cheChiedonoLeVoci()->withPivot('importo')->get();
             foreach ($fondiPadre as $pianoPadre) {
                 if (is_null($pianoPadre->pivot->importo) || (int) $pianoPadre->pivot->importo > 0) {
                     $quotaIndirettaVisiva = $quotaPushDownTarget;

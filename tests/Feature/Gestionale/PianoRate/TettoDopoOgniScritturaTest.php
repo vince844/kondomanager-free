@@ -99,8 +99,8 @@ function tdsCambia($t, array $s, PianoRate $piano, Esercizio $verso)
 
 it('«Ricalcola» con il capitolo fra le voci da aggiungere non chiede di nuovo la sottovoce che un altro piano chiede per intero, e non scrive niente', function () {
     $r = tdsCapitolo($this);
-    tdsPiano($this, $r, 'Solo ascensore', ['capitoli_config' => [['id' => $r['ascensore']->id, 'importo' => '']]])->assertSessionHas('success');
-    tdsPiano($this, $r, 'Giardino', ['capitoli_config' => [['id' => $r['giardino']->id, 'importo' => '']]])->assertSessionHas('success');
+    tdsPiano($this, $r, 'Solo ascensore', ['capitoli_config' => [['id' => $r['ascensore']->id, 'importo' => '']]])->assertSessionHas('message.type', 'success');
+    tdsPiano($this, $r, 'Giardino', ['capitoli_config' => [['id' => $r['giardino']->id, 'importo' => '']]])->assertSessionHas('message.type', 'success');
     expect(tdsChiesto($r))->toBe(80000);
     $giardino = PianoRate::where('nome', 'Giardino')->sole();
     $quotePrima = b52tSommeQuote($giardino);
@@ -119,7 +119,7 @@ it('«Ricalcola» con il capitolo fra le voci da aggiungere non chiede di nuovo 
 
 it('controprova: «Ricalcola» con il capitolo libero lo aggiunge, come prima', function () {
     $r = tdsCapitolo($this);
-    tdsPiano($this, $r, 'Giardino', ['capitoli_config' => [['id' => $r['giardino']->id, 'importo' => '']]])->assertSessionHas('success');
+    tdsPiano($this, $r, 'Giardino', ['capitoli_config' => [['id' => $r['giardino']->id, 'importo' => '']]])->assertSessionHas('message.type', 'success');
     $giardino = PianoRate::where('nome', 'Giardino')->sole();
 
     tdsRicalcola($this, $r, $giardino, [$r['capitolo']->id])->assertRedirect();
@@ -166,7 +166,7 @@ it('controprova: senza il «Preventivo 2027» il piano passa al 2027, e la frase
 it('il capitolo con un importo suo: la sua parte non si chiede due volte', function () {
     // Manutenzione € 300,00 suoi sulla tabella, l'Ascensore e la Caldaia sotto a € 0: chiedere il capitolo vuol dire chiedere i suoi € 300,00.
     $r = tdsCapitolo($this, 30000, 0, 0);
-    tdsPiano($this, $r, 'Primo', ['capitoli_config' => [['id' => $r['capitolo']->id, 'importo' => '']]])->assertSessionHas('success');
+    tdsPiano($this, $r, 'Primo', ['capitoli_config' => [['id' => $r['capitolo']->id, 'importo' => '']]])->assertSessionHas('message.type', 'success');
     $chiesto = tdsChiesto($r);
 
     tdsPiano($this, $r, 'Secondo', ['capitoli_config' => [['id' => $r['capitolo']->id, 'importo' => '']]]);
@@ -190,8 +190,8 @@ it('dopo «Sposta spesa» il ricalcolo con una voce in più e il cambio di eserc
     $r = ['s' => $s, 'g' => $s->gestioni['Ordinaria 2026']['g']];
     $pul = $s->voci['Pulizie']['conto'];
     $gia = $s->voci['Giardino']['conto'];
-    tdsPiano($this, $r, 'Acconto', ['capitoli_config' => [['id' => $pul->id, 'importo' => '']]])->assertSessionHas('success');
-    tdsPiano($this, $r, 'Integrativo', ['capitoli_config' => [['id' => $gia->id, 'importo' => '']]])->assertSessionHas('success');
+    tdsPiano($this, $r, 'Acconto', ['capitoli_config' => [['id' => $pul->id, 'importo' => '']]])->assertSessionHas('message.type', 'success');
+    tdsPiano($this, $r, 'Integrativo', ['capitoli_config' => [['id' => $gia->id, 'importo' => '']]])->assertSessionHas('message.type', 'success');
     $acconto = PianoRate::where('nome', 'Acconto')->sole();
     $int = PianoRate::where('nome', 'Integrativo')->sole();
     $this->actingAs($s->admin)->from('/p')->post(route('admin.gestionale.piani-rate.move-budget', [$s->c, $int]),
@@ -211,7 +211,7 @@ it('dopo «Sposta spesa» il ricalcolo con una voce in più e il cambio di eserc
     $this->actingAs($s->admin)->post(route('admin.gestionale.esercizi.piani-rate.store', [$s->c, $e27]), [
         'tipo' => 'ordinario', 'gestione_id' => $r['g']->id, 'nome' => 'Acconto 2027', 'metodo_distribuzione' => 'tutte_rate', 'numero_rate' => 2,
         'giorno_scadenza' => 30, 'data_prima_scadenza' => '2027-01-30', 'genera_subito' => 1, 'capitoli_ids' => [], 'capitoli_config' => [['id' => $pul->id, 'importo' => '']],
-    ])->assertSessionHas('success');
+    ])->assertSessionHas('message.type', 'success');
     session()->forget(['message', 'errors']);
     $this->actingAs($s->admin)->from('/p')->put(route('admin.gestionale.esercizi.piani-rate.update-esercizio', [$s->c, $s->e, $int]), ['esercizio_id' => $e27->id])
         ->assertRedirect();
@@ -224,7 +224,7 @@ it('«Sposta spesa» verso un capitolo diviso fra le sottovoci: quello spostato 
     // «A» chiede Manutenzione con € 500,00 (Ascensore € 300,00, Caldaia € 200,00) e il Giardino; € 100,00 passano dal Giardino al capitolo: Ascensore € 360,00,
     // di cui € 60,00 spostati. Quello spostato non ferma le altre strade: per «B» l'Ascensore ha € 600,00 − € 300,00 = € 300,00 da chiedere.
     $r = tdsCapitolo($this);
-    tdsPiano($this, $r, 'A', ['capitoli_config' => [['id' => $r['capitolo']->id, 'importo' => '500,00'], ['id' => $r['giardino']->id, 'importo' => '']]])->assertSessionHas('success');
+    tdsPiano($this, $r, 'A', ['capitoli_config' => [['id' => $r['capitolo']->id, 'importo' => '500,00'], ['id' => $r['giardino']->id, 'importo' => '']]])->assertSessionHas('message.type', 'success');
     $a = PianoRate::where('nome', 'A')->sole();
     $this->actingAs($r['s']->admin)->from('/p')->post(route('admin.gestionale.piani-rate.move-budget', [$r['s']->c, $a]), [
         'source_id' => $r['giardino']->id, 'destination_id' => $r['capitolo']->id, 'amount' => '100.00', 'reason' => 'Prova'])->assertSessionHasNoErrors();
@@ -233,14 +233,14 @@ it('«Sposta spesa» verso un capitolo diviso fra le sottovoci: quello spostato 
     expect(PianoRate::where('nome', 'B oltre')->exists())->toBeFalse()
         ->and(session('message')['message'] ?? null)->toContain('restano € 300,00 da chiedere');
 
-    tdsPiano($this, $r, 'B', ['capitoli_config' => [['id' => $r['ascensore']->id, 'importo' => '300,00']]])->assertSessionHas('success');
+    tdsPiano($this, $r, 'B', ['capitoli_config' => [['id' => $r['ascensore']->id, 'importo' => '300,00']]])->assertSessionHas('message.type', 'success');
     expect(PianoRate::where('nome', 'B')->exists())->toBeTrue();
 });
 
 it('il capitolo con un importo suo chiesto con una cifra: il tetto è il capitolo intero (€ 1.300,00), e dopo il «Preventivo» il «Bis» con € 1.300,00 si ferma', function () {
     // Manutenzione € 300,00 suoi + Ascensore € 600,00 + Caldaia € 400,00: il capitolo vale € 1.300,00.
     $r = tdsCapitolo($this, 30000);
-    tdsPiano($this, $r, 'Preventivo', ['capitoli_config' => [['id' => $r['capitolo']->id, 'importo' => '']]])->assertSessionHas('success');
+    tdsPiano($this, $r, 'Preventivo', ['capitoli_config' => [['id' => $r['capitolo']->id, 'importo' => '']]])->assertSessionHas('message.type', 'success');
     $chiesto = tdsChiesto($r);
 
     tdsPiano($this, $r, 'Bis', ['capitoli_config' => [['id' => $r['capitolo']->id, 'importo' => '1.300,00']]]);
@@ -253,7 +253,7 @@ it('il capitolo con un importo suo chiesto con una cifra: il tetto è il capitol
 it('il capitolo chiesto da un piano solo con € 1.300,00 passa, e poi l\'Ascensore chiesto da un altro piano si ferma', function () {
     // Come per le voci, un piano solo sul capitolo non si ferma: il tetto ferma la stessa spesa chiesta da più piani.
     $r = tdsCapitolo($this, 30000);
-    tdsPiano($this, $r, 'Solo', ['capitoli_config' => [['id' => $r['capitolo']->id, 'importo' => '1.300,00']]])->assertSessionHas('success');
+    tdsPiano($this, $r, 'Solo', ['capitoli_config' => [['id' => $r['capitolo']->id, 'importo' => '1.300,00']]])->assertSessionHas('message.type', 'success');
     tdsPiano($this, $r, 'Ascensore', ['capitoli_config' => [['id' => $r['ascensore']->id, 'importo' => '']]]);
     expect(PianoRate::where('nome', 'Ascensore')->exists())->toBeFalse()
         ->and(session('message')['message'] ?? null)->toContain('Il capitolo «Manutenzione» vale € 1.300,00 ed è già chiesto dal piano «Solo» (€ 1.300,00): restano € 0,00 da chiedere');
@@ -261,23 +261,23 @@ it('il capitolo chiesto da un piano solo con € 1.300,00 passa, e poi l\'Ascens
 
 it('controprova: il capitolo con la cifra € 700,00 da solo passa; la sottovoce chiesta prima e il capitolo con la cifra dopo hanno il residuo del capitolo intero', function () {
     $r = tdsCapitolo($this, 30000);
-    tdsPiano($this, $r, 'Bis', ['capitoli_config' => [['id' => $r['capitolo']->id, 'importo' => '700,00']]])->assertSessionHas('success');
+    tdsPiano($this, $r, 'Bis', ['capitoli_config' => [['id' => $r['capitolo']->id, 'importo' => '700,00']]])->assertSessionHas('message.type', 'success');
 
     $r2 = tdsCapitolo($this, 30000);
-    tdsPiano($this, $r2, 'Ascensore', ['capitoli_config' => [['id' => $r2['ascensore']->id, 'importo' => '']]])->assertSessionHas('success');
+    tdsPiano($this, $r2, 'Ascensore', ['capitoli_config' => [['id' => $r2['ascensore']->id, 'importo' => '']]])->assertSessionHas('message.type', 'success');
     tdsPiano($this, $r2, 'Capitolo', ['capitoli_config' => [['id' => $r2['capitolo']->id, 'importo' => '700,01']]]);
     expect(PianoRate::where('nome', 'Capitolo')->exists())->toBeFalse()
         ->and(session('message')['message'] ?? null)->toContain('restano € 700,00 da chiedere');
-    tdsPiano($this, $r2, 'Capitolo', ['capitoli_config' => [['id' => $r2['capitolo']->id, 'importo' => '700,00']]])->assertSessionHas('success');
+    tdsPiano($this, $r2, 'Capitolo', ['capitoli_config' => [['id' => $r2['capitolo']->id, 'importo' => '700,00']]])->assertSessionHas('message.type', 'success');
 });
 
 it('i piani di prima che chiedono il capitolo più di quanto vale: la pagina del piano lo dice, con i piani, il loro stato e quanto chiedono', function () {
     $r = tdsCapitolo($this, 30000);
-    tdsPiano($this, $r, 'Preventivo', ['capitoli_config' => [['id' => $r['capitolo']->id, 'importo' => '']]])->assertSessionHas('success');
+    tdsPiano($this, $r, 'Preventivo', ['capitoli_config' => [['id' => $r['capitolo']->id, 'importo' => '']]])->assertSessionHas('message.type', 'success');
     tdsPiano($this, $r, 'Bis', ['capitoli_config' => [['id' => $r['capitolo']->id, 'importo' => '']]]);
     expect(PianoRate::where('nome', 'Bis')->exists())->toBeFalse();
     // Com'era prima del tetto sul capitolo intero: il «Bis» chiede il capitolo con la cifra € 1.300,00.
-    tdsPiano($this, $r, 'Bis', ['capitoli_config' => [['id' => $r['giardino']->id, 'importo' => '']]])->assertSessionHas('success');
+    tdsPiano($this, $r, 'Bis', ['capitoli_config' => [['id' => $r['giardino']->id, 'importo' => '']]])->assertSessionHas('message.type', 'success');
     $bis = PianoRate::where('nome', 'Bis')->sole();
     DB::table('piano_rate_capitoli')->where('piano_rate_id', $bis->id)->update(['conto_id' => $r['capitolo']->id, 'importo' => 130000]);
 
@@ -294,7 +294,7 @@ it('i piani di prima che chiedono il capitolo più di quanto vale: la pagina del
 
     // Il piano che chiede il capitolo per quello che vale non ha il riquadro se nessun altro lo chiede.
     $r2 = tdsCapitolo($this, 30000);
-    tdsPiano($this, $r2, 'Solo', ['capitoli_config' => [['id' => $r2['capitolo']->id, 'importo' => '']]])->assertSessionHas('success');
+    tdsPiano($this, $r2, 'Solo', ['capitoli_config' => [['id' => $r2['capitolo']->id, 'importo' => '']]])->assertSessionHas('message.type', 'success');
     $solo = PianoRate::where('nome', 'Solo')->where('gestione_id', $r2['g']->id)->sole();
     expect($this->actingAs($r2['s']->admin)->get(route('admin.gestionale.esercizi.piani-rate.show', [$r2['s']->c, $r2['s']->e, $solo]))->assertOk()
         ->viewData('page')['props']['capitoli_oltre_il_valore'])->toBeNull();
@@ -351,13 +351,13 @@ it('il piano solo sul capitolo con uno speso più alto: l\'Ascensore con € 4.3
     expect(PianoRate::where('nome', 'Oltre')->exists())->toBeFalse()
         ->and(session('message')['message'] ?? null)->toStartWith('Il capitolo «Manutenzione» vale € 5.000,00, e questo piano ne chiede € 5.000,01');
 
-    tdsPiano($this, $r, 'Solo', ['capitoli_config' => [['id' => $r['capitolo']->id, 'importo' => '5.000,00']]])->assertSessionHas('success');
+    tdsPiano($this, $r, 'Solo', ['capitoli_config' => [['id' => $r['capitolo']->id, 'importo' => '5.000,00']]])->assertSessionHas('message.type', 'success');
     expect(tdsChiesto($r))->toBe(500000);
 });
 
 it('un piano di prima che da solo chiede il capitolo più di quanto vale non si ferma al «Ricalcola» né al cambio di esercizio, e la pagina lo dice', function () {
     $r = tdsCapitolo($this, 30000);
-    tdsPiano($this, $r, 'Solo', ['capitoli_config' => [['id' => $r['capitolo']->id, 'importo' => '1.300,00']]])->assertSessionHas('success');
+    tdsPiano($this, $r, 'Solo', ['capitoli_config' => [['id' => $r['capitolo']->id, 'importo' => '1.300,00']]])->assertSessionHas('message.type', 'success');
     $solo = PianoRate::where('nome', 'Solo')->sole();
     // Com'era prima del tetto sul piano solo: € 5.000,00 sul capitolo (dato scritto a mano).
     DB::table('piano_rate_capitoli')->where('piano_rate_id', $solo->id)->update(['importo' => 500000]);
@@ -387,7 +387,7 @@ it('il cambio di esercizio ferma il piano solo che nel suo esercizio sta nello s
     // Nel 2026 l'Ascensore ha € 4.300,00 di fatture (il capitolo vale € 5.000,00); nel 2027 nessuna: il capitolo vale € 1.300,00.
     $r = tdsCapitolo($this, 30000);
     t4m2Speso($this, [$r['s']->e->id => [$r['ascensore']->id => 430000]]);
-    tdsPiano($this, $r, 'Solo', ['capitoli_config' => [['id' => $r['capitolo']->id, 'importo' => '5.000,00']]])->assertSessionHas('success');
+    tdsPiano($this, $r, 'Solo', ['capitoli_config' => [['id' => $r['capitolo']->id, 'importo' => '5.000,00']]])->assertSessionHas('message.type', 'success');
     $solo = PianoRate::where('nome', 'Solo')->sole();
     $e27 = t4m2Esercizio2027($r);
 
@@ -407,8 +407,8 @@ it('«Ricalcola» che aggiungerebbe un capitolo oltre quello che ne resta: la fr
     // «Caldaia» chiede la Caldaia (€ 400,00). Il ricalcolo di «Giardino» aggiungerebbe Manutenzione con la copia di € 1.000,00 (le sottovoci): il capitolo vale
     // € 1.300,00 e ne restano € 900,00.
     $r = tdsCapitolo($this, 30000);
-    tdsPiano($this, $r, 'Caldaia', ['capitoli_config' => [['id' => $r['caldaia']->id, 'importo' => '']]])->assertSessionHas('success');
-    tdsPiano($this, $r, 'Giardino', ['capitoli_config' => [['id' => $r['giardino']->id, 'importo' => '']]])->assertSessionHas('success');
+    tdsPiano($this, $r, 'Caldaia', ['capitoli_config' => [['id' => $r['caldaia']->id, 'importo' => '']]])->assertSessionHas('message.type', 'success');
+    tdsPiano($this, $r, 'Giardino', ['capitoli_config' => [['id' => $r['giardino']->id, 'importo' => '']]])->assertSessionHas('message.type', 'success');
     $giardino = PianoRate::where('nome', 'Giardino')->sole();
 
     tdsRicalcola($this, $r, $giardino, [$r['capitolo']->id])->assertRedirect();
@@ -428,12 +428,12 @@ it('il modulo del piano nuovo: il capitolo con un importo suo vale il capitolo i
 
     expect($capitolo())->toMatchArray(['importo_totale' => 1300, 'residuo' => 1300, 'disabled' => false, 'note' => 'Disp: € 1.300,00']);
 
-    tdsPiano($this, $r, 'Ascensore', ['capitoli_config' => [['id' => $r['ascensore']->id, 'importo' => '']]])->assertSessionHas('success');
+    tdsPiano($this, $r, 'Ascensore', ['capitoli_config' => [['id' => $r['ascensore']->id, 'importo' => '']]])->assertSessionHas('message.type', 'success');
     expect($capitolo())->toMatchArray(['importo_totale' => 1300, 'residuo' => 700, 'disabled' => false, 'note' => 'Disp: € 700,00']);
 
     // Quello che il modulo propone passa il tetto; un centesimo in più no.
     tdsPiano($this, $r, 'Oltre', ['capitoli_config' => [['id' => $r['capitolo']->id, 'importo' => '700,01']]]);
     expect(PianoRate::where('nome', 'Oltre')->exists())->toBeFalse();
-    tdsPiano($this, $r, 'Capitolo', ['capitoli_config' => [['id' => $r['capitolo']->id, 'importo' => '700,00']]])->assertSessionHas('success');
+    tdsPiano($this, $r, 'Capitolo', ['capitoli_config' => [['id' => $r['capitolo']->id, 'importo' => '700,00']]])->assertSessionHas('message.type', 'success');
     expect($capitolo())->toMatchArray(['residuo' => 0, 'disabled' => true, 'note' => 'Interamente finanziato/Esaurito']);
 });

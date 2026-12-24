@@ -42,9 +42,13 @@ const aperta = ref(false);
 const scelta = ref<number | null>(null);
 const diProprieta = ref(true);
 const inCorso = ref(false);
+/** Il motivo per cui il server ha rifiutato «Salva». */
+const rifiuto = ref<string | null>(null);
 
 const delGruppo = computed(() => props.assemblea.perimetro_tipo === 'gruppo');
-const siCambia = computed(() => props.gestisce && props.assemblea.in_preparazione && !delGruppo.value);
+/** In preparazione; convocata senza la tabella, o con quella scelta dopo la convocazione, finché la sala non è aperta (Coda 1241, decisione 1754). */
+const siCambia = computed(() => props.gestisce && (props.assemblea.in_preparazione || props.assemblea.tabella_da_scegliere === true
+    || props.assemblea.tabella_da_correggere === true) && !delGruppo.value);
 const chiave = computed(() => chiaveDelPerimetro(props.assemblea.ambito, props.assemblea.palazzina_id, props.assemblea.scala_id));
 const nomeDelPerimetro = computed(() => props.assemblea.perimetro_tipo === 'condominio' ? props.condominioNome : props.assemblea.perimetro.replace('Solo ', ''));
 const opzioni = computed<Opzione[]>(() => props.scelte.tabelle.map((t) => ({ valore: t.id, nome: t.nome, sotto: t.controlli[chiave.value]?.frase ?? `${t.unita} unità` })));
@@ -52,6 +56,7 @@ const controlloScelto = computed(() => props.scelte.tabelle.find((t) => t.id ===
 
 watch(aperta, (a) => {
     if (!a) return;
+    rifiuto.value = null;
     scelta.value = props.assemblea.tabella?.id ?? props.assemblea.tabella_di_proprieta?.id ?? null;
     diProprieta.value = props.assemblea.tabella_di_proprieta === null;
 });
@@ -59,20 +64,23 @@ watch(aperta, (a) => {
 function salva() {
     if (scelta.value === null) return;
     inCorso.value = true;
+    rifiuto.value = null;
     const tabella = scelta.value;
     const poi = () => {
         if (diProprieta.value && props.assemblea.tabella_di_proprieta?.id !== tabella) {
             router.post(route(generateRoute('gestionale.tabella-di-proprieta'), { condominio: props.condominioId }), {
                 perimetro_tipo: props.assemblea.perimetro_tipo, perimetro_id: props.assemblea.perimetro_tipo === 'condominio' ? null : props.assemblea.perimetro_id,
                 tabella_id: tabella,
-            }, { only: ['assemblea', 'passi', 'flash'], preserveScroll: true, preserveState: true, onFinish: () => { inCorso.value = false; aperta.value = false; } });
+                // Senza `flash`: resta il messaggio del salvataggio, che può nominare le lettere da ristampare e le deleghe da registrare di nuovo.
+            }, { only: ['assemblea', 'passi'], preserveScroll: true, preserveState: true, onFinish: () => { inCorso.value = false; aperta.value = false; } });
         } else {
             inCorso.value = false;
             aperta.value = false;
         }
     };
-    router.patch(route(generateRoute('gestionale.assemblee.update'), { condominio: props.condominioId, assemblea: props.assemblea.id }), { tabella_id: tabella },
-        { only: ['assemblea', 'passi', 'flash'], preserveScroll: true, preserveState: true, onSuccess: poi, onError: () => { inCorso.value = false; } });
+    router.patch(route(generateRoute('gestionale.assemblee.update'), { condominio: props.condominioId, assemblea: props.assemblea.id }),
+        { tabella_id: tabella, tabella_vista: props.assemblea.tabella?.id ?? null },
+        { only: ['assemblea', 'passi', 'flash'], preserveScroll: true, preserveState: true, onSuccess: poi, onError: (e) => { inCorso.value = false; rifiuto.value = Object.values(e)[0] ?? null; } });
 }
 </script>
 
@@ -84,7 +92,10 @@ function salva() {
             </p>
             <button v-if="siCambia" type="button" class="text-xs font-medium underline" data-testid="cambia-tabella" @click="aperta = true">Cambia</button>
         </div>
-        <div v-else class="flex flex-wrap items-center justify-between gap-2">
+        <p v-if="siCambia && assemblea.tabella && assemblea.tabella_da_correggere" class="mt-1 text-xs text-slate-500 dark:text-slate-400" data-testid="tabella-fino-alla-sala">
+            L'hai scelta dopo la convocazione: puoi cambiarla finché non apri la sala.
+        </p>
+        <div v-if="!assemblea.tabella" class="flex flex-wrap items-center justify-between gap-2">
             <p class="text-sm text-amber-800 dark:text-amber-300" data-testid="manca-la-tabella">
                 {{ assemblea.tabella_di_proprieta ? 'Scegli la tabella del valore dell\'assemblea' : `Scegli la tabella di proprietà generale di ${nomeDelPerimetro}` }}
             </p>
@@ -119,6 +130,7 @@ function salva() {
                         <span>È la tabella di proprietà generale di {{ nomeDelPerimetro }}<span class="block text-xs text-slate-500 dark:text-slate-400">La proposta per le prossime assemblee; la scelta resta nel registro delle modifiche.</span></span>
                     </label>
                 </div>
+                <p v-if="rifiuto" role="alert" class="text-sm text-red-700 dark:text-red-400" data-testid="rifiuto-tabella">{{ rifiuto }}</p>
                 <div class="flex flex-col-reverse gap-2 border-t border-slate-100 pt-3 sm:flex-row sm:justify-end dark:border-slate-800">
                     <Button variant="outline" @click="aperta = false">Annulla</Button>
                     <Button :disabled="scelta === null || inCorso" data-testid="salva-tabella" @click="salva">{{ inCorso ? 'Un momento…' : 'Salva' }}</Button>

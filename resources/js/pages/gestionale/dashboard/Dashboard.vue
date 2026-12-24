@@ -68,7 +68,10 @@ const props = defineProps<{
         id: number; 
         nome: string; 
         importo: number; 
+        /** La spesa registrata ha superato il preventivo; se no è una voce che nessun piano rate chiede, o la chiede solo in parte. */
         is_sforo?: boolean;
+        /** Un piano rate ne chiede una parte, e `importo` è quella che manca. */
+        in_parte?: boolean;
         strategia: string;
         gestione: string;
         gestione_id?: number;
@@ -261,11 +264,17 @@ const deltaReale = computed(() => {
 });
 
 /**
- * Coda 693 (f): gli «Sfori del preventivo» della finestra delle voci non coperte, senza le voci nate dal pulsante «Fuori preventivo», che
+ * Coda 693 (f): le «Voci non coperte» della finestra, senza le voci nate dal pulsante «Fuori preventivo», che
  * stanno già fra le «Fatture in sospeso». Il segno è quello tecnico della voce (`fuori_preventivo`, dal server): fino alla 1.12.0-beta.11 era il nome
  * «Imprevisto -», e una voce rinominata compariva due volte, con «Gestisci sforo»; una voce del preventivo chiamata «Imprevisto - …» spariva.
  */
-const sforiDelPreventivo = computed(() => (props.copertura?.orfani ?? []).filter(o => !o.fuori_preventivo));
+const vociNonCoperte = computed(() => (props.copertura?.orfani ?? []).filter(o => !o.fuori_preventivo));
+
+/**
+ * La voce del preventivo senza un piano rate, che non è uno sforo: a gennaio «Assicurazione», € 900,00, senza una spesa, si chiamava «Sforo aperto» con
+ * «Gestisci sforo». Il suo collegamento non porta `origine=dashboard`: con quello la creazione dice «la voce sforata» e chiama il piano «Rata integrativa».
+ */
+const senzaPianoRate = (o: { is_sforo?: boolean; strategia: string }) => !o.is_sforo && o.strategia === 'nessuna';
 
 // NUOVO: Calcoliamo lo "Scoperto Operativo" (la somma esatta dei buchi reali da finanziare, ignorando i surplus)
 const totaleScopertoOperativo = computed(() => {
@@ -890,7 +899,7 @@ onUnmounted(() => {
                     <div class="flex items-center justify-between border-b p-6 shrink-0">
                         <div>
                             <h3 class="text-lg font-black text-slate-900 dark:text-white">Spese scoperte</h3>
-                            <p class="text-xs text-slate-500 uppercase font-bold tracking-tight">Dettaglio fatture in sospeso e sforo budget</p>
+                            <p class="text-xs text-slate-500 uppercase font-bold tracking-tight">Fatture in sospeso e voci non coperte</p>
                         </div>
                         <button @click="showOrphansModal = false" class="rounded-full p-2 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
                             <X class="w-5 h-5" />
@@ -973,13 +982,13 @@ onUnmounted(() => {
 
                         <!-- Coda 693 (f): le voci nate da «Fuori preventivo» si riconoscono dal segno che manda il server, non dal nome «Imprevisto -»: una voce
                              rinominata compariva due volte, con «Gestisci sforo». -->
-                        <div v-if="sforiDelPreventivo.length > 0">
+                        <div v-if="vociNonCoperte.length > 0">
                             <h4 class="text-xs font-black text-slate-400 uppercase tracking-widest mb-3 flex items-center gap-2">
-                                <TrendingDown class="w-3.5 h-3.5 text-rose-500" /> Sfori del preventivo
+                                <TrendingDown class="w-3.5 h-3.5 text-rose-500" /> Voci non coperte
                             </h4>
                             
                             <div class="space-y-3">
-                                <div v-for="orfano in sforiDelPreventivo" :key="orfano.id"
+                                <div v-for="orfano in vociNonCoperte" :key="orfano.id"
                                     class="bg-white dark:bg-slate-800 rounded-xl overflow-hidden shadow-sm border"
                                     :class="{
                                         'border-indigo-200/60': orfano.strategia === 'conguaglio',
@@ -1013,6 +1022,10 @@ onUnmounted(() => {
                                                 <span v-else-if="orfano.spesa_negativa"
                                                     class="px-1.5 py-0.5 rounded text-[11px] font-bold uppercase bg-rose-600 text-white">
                                                     Importo negativo
+                                                </span>
+                                                <span v-else-if="senzaPianoRate(orfano)"
+                                                    class="px-1.5 py-0.5 rounded text-[11px] font-bold uppercase bg-slate-600 text-white">
+                                                    {{ orfano.in_parte ? 'In parte senza piano rate' : 'Senza piano rate' }}
                                                 </span>
                                                 <span v-else 
                                                     class="px-1.5 py-0.5 rounded text-[11px] font-bold uppercase bg-rose-600 text-white">
@@ -1050,6 +1063,9 @@ onUnmounted(() => {
                                                 <template v-else-if="orfano.spesa_negativa">
                                                     {{ orfano.nota }}
                                                 </template>
+                                                <template v-else-if="senzaPianoRate(orfano)">
+                                                    {{ orfano.in_parte ? 'I piani rate chiedono solo una parte di questa voce del preventivo: qui c\'è la cifra che manca.' : 'Nessun piano rate chiede questa voce del preventivo.' }}
+                                                </template>
                                                 <template v-else>
                                                     Voce senza copertura attiva. Delibera un piano rate per finanziare questo importo.
                                                 </template>
@@ -1063,9 +1079,9 @@ onUnmounted(() => {
                                                 </Button>
                                             </Link>
                                             <Link v-else-if="!['conguaglio', 'fondo_riserva'].includes(orfano.strategia) && !orfano.spesa_negativa"
-                                                :href="generatePath('gestionale/:condominio/esercizi/:esercizio/piani-rate/create', { condominio: condominio.id, esercizio: esercizio.id }) + `?tipo=ordinario&origine=dashboard&gestione_id=${orfano.gestione_id ?? ''}&conto_id=${orfano.id}`">
+                                                :href="generatePath('gestionale/:condominio/esercizi/:esercizio/piani-rate/create', { condominio: condominio.id, esercizio: esercizio.id }) + `?tipo=ordinario${senzaPianoRate(orfano) ? '' : '&origine=dashboard'}&gestione_id=${orfano.gestione_id ?? ''}&conto_id=${orfano.id}`">
                                                 <Button size="sm" class="h-8 text-[11px] uppercase font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-sm shrink-0">
-                                                    Gestisci sforo <ArrowRight class="w-3.5 h-3.5 ml-1.5" />
+                                                    {{ senzaPianoRate(orfano) ? 'Crea il piano rate' : 'Gestisci sforo' }} <ArrowRight class="w-3.5 h-3.5 ml-1.5" />
                                                 </Button>
                                             </Link>
                                         </div>

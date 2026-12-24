@@ -104,6 +104,20 @@ describe('l\'inquilino senza rate', () => {
         expect(w!.get('[data-testid="badge-della-carta"]').text()).toBe('Scelto');
     });
 
+    test('una gestione con una strada sola ha la scheda già scelta; senza strade c\'è solo la frase', async () => {
+        monta([{ ...GESTIONE, da_scegliere: false, ordinaria: null, possibili: ['sua'], scelta: 'sua', caso: 'Il 2027 non ha una gestione ordinaria: resta su una gestione sua.' } as Carta]);
+        const radio = w!.findAll('input[type="radio"]');
+        expect(radio).toHaveLength(1);
+        expect((radio[0].element as HTMLInputElement).checked).toBe(true);
+        expect(w!.text()).toContain('Il 2027 non ha una gestione ordinaria');
+        w!.unmount();
+
+        monta([{ ...GESTIONE, ordinaria: null, possibili: [], caso: 'Crea prima la gestione ordinaria del 2027.' } as Carta]);
+        expect(w!.findAll('input[type="radio"]')).toHaveLength(0);
+        expect(w!.text()).toContain('Crea prima la gestione ordinaria del 2027.');
+        expect(w!.get('[data-testid="badge-della-carta"]').text()).toBe('Da scegliere');
+    });
+
     test('con una cifra più della sua parte la seconda non si calcola', async () => {
         monta([INQUILINO]);
         await scheda('due_importi').get('input').setValue(true);
@@ -211,6 +225,15 @@ describe('le altre carte', () => {
         expect(scheda('sostituisci').text()).toContain('Non si può: è già in un piano rate.');
         expect(scheda('sostituisci').get('input').attributes('disabled')).toBeDefined();
         expect(scheda('gia').get('input').attributes('disabled')).toBeUndefined();
+    });
+
+    test('il saldo scritto per tutta l\'unità (Coda 1257): le frasi delle scelte sono quelle con la parte di ognuno', () => {
+        monta([{ ...SALDO, nome: 'tutta l\'unità Int. 1', importo: 10000, conguaglio: 9803, differenza: -197,
+            frase_gia: 'Resta, e del conguaglio si aggiunge solo la differenza: Ada − € 0,98 e Dario − € 0,99.',
+            frase_tieni: 'Resta per tutta l\'unità, e il riporto si aggiunge a nome di ognuno: le due cifre si sommano.' } as Carta]);
+        expect(scheda('gia').text()).toContain('Ada − € 0,98 e Dario − € 0,99.');
+        expect(scheda('tieni').text()).toContain('Resta per tutta l\'unità, e il riporto si aggiunge a nome di ognuno');
+        expect(scheda('tieni').text()).not.toContain('la persona ha due righe');
     });
 
     test('da due saldi a mano «È già il conguaglio per tutti» sceglie per tutti, dalla prima carta', async () => {

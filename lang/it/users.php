@@ -177,7 +177,7 @@ return [
         'delete_user_title'        => 'Sei sicuro di volere eliminare questo utente?',
         'delete_user_description'  => 'Questa azione non è reversibile. Le sue segnalazioni e comunicazioni restano, con i loro allegati e con autore «utente eliminato».',
         'invite_user_title'        => 'Sei sicuro di volere invitare nuovamente questo utente?',
-        'invite_user_description'  => 'L\'utente riceverà una email con un nuovo link per la creazione di una nuova password.',
+        'invite_user_description'  => 'L\'utente riceverà una email con un nuovo link per la creazione di una nuova password. Se aveva già una password, appena premi «Invia» non vale più.',
     ],
     /* ------------------------------------------------------------------
      | Empty states

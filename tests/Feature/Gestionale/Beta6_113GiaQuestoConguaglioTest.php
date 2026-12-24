@@ -297,22 +297,16 @@ it('la stampa del riporto e il prospetto dicono il saldo già scritto', function
         ->toBe(['Ada' => [9803, 9803, true], 'Bruno' => [-3118, -3118, true], 'Carla' => [-2810, -2810, true]]);
 });
 
-it('il saldo scritto sull\'intera unità non ha la domanda: il riepilogo lo dice prima del clic, e non ferma', function () {
+it('il saldo scritto sull\'intera unità ha la stessa domanda (Coda 1257), al posto dell\'avviso della beta.6', function () {
     $x = b6gcCaso($this, [], 'nessuno');
-    $solidale = fn (string $chi, int $centesimi) => $this->actingAs($x->s->admin)->post(route('admin.gestionale.saldi.store', [$x->s->c]), ['anagrafica_id' => null,
-        'immobile_id' => $x->s->unita[b6gcUnita($chi)]->id, 'gestione_id' => $x->g(), 'saldo_iniziale' => $centesimi, 'descrizione' => 'Conguaglio 2026'])->assertSessionHasNoErrors();
-    expect(b6gcPagina($this, $x, ['rate_non_pagate' => 'restano'])['conferma']['dell_unita'])->toBe([]);
-
-    $solidale('ada', 9803);
-    $solidale('bruno', -3118);
+    foreach (['ada' => 9803, 'bruno' => -3118] as $chi => $centesimi) {
+        $this->actingAs($x->s->admin)->post(route('admin.gestionale.saldi.store', [$x->s->c]), ['anagrafica_id' => null, 'immobile_id' => $x->s->unita[b6gcUnita($chi)]->id, 'gestione_id' => $x->g(),
+            'saldo_iniziale' => $centesimi, 'descrizione' => 'Conguaglio 2026'])->assertSessionHasNoErrors();
+    }
     session()->flush();
-    $conferma = b6gcPagina($this, $x, ['rate_non_pagate' => 'restano'])['conferma'];
-    $frasi = array_map(fn (string $f) => str_replace("\u{00A0}", ' ', $f), array_column($conferma['dell_unita'], 'frase'));
+    $props = b6gcPagina($this, $x, ['rate_non_pagate' => 'restano']);
+    $carte = collect($props['decidere']['carte'])->where('chiave', 'saldo')->values();
 
-    expect($frasi)->toHaveCount(2)
-        ->and($frasi[0])->toStartWith('Nel 2027 c\'è già un saldo di € 98,03 scritto a mano per tutta l\'unità ')
-        ->and($frasi[0])->toEndWith('se è già il conguaglio del 2026, la stessa cifra si conta due volte.')
-        ->and($frasi[1])->toContain('un saldo di − € 31,18 ')
-        ->and($conferma['dell_unita'][0]['href'])->toBe(route('admin.gestionale.saldi.index', ['condominio' => $x->s->c->id], false))
-        ->and($conferma['si_puo'])->toBeTrue();
+    expect($carte->pluck('nome')->all())->toBe(['tutta l\'unità Int. 1', 'tutta l\'unità Int. 2'])->and($carte->pluck('differenza')->all())->toBe([0, 0])
+        ->and($props['conferma']['dell_unita'])->toBe([])->and($props['conferma']['si_puo'])->toBeFalse();
 });

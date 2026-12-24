@@ -23,7 +23,7 @@ import { IndexedDbFinto } from '@/lib/senzaRete/indexedDbFinto';
 import { PAUSA_MS as PAUSA } from '@/lib/senzaRete/testo';
 import fileInComune from '../../../../../tests/Fixtures/verbale/lotti_senza_rete.json';
 
-const inertia = vi.hoisted(() => ({ post: vi.fn(), reload: vi.fn(), get: vi.fn(), visit: vi.fn(), patch: vi.fn(), put: vi.fn(), delete: vi.fn() }));
+const inertia = vi.hoisted(() => ({ post: vi.fn(), reload: vi.fn(), get: vi.fn(), visit: vi.fn(), patch: vi.fn(), put: vi.fn(), delete: vi.fn(), on: vi.fn(() => () => {}) }));
 const rete = vi.hoisted(() => ({ post: vi.fn(), get: vi.fn() }));
 vi.mock('@inertiajs/vue3', () => ({
     router: inertia,
@@ -286,8 +286,7 @@ describe('a fine assemblea', () => {
         expect(testo()).toContain('Il verbale non c\'è ancora');
         expect(testo()).toContain('entro il 22/12');
         await pg.find('[data-testid="genera-il-verbale"]').trigger('click');
-        await asciuga();
-        expect(testo()).toContain('Che cosa entra nel verbale');
+        await vi.waitFor(() => expect(testo()).toContain('Che cosa entra nel verbale'));
         (document.body.querySelector('[data-testid="conferma-genera"]') as HTMLButtonElement).click();
         expect(inertia.post).toHaveBeenCalledWith(expect.stringContaining('/il-verbale/genera'), { seduta_id: 2, modello_id: 5 }, expect.anything());
     });

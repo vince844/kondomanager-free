@@ -84,7 +84,8 @@ const form = useForm({
   tipologia: props.anagrafica.pivot?.tipologia ?? '',
   data_inizio: props.anagrafica.pivot?.data_inizio ?? '',
   data_fine: props.anagrafica.pivot?.data_fine ?? '',
-  quota: props.anagrafica.pivot?.quota ?? '',
+  // Con la virgola, come la si scrive: il server la prende così.
+  quota: String(props.anagrafica.pivot?.quota ?? '').replace('.', ','),
   note: props.anagrafica.pivot?.note ?? '',
   anagrafica_id: props.anagrafica.id ?? '',
 });
@@ -180,7 +181,8 @@ const submit = () => {
 
                     <Input
                       id="quota" 
-                      placeholder="es. 100.00" 
+                      inputmode="decimal"
+                      placeholder="es. 100,00" 
                       v-model="form.quota" 
                       class="w-full bg-white dark:bg-slate-950 font-mono"
                     />

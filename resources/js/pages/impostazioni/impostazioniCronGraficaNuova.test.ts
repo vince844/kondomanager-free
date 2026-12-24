@@ -23,6 +23,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 
 const mandate: { url: string; dati: Record<string, unknown> }[] = [];
+const pagina = reactive({ props: { flash: {} as { message?: { type: string; message: string } } } });
 
 vi.mock('@inertiajs/vue3', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@inertiajs/vue3')>()),
@@ -36,6 +37,7 @@ vi.mock('@inertiajs/vue3', async (importOriginal) => ({
         return modulo;
     },
     router: { reload: vi.fn() },
+    usePage: () => pagina,
 }));
 vi.mock('laravel-vue-i18n', () => ({
     trans: (chiave: string) => ({ 'impostazioni.header.cron_settings_title': 'Automazione cloud (Cron esterno)', 'impostazioni.label.settings': 'Impostazioni',
@@ -63,7 +65,7 @@ const sorgente = leggi('resources/js/pages/impostazioni/impostazioniCron.vue');
 const INDIRIZZO = 'https://condominio.studiocosta.it/system/run-scheduler?token=d1a85905-5774-4383-a707-cbb45b627eda';
 
 let w: VueWrapper | null = null;
-afterEach(() => { w?.unmount(); w = null; mandate.length = 0; vi.useRealTimers(); });
+afterEach(() => { w?.unmount(); w = null; mandate.length = 0; pagina.props.flash = {}; vi.useRealTimers(); });
 
 function monta(acceso = true, interno = false) {
     w = mount(Pagina, {
@@ -238,5 +240,16 @@ describe('la nota e le regole della pagina', () => {
         expect(leggi('lang/it/impostazioni.php')).toContain('\'enable_external_scheduler_title\' => \'Fai partire i lavori da cron-job.org\',');
         expect(sorgente).not.toMatch(/font-mono|rounded-full|text-\[(?:[0-9]|1[01])px\]/);
         expect(p.findAll('button').map((b) => b.text())).not.toContain('Salva');
+    });
+});
+
+describe('la risposta del salvataggio', () => {
+    test('dopo l\'interruttore o «Nuova chiave» la pagina dice che è salvato; senza messaggio non c\'è niente', async () => {
+        const p = monta();
+        expect(p.find('[role="alert"]').exists()).toBe(false);
+
+        pagina.props.flash = { message: { type: 'success', message: 'Impostazioni di automazione aggiornate.' } };
+        await flushPromises();
+        expect(testo(p.find('[role="alert"]'))).toContain('Impostazioni di automazione aggiornate.');
     });
 });

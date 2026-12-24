@@ -225,7 +225,7 @@ test('la risposta non porta i contatori dove nessuno li ha calcolati, e il porta
 
     // Dalla 1.13.0-beta.5 la riga del portale ha esattamente le chiavi del contratto `RigaBacheca`, e nessun «in attesa».
     $riga = righeNegliElenchiDelPortale($this->mario, 'comunicazioni')[$c->id];
-    expect(array_keys($riga))->toBe(['id', 'titolo', 'incipit', 'mittente', 'giorno', 'mese', 'in_evidenza', 'priorita', 'da_confermare', 'nuova',
+    expect(array_keys($riga))->toBe(['id', 'titolo', 'incipit', 'mittente', 'giorno', 'mese', 'in_evidenza', 'priorita', 'da_confermare', 'non_uscita', 'nuova',
         'solo_per_te', 'palazzi', 'allegati', 'commenti', 'href'])
         ->and($riga)->not->toHaveKey('in_attesa');
 });

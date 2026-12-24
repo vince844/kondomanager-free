@@ -670,9 +670,10 @@ class PianoContiController extends Controller
     public function edit(Condominio $condominio, Esercizio $esercizio, PianoConto $pianoConto): Response
     {
         $pianoConto->loadMissing(['gestione']);
+        // La sua gestione e quelle senza un piano dei conti, come in «Nuovo piano dei conti»: su una già occupata il salvataggio è rifiutato.
         $gestioni = Gestione::whereHas('esercizi', function ($query) use ($esercizio) {
                 $query->where('esercizio_id', $esercizio->id);
-            })->with(['esercizi' => function ($query) use ($esercizio) {
+            })->where(fn ($query) => $query->whereDoesntHave('pianoConto')->orWhere('id', $pianoConto->gestione_id))->with(['esercizi' => function ($query) use ($esercizio) {
                 $query->where('esercizio_id', $esercizio->id);
             }])->get();
 

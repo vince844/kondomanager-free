@@ -25,6 +25,7 @@ import PageHeaderGuide from '@/components/PageHeaderGuide.vue';
 import { cardDelRegistro } from '@/lib/assemblee/cardDellaGuida';
 import RegistroDeiVerbaliGuide from '@/components/guides/RegistroDeiVerbaliGuide.vue';
 import DaDoveParte from '@/components/assemblee/verbale/registro/DaDoveParte.vue';
+import EsitoDellaPagina from '@/components/assemblee/EsitoDellaPagina.vue';
 import RigaDiNominaFinestra from '@/components/assemblee/verbale/registro/RigaDiNominaFinestra.vue';
 import { CARD, PRINCIPALE, PULSANTE } from '@/components/assemblee/verbale/finestra';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -112,6 +113,8 @@ const linguetta = (attiva: boolean) => ['h-9 rounded-md px-3 text-sm font-medium
                     <a :href="r.rotte.stampa" target="_blank" rel="noopener" :class="PULSANTE" data-testid="stampa-il-registro">Stampa il registro</a>
                 </template>
             </PageHeaderGuide>
+
+            <EsitoDellaPagina />
 
             <div class="grid gap-3 sm:grid-cols-2">
                 <div v-if="registri.length > 1">

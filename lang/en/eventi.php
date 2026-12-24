@@ -16,6 +16,8 @@ return [
     'error_update_event'                  => "An error occurred while updating the agenda event.",
     'error_sposta_serie'                 => "This series, moved like this, would no longer repeat in the same way: change it from «Edit».",
     'success_approve_event'              => "The agenda event has been approved successfully.",
+    'success_unapprove_event'            => "Approval removed: owners will not see the event until you approve it again.",
+    'unapprove_event_not_allowed'        => "Instalments, tasks and meetings in the calendar are written by the program: their approval cannot be removed.",
     'error_approve_event'                => "An error occurred while approving the agenda event.",
 
     /* ------------------------------------------------------------------

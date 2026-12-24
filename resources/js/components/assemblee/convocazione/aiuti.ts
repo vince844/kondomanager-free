@@ -43,10 +43,10 @@ export function classiNota(colore: Colore): string {
  * l'assemblea con i proposti: la prima spedizione registrata la fa «convocata», e il badge, le date, l'ordine del giorno e il menu «⋯» lo devono dire
  * senza ricaricare la pagina.
  */
-export const SOLO_CONVOCAZIONE = ['convocazione', 'passi', 'diario', 'assemblea', 'proposte'];
+export const SOLO_CONVOCAZIONE = ['convocazione', 'passi', 'diario', 'assemblea', 'proposte', 'flash'];
 
 /** Le parti della pagina che un gesto del fascicolo ricarica: il passo «Documenti», la strada, il diario. */
-export const SOLO_FASCICOLO = ['fascicolo', 'passi', 'diario'];
+export const SOLO_FASCICOLO = ['fascicolo', 'passi', 'diario', 'flash'];
 
 /** L'indirizzo di un gesto su un invio: il server lo manda con `__INVIO__` al posto dell'id. */
 export function conInvio(url: string, invioId: number): string {

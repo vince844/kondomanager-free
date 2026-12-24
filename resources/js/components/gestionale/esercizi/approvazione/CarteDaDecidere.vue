@@ -225,12 +225,12 @@ const minimoAMano = (somma: number, totale: number) => (somma > totale ? `${euro
                 </div>
             </template>
 
-            <!-- Una gestione che il nuovo esercizio non ha (1301) -->
+            <!-- Una gestione che il nuovo esercizio non ha (1301); con una strada sola la scheda è già scelta e il caso dice perché (1082) -->
             <template v-else-if="c.chiave === 'gestione'">
-                <div :class="SCHEDE">
-                    <SchedaDellaScelta v-if="c.possibili.includes('ordinaria')" valore="ordinaria" :gruppo="`gestione-${c.gestione_id}`" :nome="`Sull'ordinaria «${c.ordinaria?.nome}»`" :attiva="scelte.gestioni[c.gestione_id] === 'ordinaria'"
+                <div v-if="c.possibili.length" :class="SCHEDE">
+                    <SchedaDellaScelta v-if="c.possibili.includes('ordinaria')" valore="ordinaria" :gruppo="`gestione-${c.gestione_id}`" :nome="`Sull'ordinaria «${c.ordinaria?.nome}»`" :attiva="scelte.gestioni[c.gestione_id] === 'ordinaria' || c.possibili.length === 1"
                         frase="Si somma ai saldi dell'ordinaria: ognuno ha un saldo solo, chiesto con le rate dell'ordinaria." @scegli="scelte.gestioni[c.gestione_id] = 'ordinaria'" />
-                    <SchedaDellaScelta v-if="c.possibili.includes('sua')" valore="sua" :gruppo="`gestione-${c.gestione_id}`" nome="Su una gestione sua" :attiva="scelte.gestioni[c.gestione_id] === 'sua'"
+                    <SchedaDellaScelta v-if="c.possibili.includes('sua')" valore="sua" :gruppo="`gestione-${c.gestione_id}`" nome="Su una gestione sua" :attiva="scelte.gestioni[c.gestione_id] === 'sua' || c.possibili.length === 1"
                         :frase="`«${c.nome}» continua ${annoDetto(nuovo, 'nel')}, con i suoi saldi. Li chiedi con un piano rate suo.`" @scegli="scelte.gestioni[c.gestione_id] = 'sua'" />
                 </div>
             </template>
@@ -351,10 +351,10 @@ const minimoAMano = (somma: number, totale: number) => (somma > totale ? `${euro
                 </div>
                 <div :class="SCHEDE">
                     <SchedaDellaScelta valore="gia" :gruppo="`saldo-${c.saldo_id}`" nome="È già questo conguaglio" :attiva="scelte.saldi[c.saldo_id] === 'gia'"
-                        :frase="c.differenza === 0 ? 'Resta, e del conguaglio non si aggiunge niente: le due cifre sono uguali.' : `Resta, e del conguaglio si aggiunge solo la differenza: ${euro(c.differenza)}.`"
+                        :frase="c.frase_gia ?? (c.differenza === 0 ? 'Resta, e del conguaglio non si aggiunge niente: le due cifre sono uguali.' : `Resta, e del conguaglio si aggiunge solo la differenza: ${euro(c.differenza)}.`)"
                         nota="Se l'hai scritto prima di approvare, per esempio per emettere le prime rate." @scegli="scelte.saldi[c.saldo_id] = 'gia'" />
                     <SchedaDellaScelta valore="tieni" :gruppo="`saldo-${c.saldo_id}`" nome="Tieni il saldo scritto" :attiva="scelte.saldi[c.saldo_id] === 'tieni'"
-                        :frase="c.agli_eredi ? 'Resta, e il conguaglio va anche agli eredi: le due cifre si sommano.' : 'Resta, e il riporto si aggiunge come riga in più: la persona ha due righe.'" nota="Se è un'altra cosa: un acconto, o un debito di prima." @scegli="scelte.saldi[c.saldo_id] = 'tieni'" />
+                        :frase="c.frase_tieni ?? (c.agli_eredi ? 'Resta, e il conguaglio va anche agli eredi: le due cifre si sommano.' : 'Resta, e il riporto si aggiunge come riga in più: la persona ha due righe.')" nota="Se è un'altra cosa: un acconto, o un debito di prima." @scegli="scelte.saldi[c.saldo_id] = 'tieni'" />
                     <SchedaDellaScelta valore="sostituisci" :gruppo="`saldo-${c.saldo_id}`" nome="Sostituiscilo con il riporto" :attiva="scelte.saldi[c.saldo_id] === 'sostituisci'"
                         :spenta="!c.si_sostituisce" :frase="c.si_sostituisce ? 'Il saldo scritto si toglie, e resta il riporto.' : `Non si può: ${c.perche}.`" @scegli="scelte.saldi[c.saldo_id] = 'sostituisci'" />
                 </div>

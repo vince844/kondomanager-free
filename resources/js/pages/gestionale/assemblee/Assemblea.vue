@@ -45,6 +45,7 @@ import PageHeaderGuide from '@/components/PageHeaderGuide.vue';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
 import DateDellAssemblea from '@/components/assemblee/DateDellAssemblea.vue';
+import EsitoDellaPagina from '@/components/assemblee/EsitoDellaPagina.vue';
 import OrdineDelGiorno from '@/components/assemblee/OrdineDelGiorno.vue';
 import TabellaDiProprieta from '@/components/assemblee/TabellaDiProprieta.vue';
 import DiarioDellAssemblea from '@/components/assemblee/DiarioDellAssemblea.vue';
@@ -401,6 +402,8 @@ const iconaDellaVoce = 'mt-0.5 h-3.5 w-3.5 shrink-0';
                     </DropdownMenu>
                 </template>
             </PageHeaderGuide>
+
+            <EsitoDellaPagina />
 
             <p v-if="assemblea.riconvocata_da" class="text-sm text-slate-600 dark:text-slate-300">Riconvoca la {{ assemblea.riconvocata_da.nome.toLowerCase() }}, annullata.</p>
             <p v-if="esitoDelFascicolo" class="text-xs text-slate-600 dark:text-slate-300" data-testid="esito-fascicolo">{{ esitoDelFascicolo }}</p>

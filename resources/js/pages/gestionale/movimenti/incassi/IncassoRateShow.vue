@@ -130,7 +130,9 @@ const ratePiuGestioni = computed(() => new Set((props.incassoFormatted.dettagli_
  * sono. Senza l'elenco del server il denaro va tutto alla gestione dell'intestazione, la prima dei nomi.
  */
 const gestioniDellIncasso = computed<Array<{ nome: string; importo: number | null; credito: boolean }>>(() => {
-    const nomi = props.incassoFormatted.gestioni_nomi ?? [props.incassoFormatted.gestione_nome];
+    // Con una gestione sola il server manda l'elenco dei nomi vuoto e il nome in `gestione_nome`: un elenco vuoto non è «nessun elenco».
+    const elenco = props.incassoFormatted.gestioni_nomi;
+    const nomi = elenco?.length ? elenco : [props.incassoFormatted.gestione_nome].filter(Boolean);
     const delDenaro = props.gestioni?.length ? props.gestioni : null;
     const voci = delDenaro
         ? delDenaro.map(g => ({ nome: g.nome, importo: delDenaro.length > 1 ? g.importo : null, credito: false }))

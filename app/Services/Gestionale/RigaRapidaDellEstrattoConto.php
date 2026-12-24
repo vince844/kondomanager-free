@@ -5,7 +5,6 @@
 
 namespace App\Services\Gestionale;
 
-use App\Actions\PianoRate\GenerateSaldiAction;
 use App\Models\Anagrafica;
 use App\Models\Esercizio;
 use App\Models\Saldo;
@@ -19,7 +18,8 @@ use App\Services\Gestionale\Esercizi\RiepilogoDellApertura;
  *
  * Le rate sono quelle del riepilogo dell'apertura (`RiepilogoDellApertura::residuiDegliAnniPrima`), filtrate per la persona. I saldi sono le righe
  * `saldi` dell'esercizio in corso, nel condominio, della persona o delle sue unità senza persona (con `unita`, solo se quel saldo è suo: Coda 1246), diverse da zero, senza quelle dei passaggi di titolarità (`subentro_id`,
- * `passaggio_id`): quelle hanno la loro nota. Due saldi con la stessa origine e lo stesso segno si sommano. Tutto in centesimi; positivo = debito,
+ * `passaggio_id`): quelle hanno la loro nota. Due saldi con la stessa origine e lo stesso segno si sommano. Dopo una successione con «Arretrato agli eredi» il
+ * saldo del defunto lo leggono gli eredi, ognuno per la sua parte (decisione 1750, {@see SaldiRiportatiAgliEredi}). Tutto in centesimi; positivo = debito,
  * negativo = credito.
  *
  * Decisione 1222 (1): anche il conguaglio di un passaggio che nessun piano ha ancora preso e che sta in un esercizio finito prima (la vendita del
@@ -33,7 +33,7 @@ final class RigaRapidaDellEstrattoConto
      * @return null|array{
      *     rate: list<array{esercizio_id: int, anno: string, numero: int, totale_cents: int}>,
      *     rate_totale_cents: int,
-     *     saldi: list<array{importo_cents: int, etichetta: string, esercizio_origine_anno: ?string, unita: ?string}>,
+     *     saldi: list<array{importo_cents: int, etichetta: string, esercizio_origine_anno: ?string, unita: ?string, di_cents?: int, ereditato_da?: string, agli_eredi_cents?: int}>,
      *     conguagli: list<array{importo_cents: int, passaggio: string, anno: string}>, «passaggio» con la preposizione: «della vendita del 01/07/2026»,
      *     anno_in_corso: string
      * }
@@ -99,27 +99,31 @@ final class RigaRapidaDellEstrattoConto
         return array_map(fn (array $g) => ['importo_cents' => $g['importo_cents'], 'passaggio' => $g['passaggio'], 'anno' => $g['anno']], $gruppi);
     }
 
-    /** @return list<array{importo_cents: int, etichetta: string, esercizio_origine_anno: ?string, unita: ?string}> */
+    /** @return list<array{importo_cents: int, etichetta: string, esercizio_origine_anno: ?string, unita: ?string, di_cents?: int, ereditato_da?: string, agli_eredi_cents?: int}> */
     private function saldiRiportati(Esercizio $inCorso, Anagrafica $anagrafica): array
     {
         // Le unità della persona in questo condominio, le stesse della card «Unità immobiliari»: un saldo dell'unità senza persona può essere suo.
         $unita = $anagrafica->immobili()->where('immobili.condominio_id', $inCorso->condominio_id)->get()->keyBy('id');
 
+        // Decisione 1750: anche i saldi di chi gli ha lasciato l'arretrato, che la riga segue ({@see SaldiRiportatiAgliEredi}).
+        $eredi = new SaldiRiportatiAgliEredi((int) $inCorso->condominio_id);
+        $io = (int) $anagrafica->id;
+
         $righe = Saldo::query()->with('esercizioOrigine')
             ->where('esercizio_id', $inCorso->id)->where('condominio_id', $inCorso->condominio_id)
-            ->where(fn ($q) => $q->where('anagrafica_id', $anagrafica->id)
+            ->where(fn ($q) => $q->whereIn('anagrafica_id', [$io, ...$eredi->defuntiDi($io)])
                 ->orWhere(fn ($u) => $u->whereNull('anagrafica_id')->whereIn('immobile_id', $unita->keys()->all())))
             ->where('saldo_iniziale', '!=', 0)->whereNull('subentro_id')->whereNull('passaggio_id')
-            ->orderBy('id')->get()
-            // Coda 1246: il saldo dell'unità lo legge chi ce l'ha (il piano, o la sua regola), non chi l'unità l'ha comprata dopo. Se non si sa di chi è, chi ha l'unità.
-            ->filter(function (Saldo $riga) use ($anagrafica) {
-                $persone = $riga->anagrafica_id === null ? app(GenerateSaldiAction::class)->personeDelSaldoDellUnita($riga) : null;
+            ->orderBy('id')->get();
 
-                return $persone === null || in_array((int) $anagrafica->id, $persone, true);
-            });
-
-        $gruppi = [];
+        $gruppi = $successioni = [];
         foreach ($righe as $riga) {
+            // Coda 1246: il saldo dell'unità lo legge chi ce l'ha (il piano, o la sua regola), non chi l'unità l'ha comprata dopo. Se non si sa di chi è, chi ha l'unità.
+            $lettori = $eredi->chiLegge($riga);
+            if ($lettori !== null && ! isset($lettori[$io])) {
+                continue;
+            }
+            $mio = $lettori[$io] ?? ['importo' => (int) $riga->saldo_iniziale, 'di' => null, 'ereditato_da' => null, 'agli_eredi' => null];
             $origine = $riga->esercizioOrigine;
             $voce = $riga->origine_dichiarata === OriginePregresso::ESERCIZIO && $origine === null ? OriginePregresso::NON_DICHIARATA : ($riga->origine_dichiarata ?? OriginePregresso::NON_DICHIARATA);
             // In questa pagina «dovuto con questo piano» non indica un piano: si dice con le rate dell'esercizio in corso.
@@ -127,9 +131,17 @@ final class RigaRapidaDellEstrattoConto
                 ? 'chiesto con le rate del ' . EstrattoContoDellaPersona::anno($inCorso)
                 : OriginePregresso::etichetta(['origine' => $voce, 'esercizio' => $origine === null ? null : ['nome' => $origine->nome]]);
             $nomeUnita = $riga->anagrafica_id === null ? $this->nomeDellUnita($unita[$riga->immobile_id]) : null;
-            $chiave = $etichetta . '|' . ((int) $riga->saldo_iniziale > 0 ? '+' : '-') . '|' . ($nomeUnita ?? '');
+            $chiave = implode('|', [$etichetta, $mio['importo'] > 0 ? '+' : '-', $nomeUnita ?? '', $mio['ereditato_da'] ?? '', $mio['agli_eredi'] === null ? '' : 'resto']);
             $gruppi[$chiave] ??= ['importo_cents' => 0, 'etichetta' => $etichetta, 'esercizio_origine_anno' => $origine === null ? null : EstrattoContoDellaPersona::anno($origine), 'unita' => $nomeUnita];
-            $gruppi[$chiave]['importo_cents'] += (int) $riga->saldo_iniziale;
+            $gruppi[$chiave]['importo_cents'] += $mio['importo'];
+            // Le parole della successione ci sono solo dove c'è una successione: il saldo intero, da chi arriva, quanto è passato agli eredi.
+            $successioni[$chiave] ??= ['di_cents' => 0, 'ereditato_da' => $mio['ereditato_da'], 'agli_eredi_cents' => 0];
+            $successioni[$chiave]['di_cents'] += $mio['di'] ?? $mio['importo'];
+            $successioni[$chiave]['agli_eredi_cents'] += (int) $mio['agli_eredi'];
+        }
+        foreach ($gruppi as $chiave => $g) {
+            $extra = $successioni[$chiave];
+            $gruppi[$chiave] = $g + array_filter(['di_cents' => $extra['di_cents'] === $g['importo_cents'] ? null : $extra['di_cents']] + $extra);
         }
 
         return array_values($gruppi);

@@ -470,6 +470,7 @@ const dopoLEmissione = () => { for (const k of Object.keys(arrivati)) delete arr
               <span class="mt-1.5 block text-xs text-muted-foreground">Quando: vuoi ripartire con un conto solo per persona. Interessi e solleciti già addebitati restano sulla rata vecchia.</span>
             </SchedaDellaScelta>
           </div>
+          <p v-if="rate_non_pagate.crediti" class="text-xs text-foreground" data-testid="crediti-che-restano">{{ rate_non_pagate.crediti }}</p>
           <p class="text-xs text-muted-foreground">La scelta vale per tutto il condominio e la prossima chiusura la propone uguale.</p>
           </div>
           <!-- L'accordo di rientro: nasce dopo «Vanno nel saldo», e si sceglie qui sotto le due schede -->

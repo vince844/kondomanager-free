@@ -11,7 +11,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 
-vi.mock('@inertiajs/vue3', () => ({ router: { get: vi.fn(), visit: vi.fn(), post: vi.fn(), reload: vi.fn() }, Head: { render: () => null },
+vi.mock('@inertiajs/vue3', () => ({ router: { get: vi.fn(), visit: vi.fn(), post: vi.fn(), reload: vi.fn(), on: vi.fn(() => () => {}) }, Head: { render: () => null },
     Link: { props: ['href'], template: '<a :href="href"><slot /></a>' }, InfiniteScroll: { template: '<div><slot /></div>' },
     usePage: () => ({ url: '/', props: { auth: { user: { name: 'Andrea Costa', roles: ['amministratore'], permissions: [] } }, flash: {} } }) }));
 vi.mock('vue-select', () => ({ default: { name: 'VSelect', props: ['modelValue', 'options'], template: '<div />' } }));

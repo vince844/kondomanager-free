@@ -99,6 +99,45 @@ it('con il riporto rinviato il pulsante è «Registra l\'approvazione del ripart
     expect(StradaDellaChiusura::per($s['c'])['azione'])->toMatchArray(['tipo' => 'link', 'etichetta' => 'Riporta il conguaglio']);
 });
 
+it('una riga rimasta fuori senza una cifra non ferma la strada: si arriva a «Blocca», che la nomina e chiede la conferma', function () {
+    // Il passaggio di Rossi a Gialli è regolato fra le parti e la cifra non è nel registro: il loro conguaglio resta fuori.
+    $s = chiCaso($this, ['versione' => false, 'prima_di_terminare' => function (array $s) {
+        $s['persone']['gialli'] = bstPersona($s['c'], 'gialli', 952);
+        $this->actingAs($this->user)->post(route('admin.gestionale.immobili.passaggi.store', [$s['c'], $s['immobili']['2']]), [
+            'tipo' => 'vendita', 'riga_uscente_id' => DB::table('anagrafica_immobile')->where('immobile_id', $s['immobili']['2']->id)->value('id'), 'anagrafica_entrante_id' => $s['persone']['gialli']->id,
+            'decorrenza' => '2026-07-01', 'quota' => 100, 'tipologia' => 'proprietario', 'copia_autentica' => true, 'copia_autentica_il' => '2026-07-01', 'estremi_titolo' => 'atto notaio Bruni, rep. 7',
+            'pertinenze' => [], 'ho_letto' => true, 'nota_cancello' => 'Rogito letto, il pannello pure', 'rinuncia_conguaglio' => true, 'nota_conguaglio' => 'Regolato nel rogito del 01/07/2026',
+        ])->assertSessionHasNoErrors()->assertRedirect();
+    }]);
+    $passaggio = \App\Models\Gestionale\Subentro::latest('id')->first();
+    $registro = $passaggio->registro;
+    DB::table('subentri')->where('id', $passaggio->id)->update(['registro' => json_encode(array_diff_key($registro, ['regolato_fuori' => true]))]);
+    cdpVersione($s['e26']->fresh());
+    chiApprova($this, $s);
+
+    // Prima i saldi degli altri: le righe fuori non coprono più il passo di adesso.
+    expect(StradaDellaChiusura::per($s['c'])['azione']['etichetta'])->toBe('Rendi incassabili questi saldi');
+    DB::table('saldi')->whereNotNull('chiusura_id')->update(['is_applicato' => true]);
+    $strada = StradaDellaChiusura::per($s['c']);
+
+    expect(sdcStati($strada))->toBe(['apri:fatto', 'presentato:fatto', 'assemblea:fatto', 'approva:fatto', 'conguaglio:fatto', 'blocca:adesso'])
+        ->and($strada['azione'])->toMatchArray(['tipo' => 'finestra', 'chiave' => 'blocca', 'etichetta' => 'Blocca'])
+        ->and($strada['con_le_righe_fuori'])->toBeTrue()->and(array_column($strada['fuori'], 'nome'))->toBe(['Rossi', 'Gialli'])
+        // Con le righe lasciate fuori il giorno del blocco è quello dei trenta giorni, non «dopo le righe rimaste fuori».
+        ->and($strada['blocco']['perche'])->not->toBe('righe_fuori')->and($strada['passi'][5]['riga'])->toBe('Dopo i trenta giorni');
+
+    // Scritta la cifra, le righe si possono riportare e la strada torna lì.
+    DB::table('subentri')->where('id', $passaggio->id)->update(['registro' => json_encode($registro)]);
+    expect(StradaDellaChiusura::per($s['c'])['azione'])->toMatchArray(['tipo' => 'link', 'etichetta' => 'Riporta il conguaglio']);
+
+    // «Blocca» senza la casella si ferma e lo dice; con la casella blocca.
+    $blocca = route('admin.gestionale.esercizi.approvazione.blocca', [$s['c'], $s['e26']]);
+    $this->actingAs($this->user)->post($blocca, [])->assertSessionHasErrors('rifiuto');
+    expect($s['e26']->fresh()->stato)->toBe(Esercizio::APPROVATO);
+    $this->actingAs($this->user)->post($blocca, ['con_le_righe_fuori' => true])->assertSessionHasNoErrors();
+    expect($s['e26']->fresh()->stato)->toBe(Esercizio::BLOCCATO);
+});
+
 it('bloccato non c\'è più, e con due anni da chiudere una riga grigia dice del secondo', function () {
     $s = chiTermina($this, chiCaso($this));
     // Un esercizio più vecchio, terminato, con quello del 2026 dopo.

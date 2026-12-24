@@ -668,10 +668,13 @@ final class ApprovazioneDellEsercizio
         foreach ($r->gestioniFinite as $g) {
             $carte[] = ['chiave' => 'gestione', 'da_scegliere' => $g['scelta'] === null, 'gestione_id' => $g['gestione_id'], 'nome' => $g['nome'], 'importo' => $g['importo'], 'persone' => $g['persone'],
                 'ordinaria' => $g['ordinaria'], 'possibili' => $g['possibili'], 'scelta' => $g['scelta'],
-                'frase' => 'La gestione «' . $g['nome'] . '» non c\'è ' . AperturaDellEsercizio::detto($this->nuovo(), 'nel') . ': il suo conguaglio, ' . self::euro((int) $g['importo']) . ', va sull\'ordinaria o su una gestione sua.',
+                'frase' => 'La gestione «' . $g['nome'] . '» non c\'è ' . AperturaDellEsercizio::detto($this->nuovo(), 'nel') . ': il suo conguaglio, ' . self::euro((int) $g['importo']) . ', va ' . match ($g['possibili']) {
+                        [RiportoDellaChiusura::CON_L_ORDINARIA] => 'sull\'ordinaria',
+                        [RiportoDellaChiusura::SULLA_SUA_GESTIONE] => 'su una gestione sua',
+                        default => 'sull\'ordinaria o su una gestione sua',
+                    } . '.',
                 'titolo' => 'La gestione «' . $g['nome'] . '» non c\'è ' . AperturaDellEsercizio::detto($this->nuovo(), 'nel'),
-                'caso' => 'Il suo conguaglio è ' . self::euroConMeno((int) $g['importo']) . ' per ' . ($g['persone'] === 1 ? '1 persona' : $g['persone'] . ' persone') . '. Dove va '
-                    . AperturaDellEsercizio::detto($this->nuovo(), 'nel') . '?'];
+                'caso' => 'Il suo conguaglio è ' . self::euroConMeno((int) $g['importo']) . ' per ' . ($g['persone'] === 1 ? '1 persona' : $g['persone'] . ' persone') . '. ' . $this->stradaDellaGestioneFinita($g)];
         }
         // Coda 1057: dopo le gestioni finite, perché si calcola sulla gestione di arrivo.
         if ($r->compensazione !== null && $r->compensazione->persone !== []) {
@@ -686,7 +689,7 @@ final class ApprovazioneDellEsercizio
                     . ' su rate da portare: restano sull\'accordo, o vanno nel saldo e l\'accordo si chiude.'];
         }
         foreach ($r->aMano as $s) {
-            $carte[] = $this->cartaDelSaldoAMano($s);
+            $carte[] = isset($s['divisione']) ? $this->cartaDelSaldoDellUnita($s) : $this->cartaDelSaldoAMano($s);
         }
 
         return $carte;
@@ -708,6 +711,55 @@ final class ApprovazioneDellEsercizio
             'descrizione' => $s['descrizione'], 'scelta' => $s['scelta'], 'conguaglio' => $s['conguaglio'], 'differenza' => $s['differenza'], 'si_sostituisce' => $s['si_sostituisce'], 'perche' => $s['perche'], 'agli_eredi' => $s['agli_eredi'],
             'frase' => 'Sul nuovo esercizio c\'è già un saldo scritto a mano per ' . $s['nome'] . ', ' . self::euroConMeno((int) $s['importo']) . ': è già questo conguaglio, lo tieni insieme al riporto, o lo sostituisci.',
             'titolo' => 'Un saldo scritto a mano per ' . $s['nome'], 'caso' => $caso];
+    }
+
+    /**
+     * La carta di un saldo scritto a mano per tutta l'unità (Coda 1257): le stesse tre scelte, una volta per unità, con la parte di ognuno.
+     *
+     * @param  array<string,mixed>  $s  una riga di {@see RiportoDellaChiusura::$aMano} con la sua `divisione`
+     * @return array<string,mixed>
+     */
+    private function cartaDelSaldoDellUnita(array $s): array
+    {
+        $parti = $s['divisione'];
+        $una = count($parti) === 1;
+        $caso = ucfirst(AperturaDellEsercizio::detto($this->nuovo(), 'sul')) . ' c\'è già un saldo scritto a mano per ' . $s['nome'] . ', come «Intero immobile (solidale)»: '
+            . self::euroConMeno((int) $s['importo']) . ($s['descrizione'] ? ' («' . $s['descrizione'] . '»)' : '') . ', '
+            . ($una ? 'tutto di ' . $parti[0]['nome'] : self::elencoDiNomi(self::nomiConLaCifra($parti, 'importo')))
+            . '. Il ' . ($una ? 'suo' : 'loro') . ' conguaglio ' . AperturaDellEsercizio::detto($this->esercizio, 'del') . ' è ' . self::euroConMeno((int) $s['conguaglio']) . ': è lo stesso, o un\'altra cosa?';
+
+        return ['chiave' => 'saldo', 'da_scegliere' => $s['scelta'] === null, 'saldo_id' => $s['saldo_id'], 'nome' => $s['nome'], 'unita' => $s['unita'], 'importo' => $s['importo'],
+            'descrizione' => $s['descrizione'], 'scelta' => $s['scelta'], 'conguaglio' => $s['conguaglio'], 'differenza' => $s['differenza'], 'si_sostituisce' => $s['si_sostituisce'], 'perche' => $s['perche'], 'agli_eredi' => false,
+            'frase_gia' => 'Resta, e del conguaglio ' . self::cheCosaSiAggiunge($s),
+            'frase_tieni' => 'Resta per tutta l\'unità, e il riporto si aggiunge a nome di ' . ($una ? $parti[0]['nome'] : 'ognuno') . ': le due cifre si sommano.',
+            'frase' => 'Sul nuovo esercizio c\'è già un saldo scritto a mano per ' . $s['nome'] . ', ' . self::euroConMeno((int) $s['importo']) . ': è già questo conguaglio, lo tieni insieme al riporto, o lo sostituisci.',
+            'titolo' => 'Un saldo scritto a mano per ' . $s['nome'], 'caso' => $caso];
+    }
+
+    /**
+     * Che cosa resta del conguaglio con «È già questo conguaglio». Per un saldo dell'unità la differenza è quella di ognuno: con le quote cambiate può non essere
+     * zero anche se le due somme sono uguali.
+     *
+     * @param  array<string,mixed>  $s  una riga di {@see RiportoDellaChiusura::$aMano}
+     */
+    private static function cheCosaSiAggiunge(array $s): string
+    {
+        $diverse = array_values(array_filter($s['divisione'] ?? [], fn (array $p) => (int) $p['differenza'] !== 0));
+
+        return match (true) {
+            count($s['divisione'] ?? []) > 1 && $diverse !== [] => 'si aggiunge solo la differenza: ' . self::elencoDiNomi(self::nomiConLaCifra($diverse, 'differenza')) . '.',
+            (int) $s['differenza'] !== 0 => 'si aggiunge solo la differenza, ' . self::euroConMeno((int) $s['differenza']) . '.',
+            default => 'non si aggiunge niente: le due cifre sono uguali.',
+        };
+    }
+
+    /**
+     * @param  list<array{nome:string}>  $parti
+     * @return list<string>  «Ada € 49,02»
+     */
+    private static function nomiConLaCifra(array $parti, string $voce): array
+    {
+        return array_map(fn (array $p) => $p['nome'] . ' ' . self::euroConMeno((int) $p[$voce]), $parti);
     }
 
     /**
@@ -936,7 +988,38 @@ final class ApprovazioneDellEsercizio
 
         return ['totale' => (int) $r->totali['da_decidere_non_pagate'], 'scelta' => in_array($scelta, ChiusuraEsercizio::RATE_NON_PAGATE, true) ? $scelta : null,
             'persone' => count($chi), 'esempio' => $esempio, 'sceglie_gia_fatta' => $deiGiaScelti !== null, 'chi' => $chi, 'carte' => $this->carteDelleRate(),
-            'frase' => 'Ci sono rate emesse e non pagate per ' . self::euro((int) $r->totali['da_decidere_non_pagate']) . '.'];
+            'frase' => 'Ci sono rate emesse e non pagate per ' . self::euro((int) $r->totali['da_decidere_non_pagate']) . '.', 'crediti' => $this->creditiCheRestano($r, array_column($chi, 'anagrafica_id'))];
+    }
+
+    /**
+     * Chi ha rate da pagare e insieme un credito su un'altra rata dell'anno (Coda 1086): il credito non entra nel saldo, e la frase lo dice prima della scelta.
+     *
+     * @param  list<int>  $diChi
+     */
+    private function creditiCheRestano(RiportoDellaChiusura $r, array $diChi): ?string
+    {
+        $per = [];
+        foreach ($r->creditiSulleRate as $x) {
+            if (in_array($x['anagrafica_id'], $diChi, true)) {
+                $per[$x['anagrafica_id']]['nome'] = $x['nome'];
+                $per[$x['anagrafica_id']]['numeri'][$x['numero']] = $x['numero'];
+                $per[$x['anagrafica_id']]['credito'] = ($per[$x['anagrafica_id']]['credito'] ?? 0) + $x['credito'];
+            }
+        }
+        if ($per === []) {
+            return null;
+        }
+        uasort($per, fn (array $a, array $b) => [$b['credito'], $a['nome']] <=> [$a['credito'], $b['nome']]);
+        $uno = count($per) === 1;
+        $chi = array_map(function (array $p) {
+            sort($p['numeri']);
+
+            return $p['nome'] . ', ' . self::euro($p['credito']) . ' ' . (count($p['numeri']) === 1 ? 'sulla rata ' : 'sulle rate ') . self::elencoDiNomi(array_map('strval', $p['numeri']));
+        }, array_slice($per, 0, 5));
+        $altri = count($per) - count($chi);
+
+        return ($uno ? 'Una di queste persone ha anche un credito' : self::numeroInLettere(count($per)) . ' di queste persone hanno anche un credito') . ' su una rata ' . AperturaDellEsercizio::detto($this->esercizio, 'del')
+            . ': ' . implode('; ', $chi) . ($altri > 0 ? '; e altre ' . $altri : '') . '. Il credito resta su quella rata e non entra nel saldo.';
     }
 
     /**
@@ -1057,15 +1140,38 @@ final class ApprovazioneDellEsercizio
             'in_corso' => $r->inCorso,
             'senza_piano' => array_map(fn (array $s) => $s + ['href' => route('admin.gestionale.esercizi.piani-rate.create', ['condominio' => $this->condominio->id,
                 'esercizio' => $this->nuovo()->id, 'origine' => 'saldi', 'gestione_id' => $s['gestione_id']], false)], $rinviato ? [] : $r->senzaPiano),
-            // I saldi scritti a mano sull'intera unità: il riporto non li conta e non chiede che cosa farne, e se sono già il conguaglio si chiede due volte.
+            // I saldi scritti a mano sull'intera unità che non si sa dividere fra le persone: il riporto non li conta e non chiede che cosa farne (Coda 1257).
             'dell_unita' => array_map(fn (array $s) => ['saldo_id' => $s['saldo_id'], 'href' => route('admin.gestionale.saldi.index', ['condominio' => $this->condominio->id], false),
                 'frase' => ucfirst(AperturaDellEsercizio::detto($this->nuovo(), 'nel')) . ' c\'è già un saldo di ' . self::euroConMeno($s['importo']) . ' scritto a mano per tutta l\'unità ' . $s['unita']
                     . ', come «Intero immobile (solidale)». Il riporto non ne tiene conto: se è già il conguaglio ' . AperturaDellEsercizio::detto($this->esercizio, 'del') . ', la stessa cifra si conta due volte.'],
                 $rinviato ? [] : $r->dellUnita),
+            // Decisione 1751: un saldo scritto a mano, e dal conguaglio non arriva niente. Il clic non lo chiede e non lo tocca.
+            'senza_conguaglio' => array_map(fn (array $s) => ['saldo_id' => $s['saldo_id'], 'href' => route('admin.gestionale.saldi.index', ['condominio' => $this->condominio->id], false),
+                'frase' => $this->fraseSenzaConguaglio($s)], $rinviato ? [] : $r->senzaConguaglio),
             'blocco' => $blocco + ['frase' => self::fraseDelBlocco($blocco)],
             'pulsante' => $this->modo === self::MODO_RIPORTA ? 'Riporta il conguaglio' : 'Approva ' . AperturaDellEsercizio::detto($this->esercizio, 'il'),
             'rinviato_prima' => $chiusura?->stato === ChiusuraEsercizio::RIPORTO_RINVIATO,
         ];
+    }
+
+    /**
+     * «Ada, Int. 1, ha già nel 2027 un saldo scritto a mano di € 98,03, e il suo conguaglio del 2026 è € 0,00.», e che cosa farne. Con più gestioni dice in quale:
+     * «… di € 82,50 nella gestione Ordinaria, e il suo conguaglio del 2026 in quella gestione è € 0,00», perché nel Riscaldamento può averne uno.
+     *
+     * @param  array{saldo_id:int, nome:?string, unita:string, importo:int, conguaglio:int, gestione:?string}  $s
+     */
+    private function fraseSenzaConguaglio(array $s): string
+    {
+        $nuovo = AperturaDellEsercizio::detto($this->nuovo(), 'nel');
+        $delVecchio = AperturaDellEsercizio::detto($this->esercizio, 'del');
+        $vecchio = $delVecchio . ($s['gestione'] === null ? '' : ' in quella gestione');
+        $seLoEra = $this->modo === self::MODO_RIPORTA ? '. Il riporto non lo tocca: se è già il conguaglio ' . $delVecchio . ','
+            : '. L\'approvazione non lo tocca: se era il conguaglio ' . $delVecchio . ', scritto prima di approvare,';
+
+        return ($s['nome'] === null ? 'L\'unità ' . $s['unita'] : $s['nome'] . ($s['unita'] === '' ? '' : ', ' . $s['unita'] . ',')) . ' ha già ' . $nuovo . ' un saldo scritto a mano di '
+            . self::euroConMeno($s['importo']) . ($s['gestione'] === null ? '' : ' nella ' . FrasiObbligati::gestione($s['gestione'])) . ', e ' . ($s['conguaglio'] === 0 ? 'il suo conguaglio ' . $vecchio . ' è ' . MoneyHelper::format(0)
+                : 'del suo conguaglio ' . $vecchio . ', ' . self::euroConMeno($s['conguaglio']) . ', non resta niente da riportare')
+            . $seLoEra . ' va corretto in «Saldi iniziali»; se è un\'altra cosa resta così.';
     }
 
     /**
@@ -1113,10 +1219,10 @@ final class ApprovazioneDellEsercizio
                 continue;
             }
             $saldo = 'Il saldo scritto a mano, ' . self::euroConMeno((int) $m['importo']) . (trim((string) $m['descrizione']) === '' ? '' : ' («' . trim((string) $m['descrizione']) . '»)');
-            $righe[] = ['chi' => $m['nome'] . ((string) $m['unita'] !== '' ? ', ' . $m['unita'] : ''), 'frase' => match ($m['scelta']) {
+            $righe[] = ['chi' => isset($m['divisione']) ? ucfirst($m['nome']) : $m['nome'] . ((string) $m['unita'] !== '' ? ', ' . $m['unita'] : ''), 'frase' => match ($m['scelta']) {
                 RiportoDellaChiusura::SOSTITUISCI => $saldo . ', si toglie: resta il riporto.',
-                RiportoDellaChiusura::GIA_QUESTO => $saldo . ', è già questo conguaglio: resta, e del conguaglio ' . ((int) $m['differenza'] === 0 ? 'non si aggiunge niente.'
-                    : 'si aggiunge solo la differenza, ' . self::euroConMeno((int) $m['differenza']) . '.'),
+                RiportoDellaChiusura::GIA_QUESTO => $saldo . ', è già questo conguaglio: resta, e del conguaglio ' . (isset($m['divisione']) ? self::cheCosaSiAggiunge($m) : ((int) $m['differenza'] === 0 ? 'non si aggiunge niente.'
+                    : 'si aggiunge solo la differenza, ' . self::euroConMeno((int) $m['differenza']) . '.')),
                 default => $saldo . ', resta accanto al riporto.',
             }];
         }
@@ -1295,6 +1401,24 @@ final class ApprovazioneDellEsercizio
         }
 
         return $righe;
+    }
+
+    /**
+     * La domanda della carta, o perché non c'è una domanda: con una strada sola è già scelta, e la frase dice che cosa manca per averne un'altra (Coda 1082).
+     *
+     * @param array<string,mixed> $g
+     */
+    private function stradaDellaGestioneFinita(array $g): string
+    {
+        $il = AperturaDellEsercizio::detto($this->nuovo(), 'il');
+        $del = AperturaDellEsercizio::detto($this->nuovo(), 'del');
+
+        return match ($g['possibili']) {
+            [RiportoDellaChiusura::SULLA_SUA_GESTIONE] => ucfirst($il) . ' non ha una gestione ordinaria: resta su una gestione sua. Se lo vuoi con l\'ordinaria, crea prima quella ' . $del . '.',
+            [RiportoDellaChiusura::CON_L_ORDINARIA] => 'Sono registrazioni senza una gestione: vanno sull\'ordinaria.',
+            [] => 'Sono registrazioni senza una gestione, e ' . $il . ' non ha un\'ordinaria: crea prima la gestione ordinaria ' . $del . '.',
+            default => 'Dove va ' . AperturaDellEsercizio::detto($this->nuovo(), 'nel') . '?',
+        };
     }
 
     /** @param array{dal:?string, perche:?string} $blocco */

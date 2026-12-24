@@ -82,7 +82,7 @@ describe('il passo «Documenti»', () => {
         expect(pulsante('Aggiungi un documento', riga('2'))).toBeUndefined();
         expect(testo(riga('2'))).toContain('Il preventivo non è ancora fermato: lo fermi prima di spedire');
         await pulsante('Ferma il preventivo', riga('2'))!.trigger('click');
-        expect(inertia.post).toHaveBeenCalledWith('/a/1/fascicolo/preventivo', {}, expect.objectContaining({ preserveScroll: true, only: ['fascicolo', 'passi', 'diario'] }));
+        expect(inertia.post).toHaveBeenCalledWith('/a/1/fascicolo/preventivo', {}, expect.objectContaining({ preserveScroll: true, only: ['fascicolo', 'passi', 'diario', 'flash'] }));
     });
 
     test('un punto: il testo con la riga grigia della fattura, «Aggiungi un documento» alto 28 pixel, che apre la finestra del punto', async () => {
@@ -112,7 +112,7 @@ describe('il passo «Documenti»', () => {
         const togli = etichetta.get('[data-testid="togli-documento"]');
         expect(togli.attributes('aria-label')).toBe('Togli «Preventivo quadro di manovra.pdf»');
         await togli.trigger('click');
-        expect(inertia.delete).toHaveBeenCalledWith('/a/1/fascicolo/punti/13/documenti/31', expect.objectContaining({ preserveScroll: true, only: ['fascicolo', 'passi', 'diario'] }));
+        expect(inertia.delete).toHaveBeenCalledWith('/a/1/fascicolo/punti/13/documenti/31', expect.objectContaining({ preserveScroll: true, only: ['fascicolo', 'passi', 'diario', 'flash'] }));
     });
 
     test('la proposta «Proposto dalla fattura n. GUIDA-02» su una riga, con «Aggiungi»: un POST, mai da sola', async () => {
@@ -125,7 +125,7 @@ describe('il passo «Documenti»', () => {
         expect(inertia.post).not.toHaveBeenCalled();
         await pulsante('Aggiungi', proposta)!.trigger('click');
         expect(inertia.post).toHaveBeenCalledWith('/a/1/fascicolo/punti/13/documenti', { documenti: [41] },
-            expect.objectContaining({ preserveScroll: true, only: ['fascicolo', 'passi', 'diario'] }));
+            expect.objectContaining({ preserveScroll: true, only: ['fascicolo', 'passi', 'diario', 'flash'] }));
     });
 
     test('con molti documenti: le prime tre e «e altri 4 · Mostra tutti», «Mostra meno» richiude; più PDF proposti con «Aggiungili tutti» e «Scegli»', async () => {

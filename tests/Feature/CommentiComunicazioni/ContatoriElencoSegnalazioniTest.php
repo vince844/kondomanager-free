@@ -185,7 +185,7 @@ test('il portale non manda altro del modello oltre ai contatori', function () {
     // Dalla 1.13.0-beta.5 la riga del portale ha esattamente le chiavi del contratto `RigaSegnalazione`, e nessun «in attesa».
     $riga = righeNegliElenchiDelPortale($this->mario, 'segnalazioni')[$s->id];
     // Tappa 14: anche i tre passi del piede (`passi`).
-    expect(array_keys($riga))->toBe(['id', 'titolo', 'incipit', 'mittente', 'stato', 'priorita', 'giorno', 'aggiornata', 'dove', 'dove_altro', 'foto', 'commenti',
+    expect(array_keys($riga))->toBe(['id', 'titolo', 'incipit', 'mittente', 'stato', 'non_uscita', 'priorita', 'giorno', 'aggiornata', 'dove', 'dove_altro', 'foto', 'commenti',
         'autore', 'ultima_tappa', 'passi', 'intervento', 'href'])
         ->and($riga)->not->toHaveKey('in_attesa');
 });

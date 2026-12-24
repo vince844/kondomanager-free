@@ -35,6 +35,7 @@ import { nominato } from '@/lib/gestionale/esercizi/nomeDellEsercizio';
 import type { MomentoDellEsercizio } from '@/types/gestionale/esercizi';
 import { gestisceLeAssemblee } from '@/lib/assemblee/permessi';
 import type { DeliberaDelMenu } from '@/types/assemblee';
+import { euroConMeno } from '@/lib/gestionale/euroConMeno';
 import { casseDiverse, movimentiDelSalvataggio, type CassaDellaVoce } from '@/lib/gestionale/contributi/giaVersatoInCassa';
 import {
   Wallet, Scale, ArrowRight, Sparkles, CheckCircle2,
@@ -564,8 +565,10 @@ const eseguiSalvataggio = () => {
         // Le righe a video sono quelle salvate: cambiare «Vale per» non chiede più.
         improntaSalvata.value = JSON.stringify(righeDaMandare());
         // La frase del server: dice anche se una cassa è salita o scesa, e di quanto.
-        const messaggio = (pagina?.props as { flash?: { message?: { text?: string } | null } } | undefined)?.flash?.message?.text;
-        toast({ title: 'Salvato', description: messaggio ?? 'Contributi già versati aggiornati.', variant: 'default' });
+        const messaggio = (pagina?.props as { flash?: { message?: { type?: string; text?: string } | null } } | undefined)?.flash?.message;
+        // Con una cassa scesa sotto zero il salvataggio c'è, e l'avviso è giallo e resta di più (decisione 1752).
+        const avviso = messaggio?.type === 'warning' ? { class: 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100', duration: 20000 } : {};
+        toast({ title: 'Salvato', description: messaggio?.text ?? 'Contributi già versati aggiornati.', variant: 'default', ...avviso });
       },
       // Senza questo handler un 422 (validazione fallita, es. un immobile non
       // di questo condominio) non dava alcun segnale: il pulsante si
@@ -1004,7 +1007,8 @@ const guide = [
       <ul v-if="movimentiDellaCassa.length" class="mb-4 space-y-1 text-xs text-slate-600 dark:text-slate-300" data-testid="movimenti-della-cassa">
         <li v-for="m in movimentiDellaCassa" :key="m.cassa_id" class="flex items-start gap-2">
           <Landmark class="w-3.5 h-3.5 shrink-0 mt-px text-slate-400" />
-          <span>Con «Salva» la cassa «{{ m.nome }}» {{ m.movimento > 0 ? 'sale' : 'scende' }} di <strong>{{ euro(Math.abs(m.movimento)) }}</strong>: da {{ euro(m.da) }} a {{ euro(m.a) }}.</span>
+          <span>Con «Salva» la cassa «{{ m.nome }}» {{ m.movimento > 0 ? 'sale' : 'scende' }} di <strong>{{ euro(Math.abs(m.movimento)) }}</strong>: da {{ euroConMeno(m.da, euro) }} a {{ euroConMeno(m.a, euro) }}<strong
+            v-if="m.a < 0 && m.movimento < 0" class="text-amber-800 dark:text-amber-300">, sotto zero</strong>.</span>
         </li>
       </ul>
       <div class="flex flex-col sm:flex-row gap-4 sm:items-end">

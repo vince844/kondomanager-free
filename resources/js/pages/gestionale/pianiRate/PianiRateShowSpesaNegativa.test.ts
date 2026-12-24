@@ -150,6 +150,8 @@ describe('dopo il rifiuto del ricalcolo', () => {
 
         interruttore.click();
         await flushPromises();
+        document.body.querySelector<HTMLButtonElement>('[data-azione="conferma"]')!.click();
+        await flushPromises();
 
         expect(router.put).toHaveBeenCalledTimes(1);
         expect(String(router.put.mock.calls[0][0])).toContain('piani-rate.update-stato');

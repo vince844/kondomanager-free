@@ -122,21 +122,21 @@ defineEmits(['update:open']);
             <h3 class="mb-3 flex items-center gap-2 text-lg font-bold text-slate-900 dark:text-white"><MousePointerClick class="h-5 w-5" /> Usare la pagina</h3>
             <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-800/50">
               <ul class="space-y-2">
-                <!-- prova: resources/js/pages/impostazioni/impostazioniCron.vue:104 «}, 15000);» -->
+                <!-- prova: resources/js/pages/impostazioni/impostazioniCron.vue:109 «}, 15000);» -->
                 <li class="flex gap-2"><ChevronRight class="mt-0.5 h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400" /><span><strong>Le card:</strong> si rileggono da sole ogni 15 secondi; non serve ricaricare la pagina.</span></li>
-                <!-- prova: resources/js/pages/impostazioni/impostazioniCron.vue:201 «Si salva da solo, al clic.» -->
+                <!-- prova: resources/js/pages/impostazioni/impostazioniCron.vue:208 «Si salva da solo, al clic.» -->
                 <li class="flex gap-2"><ChevronRight class="mt-0.5 h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400" /><span><strong>L'interruttore:</strong> si salva da solo, al clic; non c'è un «Salva». La riga «Adesso» sotto dice com'è.</span></li>
                 <!-- prova: app/Http/Middleware/CheckExternalCron.php:36 «abort(404);» -->
-                <!-- prova: app/Http/Controllers/Impostazioni/CronSettingsController.php:80 «if ($settings->external_cron_enabled && empty($settings->external_cron_token))» -->
+                <!-- prova: app/Http/Controllers/Impostazioni/CronSettingsController.php:83 «if ($settings->external_cron_enabled && empty($settings->external_cron_token))» -->
                 <li class="flex gap-2"><ChevronRight class="mt-0.5 h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400" /><span><strong>Spento:</strong> l'indirizzo segreto non risponde, e sparisce dalla pagina. Riaccendendo torna lo stesso.</span></li>
-                <!-- prova: resources/js/pages/impostazioni/impostazioniCron.vue:236 «copiato ? 'Copiato' : 'Copia'» -->
+                <!-- prova: resources/js/pages/impostazioni/impostazioniCron.vue:243 «copiato ? 'Copiato' : 'Copia'» -->
                 <li class="flex gap-2"><ChevronRight class="mt-0.5 h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400" /><span><strong>«Copia»:</strong> copia l'indirizzo segreto, da incollare in cron-job.org; per un momento il pulsante dice «Copiato».</span></li>
-                <!-- prova: app/Http/Controllers/Impostazioni/CronSettingsController.php:97 «$settings->external_cron_token = Str::uuid()->toString();» -->
+                <!-- prova: app/Http/Controllers/Impostazioni/CronSettingsController.php:100 «$settings->external_cron_token = Str::uuid()->toString();» -->
                 <!-- prova: app/Http/Middleware/CheckExternalCron.php:78 «abort(401, 'Token di sicurezza non valido.');» -->
                 <li class="flex gap-2"><ChevronRight class="mt-0.5 h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400" /><span><strong>«Nuova chiave»:</strong> dopo la conferma crea un indirizzo nuovo, e quello di prima smette di funzionare. Serve se l'indirizzo è finito a qualcun altro; poi in cron-job.org metti quello nuovo.</span></li>
                 <!-- prova: app/Http/Middleware/CheckExternalCron.php:133 «abort(403, 'Indirizzo IP non autorizzato.');» -->
                 <li class="flex gap-2"><ChevronRight class="mt-0.5 h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400" /><span><strong>Solo cron-job.org:</strong> un altro sito che chiama l'indirizzo segreto viene rifiutato, anche con la chiave giusta.</span></li>
-                <!-- prova: resources/js/pages/impostazioni/impostazioniCron.vue:264 «href="/impostazioni/generali#pianificatore-interno"» -->
+                <!-- prova: resources/js/pages/impostazioni/impostazioniCron.vue:271 «href="/impostazioni/generali#pianificatore-interno"» -->
                 <li class="flex gap-2"><ChevronRight class="mt-0.5 h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400" /><span><strong>Pianificatore interno:</strong> il riquadro in fondo dice se è acceso; si accende e si spegne nelle impostazioni generali, con «Cambialo nelle impostazioni generali».</span></li>
                 <!-- prova: app/Services/RegistroModifiche/ImpostazioniNelRegistro.php:40 «'external_cron_enabled' => ['Automazione cloud (cron esterno)'» -->
                 <!-- prova: app/Services/RegistroModifiche/ImpostazioniNelRegistro.php:41 «'external_cron_token' => ['Chiave del cron esterno'» -->

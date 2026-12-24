@@ -8,6 +8,7 @@ import { trans, transChoice } from 'laravel-vue-i18n';
 import { TONI_PRIORITA_DEL_LAVORO, TONI_STATO_DEL_LAVORO } from '@/lib/cardElenco';
 import { type TonoDellaCasa, etichettaInvio } from '@/lib/portale/casa';
 import { badge, giornoDelPiede, type BadgeDellaScheda, type PassoDelPiede } from '@/lib/portale/elenco';
+import { etichettaNonUscita } from '@/lib/portale/nonAncoraUscito';
 import type {
     DoveDellaSegnalazione,
     FiltriDelleSegnalazioni,
@@ -257,13 +258,21 @@ export function badgeDellaPriorita(priorita: PrioritaDellaSegnalazione): BadgeDe
     };
 }
 
+/** «Da approvare» o «Non pubblicata» in ambra, per primo, su una tua segnalazione che il condominio non vede ancora; nessuno per le altre. */
+export function badgeNonUscita(stato: SegnalazioneNellElenco['non_uscita']): BadgeDellaScheda[] {
+    const testo = etichettaNonUscita(stato);
+
+    return testo ? [badge('non_uscita', testo, 'ambra', true)] : [];
+}
+
 /**
  * I badge della scheda nell'elenco (tappa 14): lo stato con il pallino (verde aperta, ambra in lavorazione, grigio risolta), la priorità con i
  * colori della card dello studio, poi il luogo come etichetta grigia (scelta 5).
  */
-export function badgeDellaSegnalazione(voce: Pick<SegnalazioneNellElenco, 'stato' | 'priorita' | 'dove' | 'dove_altro'>): BadgeDellaScheda[] {
+export function badgeDellaSegnalazione(voce: Pick<SegnalazioneNellElenco, 'stato' | 'priorita' | 'dove' | 'dove_altro' | 'non_uscita'>): BadgeDellaScheda[] {
     const stato = TONI_STATO_DEL_LAVORO[voce.stato] ?? TONI_STATO_DEL_LAVORO.aperta;
     const elenco: BadgeDellaScheda[] = [
+        ...badgeNonUscita(voce.non_uscita),
         { chiave: 'stato', testo: trans(`portale.segnalazioni.stati.${voce.stato}`), classi: stato.classi, pallino: stato.pallino },
         { chiave: 'priorita', testo: trans(`portale.segnalazioni.priorita.${voce.priorita}`), classi: TONI_PRIORITA_DEL_LAVORO[voce.priorita] ?? TONI_PRIORITA_DEL_LAVORO.media },
     ];

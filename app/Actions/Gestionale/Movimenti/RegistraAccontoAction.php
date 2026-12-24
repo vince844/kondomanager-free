@@ -33,11 +33,15 @@ use Illuminate\Support\Facades\DB;
  * **L'eccezione, «in anticipo» (tappa 7, decisione 1352 (2)):** il versamento che l'amministratore dichiara per le rate dell'esercizio dopo (il 12/12/2026
  * Rossi versa € 120,00 per la rata di gennaio 2027) è un acconto sull'ordinaria anche se la persona ha ancora rate dell'esercizio in corso. Porta il segno
  * `acconto_anno_dopo` sulla registrazione, e solo questo salta la clausola delle rate: lo scalo lo propone alle emissioni di un esercizio seguente.
+ *
+ * **«Versato da»** (1.13.0-beta.7): l'acconto resta della persona scelta, e chi ha versato, se è un altro, si scrive dove lo scrive un incasso normale
+ * ({@see StoreIncassoRateAction}): nelle note delle righe e nel `riferimento` della riga in AVERE, da cui lo leggono l'elenco, il registro, la ricevuta e
+ * l'estratto conto di chi ha versato.
  */
 class RegistraAccontoAction
 {
     /**
-     * @param  array{pagante_id:int, cassa_id:int, gestione_id:int, data_pagamento:string, importo_totale:string|int|float, descrizione?:?string, acconto_anno_dopo?:?bool}  $validated  importo in euro, come la richiesta
+     * @param  array{pagante_id:int, cassa_id:int, gestione_id:int, data_pagamento:string, importo_totale:string|int|float, descrizione?:?string, acconto_anno_dopo?:?bool, versato_da_id?:?int}  $validated  importo in euro, come la richiesta
      *
      * @throws AccontoConRateException
      */
@@ -52,6 +56,8 @@ class RegistraAccontoAction
         $centesimi = MoneyHelper::toCents($validated['importo_totale']);
         $persona = Anagrafica::findOrFail($personaId);
         $gestione = Gestione::where('condominio_id', $condominio->id)->findOrFail($gestioneId);
+        $versatoDaId = (int) ($validated['versato_da_id'] ?? 0);
+        $chiHaVersato = $versatoDaId !== 0 && $versatoDaId !== $personaId ? Anagrafica::findOrFail($versatoDaId) : null;
 
         $annoDopo = (bool) ($validated['acconto_anno_dopo'] ?? false);
         if ($annoDopo) {
@@ -71,7 +77,7 @@ class RegistraAccontoAction
                 : ($dopo !== null ? \App\Services\Gestionale\ConguaglioDelRendiconto::annoBreve((string) $dopo->nome) : (string) ((int) $esercizio->data_fine->format('Y') + 1)));
         }
 
-        return DB::transaction(function () use ($validated, $annoDopo, $condominio, $esercizio, $dove, $personaId, $gestioneId, $centesimi, $persona, $gestione) {
+        return DB::transaction(function () use ($validated, $annoDopo, $condominio, $esercizio, $dove, $personaId, $gestioneId, $centesimi, $persona, $gestione, $chiHaVersato) {
             $cassa = Cassa::with('contoContabile')->findOrFail($validated['cassa_id']);
             $contoAnticipi = ContoContabile::where('condominio_id', $condominio->id)->where('ruolo', AccontiDellePersone::RUOLO)->whereNull('deleted_at')->firstOrFail();
 
@@ -93,7 +99,9 @@ class RegistraAccontoAction
                 'cassa_id'           => $cassa->id,
                 'tipo_riga'          => 'dare',
                 'importo'            => $centesimi,
-                'note'               => 'Acconto di ' . $persona->nome,
+                'note'               => $chiHaVersato !== null
+                    ? 'Acconto versato da ' . $chiHaVersato->nome . ' per conto di ' . $persona->nome
+                    : 'Acconto di ' . $persona->nome,
             ]);
             $scrittura->righe()->create([
                 'conto_contabile_id' => $contoAnticipi->id,
@@ -106,7 +114,9 @@ class RegistraAccontoAction
                     $annoDopo => 'Acconto per le rate dell\'esercizio dopo, della gestione «' . $gestione->nome . '»',
                     app(AccontiDellePersone::class)->senzaQuote((int) $condominio->id, $personaId, $gestioneId) => 'Acconto nella gestione «' . $gestione->nome . '», dove non ha quote',
                     default => 'Acconto da scalare dalle rate della gestione «' . $gestione->nome . '»',
-                },
+                } . ($chiHaVersato !== null ? ', versato da ' . $chiHaVersato->nome : ''),
+                'riferimento_type'   => $chiHaVersato !== null ? Anagrafica::class : null,
+                'riferimento_id'     => $chiHaVersato?->id,
             ]);
 
             DoubleEntryValidator::validateOrFail($scrittura->id);
