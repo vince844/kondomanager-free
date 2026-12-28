@@ -19,16 +19,16 @@
 
 <table>
   <tr>
-    <td><img src="https://dev.karibusana.org/github/Screenshot-3-new.png" alt="Painel de controlo" width="100%"></td>
-    <td><img src="https://dev.karibusana.org/github/Screenshot-2-new.png" alt="Reporte de avarias" width="100%"></td>
+    <td valign="top"><img src="https://kondomanager.com/github/km-1130-1-da-fare.png" alt="Página de tarefas: as tarefas do escritório, com o prazo e a próxima ação" width="100%"></td>
+    <td valign="top"><img src="https://kondomanager.com/github/km-1130-2-chiusura.png" alt="O encerramento do exercício, no passo de confirmação" width="100%"></td>
   </tr>
   <tr>
-    <td><img src="https://dev.karibusana.org/github/Screenshot-1-new.png" alt="Quadro de avisos do condomínio" width="100%"></td>
-    <td><img src="https://dev.karibusana.org/github/Screenshot-6-new.png" alt="Arquivo de documentos" width="100%"></td>
+    <td valign="top"><img src="https://kondomanager.com/github/km-1130-3-portale-casa.png" alt="O portal dos condóminos, página inicial" width="100%"></td>
+    <td valign="top"><img src="https://kondomanager.com/github/km-1130-4-portale-posizione.png" alt="O portal dos condóminos, a posição pessoal e os valores a pagar" width="100%"></td>
   </tr>
   <tr>
-    <td><img src="https://dev.karibusana.org/github/Screenshot-4-new.png" alt="Agenda do condomínio" width="100%"></td>
-    <td><img src="https://dev.karibusana.org/github/Screenshot-5-new.png" alt="Gestão de utilizadores e permissões" width="100%"></td>
+    <td valign="top"><img src="https://kondomanager.com/github/km-1130-5-segnalazioni.png" alt="As avarias comunicadas, vistas pelo escritório" width="100%"></td>
+    <td valign="top"><img src="https://kondomanager.com/github/km-1130-6-bacheca.png" alt="O quadro de avisos com as comunicações aos condóminos" width="100%"></td>
   </tr>
 </table>
 

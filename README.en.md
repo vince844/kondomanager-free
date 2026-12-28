@@ -19,16 +19,16 @@
 
 <table>
   <tr>
-    <td><img src="https://dev.karibusana.org/github/Screenshot-3-new.png" alt="Dashboard" width="100%"></td>
-    <td><img src="https://dev.karibusana.org/github/Screenshot-2-new.png" alt="Fault reporting" width="100%"></td>
+    <td valign="top"><img src="https://kondomanager.com/github/km-1130-1-da-fare.png" alt="&quot;To do&quot;: the office tasks, each with its due date and next action" width="100%"></td>
+    <td valign="top"><img src="https://kondomanager.com/github/km-1130-2-chiusura.png" alt="Closing the financial year, at the confirmation step" width="100%"></td>
   </tr>
   <tr>
-    <td><img src="https://dev.karibusana.org/github/Screenshot-1-new.png" alt="Condominium bulletin board" width="100%"></td>
-    <td><img src="https://dev.karibusana.org/github/Screenshot-6-new.png" alt="Document archive" width="100%"></td>
+    <td valign="top"><img src="https://kondomanager.com/github/km-1130-3-portale-casa.png" alt="Owners' portal, the home page" width="100%"></td>
+    <td valign="top"><img src="https://kondomanager.com/github/km-1130-4-portale-posizione.png" alt="Owners' portal, personal account and amounts due" width="100%"></td>
   </tr>
   <tr>
-    <td><img src="https://dev.karibusana.org/github/Screenshot-4-new.png" alt="Condominium calendar" width="100%"></td>
-    <td><img src="https://dev.karibusana.org/github/Screenshot-5-new.png" alt="User and permission management" width="100%"></td>
+    <td valign="top"><img src="https://kondomanager.com/github/km-1130-5-segnalazioni.png" alt="Fault reports in the office" width="100%"></td>
+    <td valign="top"><img src="https://kondomanager.com/github/km-1130-6-bacheca.png" alt="Noticeboard with the communications to the owners" width="100%"></td>
   </tr>
 </table>
 

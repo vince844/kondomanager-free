@@ -52,7 +52,8 @@ e il progetto adotta il [Versionamento Semantico](https://semver.org/lang/it/).
 > continuano, che un piano nuovo poteva chiedere due volte; il motivo di un rifiuto sulla ritenuta, che si legge anche sotto la
 > domanda; il campo dell'importo di tre pagine, che scriveva 1,234.50 invece di 1.234,50; i menu di «Prepara le lettere», di «Chiedi una correzione» nel portale e di «Collega a una fattura», che non ricevevano il clic; la tabella di un punto dell'ordine del giorno, che poteva cambiare riaprendolo; il PDF di alcuni scanner, che fermava il fascicolo e tutte le PEC, e ora si ferma al caricamento con il rimedio; il verbale, che non avvisava quando un voto cambiava dopo la generazione, e il suo «Rimetti», che poteva correggere un'altra cifra; tre menu che si aprivano tagliati; il conteggio delle persone con due unità negli avvisi sui saldi; i riquadri delle
 > scadenze in Safari. «Approva il …» dice prima del clic a chi va la rata non pagata di un inquilino, e dopo un'emissione il
-> programma dice se nel portale i condòmini vedono l'importo.
+> programma dice se nel portale i condòmini vedono l'importo. Quattro librerie PHP sono aggiornate per sei avvisi di
+> sicurezza: `egulias/email-validator`, `league/commonmark`, `nesbot/carbon` e `nette/utils`.
 >
 > Hanno scritto codice per questa versione `ghedy` (la distribuzione delle rate e le regole per i debiti e i crediti degli anni
 > prima), `lucamzanon` («Incolla da un foglio» nei millesimi) e `SamueleFederici02` (le librerie PHP e l'agenda): grazie.
