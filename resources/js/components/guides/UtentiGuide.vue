@@ -115,7 +115,7 @@ defineEmits(['update:open']);
             </div>
             <ul class="mb-4 list-disc space-y-2 pl-5">
               <li>Per lo stesso motivo chi non è amministratore gestisce solo gli account che hanno i ruoli <strong>utente</strong> e <strong>fornitore</strong> e nessun permesso aggiuntivo che lui non ha.</li>
-              <li>Gli altri account li gestisce solo l'amministratore: chi non lo è non ne apre la scheda e non li sospende, non li riattiva, non li reinvita, non li elimina e non ne cambia la verifica dell'email, e nell'elenco quei comandi non compaiono.</li>
+              <li>Gli altri account li gestisce solo l'amministratore: chi non lo è non ne apre la scheda e non li sospende, non li riattiva, non invia loro di nuovo l'accesso, non li elimina e non ne cambia la verifica dell'email, e nell'elenco quei comandi non compaiono.</li>
               <li>Vale anche per il proprio account del collaboratore: nome ed email si cambiano nelle impostazioni, in «Profilo», e la password in «Password».</li>
             </ul>
             <p class="mb-2"><strong>Dare poteri chiede la password.</strong> Queste azioni ti chiedono di ridigitarla, se non l'hai fatto negli ultimi quindici minuti:</p>
@@ -128,7 +128,7 @@ defineEmits(['update:open']);
             <p class="mb-3">La password si ridigita in una finestra sulla stessa pagina: quello che hai scritto resta nel modulo e, dopo la conferma, il salvataggio riparte da solo.</p>
             <ul class="mb-3 list-disc space-y-2 pl-5">
               <li>Un invito del modulo «Inviti» non dà poteri: chi lo accetta riceve il ruolo predefinito dei nuovi utenti solo se è utente o fornitore, altrimenti riceve utente.</li>
-              <li>L'email di attivazione di un account già creato, anche quella di «Reinvita», non cambia il ruolo: l'account tiene quello che ha.</li>
+              <li>L'email di attivazione di un account già creato, anche quella di «Invia di nuovo l'accesso», non cambia il ruolo: l'account tiene quello che ha.</li>
               <li>Un altro ruolo si assegna dalla sua scheda, con le regole qui sopra.</li>
             </ul>
             <div class="flex gap-3 p-4 bg-amber-50 dark:bg-amber-900/20 rounded-xl border border-amber-200 dark:border-amber-800">
@@ -185,15 +185,15 @@ defineEmits(['update:open']);
 
           <!-- 6 — Reinvito -->
           <section>
-            <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3">Reinvitare azzera la password</h3>
+            <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-3">Inviare di nuovo l'accesso azzera la password</h3>
             <div class="flex gap-3 p-4 bg-slate-50 dark:bg-slate-800/50 rounded-xl border">
               <Send class="w-5 h-5 text-indigo-600 shrink-0" />
               <div>
-                «Reinvita» rimanda l'email di attivazione e <strong>svuota la password attuale</strong>: è utile per chi non è mai riuscito a entrare, ma su un utente attivo lo lascia fuori finché non ne imposta una nuova dal link ricevuto. Non è un semplice sollecito.
+                «Invia di nuovo l'accesso» rimanda l'email di attivazione e <strong>svuota la password attuale</strong>: è utile per chi non è mai riuscito a entrare, ma su un utente attivo lo lascia fuori finché non ne imposta una nuova dal link ricevuto. Non è un semplice sollecito.
               </div>
             </div>
             <p class="mt-3">
-              Il link dell'email vale tre giorni, e solo per l'utente com'era quando è partito: se dopo l'invio correggi l'email o il nome, sospendi o riattivi l'utente o ne cambi la verifica, quel link non vale più, e chi lo apre torna al login con un avviso. Basta un nuovo «Reinvita», che rende non più valido anche ogni link mandato prima.
+              Il link dell'email vale tre giorni, e solo per l'utente com'era quando è partito: se dopo l'invio correggi l'email o il nome, sospendi o riattivi l'utente o ne cambi la verifica, quel link non vale più, e chi lo apre torna al login con un avviso. Basta un nuovo «Invia di nuovo l'accesso», che rende non più valido anche ogni link mandato prima.
             </p>
           </section>
 

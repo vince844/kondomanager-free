@@ -205,8 +205,9 @@ function segnaIlGruppo() {
         { only: ['scelte', 'flash'], preserveScroll: true, preserveState: true, onFinish: () => { segnando.value = false; } });
 }
 
-/** Scelta la scala, la tabella proposta (tutte e sole le sue unità), se non ce n'era una. */
+/** Scelta la scala, la tabella proposta (tutte e sole le sue unità), se non ce n'era una. Aprendo il punto resta la sua: in sala si conta con quella. */
 watch(perChi, (nuovo) => {
+    if (aprendo) return;
     if (nuovo === 'condominio') {
         tabella.value = null;
         return;

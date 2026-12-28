@@ -152,6 +152,7 @@ class UpdateFatturaRequest extends FormRequest
             'righe.*.descrizione.required'            => 'La causale della riga è obbligatoria.',
             'righe.*.importo_imponibile.required'     => "L'importo è obbligatorio.",
             'righe.*.importo_imponibile.numeric'      => "L'importo deve essere un numero.",
+            'righe.*.aliquota_iva.numeric'            => StoreFatturaRequest::ALIQUOTA_NON_NUMERO,
             'righe.*.importo_imponibile.min'          => "Su una nota di credito l'importo di riga non può essere negativo: "
                 .'il segno lo mette già il tipo di documento. Scrivi la cifra da accreditare.',
             'gestione_id.required'                    => 'La gestione contabile è obbligatoria.',

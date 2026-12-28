@@ -144,8 +144,14 @@ watch(() => [rete.vista.value.intero, rete.inSospeso('intero')] as const, ([p, i
 const versione = computed(() => v.value?.versioni.filter((x) => !x.in_attesa).reduce((n, x) => Math.max(n, x.numero), 0) || null);
 function rimetti(c: CifraCheNonTorna) {
     if (!testoIntero.value) return;
-    scrivi('intero', rimettiLaCifra(testoIntero.value, c));
+    const nuovo = rimettiLaCifra(testoIntero.value, c);
+    if (nuovo !== testoIntero.value) scrivi('intero', nuovo);
 }
+/**
+ * Gli avvisi da mostrare: quelli del server, meno quelli che il testo scritto qui ha già superato (la cifra appena rimessa, o cambiata di nuovo). Il server li
+ * rifà quando rilegge il testo salvato, pochi secondi dopo; «Stampa la bozza» guarda sempre i suoi.
+ */
+const cifreDaMostrare = computed(() => (v.value?.cifre ?? []).filter((c) => !c.rimetti || !testoIntero.value || rimettiLaCifra(testoIntero.value, c) !== testoIntero.value));
 const dueVersioniAperte = computed(() => (v.value?.in_attesa ?? []).some((x) => x.attesa === 'due_versioni' || x.attesa === 'dopo_la_generazione')
     || rete.dueVersioni.value.length > 0);
 /**
@@ -164,6 +170,17 @@ const finestraRegistra = ref(false);
 const finestraSostituisci = ref(false);
 const finestraAnnulla = ref(false);
 const confermaStampa = ref(false);
+/** Che cosa chiede «Stampa la bozza» quando il testo non torna con la sala: come si sistema, secondo l'avviso, e «Stampa lo stesso». */
+const primaDiStampare = computed(() => {
+    const c = v.value?.cifre[0];
+    const alle = v.value?.sala_cambiata?.alle ? ` alle ${v.value.sala_cambiata.alle}` : '';
+    if (!c) return { titolo: 'I dati della sala sono cambiati',
+        testo: `I dati della sala sono cambiati${alle} dopo la generazione: «Aggiorna le parti segnate» rifà le parti con i voti. Oppure stampa lo stesso.` };
+    if (c.occorrenza === null) return { titolo: 'Manca una parte con i voti registrati', testo: `${c.frase} Oppure stampa lo stesso.` };
+    return { titolo: 'Una cifra non torna con i voti registrati',
+        testo: c.rimetti ? `${c.frase} Puoi rimettere la cifra dei voti, o correggere il voto in sala; oppure stampare lo stesso.`
+            : `${c.frase} «Aggiorna le parti segnate» rifà la parte con i dati della sala. Oppure stampa lo stesso.` };
+});
 const dichiarazioneSu = ref<{ punto_id: number; numero: number } | null>(null);
 const finestraDichiarazione = computed({ get: () => dichiarazioneSu.value !== null, set: (a: boolean) => { if (!a) dichiarazioneSu.value = null; } });
 const inStampa = ref(false);
@@ -366,7 +383,7 @@ const breadcrumbs = computed(() => [
 
             <!-- Il verbale intero: la bozza, il registrato, l'annullato -->
             <template v-else-if="v">
-                <AvvisoDelleCifre v-if="v.stato === 'bozza'" :cifre="v.cifre" :sala-cambiata="v.sala_cambiata" :a-mano="v.a_mano ?? []" :puo-gestire="puo.gestire" :url-della-sala="rotte.sala"
+                <AvvisoDelleCifre v-if="v.stato === 'bozza'" :cifre="cifreDaMostrare" :sala-cambiata="v.sala_cambiata" :a-mano="v.a_mano ?? []" :puo-gestire="puo.gestire" :url-della-sala="rotte.sala"
                     @rimetti="rimetti" @aggiorna="aggiornaLeParti" />
                 <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
                     <div class="min-w-0 space-y-2">
@@ -393,10 +410,7 @@ const breadcrumbs = computed(() => [
         <AnnullaLaRegistrazione v-if="v && rotte.annulla" v-model:open="finestraAnnulla" :verbale="v" :rotta="rotte.annulla" />
         <DichiarazioneDalVerbale v-model:open="finestraDichiarazione" :punto="dichiarazioneSu" :seduta-id="sedutaId" :rotta="`${rotte.sala}/gesti`" :dispositivo="dispositivo"
             @fatta="ricarica" />
-        <ConfirmDialog v-model="confermaStampa" :title="v?.cifre.length ? 'Una cifra non torna con i voti registrati' : 'I dati della sala sono cambiati'"
-            confirm-text="Stampa lo stesso"
-            :description="v?.cifre.length ? `${v?.cifre[0]?.frase ?? ''} Puoi rimettere la cifra dei voti, o correggere il voto in sala; oppure stampare lo stesso.`
-                : `I dati della sala sono cambiati${v?.sala_cambiata?.alle ? ` alle ${v.sala_cambiata.alle}` : ''} dopo la generazione: «Aggiorna le parti segnate» rifà le parti con i voti. Oppure stampa lo stesso.`"
+        <ConfirmDialog v-model="confermaStampa" :title="primaDiStampare.titolo" confirm-text="Stampa lo stesso" :description="primaDiStampare.testo"
             @confirm="stampaLaBozza(true)" />
         <VerbaleGuide v-model:open="mostraGuida" />
     </GestionaleLayout>

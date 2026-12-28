@@ -308,6 +308,30 @@ describe('la bozza', () => {
         await flushPromises();
         expect(testo()).toContain('Una cifra non torna con i voti registrati');
     });
+
+    test('rimessa la cifra, l\'avviso se ne va subito, senza aspettare la rilettura; «Stampa la bozza» guarda ancora quelli del server', async () => {
+        const pg = await monta(pagina(verbale()));
+        expect(pg.findAll('[data-testid="cifra-che-non-torna"]')).toHaveLength(1);
+        await pg.find('[data-testid="rimetti"]').trigger('click');
+        await flushPromises();
+        expect(pg.find('[data-testid="cifra-che-non-torna"]').exists()).toBe(false);
+        await pg.find('[data-testid="stampa-la-bozza"]').trigger('click');
+        await flushPromises();
+        expect(testo()).toContain('Una cifra non torna con i voti registrati');
+    });
+
+    test('la sala cambiata alle 21:20 e una parte tolta: la pagina lo dice, e «Stampa la bozza» chiede prima senza parlare di rimettere una cifra', async () => {
+        const manca = { chiave: 'voto:404', punto: 4, votazione_id: 404, occorrenza: null, nel_testo: null, adesso: null, rimetti: null, vai_al_voto: null,
+            frase: 'Nel punto 4 manca la parte con i voti: «Aggiorna le parti segnate» la rimette.' };
+        const pg = await monta(pagina(verbale({ sala_cambiata: { alle: '21:20' }, cifre: [manca] })));
+        expect(testo()).toContain('I dati della sala sono cambiati alle 21:20: aggiorna le parti segnate.');
+        await pg.find('[data-testid="aggiorna-le-parti"]').trigger('click');
+        expect(inertia.post).toHaveBeenCalledWith(expect.stringContaining('/il-verbale/7/aggiorna-sala'), {}, expect.anything());
+        await pg.find('[data-testid="stampa-la-bozza"]').trigger('click');
+        await flushPromises();
+        expect(testo()).toContain('Manca una parte con i voti registrati');
+        expect(testo()).not.toContain('Puoi rimettere la cifra dei voti');
+    });
 });
 
 describe('registrato', () => {

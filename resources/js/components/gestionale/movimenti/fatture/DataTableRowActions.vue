@@ -18,6 +18,7 @@ import { MoreHorizontal, Eye, CreditCard, Trash2, RotateCcw, CheckCircle2, Alert
 import PagaPerLUrgenza from '@/components/assemblee/PagaPerLUrgenza.vue'
 import RatificaDellaSpesa from '@/components/assemblee/RatificaDellaSpesa.vue'
 import FinestraDelMemo from '@/components/assemblee/FinestraDelMemo.vue'
+import { menuFuoriDallaFinestra } from '@/components/assemblee/verbale/finestra'
 import { useToast } from '@/components/ui/toast'
 import { Permission } from '@/enums/Permission'
 import { fatturaDellaRatifica } from '@/lib/assemblee/ratifica'
@@ -586,7 +587,7 @@ const vaiAgliAllegati = () => {
                   Questo fornitore non ha fatture registrate in questo condominio che la nota possa rettificare.
               </p>
               <!-- Un menu `v-select` come gli altri del programma, non il menu del browser (prova a video, 19/11). Dentro la finestra si apre sopra
-                   tutto (`append-to-body`). -->
+                   tutto (`append-to-body`), e riceve i clic, che la finestra spegne fuori da sé (`menuFuoriDallaFinestra`, Coda 1387). -->
               <v-select
                   v-else
                   v-model="fatturaScelta"
@@ -598,6 +599,7 @@ const vaiAgliAllegati = () => {
                   placeholder="Scegli la fattura"
                   aria-label="Fattura che la nota rettifica"
                   append-to-body
+                  :calculate-position="menuFuoriDallaFinestra"
                   class="w-full"
                   data-testid="scegli-fattura-rettificata"
               >

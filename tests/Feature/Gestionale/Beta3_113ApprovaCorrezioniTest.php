@@ -134,6 +134,75 @@ it('D5: se le sole rate non pagate sono di un inquilino, che le passa ai proprie
     expect($q['rate_non_pagate']['persone'])->toBe(1)->and($q['rate_non_pagate']['esempio'])->toBeNull();
 });
 
+// --- Coda 1301: le rate dell'inquilino che «nel saldo» passano ai proprietari, dette prima del clic ----------------------------------------------------
+
+/** Le tre rate di Bianchi, che non è più titolare, segnate pagate: resta non pagata la sola quarta di Verdi, inquilino di Galli (60%) e Neri (40%), € 150,00. */
+function apcSoloVerdi($test): array
+{
+    $s = chiRataDellInquilino($test);
+    foreach ([1, 2, 3] as $n) {
+        DB::table('rate_quote')->where('rata_id', lcdRata($s, $n))->where('anagrafica_id', $s['persone']['bianchi']->id)->update(['importo_pagato' => DB::raw('importo')]);
+    }
+
+    return $s;
+}
+
+it('Coda 1301: la scheda «Vanno nel saldo» dice che la rata dell\'inquilino va nei saldi dei proprietari, anche prima di scegliere', function (?string $scelta) {
+    $s = apcSoloVerdi($this);
+    $p = apcPagina($this, $s, $scelta === null ? [] : ['rate_non_pagate' => $scelta]);
+
+    expect($p['rate_non_pagate']['inquilini'])->toBe(['Verdi è l\'inquilino: i suoi € 150,00 vanno nei saldi di Galli e Neri, i proprietari.']);
+})->with(['nessuna scelta' => [null], 'nel saldo' => ['nel_saldo'], 'restano' => ['restano']]);
+
+it('Coda 1301: con un proprietario solo la frase è al singolare', function () {
+    $s = chiCaso($this, ['versione' => false, 'spesa' => 240000, 'pagate' => ['bianchi' => [1 => 30000, 2 => 30000, 3 => 30000, 4 => 15000], 'rossi' => [1 => 30000, 2 => 30000, 3 => 30000, 4 => 30000]]]);
+    $verdi = bstPersona($s['c'], 'verdi', 990);
+    DB::table('anagrafica_immobile')->insert(['anagrafica_id' => $verdi->id, 'immobile_id' => $s['immobili']['1']->id, 'tipologia' => 'inquilino', 'quota' => 100, 'attivo' => true,
+        'data_inizio' => '2020-01-01', 'data_fine' => null, 'created_at' => now(), 'updated_at' => now()]);
+    DB::table('rate_quote')->where('id', lcdQuota($s, 'bianchi', 4))->update(['anagrafica_id' => $verdi->id]);
+    DB::table('righe_scritture')->where('rata_id', lcdRata($s, 4))->where('anagrafica_id', $s['persone']['bianchi']->id)->update(['anagrafica_id' => $verdi->id]);
+    DB::table('righe_riparto')->where('rata_id', lcdRata($s, 4))->where('anagrafica_id', $s['persone']['bianchi']->id)->delete();
+    $s['versione'] = cdpVersione($s['e26']->fresh());
+    $p = apcPagina($this, $s, chiScelte());
+
+    expect($p['rate_non_pagate']['inquilini'])->toBe(['Verdi è l\'inquilino: i suoi € 150,00 vanno nel saldo di Bianchi, il proprietario.'])
+        ->and($p['conferma']['rate_degli_inquilini'])->toBe([['nome' => 'Verdi', 'frase' => 'È l\'inquilino: € 150,00 di rate non pagate vanno nel saldo di Bianchi, il proprietario.']]);
+});
+
+it('Coda 1301: la conferma lo ripete solo con «nel saldo», e i saldi scritti al clic sono quelli detti', function () {
+    $s = apcSoloVerdi($this);
+    expect(apcPagina($this, $s, chiScelte(['rate_non_pagate' => 'restano']))['conferma']['rate_degli_inquilini'])->toBe([]);
+
+    $con = apcPagina($this, $s, chiScelte())['conferma'];
+    expect($con['rate_degli_inquilini'])->toBe([['nome' => 'Verdi', 'frase' => 'È l\'inquilino: € 150,00 di rate non pagate vanno nei saldi di Galli e Neri, i proprietari.']]);
+
+    chiApprova($this, $s);
+    $righe = collect(ChiusuraEsercizio::dellEsercizio((int) $s['e26']->id)->righe['persone'])->keyBy('nome');
+    // € 150,00 per 60 e per 40: a Galli € 90,00, a Neri € 60,00. Nella riga di Verdi, che ha un conguaglio suo, le rate non pagate non ci sono.
+    expect($righe['Galli']['non_pagate'])->toBe(9000)->and($righe['Neri']['non_pagate'])->toBe(6000)->and($righe['Verdi']['non_pagate'])->toBe(0);
+});
+
+it('Coda 1301: chi non ha inquilini con rate da pagare non legge niente di più', function () {
+    [$s] = apcCasoB($this);
+    $p = apcPagina($this, $s, ['rate_non_pagate' => 'nel_saldo']);
+
+    expect($p['rate_non_pagate']['inquilini'])->toBe([])->and($p['conferma']['rate_degli_inquilini'])->toBe([]);
+});
+
+it('Coda 1301: se ai proprietari va solo una parte la frase dice quale, e oltre cinque inquilini l\'ultima riga conta gli altri', function () {
+    $m = new ReflectionMethod(\App\Services\Gestionale\Esercizi\ApprovazioneDellEsercizio::class, 'frasiDegliInquilini');
+    $uno = fn (string $nome, int $importo) => ['nome' => $nome, 'importo' => $importo, 'proprietari' => [9 => 'Neri']];
+
+    expect($m->invoke(null, [1 => $uno('Verdi', 15000)], [1 => 50000]))->toBe(['Verdi è l\'inquilino: € 150,00 delle sue rate vanno nel saldo di Neri, il proprietario.']);
+
+    $cinque = array_combine(range(1, 5), array_map(fn (int $n) => $uno("P$n", 1000), range(1, 5)));
+    expect($m->invoke(null, $cinque, array_fill(1, 5, 1000)))->toHaveCount(5)->each->toContain('i suoi € 10,00');
+
+    $sette = array_combine(range(1, 7), array_map(fn (int $n) => $uno("P$n", 1000), range(1, 7)));
+    $frasi = $m->invoke(null, $sette, array_fill(1, 7, 1000));
+    expect($frasi)->toHaveCount(5)->and($frasi[4])->toBe('Lo stesso per altri 3 inquilini: € 30,00 nei saldi dei loro proprietari.');
+});
+
 // --- M1: una parte a credito non si scrive come un debito -------------------------------------------------------------------------------------------
 
 it('M1: le cifre di «Approva il …» tengono il segno: un credito è «− € 78,00», mai «€ 78,00»', function () {

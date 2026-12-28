@@ -14,6 +14,7 @@ use App\Models\Gestionale\PianoRate;
 use App\Enums\NaturaGestione;
 use App\Exceptions\Gestionale\RichiedeDeliberaException;
 use App\Models\Gestionale\CompetenzaCapitolo;
+use App\Services\Gestionale\Esercizi\CoperturaPerEsercizio;
 use App\Services\Riparto\EsitoCompetenza;
 use App\Services\Riparto\GradinoCompetenza;
 use App\Services\Riparto\RisolutoreCompetenza;
@@ -569,14 +570,16 @@ class CalcoloQuoteService
         $impegnati = array_map('intval', $contiImpegnatiIds);
         if (! $soloLettura && $pianoRate !== null && $totali === [] && $impegnati !== []
             && $conti->every(fn ($conto) => $this->tuttaImpegnata($conto, $impegnati))) {
-            $this->fermaPerLeVociGiaNeiPiani($pianiCheImpegnano, $conti->flatMap(fn ($conto) => $this->conLeSottovoci($conto))->all());
+            $this->fermaPerLeVociGiaNeiPiani($pianiCheImpegnano, $conti->flatMap(fn ($conto) => $this->conLeSottovoci($conto))->all(), $this->esercizioDi($pianoRate));
         }
 
         return $totali;
     }
 
     /**
-     * Coda 438 (decisione 183.2): gli altri piani attivi della gestione che sono dello stesso esercizio di questo (`CompetenzaDelPiano::esercizioDelPiano`).
+     * Coda 438 (decisione 183.2): gli altri piani attivi della gestione che sono dello stesso esercizio di questo (`CompetenzaDelPiano::esercizioDelPiano`); per
+     * una stagione a cavallo quelli di tutti i suoi esercizi, e per la straordinaria di ogni anno, perché il preventivo è uno solo
+     * (`CoperturaPerEsercizio::eserciziDeiPiani`, Coda 1366: Gas € 6.000,00, a rate nel 2026, si chiedeva di nuovo nel 2027).
      * Sono loro a impegnare le voci di un piano creato senza sceglierle: un piano di un altro esercizio della gestione usata in più esercizi no, e un piano
      * straordinario nemmeno, perché le sue rate non le chiedono (`PianoRate::chiedeLeVoci`).
      *
@@ -584,10 +587,12 @@ class CalcoloQuoteService
      */
     private function altriPianiAttiviDelloStessoEsercizio(PianoRate $pianoRate, Gestione $gestione): Collection
     {
-        $mio = $this->esercizioDi($pianoRate)?->id;
+        $mio = $this->esercizioDi($pianoRate);
+        // Un piano senza esercizio (una gestione senza esercizi) sta con gli altri senza esercizio.
+        $esercizi = $mio === null ? [0] : CoperturaPerEsercizio::eserciziDeiPiani($gestione, $mio);
 
         return PianoRate::where('gestione_id', $gestione->id)->where('attivo', true)->where('id', '!=', $pianoRate->id)->orderBy('id')->get()
-            ->filter(fn (PianoRate $p) => $p->chiedeLeVoci() && $this->esercizioDi($p)?->id === $mio)->values();
+            ->filter(fn (PianoRate $p) => $p->chiedeLeVoci() && CoperturaPerEsercizio::conta($p, $esercizi))->values();
     }
 
     /**
@@ -597,15 +602,16 @@ class CalcoloQuoteService
      *
      * @param Collection<int, PianoRate> $piani gli altri piani attivi dello stesso esercizio
      * @param list<int> $vociIds le voci radice della gestione
+     * @param \App\Models\Esercizio|null $esercizio quello del piano che si ferma
      * @throws \RuntimeException
      */
-    private function fermaPerLeVociGiaNeiPiani(Collection $piani, array $vociIds): void
+    private function fermaPerLeVociGiaNeiPiani(Collection $piani, array $vociIds, ?\App\Models\Esercizio $esercizio): void
     {
         $conLeVoci = DB::table('piano_rate_capitoli')->whereIn('piano_rate_id', $piani->pluck('id')->all())->whereIn('conto_id', $vociIds)
             ->distinct()->pluck('piano_rate_id')->map(fn ($id) => (int) $id)->all();
         $piani = $piani->filter(fn (PianoRate $p) => in_array((int) $p->id, $conLeVoci, true))->values();
 
-        throw new \RuntimeException(self::fraseVociGiaNeiPiani($piani));
+        throw new \RuntimeException(self::fraseVociGiaNeiPiani($piani, esercizio: $esercizio));
     }
 
     /**
@@ -613,14 +619,21 @@ class CalcoloQuoteService
      * motore alla generazione (`fermaPerLeVociGiaNeiPiani`) e, dalla Coda 489, la creazione del piano senza voci scelte quando non ne resta nessuna libera
      * (`PianoRateController::store`), che apre con «Impossibile creare il piano rate» se non genera subito.
      *
-     * @param Collection<int, PianoRate> $piani i piani che hanno le voci, nello stesso esercizio
+     * Con un piano di un altro esercizio (la stagione a cavallo, la straordinaria che continua) la frase dice di quale, e che conta la stessa gestione:
+     * nell'elenco dei piani dell'esercizio aperto quel piano non c'è.
+     *
+     * @param Collection<int, PianoRate> $piani i piani che hanno le voci
+     * @param \App\Models\Esercizio|null $esercizio quello del piano che si ferma
      */
-    public static function fraseVociGiaNeiPiani(Collection $piani, string $impossibile = 'Impossibile generare il piano rate'): string
+    public static function fraseVociGiaNeiPiani(Collection $piani, string $impossibile = 'Impossibile generare il piano rate', ?\App\Models\Esercizio $esercizio = null): string
     {
+        $altrove = $esercizio !== null && $piani->contains(fn (PianoRate $p) => ! CoperturaPerEsercizio::conta($p, [(int) $esercizio->id]));
+
         return sprintf(
-            '%s: tutte le voci di questa gestione sono già %s %s, %s nello stesso esercizio, e un piano creato senza '
-            .'scegliere le voci prende solo quelle che nessun altro piano attivo dello stesso esercizio ha già: non resta nessuna voce da chiedere.',
-            $impossibile, $piani->count() > 1 ? 'nei piani' : 'nel piano', self::nomiDeiPiani($piani), $piani->count() > 1 ? 'attivi' : 'attivo'
+            '%s: tutte le voci di questa gestione sono già %s, %s %s, e un piano creato senza '
+            .'scegliere le voci prende solo quelle che nessun altro piano attivo %s ha già: non resta nessuna voce intera. Se di una voce resta una parte da chiedere, crea il piano scegliendo quella voce.',
+            $impossibile, $altrove ? self::pianiInParole($piani) : ($piani->count() > 1 ? 'nei piani ' : 'nel piano ') . self::nomiDeiPiani($piani),
+            $piani->count() > 1 ? 'attivi' : 'attivo', $altrove ? 'nella stessa gestione' : 'nello stesso esercizio', $altrove ? 'della stessa gestione' : 'dello stesso esercizio'
         );
     }
 
@@ -637,7 +650,7 @@ class CalcoloQuoteService
     }
 
     /** L'esercizio di un piano, quello con cui è stato generato o, per i piani senza colonna, quello dedotto (`CompetenzaDelPiano::esercizioDelPiano`). */
-    private function esercizioDi(PianoRate $pianoRate): ?\App\Models\Esercizio
+    private static function esercizioDi(PianoRate $pianoRate): ?\App\Models\Esercizio
     {
         return app(\App\Services\Riparto\CompetenzaDelPiano::class)->esercizioDelPiano($pianoRate);
     }
@@ -648,9 +661,9 @@ class CalcoloQuoteService
      *
      * @param Collection<int, PianoRate> $piani
      */
-    private function pianiInParole(Collection $piani): string
+    private static function pianiInParole(Collection $piani): string
     {
-        $parti = $piani->map(fn (PianoRate $p) => '«' . $p->nome . '»' . (($e = $this->esercizioDi($p)) !== null ? ' dell\'esercizio «' . $e->nome . '»' : ''))->values()->all();
+        $parti = $piani->map(fn (PianoRate $p) => '«' . $p->nome . '»' . (($e = self::esercizioDi($p)) !== null ? ' dell\'esercizio «' . $e->nome . '»' : ''))->values()->all();
         $elenco = count($parti) > 1 ? implode(', ', array_slice($parti, 0, -1)) . ' e ' . $parti[count($parti) - 1] : ($parti[0] ?? '');
 
         return (count($parti) > 1 ? 'nei piani ' : 'nel piano ') . $elenco;
@@ -898,7 +911,8 @@ class CalcoloQuoteService
     }
 
     /**
-     * Quanto chiedono già le voci della gestione gli altri piani attivi dello stesso esercizio di `$questo` (non i piani delle fatture), come li prende il
+     * Quanto chiedono già le voci della gestione gli altri piani attivi dello stesso esercizio di `$questo`, o della sua stagione, o della straordinaria in ogni
+     * anno (`altriPianiAttiviDelloStessoEsercizio`; non i piani delle fatture), come li prende il
      * motore (`chiestoDalPiano`): `conto_id => ['chiesto' => centesimi, 'piani' => [nome => centesimi]]`. Lo legge il tetto di ogni voce
      * (`TettoSulleVoci::chiestoDagliAltri`): la stessa voce non si chiede due volte per intero.
      *

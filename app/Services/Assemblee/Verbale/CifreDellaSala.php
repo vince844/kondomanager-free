@@ -51,23 +51,17 @@ final class CifreDellaSala
             if (! isset($adesso[$chiave])) {
                 continue;
             }
-            $cifreDelTesto = self::cifre($testo);
-            $cifreDiAdesso = self::cifre(StrutturaDelVerbale::testo($adesso[$chiave]));
-            $quante = max(count($cifreDelTesto), count($cifreDiAdesso));
-            for ($i = 0; $i < $quante; $i++) {
-                $qui = $cifreDelTesto[$i] ?? null;
-                $la = $cifreDiAdesso[$i] ?? null;
-                if ($qui === $la) {
-                    continue;
-                }
-                $dove = $this->dove($chiave);
-                $conCifre[$chiave] = true;
-                $avvisi[] = ['chiave' => $chiave, 'punto' => $dove['punto'], 'votazione_id' => $dove['votazione_id'], 'occorrenza' => $i, 'nel_testo' => $qui,
-                    'adesso' => $la, 'frase' => ($dove['punto'] !== null ? 'Nel punto ' . $dove['punto'] : 'Nella costituzione') . ' il verbale dice «'
-                        . ($qui ?? '—') . '», ' . ($dove['votazione_id'] !== null ? 'i voti registrati dicono ' : 'la sala dice ') . ($la ?? '—') . '.',
-                    'rimetti' => $la !== null ? 'Rimetti ' . $la : null, 'vai_al_voto' => $dove['punto'] !== null ? 'Vai al voto del punto ' . $dove['punto'] : null];
-                break;
+            $diversa = self::laPrimaDiversa($testo, StrutturaDelVerbale::testo($adesso[$chiave]));
+            if ($diversa === null) {
+                continue;
             }
+            $dove = $this->dove($chiave);
+            $conCifre[$chiave] = true;
+            $avvisi[] = ['chiave' => $chiave, 'punto' => $dove['punto'], 'votazione_id' => $dove['votazione_id'], 'occorrenza' => $diversa['occorrenza'],
+                'nel_testo' => $diversa['nel_testo'], 'adesso' => $diversa['adesso'],
+                'frase' => ($dove['punto'] !== null ? 'Nel punto ' . $dove['punto'] : 'Nella costituzione') . ' il verbale dice «' . ($diversa['nel_testo'] ?? '—') . '», '
+                    . ($dove['votazione_id'] !== null ? 'i voti registrati dicono ' : 'la sala dice ') . ($diversa['adesso'] ?? '—') . '.',
+                'rimetti' => $diversa['rimetti'], 'vai_al_voto' => $dove['punto'] !== null ? 'Vai al voto del punto ' . $dove['punto'] : null];
         }
         foreach (array_keys($adesso) as $chiave) {
             if (str_starts_with($chiave, 'voto:') && ! isset($nelTesto[$chiave])) {
@@ -78,9 +72,10 @@ final class CifreDellaSala
             }
         }
         $cambiata = $verbale->impronta_sala !== null && $this->composizione->improntaDiAdesso($verbale) !== $verbale->impronta_sala;
-        // Le parti dei voti cambiate a mano senza toccare le cifre: i nomi, le parole.
+        // Le parti dei voti cambiate a mano senza toccare le cifre: i nomi, le parole. Con la sala cambiata le parole possono non tornare per quello, e non per
+        // la mano di chi scrive: c'è già «I dati della sala sono cambiati», con lo stesso rimedio.
         $aMano = [];
-        foreach ($nelTesto as $chiave => $testo) {
+        foreach ($cambiata ? [] : $nelTesto as $chiave => $testo) {
             if (isset($conCifre[$chiave]) || ! isset($adesso[$chiave]) || ! str_starts_with($chiave, 'voto:')) {
                 continue;
             }
@@ -92,6 +87,35 @@ final class CifreDellaSala
         }
 
         return ['avvisi' => $avvisi, 'sala_cambiata' => $cambiata ? ['alle' => $this->ultimoCambioDellaSala($verbale)] : null, 'a_mano' => $aMano];
+    }
+
+    /**
+     * La prima cifra di una parte che non torna con quella di adesso, o null: la sua posizione fra **tutte** le cifre della parte, da zero, che la pagina conta
+     * allo stesso modo (`rimettiLaCifra()` in `lib/assemblee/verbale/pagina.ts`; i casi in comune in `tests/Fixtures/verbale/cifre_della_sala.json`).
+     * `rimetti` c'è solo quando le due parti, tolte le cifre, dicono le stesse parole: con una cifra in più o in meno, un nome spostato o un voto passato dai
+     * favorevoli ai contrari le posizioni non si corrispondono, e rimettere una cifra alla volta darebbe a una persona i millesimi di un'altra. Allora
+     * «Aggiorna le parti segnate» rifà la parte.
+     *
+     * @return array{occorrenza: int, nel_testo: ?string, adesso: ?string, rimetti: ?string}|null
+     */
+    public static function laPrimaDiversa(string $nelTesto, string $adesso): ?array
+    {
+        $qui = self::cifre($nelTesto);
+        $la = self::cifre($adesso);
+        for ($i = 0; $i < max(count($qui), count($la)); $i++) {
+            if (($qui[$i] ?? null) !== ($la[$i] ?? null)) {
+                return ['occorrenza' => $i, 'nel_testo' => $qui[$i] ?? null, 'adesso' => $la[$i] ?? null,
+                    'rimetti' => self::senzaLeCifre($nelTesto) === self::senzaLeCifre($adesso) ? 'Rimetti ' . $la[$i] : null];
+            }
+        }
+
+        return null;
+    }
+
+    /** Le parole di una parte, con un segno al posto di ogni cifra: due parti con le stesse parole hanno anche tante cifre quante, negli stessi posti. */
+    private static function senzaLeCifre(string $testo): string
+    {
+        return self::normale((string) preg_replace(self::CIFRA, "\u{FFFC}", $testo));
     }
 
     /** Il testo senza le differenze che non contano: gli spazi in più. */

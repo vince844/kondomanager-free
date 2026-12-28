@@ -17,6 +17,7 @@ import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import FormErrorSummary from '@/components/FormErrorSummary.vue';
+import InputError from '@/components/InputError.vue';
 import RifiutoEsercizioDaAprire from '@/components/gestionale/esercizi/RifiutoEsercizioDaAprire.vue';
 import { fraseDaAprire } from '@/lib/gestionale/esercizi/esercizioDaAprire';
 import { fraseCausaleTroppoLunga } from '@/lib/causaleRiga';
@@ -48,8 +49,10 @@ import { nominato } from '@/lib/gestionale/esercizi/nomeDellEsercizio';
 import { calcolaTotali, risolviRegimeRitenuta, REGIMI_RITENUTA_PREVIEW } from '@/lib/gestionale/fatture/totali';
 import { giustificazioneDelloSforo, imprevistoUrgente, type StrategiaDelloSforo } from '@/lib/gestionale/fatture/sforoDellaFattura';
 import { confrontaRitenuta } from '@/lib/gestionale/fatture/confrontoRitenuta';
-import { proponiPosizioneRitenuta } from '@/lib/gestionale/fatture/posizioneRitenuta';
+import { proponiPosizioneRitenuta, type SegnaliFornitoreXml } from '@/lib/gestionale/fatture/posizioneRitenuta';
 import { euroToCents } from '@/lib/gestionale/fatture/money';
+import { aliquotaScritta } from '@/lib/gestionale/fatture/aliquotaIva';
+import { ibanDopoIlCambio } from '@/lib/gestionale/fatture/ibanDelFornitore';
 import vSelect from 'vue-select';
 import 'vue-select/dist/vue-select.css';
 import type { Breadcrumb } from '@/components/PageHeaderGuide.vue';
@@ -561,6 +564,13 @@ const esitoFornitoreXml = ref<EsitoImportazioneXml['fornitore'] | null>(null);
 const avvisiImportazioneXml = ref<EsitoImportazioneXml['avvisi'] | null>(null);
 
 /**
+ * Che cosa dice del fornitore il file da cui viene il documento nel modulo: da qui nasce la proposta sulla ritenuta. Sta a parte da `esitoFornitoreXml`, che si
+ * svuota a ogni allegato e alla scelta fra due schede: un PDF aggiunto dopo l'XML riscriveva la proposta, e una ritenuta di € 200,00 diventava zero. Cambia
+ * solo con un altro documento.
+ */
+const segnaliDelFile = ref<SegnaliFornitoreXml | null>(null);
+
+/**
  * La ritenuta d'acconto che il **file** dichiara, se ne dichiara una.
  *
  * ⚠️ Non entra in nessun calcolo: la trattenuta continua a dipendere solo
@@ -683,6 +693,8 @@ function precompilaDaXml(esito: EsitoImportazioneXml) {
     form.data_scadenza = esito.documento.data_scadenza ?? '';
     form.modalita_pagamento = esito.documento.modalita_pagamento ?? 'bonifico';
     form.iban_fornitore = esito.documento.iban_fornitore ?? '';
+    // L'IBAN adesso è quello del file, anche se è uguale a quello dell'anagrafica: cambiando fornitore resta (Coda 1308).
+    ibanDallAnagrafica = '';
 
     // Il fornitore si riscrive SEMPRE: se il file nuovo non lo riconosce, il campo
     // torna da scegliere invece di restare quello del documento prima.
@@ -790,6 +802,7 @@ function precompilaDaXml(esito: EsitoImportazioneXml) {
     // documento: qui resta solo l'esito, che serve ai riquadri «agganciato per P.IVA» /
     // «più fornitori possibili» / «da creare».
     esitoFornitoreXml.value = esito.fornitore;
+    segnaliDelFile.value = esito.fornitore.letto_da_xml;
 
     avvisiImportazioneXml.value = esito.avvisi;
     // `?? null`: un esito senza la chiave (fixture vecchie, risposte parziali) vale
@@ -820,6 +833,7 @@ function gestisciFornitoreCreato(nuovo: {
     soggetto_ritenuta?: boolean;
     tipo_ritenuta?: string | null;
     regime_forfetario?: boolean;
+    posizione_ritenuta_mai_decisa?: boolean;
 }) {
     fornitoriDisponibili.value.push({
         id: nuovo.id,
@@ -833,6 +847,8 @@ function gestisciFornitoreCreato(nuovo: {
         soggetto_ritenuta: nuovo.soggetto_ritenuta ?? false,
         tipo_ritenuta: nuovo.tipo_ritenuta ?? null,
         regime_forfetario: nuovo.regime_forfetario ?? false,
+        // Se la finestra non ha chiesto della ritenuta, la chiede questa pagina, con la proposta che nasce dal file (Coda 1379).
+        posizione_ritenuta_mai_decisa: nuovo.posizione_ritenuta_mai_decisa ?? false,
         ultima_aliquota_iva: null,
         ultimo_conto_id: null,
     });
@@ -920,6 +936,13 @@ watch(urgenzaDelleVoci, (u) => {
 // aggiungerci qualcosa senza una ricarica significherebbe un fornitore agganciato che
 // il resto del form non trova (`selectedFornitore` sotto tornerebbe `undefined`).
 const fornitoriDisponibili = ref<Fornitore[]>([...props.fornitori]);
+
+// Coda 1372: dopo una registrazione il server rimanda i fornitori, con la risposta sulla ritenuta appena data. Ferma all'apertura della pagina, la copia
+// richiedeva la stessa domanda alla fattura dopo e diceva ritenuta € 0,00 mentre se ne salvavano € 40,00. Quelli creati qui e non ancora rimandati restano.
+watch(() => props.fornitori, (delServer) => {
+    const arrivati = new Set(delServer.map((f) => f.id));
+    fornitoriDisponibili.value = [...delServer, ...fornitoriDisponibili.value.filter((f) => !arrivati.has(f.id))];
+});
 
 // ---------------------------------------------------------------------------
 // Computed
@@ -1153,17 +1176,30 @@ const REGIMI_PROPONIBILI = [
  * decisione da zero, e la spiegazione dice sempre da dove viene.
  */
 const propostaPosizione = computed(() => proponiPosizioneRitenuta({
-    regime_forfetario: esitoFornitoreXml.value?.letto_da_xml?.regime_forfetario,
-    e_persona_fisica: esitoFornitoreXml.value?.letto_da_xml?.e_persona_fisica,
-    ha_cassa_previdenziale: esitoFornitoreXml.value?.letto_da_xml?.ha_cassa_previdenziale,
+    regime_forfetario: segnaliDelFile.value?.regime_forfetario,
+    e_persona_fisica: segnaliDelFile.value?.e_persona_fisica,
+    ha_cassa_previdenziale: segnaliDelFile.value?.ha_cassa_previdenziale,
 }));
 
 // La proposta si scrive nel modulo appena la domanda compare, così il pulsante «Registra» non
 // viene rifiutato per un campo che l'amministratore vede già compilato davanti a sé.
-watch(posizioneDaChiedere, (serve) => {
-    form.posizione_ritenuta = serve
-        ? { soggetto: propostaPosizione.value.soggetto, tipo: propostaPosizione.value.tipo }
-        : null;
+//
+// Coda 1372: si riscrive anche quando la domanda c'era già e cambia il fornitore, o il file. Guardando solo la comparsa della domanda, un geometra letto
+// dopo un'impresa teneva «Non è soggetto» e la fattura si registrava senza ritenuta. Resta la risposta data a mano per lo stesso fornitore: è diversa
+// dalla proposta che c'era.
+watch(() => ({
+    fornitoreId: form.fornitore_id,
+    serve: posizioneDaChiedere.value,
+    soggetto: propostaPosizione.value.soggetto,
+    tipo: propostaPosizione.value.tipo,
+}), (ora, prima) => {
+    if (!ora.serve) {
+        form.posizione_ritenuta = null;
+        return;
+    }
+    const scritta = form.posizione_ritenuta;
+    const dataAMano = !!prima?.serve && prima.fornitoreId === ora.fornitoreId && !!scritta && (scritta.soggetto !== prima.soggetto || scritta.tipo !== prima.tipo);
+    if (!dataAMano) form.posizione_ritenuta = { soggetto: ora.soggetto, tipo: ora.tipo };
 }, { immediate: true });
 
 const hasSpesePrivate = computed(() => {
@@ -1219,7 +1255,7 @@ watch(
         if (!importato) return;
 
         const combacia = Number(imponibile) === Number(importato.imponibile)
-            && Number(aliquota) === Number(importato.aliquota);
+            && aliquotaScritta(aliquota) === Number(importato.aliquota);
 
         if (combacia) {
             // Si è tornati ai numeri del documento: l'imposta dichiarata torna in vigore.
@@ -1672,6 +1708,9 @@ const gestioniFiltrate = computed(() => {
 // Watchers
 // ---------------------------------------------------------------------------
 
+/** L'IBAN che il modulo ha preso dall'anagrafica del fornitore scelto, o niente: cambiando fornitore si toglie solo quello (Coda 1308). */
+let ibanDallAnagrafica = '';
+
 /**
  * Watch unificato su [fornitore_id, data_documento].
  *
@@ -1704,7 +1743,6 @@ watch(
         // Resta **one-shot**: consumata al primo scatto dopo l'importazione, così una
         // scelta successiva fatta a mano si comporta come sempre.
         const daPreservare = campiXmlDaPreservare.value;
-        campiXmlDaPreservare.value = null;
 
         // 1. La spunta della pregressa non si tocca qui: la ricalcola il watch sulla data e sulla gestione (più sotto). Cambiare il solo
         //    fornitore non la cambia, così la spunta messa a mano resta.
@@ -1719,9 +1757,12 @@ watch(
         }
 
         // 2. Aggiorna campi derivati dal fornitore
+        // Senza un fornitore la guardia resta per quando si sceglie o si crea: la data letta dal file fa scattare questo watch da sola, e la scadenza
+        // del file diventava «data più 30 giorni».
         if (!newFornitoreId || !newDataDoc) return;
         const f = fornitoriDisponibili.value.find(x => x.id === newFornitoreId);
         if (!f) return;
+        campiXmlDaPreservare.value = null;
 
         if ((fornitoreCambiato || newDataDoc !== oldDataDoc) && !daPreservare?.scadenza) {
             // La data del documento più i giorni del fornitore, sui numeri della data (1.12.0-beta.3): passando da un istante, a marzo
@@ -1731,7 +1772,8 @@ watch(
 
         if (fornitoreCambiato) {
             if (!daPreservare?.iban) {
-                form.iban_fornitore = f.iban_principale || form.iban_fornitore;
+                form.iban_fornitore = ibanDopoIlCambio(form.iban_fornitore, f.iban_principale, ibanDallAnagrafica);
+                ibanDallAnagrafica = f.iban_principale ?? '';
             }
             if (!daPreservare?.modalitaPagamento) {
                 form.modalita_pagamento = f.modalita_pagamento_default || form.modalita_pagamento;
@@ -2257,6 +2299,7 @@ function resettaFormPerNuovoDocumento() {
     form.file = null;
 
     esitoFornitoreXml.value = null;
+    segnaliDelFile.value = null;
     avvisiImportazioneXml.value = null;
     campiXmlDaPreservare.value = null;
     ritenutaLettaDaXml.value = null;
@@ -2304,7 +2347,8 @@ const doSubmit = () => {
             // — commissioni bancarie, professionisti in regime forfetario — e venivano
             // salvate con il 22% pur essendo state digitate a 0: l'anteprima mostrava
             // l'importo giusto (usa `|| 0`), il documento salvato no.
-            aliquota_iva: Number.isFinite(Number(r.aliquota_iva)) ? Number(r.aliquota_iva) : 22,
+            // Coda 1307: «10,5» è 10,5, e ciò che non è un numero parte com'è scritto, così il server lo rifiuta. Prima diventava 22 in silenzio.
+            aliquota_iva: aliquotaScritta(r.aliquota_iva) ?? r.aliquota_iva,
             is_sopravvenienza: Boolean(r.is_sopravvenienza),
             concorre_base_ritenuta: r.concorre_base_ritenuta !== false,
         }));
@@ -2329,6 +2373,11 @@ const doSubmit = () => {
 
         // --- INIZIO FIX PREGRESSO ---
         if (payload.is_pregresso) {
+            // Coda 1307: la virgola anche qui. Vuota resta vuota, perché il server la chieda (`StoreFatturaRequest`): non vale zero.
+            if (String(payload.aliquota_iva_pregressa ?? '').trim() !== '') {
+                payload.aliquota_iva_pregressa = aliquotaScritta(payload.aliquota_iva_pregressa) ?? payload.aliquota_iva_pregressa;
+            }
+
             // Puliamo eventuali "sopravvenienze" aggiunte per errore dall'utente nel Widget
             payload.coperture = payload.coperture.filter((c: any) => c.tipo_copertura !== 'sopravvenienza');
 

@@ -34,6 +34,8 @@ import CompetenzaFattura from '@/components/gestionale/movimenti/fatture/Compete
 import EsercizioDellaFattura from '@/components/gestionale/movimenti/fatture/EsercizioDellaFattura.vue';
 import { descriviMargine, lordoRigaCents, residuoNellEsercizio, sforaBudget } from '@/lib/gestionale/fatture/budget';
 import { euroToCents } from '@/lib/gestionale/fatture/money';
+import { aliquotaScritta } from '@/lib/gestionale/fatture/aliquotaIva';
+import { ibanDopoIlCambio } from '@/lib/gestionale/fatture/ibanDelFornitore';
 import { gestioneProposta } from '@/lib/gestionale/fatture/gestioneProposta';
 import { dataCheDecide, esercizioDellaData } from '@/lib/gestionale/fatture/esercizioDellaFattura';
 import { calcolaTotali, risolviRegimeRitenuta, REGIMI_RITENUTA_PREVIEW } from '@/lib/gestionale/fatture/totali';
@@ -686,6 +688,12 @@ const gestioniFiltrate = computed(() => {
 // ---------------------------------------------------------------------------
 
 /**
+ * L'IBAN dell'anagrafica del fornitore di adesso: cambiandolo con uno che non ne ha, il campo si svuota solo se conteneva quello (Coda 1308). L'IBAN
+ * salvato sulla fattura può venire dal file XML o da chi l'ha scritto: se non è quello dell'anagrafica resta.
+ */
+let ibanDallAnagrafica = props.fornitori.find(f => f.id === form.fornitore_id)?.iban_principale ?? '';
+
+/**
  * Watch unificato su [fornitore_id, data_documento].
  *
  * NB: in modifica `is_pregresso` NON si ricalcola mai — viene dalla fattura ed
@@ -714,7 +722,8 @@ watch(
         }
 
         if (newFornitoreId !== oldFornitoreId) {
-            form.iban_fornitore     = f.iban_principale || form.iban_fornitore;
+            form.iban_fornitore     = ibanDopoIlCambio(form.iban_fornitore, f.iban_principale, ibanDallAnagrafica);
+            ibanDallAnagrafica      = f.iban_principale ?? '';
             form.modalita_pagamento = f.modalita_pagamento_default || form.modalita_pagamento;
         }
     },
@@ -871,7 +880,8 @@ const doSubmit = () => {
             // — commissioni bancarie, professionisti in regime forfetario — e venivano
             // salvate con il 22% pur essendo state digitate a 0: l'anteprima mostrava
             // l'importo giusto (usa `|| 0`), il documento salvato no.
-            aliquota_iva: Number.isFinite(Number(r.aliquota_iva)) ? Number(r.aliquota_iva) : 22,
+            // Coda 1307: «10,5» è 10,5, e ciò che non è un numero parte com'è scritto, così il server lo rifiuta. Prima diventava 22 in silenzio.
+            aliquota_iva: aliquotaScritta(r.aliquota_iva) ?? r.aliquota_iva,
             is_sopravvenienza: Boolean(r.is_sopravvenienza),
             concorre_base_ritenuta: r.concorre_base_ritenuta !== false,
         }));

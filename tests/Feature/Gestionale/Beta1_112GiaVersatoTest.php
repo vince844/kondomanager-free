@@ -282,7 +282,7 @@ it('Coda 438, AD3 — un integrativo senza voci scelte quando tutte le voci sono
     expect(g112Errore(g112Crea($this, $s, '2026', 'Preventivo 2026')))->toBeNull();
 
     expect(g112Errore(g112Crea($this, $s, '2026', 'Integrativo 2026', null)))
-        ->toBe('Impossibile generare il piano rate: tutte le voci di questa gestione sono già nel piano «Preventivo 2026», attivo nello stesso esercizio, e un piano creato senza scegliere le voci prende solo quelle che nessun altro piano attivo dello stesso esercizio ha già: non resta nessuna voce da chiedere.')
+        ->toBe('Impossibile generare il piano rate: tutte le voci di questa gestione sono già nel piano «Preventivo 2026», attivo nello stesso esercizio, e un piano creato senza scegliere le voci prende solo quelle che nessun altro piano attivo dello stesso esercizio ha già: non resta nessuna voce intera. Se di una voce resta una parte da chiedere, crea il piano scegliendo quella voce.')
         ->and(g112Piano($s, 'Integrativo 2026'))->toBeNull();
 })->with(G112_STRADE);
 
@@ -292,7 +292,7 @@ it('Coda 438, AD3 — le voci in due piani dello stesso esercizio, una per piano
         ->and(g112Errore(g112Crea($this, $s, '2027', 'Pulizie 2027', ['pulizie' => '200,00'])))->toBeNull();
 
     expect(g112Errore(g112Crea($this, $s, '2027', 'Integrativo 2027', null)))
-        ->toBe('Impossibile generare il piano rate: tutte le voci di questa gestione sono già nei piani «Spese 2027» e «Pulizie 2027», attivi nello stesso esercizio, e un piano creato senza scegliere le voci prende solo quelle che nessun altro piano attivo dello stesso esercizio ha già: non resta nessuna voce da chiedere.');
+        ->toBe('Impossibile generare il piano rate: tutte le voci di questa gestione sono già nei piani «Spese 2027» e «Pulizie 2027», attivi nello stesso esercizio, e un piano creato senza scegliere le voci prende solo quelle che nessun altro piano attivo dello stesso esercizio ha già: non resta nessuna voce intera. Se di una voce resta una parte da chiedere, crea il piano scegliendo quella voce.');
 })->with(G112_STRADE);
 
 // --- AD2: il messaggio della guardia non propone di disattivare un piano ---------------------------------------------------------

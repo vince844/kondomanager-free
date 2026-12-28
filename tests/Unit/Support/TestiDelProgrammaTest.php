@@ -28,10 +28,14 @@ function testiLingua(string $lingua, string $file): array
     return require testiRadice("lang/{$lingua}/{$file}.php");
 }
 
-it('il messaggio a portale spento nomina il comando «Reinvita» come lo scrive il menu degli utenti', function () {
+it('il messaggio a portale spento nomina il comando come lo scrive il menu degli utenti, «Invia di nuovo l\'accesso» (Coda 1290)', function () {
     $comando = testiLingua('it', 'users')['actions']['invite_user'];
+    // Il menu della card ha il testo nella pagina, con l'apostrofo tipografico: la parola si legge da lì, non da una copia.
+    $menu = str_replace('’', "'", (string) file_get_contents(testiRadice('resources/js/components/utenti/CardUtente.vue')));
 
-    expect($comando)->toBe('Reinvita')
+    expect($comando)->toBe('Invia di nuovo l\'accesso')
+        ->and($menu)->toContain("<span>{$comando}</span>")
+        ->and(testiLingua('it', 'policies')['users_self_reinvite'])->not->toContain('reinvit')
         ->and(PortaleCondomini::UTENTE_CREATO_SENZA_EMAIL)->toContain("«{$comando}»")
         ->and(PortaleCondomini::UTENTE_CREATO_SENZA_EMAIL)->not->toContain('«Reinvia»');
 });

@@ -152,8 +152,9 @@ const props = defineProps<{
 // ---------------------------------------------------------------------------
 // Form
 // ---------------------------------------------------------------------------
-const form = useForm({
-    fornitore_id:                   props.preselected_fornitore_id || null,
+/** Il modulo di un pagamento ancora da cominciare: nessun fornitore, nessun documento, nessuna conferma. */
+const moduloVuoto = () => ({
+    fornitore_id:                   null as number | null,
     esercizio_id:                   props.esercizio?.id || null,
     conto_corrente_id:              null as number | null,
     data_pagamento:                 oggiDiRoma(),
@@ -176,6 +177,9 @@ const form = useForm({
     motivo_nota_senza_ritenuta:     null as string | null,
     allocazioni:                    [] as { fattura_id: number; tipo: string; importo_allocato_cents: number }[],
 });
+const form = useForm({ ...moduloVuoto(), fornitore_id: props.preselected_fornitore_id || null });
+/** La fattura da cui si arriva alla pagina: si sceglie da sola nel primo pagamento, non in quelli registrati dopo. */
+let fatturaDiArrivo = props.preselected_fattura_id ?? null;
 
 // ---------------------------------------------------------------------------
 // State
@@ -702,6 +706,23 @@ const handleSubmit = () => {
 // La conferma vale per l'IBAN visto nella finestra: se l'amministratore lo cambia, la finestra va chiesta di nuovo.
 watch(() => form.iban_beneficiario, () => { form.iban_confermato_manualmente = false; });
 
+/**
+ * Le altre conferme, con il loro motivo, valgono per il pagamento che l'amministratore aveva davanti: i documenti con gli importi, la commissione, il
+ * conto e la data. Se uno cambia, le finestre tornano a chiedere (Coda 1328): uno scoperto accettato per € 73,20 non vale per € 317,20.
+ * Si confronta il contenuto, perché `syncAllocazioni` riscrive l'elenco a ogni invio: due conferme di fila sullo stesso pagamento restano tutte e due.
+ */
+const pagamentoDaConfermare = computed(() => JSON.stringify([
+    esitoNetting.value.allocazioni, Number(form.importo_commissioni_euro) || 0, form.conto_corrente_id, form.data_pagamento,
+]));
+watch(pagamentoDaConfermare, () => {
+    form.allow_overdraft = false;
+    form.allow_overpayment = false;
+    form.conferma_duplicato_verificato = false;
+    form.nota_override = null;
+    form.motivo_contanti = null;
+    form.motivo_nota_senza_ritenuta = null;
+});
+
 const confirmIban = () => {
     form.iban_confermato_manualmente = true;
     showIbanConfirmModal.value = false;
@@ -754,6 +775,20 @@ const correggiLaNota = (notaId: number) => {
 // Il motivo dei contanti vale per il metodo e il conto per cui è stato scritto: cambiandoli, la finestra lo chiede di nuovo se serve.
 watch(() => [form.metodo_pagamento, form.conto_corrente_id], () => { form.motivo_contanti = null; });
 
+/**
+ * «Registra un altro pagamento»: si riparte dal modulo vuoto (Coda 1328). `form.reset()` qui non va bene: dopo un salvataggio riuscito Inertia prende i
+ * dati inviati come valori di partenza, e il pagamento dopo si ritrovava il fornitore, le conferme e i motivi di quello appena registrato.
+ */
+const registraUnAltro = () => {
+    Object.assign(form, moduloVuoto());
+    form.clearErrors();
+    fatturaDiArrivo = null;
+    pendenze.value = [];
+    motivoContanti.value = '';
+    motivoNotaSenzaRitenuta.value = '';
+    showSuccessModal.value = false;
+};
+
 // ---------------------------------------------------------------------------
 // Watchers
 // ---------------------------------------------------------------------------
@@ -767,8 +802,8 @@ watch(() => form.fornitore_id, async (newVal) => {
             form.conferma_duplicato_verificato = false;
         }
 
-        if (props.preselected_fattura_id) {
-            const p = pendenze.value.find((x: any) => x.id === props.preselected_fattura_id);
+        if (fatturaDiArrivo) {
+            const p = pendenze.value.find((x: any) => x.id === fatturaDiArrivo);
             if (p && !p.selezionata) {
                 saldaTutto(p);
             }
@@ -1664,7 +1699,7 @@ const pageGuides = [
                     </p>
                     <div class="flex flex-col gap-3">
                         <Button
-                            @click="() => { form.reset(); pendenze = []; showSuccessModal = false; }"
+                            @click="registraUnAltro"
                             class="w-full h-12 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black uppercase tracking-widest text-[11px] shadow-lg shadow-emerald-600/20 transition-all">
                             Registra un altro pagamento
                         </Button>

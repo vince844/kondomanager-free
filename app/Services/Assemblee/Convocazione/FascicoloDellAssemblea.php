@@ -212,7 +212,7 @@ class FascicoloDellAssemblea
 
     /**
      * I documenti dei punti, nell'ordine dei punti: il PDF conservato, il nome, le pagine e l'impronta. Oltre il tetto della memoria, un errore che dice quale
-     * documento togliere; un documento che manca sul disco o non si legge come PDF ferma, con il suo nome.
+     * documento togliere; un documento che manca sul disco, non si legge come PDF o non si può unire ferma, con il suo nome (Coda 1396).
      *
      * @return list<array{numero: int, punto: string, nome: string, file: string, contenuto: string, pagine: int, impronta: string}>
      */
@@ -233,8 +233,12 @@ class FascicoloDellAssemblea
                     throw ValidationException::withMessages(['fascicolo' => 'Il fascicolo supera ' . self::MB_DEI_DOCUMENTI . ' MB con «' . $d->name . '» del punto '
                         . $punto->numero . ': togli un documento, o manda quel documento a parte.']);
                 }
+                $pagine = DocumentiDeiPunti::quantePagine($contenuto);
+                if ($pagine === null) {
+                    throw ValidationException::withMessages(['fascicolo' => '«' . $d->name . '» del punto ' . $punto->numero . ' ' . DocumentiDeiPunti::NON_SI_UNISCE]);
+                }
                 $documenti[] = ['numero' => (int) $punto->numero, 'punto' => (string) $punto->testo, 'nome' => (string) ($d->description ?: $d->name),
-                    'file' => (string) $d->name, 'contenuto' => $contenuto, 'pagine' => UnioneDiPdf::pagine($contenuto), 'impronta' => hash('sha256', $contenuto)];
+                    'file' => (string) $d->name, 'contenuto' => $contenuto, 'pagine' => $pagine, 'impronta' => hash('sha256', $contenuto)];
             }
             if (self::eLoStatoDiEsecuzione($punto) && $this->documentiDelPunto($punto) === []) {
                 $contenuto = app(StampaDelloStatoDiEsecuzione::class)->pdf($punto->assemblea()->firstOrFail());

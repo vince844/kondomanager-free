@@ -7,12 +7,13 @@ namespace App\Actions\PianoRate;
 
 use App\Models\Gestionale\PianoRate;
 use App\Models\Gestionale\Conto;
+use App\Services\Gestionale\Esercizi\CoperturaPerEsercizio;
 
 class SyncOrphanChaptersAction
 {
     /**
      * Sincronizza capitoli orfani specifici al piano rate.
-     * Garantisce che i capitoli non siano già impegnati altrove
+     * Garantisce che i capitoli non siano già impegnati altrove (`pianiCheLeChiedonoGia`)
      * e congela il loro importo attuale (Snapshot) nella pivot.
      *
      * ARCHITETTURA — "Snapshot Puro":
@@ -51,9 +52,7 @@ class SyncOrphanChaptersAction
             })
             ->whereNull('parent_id')
             ->where('is_tecnico', false) // Esclude conti tecnici generati on-the-fly
-            ->whereDoesntHave('pianiRate', function($q) {
-                $q->where('piani_rate.attivo', true)->cheChiedonoLeVoci();
-            });
+            ->whereDoesntHave('pianiRate', fn($q) => $q->whereIn('piani_rate.id', $this->pianiCheLeChiedonoGia($pianoRate)));
 
         if (!empty($specificIds)) {
             $query->whereIn('id', $specificIds);
@@ -91,6 +90,25 @@ class SyncOrphanChaptersAction
         $this->conIlTettoSulleVoci($pianoRate, array_map('intval', array_keys($syncData)));
 
         return $contiOrfani->count();
+    }
+
+    /**
+     * I piani che fermano una voce, questo compreso: gli attivi della gestione che chiedono le voci, contati come nel preventivo dell'esercizio del piano
+     * (`CoperturaPerEsercizio::eserciziDeiPiani`, Coda 476). Per l'ordinaria quelli del suo esercizio: Pulizie, chiesta dal piano del 2026, nel piano del
+     * 2027 è da chiedere di nuovo. Per la straordinaria che continua quelli di tutti gli anni, e per la stagione a cavallo quelli dei suoi esercizi: chiesta di
+     * nuovo, i condòmini la pagherebbero due volte.
+     *
+     * @return list<int>
+     */
+    private function pianiCheLeChiedonoGia(PianoRate $pianoRate): array
+    {
+        $gestione = $pianoRate->gestione;
+        $esercizio = app(\App\Services\Riparto\CompetenzaDelPiano::class)->esercizioDelPiano($pianoRate);
+        $esercizi = $gestione === null || $esercizio === null ? null : CoperturaPerEsercizio::eserciziDeiPiani($gestione, $esercizio);
+
+        return PianoRate::where('gestione_id', $pianoRate->gestione_id)->where('attivo', true)->cheChiedonoLeVoci()->get()
+            ->filter(fn (PianoRate $p) => CoperturaPerEsercizio::conta($p, $esercizi))
+            ->map(fn (PianoRate $p) => (int) $p->id)->values()->all();
     }
 
     /**

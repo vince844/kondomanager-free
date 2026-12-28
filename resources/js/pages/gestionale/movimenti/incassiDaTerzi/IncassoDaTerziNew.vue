@@ -87,6 +87,8 @@ const form = useForm({
 
 const voceScelta = computed(() => props.voci.find((v) => v.id === form.conto_id) ?? null);
 const cassaScelta = computed(() => props.casse.find((c) => c.id === form.cassa_id) ?? null);
+/** Il formato italiano del campo «Importo», come nelle altre pagine: senza, valgono quelli della libreria e 1.234,50 si legge «1,234.50» (Coda 1384). */
+const moneyOptions = { prefix: '€ ', suffix: '', thousands: '.', decimal: ',', precision: 2, allowBlank: false, masked: false };
 const importoValido = computed(() => Number(form.importo) > 0);
 const puoRegistrare = computed(() =>
     !!form.esercizio_id && !!form.conto_id && !!form.cassa_id && importoValido.value && form.causale.trim().length >= 3 && !!form.data_operazione,
@@ -184,7 +186,7 @@ const erroreDiDominio = computed(() => (form.errors as Record<string, string | u
                             <RifiutoEsercizioDaAprire class="sm:col-span-2" :errore="fraseDaAprire(form.errors)" :condominio-id="props.condominio.id" />
                             <div class="space-y-1.5">
                                 <Label for="importo">Importo *</Label>
-                                <MoneyInput id="importo" v-model="form.importo" class="h-9 py-1" />
+                                <MoneyInput id="importo" v-model="form.importo" :money-options="moneyOptions" class="h-9 py-1" />
                                 <InputError :message="form.errors.importo" />
                             </div>
                         </div>

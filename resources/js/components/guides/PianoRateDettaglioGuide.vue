@@ -498,6 +498,9 @@ defineEmits(['update:open']);
                                     emessa.</li>
                                     <li><strong>«Pubblica nascoste»</strong> compare in toolbar quando ce n'è almeno una in questo stato e le rende visibili a
                                     quel punto.</li>
+                                    <li>Gli importi nel portale ci sono solo con «I condòmini vedono la loro posizione» acceso nelle impostazioni del
+                                    condominio. Con l'interruttore spento, com'è di serie, i condòmini di una rata visibile vedono la scadenza senza la
+                                    cifra: dopo l'emissione il messaggio te lo dice.</li>
                                 </ul>
                             </div>
                         </div>

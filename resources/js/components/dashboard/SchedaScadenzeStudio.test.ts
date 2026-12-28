@@ -361,3 +361,12 @@ describe('SchedaScadenzeStudio — tornando indietro si ritrova com\'era (useRem
     });
 });
 
+describe('SchedaScadenzeStudio — le card in alto arrivano ai bordi anche in Safari (Coda 1369)', () => {
+    /** Safari dà ai pulsanti `align-items: flex-start`, Chrome no: senza `items-…` l'icona stava accanto al titolo e la striscia in fondo era corta. */
+    test('ogni card che è un pulsante a colonna dice il suo allineamento', () => {
+        const colonne = mount(SchedaScadenzeStudio, { props: { scadenze: datiScadenze } }).findAll('button').filter((b) => b.classes('flex-col'));
+
+        expect(colonne.map((b) => b.attributes('data-kpi-scad'))).toEqual(['scadute', '7gg', '30gg']);
+        expect(colonne.filter((b) => !b.classes('items-stretch')).map((b) => b.attributes('data-kpi-scad'))).toEqual([]);
+    });
+});

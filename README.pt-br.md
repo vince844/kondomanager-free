@@ -1,7 +1,7 @@
 [![Read in English](https://img.shields.io/badge/Read_in-English-red.svg)](README.en.md)
 [![Leggi in Italiano](https://img.shields.io/badge/Leggi_in-Italiano-green.svg)](README.md)
 [![Leia em Português](https://img.shields.io/badge/Leia_em-Português-yellow.svg)](README.pt-br.md)
-[![Generic badge](https://img.shields.io/badge/Version-1.12.0-blue.svg)](https://github.com/vince844/kondomanager-free/releases)
+[![Generic badge](https://img.shields.io/badge/Version-1.13.0-blue.svg)](https://github.com/vince844/kondomanager-free/releases)
 [![License](https://img.shields.io/badge/License-AGPL_3.0-blue.svg)](https://opensource.org/licenses/AGPL-3.0)
 [![Forum](https://img.shields.io/badge/Forum-Comunidade-orange.svg)](https://kondomanager.short.gy/km-forum)
 [![GitHub stars](https://img.shields.io/github/stars/vince844/kondomanager-free?style=social)](https://github.com/vince844/kondomanager-free/stargazers)
@@ -60,17 +60,29 @@ Pode visualizar uma demonstração do projeto no seguinte endereço:
 - Gestão de reportes de avarias com módulo de chat/comentários integrado
 - Quadro de avisos digital do condomínio para comunicações
 - Arquivo de documentos e categorias do condomínio
-- Agenda de prazos com gestão de recorrências
+- Agenda com prazos e recorrências, em lista ou em calendário por mês, semana ou dia; no calendário um compromisso ou um lembrete arrasta-se para outro dia ou outra hora
+- Painel do escritório em cinco separadores («Panoramica» (visão geral), «Finanze» (finanças), «Scadenze» (prazos), «Monitoraggio» (monitorização) e «Pianificatore» (agendador)), com os valores retirados das contas dos condomínios
+- Ações em várias linhas ao mesmo tempo nas listas do escritório, e «Esporta» (exportar) em Excel, em CSV e para impressão para condomínios, cadastros e fornecedores
 - Gestão avançada de utilizadores, funções e permissões
 - Notificações automáticas por email
 - Autenticação com proteção de dois fatores
 - Sistema de convites para registo de utilizadores
-- Idioma da instalação à escolha entre italiano, inglês, português e espanhol; as páginas de gestão estão na maior parte só em italiano
+- Idioma da instalação à escolha entre italiano, inglês, português e espanhol: o portal dos condóminos segue-o, exceto algumas mensagens, enquanto as páginas de gestão estão na maior parte só em italiano
 - Importação de um condomínio inteiro a partir de outro programa de gestão (primeira fonte: Danea Domustudio) ou de um modelo Excel preenchido à mão
 - Cópia de segurança completa e reposição a partir do painel, retomáveis e cifráveis em AES-256
 - Documentos do arquivo numa ou mais categorias, também os carregados pelo condómino no portal
 - Pesquisa do código ATECO 2025 do ISTAT na ficha do fornecedor, e categorias de fornecedores geridas a partir da lista de fornecedores
 - Imagem Docker de produção (`ghcr.io/vince844/kondomanager-core`), que em cada arranque instala numa base de dados vazia e atualiza a que já existe
+
+### Portal dos Condóminos
+
+- O menu tem «Início», «A minha situação», «Assembleias», «Mural», «Ocorrências», «Documentos» e «Agenda»; no telemóvel há uma barra em baixo, com as outras opções em «Mais»; quem tem frações em vários prédios escolhe o prédio pelo nome no topo da página
+- «A minha situação»: as prestações, os pagamentos e o crédito com os valores do escritório, o valor a pagar, com o descritivo para copiar e o IBAN da conta escolhida pelo escritório, o extrato de conta em PDF e a cópia dos recibos já emitidos; de série está desligada, e o escritório liga-a condomínio a condomínio
+- Com a situação ligada, «Fiz a transferência»: o condómino comunica uma transferência para uma ou mais prestações; ao escritório chega uma só tarefa, e o registo do recebimento abre-se com essas prestações já escolhidas
+- Uma gestão com uma conta própria pode ser paga à parte, com o seu IBAN no portal e na carta de aviso de pagamento
+- Assembleias: quando o escritório a mostra, o convocado encontra a convocatória, a ordem de trabalhos e, depois de publicada, a ata; pode dar a procuração a partir do portal, se o escritório a deixar ativa, com o seu acesso ou assinada à mão, até à abertura da sala e não depois do dia da reunião
+- Ocorrências com «Onde», as fotografias e os dias em que o escritório as assume e as encerra
+- Avisos por email à escolha («Todos», «Apenas o essencial», «Personalizado» ou «Nenhum»), e «No meu calendário» para descarregar as próximas datas
 
 ### Transmissões de Propriedade, Arrendamentos e Sucessões
 
@@ -78,6 +90,7 @@ Pode visualizar uma demonstração do projeto no seguinte endereço:
 - Nas despesas ordinárias a quota da fração divide-se pelos dias de titularidade; nas extraordinárias conta a deliberação
 - O painel «Cosa cambierà» (o que vai mudar) mostra o que acontece antes de registar; a última transmissão anula-se a partir do histórico da fração
 - Na venda, as prestações em rascunho que vencem a partir da data da transmissão passam para quem compra; para as prestações já emitidas o acerto escreve-se ou deixa-se às partes
+- Na venda com a escritura num ano já aprovado, os dias depois da escritura ficam para quem vende ou acertam-se no exercício em curso, com o valor calculado pelo programa
 - A sucessão divide a parte do falecido entre os herdeiros por quota, legado incluído; a venda pode reservar o usufruto a quem vende
 - Mapa dos encargos acessórios em PDF para cada arrendatário, com quem reembolsa quem
 
@@ -98,6 +111,16 @@ Pode visualizar uma demonstração do projeto no seguinte endereço:
 - Nota sintética: o programa propõe os factos que conhece a partir das contas; o que não sabe (contratos, apólices, processos em curso) escreve-o o administrador; o controlo do saldo do banco propõe as causas da diferença que encontra nos movimentos
 - Acerto («Conguaglio»): para cada pessoa, as despesas do exercício que lhe cabem, mais as despesas pessoais ainda não pedidas, menos as quotas dos planos; as despesas dividem-se por dias quando uma fração muda de titular ou de inquilino; a folha imprime-se ou parte por email como proposta, não como pedido de pagamento
 - Leituras de fim de ano: leitura inicial e final do contador geral e de cada tabela lida por um contador; o programa faz a subtração e reparte a despesa pelo consumo
+
+### Abertura e Fecho do Ano
+
+- «Apri il …» (abrir o ano, por exemplo «Apri il 2027»): o novo exercício em cinco passos, dos controlos às datas, às gestões que continuam e ao orçamento de partida, com o resumo em PDF; com vários condomínios, «Apri gli esercizi» (abrir os exercícios) põe-nos em fila
+- «Approva il …» (aprovar o ano): quando a assembleia aprovou as contas, fecha o ano terminado e leva para o novo exercício o acerto de cada pessoa; antes do clique mostra as escolhas que cabem ao administrador e o valor de cada um, e com o clique conserva os PDF do fecho; «Annulla l'approvazione» (anular a aprovação) estorna o fecho e retira os saldos transportados, se no novo ano ainda ninguém os usou, o ano seguinte não está já aprovado e o exercício não está bloqueado, e diz o que não pode voltar a ser como era
+- Cada registo vai para o exercício da sua data; para uma fatura escolhe entre o exercício em curso e o terminado; um ano aprovado ou bloqueado já não recebe registos, e uma correção vai para o exercício em curso
+- A permilagem vale por ano: se a alterar com um ano terminado ainda por aprovar, escolhe a partir de quando vale e vê, para cada pessoa, o valor de antes e o de depois
+- O aquecimento que abrange dois exercícios acerta-se uma só vez, no ano em que a estação termina; uma obra extraordinária pode ficar «In corso» (em curso) durante vários anos, até «Chiudi i lavori» (fechar as obras)
+- «Riprendi dalle spese» (partir das despesas): o orçamento proposto a partir das despesas do ano anterior, com um aumento para todas as rubricas e o valor de cada rubrica para alterar
+- O adiantamento de quem paga sem ter prestações por pagar, ou antecipadamente para o ano seguinte: na emissão das prestações o programa propõe descontá-lo, e pode ser reembolsado
 
 ### Recuperação de Créditos
 
@@ -122,7 +145,8 @@ Pode visualizar uma demonstração do projeto no seguinte endereço:
 - Gestão de edifícios, escadas e imóveis
 - Contas correntes do condomínio
 - Tabelas de permilagem ilimitadas com repartição por várias tabelas e coeficientes configuráveis
-- Gestão de exercícios contabilísticos
+- Permilagem colada a partir de uma folha de cálculo, tabelas duplicadas ou criadas só para algumas frações, e «Riporta a 1000» (repor em 1000)
+- Exercícios contabilísticos com quatro estados: em curso, terminado, aprovado e bloqueado
 - Gestões ordinárias e extraordinárias
 - Criação do plano de contas, com o orçamento deliberado separado das despesas imprevistas
 - Geração de plano de prestações, também com recorrências avançadas, e fotografia no tempo
@@ -130,17 +154,18 @@ Pode visualizar uma demonstração do projeto no seguinte endereço:
 - Registo de faturas de compra com várias linhas e débito direto numa única fração (Art. 63 c.c.)
 - Gestão de passivos imprevistos e despesas fora do orçamento (Art. 1130-bis c.c.)
 - Gestão de dívidas anteriores e faturas de exercícios anteriores com alarme de prescrição (Art. 2948 c.c.)
-- Gestão de excessos orçamentais com três estratégias: acerto, prestação suplementar ou Fundo de Reserva
+- Despesa acima do orçamento: ordinária, que se aprova com a prestação de contas, ou urgente, com a ratificação da assembleia e três formas de a cobrir (acerto, prestação suplementar ou fundo de reserva)
 - Motor de notas de crédito e estornos com validador de equilíbrio ao cêntimo (Write-Then-Reverse)
 - Fundos de reserva vinculados com registo de auditoria e desbloqueio por derrogação documentada
-- Registo de recebimentos com repartição automática ou manual
-- Smart Wallet do condómino com compensação de créditos anteriores
+- Registo de recebimentos com repartição automática ou manual, também em várias gestões com um só pagamento
+- «Rimetti in ordine» (repor por ordem): se registar um pagamento com uma data anterior à de outros da mesma pessoa, e estes mudassem assim de prestação, pode optar por anulá-los e registá-los de novo nas prestações certas, com a mesma data e o mesmo valor
+- «Saldi iniziali» (saldos iniciais) com as dívidas e os créditos dos anos anteriores, que entram no plano de prestações
 - Emissão silenciosa de prestações com publicação diferida
 - Partidas dobradas com o motor Penny-Perfect em cêntimos inteiros
 - Extrato de conta do cadastro com ordenação em cascata
 - Financial X-Ray: análise financeira por condómino com detalhe por fração
 - Painel de auditoria com semáforo contabilístico e deteção de rubricas órfãs
-- Caixa de entrada inteligente para prazos interativos na agenda
+- «Da fare» (a fazer): as tarefas do escritório, como as prestações a emitir e as faturas a pagar, cada uma com o botão que leva ao sítio onde se resolve
 - Módulo de pagamento de faturas de fornecedores com transferências em massa, estornos e Ledger imutável
 - Widget Treasury Guardian para análise preditiva de liquidez a 30 dias
 - Mecanismo em cascata dinâmico (Inquilino → Usufrutuário → Proprietário)
@@ -153,6 +178,7 @@ Pode visualizar uma demonstração do projeto no seguinte endereço:
 - Registo rápido de pequenas despesas sem abrir uma conta de fornecedor
 - Valor realizado ao lado do orçamentado em cada rubrica, com o detalhe dos movimentos que o compõem
 - Data da primeira prestação configurável no plano de prestações
+- Prestações iguais, em percentagem ou em euros, com uma regra para as dívidas e outra para os créditos dos anos anteriores: numa prestação à parte, numa das prestações, em partes iguais por todas ou, para os créditos, até se esgotarem
 - Registo de faturas de compra a partir do ficheiro XML ou do envelope assinado .p7m do SdI, também muitas de uma vez, com o fornecedor criado a partir do ficheiro se não existir
 - Notas de crédito ligadas à fatura que retificam: a partir daí, a fatura conta pelo valor líquido da nota
 - Recebimentos com «Versato da» (pago por), quando a transferência foi feita por outra pessoa do condomínio, e reembolso do crédito a partir do extrato de conta
@@ -167,7 +193,7 @@ Pode visualizar uma demonstração do projeto no seguinte endereço:
 - **Guia de Orçamento / Plano de Contas:** impressão completa de capítulos, subcontas e valores orçamentados
 - **Repartição de Despesas:** documento que ilustra a repartição do plano de contas nas tabelas de frações ideais
 - **Repartição de Orçamento por Tabela (Prestações):** documento detalhado (A4 horizontal) cruzando imóveis, sujeitos (proprietário, inquilino, etc.) e tabelas de frações ideais
-- **Cronogramas de Prestações:** agregação dinâmica por Condómino ou Imóvel
+- **Cronogramas de Prestações:** agregação dinâmica por Condómino ou Imóvel, para todo o plano ou «Solo quanto resta» (só o que falta)
 - **Guias de Pagamento a Fornecedores:** resumo de valores e detalhes para transferências bancárias
 - **Rateio por Rubrica de Despesa:** a leitura por rubrica orçamental, a par do rateio por tabelas
 - **Extrato de Conta do Condómino:** saldos e sequência completa dos movimentos do exercício
@@ -177,6 +203,7 @@ Pode visualizar uma demonstração do projeto no seguinte endereço:
 - **Convocatória e Ata da Assembleia:** as cartas para imprimir e a ata composta a partir do modelo, para assinar e registar
 - **Dossiê da Prestação de Contas:** num único PDF as partes que escolher
 - **Folha do Acerto:** a proposta para cada pessoa, para imprimir ou enviar por email
+- **Mapas do Fecho do Ano:** o resumo com o mapa de fecho e abertura, o mapa do transporte dos saldos com uma página por condómino, e as prestações por pagar
 - **Cartas de Recuperação de Créditos:** lembrete, aviso de cobrança, intimação e constituição em mora
 - **Recibo de Pagamento:** o original e as cópias, com o estado do selo
 - **Cabeçalho do Escritório:** quando em «Impostazioni Stampe PDF» (definições de impressão PDF) escreve o nome do escritório, no topo de todos os mapas (exceto o modelo F24) estão o escritório com logótipo e dados e, à direita, o condomínio ou o destinatário; uma «carta» (estilo de papel timbrado) decide como sai o cabeçalho, também com o papel timbrado do escritório
@@ -203,11 +230,12 @@ A documentação completa do KondoManager está disponível em:
 Alguns guias para começar (em italiano):
 
 - **Instalação:** [os quatro caminhos](https://kondomanager.com/docs/installation.html), [instalação guiada](https://kondomanager.com/docs/installation-wizard.html), [instalação manual](https://kondomanager.com/docs/installation-manual.html), [Docker para desenvolvimento](https://kondomanager.com/docs/installation-docker.html), [proxy e HTTPS](https://kondomanager.com/docs/configurazione-proxy-https.html), [email SMTP](https://kondomanager.com/docs/configurazione-email-smtp.html), [cópia de segurança e reposição](https://kondomanager.com/docs/backup.html)
-- **Primeiros passos:** [exercícios e gestões](https://kondomanager.com/docs/esercizi-e-gestioni-condominio.html), [importar os dados de outro programa](https://kondomanager.com/docs/importare-dati-altro-gestionale.html), [tabelas de permilagem](https://kondomanager.com/docs/tabelle-millesimali-condominio.html), [plano de contas](https://kondomanager.com/docs/piano-dei-conti-condominio.html), [funções e permissões](https://kondomanager.com/docs/roles.html)
+- **Primeiros passos:** [exercícios e gestões](https://kondomanager.com/docs/esercizi-e-gestioni-condominio.html), [fechar o exercício depois da assembleia](https://kondomanager.com/docs/chiudere-esercizio-condominio.html), [importar os dados de outro programa](https://kondomanager.com/docs/importare-dati-altro-gestionale.html), [tabelas de permilagem](https://kondomanager.com/docs/tabelle-millesimali-condominio.html), [plano de contas](https://kondomanager.com/docs/piano-dei-conti-condominio.html), [funções e permissões](https://kondomanager.com/docs/roles.html)
 - **Prestações e recebimentos:** [criar um plano de prestações](https://kondomanager.com/docs/creare-piano-rate-condominio.html), [vencimentos das prestações](https://kondomanager.com/docs/quando-scadono-rate-condominio.html), [registar um recebimento](https://kondomanager.com/docs/registrare-incasso-rate-condominio.html), [transmissão: venda e mudança de inquilino](https://kondomanager.com/docs/subentro-condominio-vendita-cambio-inquilino.html)
 - **Faturas e retenções:** [registar uma fatura de compra](https://kondomanager.com/docs/registrare-fattura-passiva-condominio.html), [importar uma fatura do ficheiro XML](https://kondomanager.com/docs/importare-fattura-xml-condominio.html), [pagar ao fornecedor](https://kondomanager.com/docs/pagare-fornitore-condominio.html), [retenção na fonte](https://kondomanager.com/docs/ritenuta-acconto-condominio.html), [pagar as retenções com o F24](https://kondomanager.com/docs/versare-ritenute-f24-condominio.html)
 - **Registos:** [registo de contabilidade (o diário de caixa)](https://kondomanager.com/docs/prima-nota-condominio.html), [livro diário](https://kondomanager.com/docs/libro-giornale-condominio.html), [razão de uma conta](https://kondomanager.com/docs/mastrino-conto-condominio.html), [balanço patrimonial](https://kondomanager.com/docs/stato-patrimoniale-non-quadra.html), [todos os mapas](https://kondomanager.com/docs/stampe-condominio.html)
 - **Assembleias e prestação de contas:** [preparar e convocar a assembleia](https://kondomanager.com/docs/preparare-convocare-assemblea-condominio.html), [a sala: presenças, procurações e voto](https://kondomanager.com/docs/sala-voto-assemblea-condominio.html), [a ata e as deliberações](https://kondomanager.com/docs/verbale-delibere-assemblea-condominio.html), [a prestação de contas para a assembleia](https://kondomanager.com/docs/rendiconto-condominiale-assemblea.html), [o registo das alterações](https://kondomanager.com/docs/registro-modifiche-condominio.html)
+- **Portal e «Da fare»:** [o portal dos condóminos](https://kondomanager.com/docs/portale-condomini.html), [«Da fare», as tarefas uma a uma](https://kondomanager.com/docs/action-inbox-condominio.html)
 - **Recuperação de créditos e comunicações:** [recuperação de créditos e juros de mora](https://kondomanager.com/docs/recupero-crediti-interessi-mora-condominio.html), [juros de mora com um acordo de pagamento](https://kondomanager.com/docs/interessi-di-mora-accordo-di-rientro-condominio.html), [condómino falecido: juros e despesas para os herdeiros](https://kondomanager.com/docs/condomino-deceduto-interessi-spese-eredi-condominio.html), [comunicações aos condóminos](https://kondomanager.com/docs/comunicazioni-condominio.html), [o recibo de pagamento](https://kondomanager.com/docs/ricevuta-pagamento-rate-condominio.html)
 
 ---
@@ -232,6 +260,8 @@ O sistema de atualização automática leva a instalação para a versão nova a
 **Atenção:** Se não configurar os processos `CronJob`, a atualização automática não funcionará.
 
 **Se parte da 1.11.0:** o passo «Scarica e installa» (descarregar e instalar) ainda é conduzido pela 1.11.0, e fechar a página pode deixá-lo a meio: fique na página até ao fim e, se parar, atualize com o ficheiro de instalação. A partir da 1.12.0 «Scarica e installa» deixa de parar se fechar a página.
+
+**Se parte da 1.12.0 ou de uma versão anterior:** depois da atualização, no portal não aparecem os valores das prestações nem as assembleias enquanto não os ligar: «I condòmini vedono la loro posizione» (os condóminos veem a sua situação) nas «Impostazioni» (definições) de cada condomínio, e «Mostra l'assemblea ai convocati» (mostrar a assembleia aos convocados) no passo «Convocazione» (convocatória) de cada assembleia. Com o portal ligado, quem nunca escolheu os seus avisos começa a receber quatro emails: a comunicação a confirmar, a resposta do escritório a uma ocorrência que segue, a procuração recebida e a transferência registada ou recusada.
 
 ### Configuração do CronJob
 
@@ -407,6 +437,8 @@ Se preferir atualizar manualmente, siga rigorosamente estes passos para garantir
 
 > ⚠️ **Se está a subir da 1.11.0 para a 1.12.0**, a atualização mexe na base de dados: a cadeia abaixo aplica sozinha 117 migrações novas (95 da base de dados e 22 das definições) e reescreve alguns dados, mas nenhum valor registado muda. Faça primeiro a cópia de segurança da base de dados (o passo 1 abaixo) e, depois da atualização, recarregue as páginas que já tinha abertas. Com Docker a imagem nova usa PHP 8.4.28: tem de ser atualizada.
 
+> ⚠️ **Se está a subir da 1.12.0 para a 1.13.0**, a atualização mexe na base de dados: a cadeia abaixo aplica sozinha 28 migrações novas (26 da base de dados e 2 das definições) e reescreve alguns dados, entre os quais o estado dos exercícios, mas nenhum valor registado muda. Faça primeiro a cópia de segurança da base de dados (o passo 1 abaixo) e, depois da atualização, recarregue as páginas que já tinha abertas. Com Docker a imagem nova usa PHP 8.4.29: tem de ser atualizada.
+
 
 1. **Cópia de Segurança da Base de Dados (Recomendado)**
 ```bash
@@ -495,7 +527,7 @@ Desenvolver software de código aberto requer muito empenho e dedicação. Ficar
 - **Comunidade:** Junte-se ao [fórum oficial](https://kondomanager.short.gy/km-forum) para trocar impressões com outros utilizadores e receber suporte da comunidade.
 - **Erros e pedidos:** Utilize a secção ["Issues" ou "Discussions"](https://github.com/vince844/kondomanager-free/issues) deste repositório.
 - **Vulnerabilidades de segurança:** Não abra uma issue pública; comunique-as em privado, como explicado em [SECURITY.md](https://github.com/vince844/kondomanager-free/blob/main/SECURITY.md).
-- **Suporte dedicado:** Para pedidos de personalização ou suporte profissional, utilize o [formulário de contacto](https://dev.karibusana.org/gestionale-condominio-contatti.html) no site oficial.
+- **Suporte dedicado:** Para pedidos de personalização ou suporte profissional, utilize o [formulário de contacto](https://kondomanager.com/gestionale-condominio-contatti.html) no site oficial.
 
 ---
 

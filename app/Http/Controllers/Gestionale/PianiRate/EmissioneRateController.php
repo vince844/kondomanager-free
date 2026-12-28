@@ -31,6 +31,7 @@ use App\Services\Gestionale\EventiRataCondomino;
 use App\Services\Gestionale\InboxService;
 use App\Services\Gestionale\VerificaDegliIncassi;
 use App\Services\Subentro\FrasiObbligati;
+use App\Support\Portale\PosizioneDelPortale;
 use App\Traits\HandleFlashMessages;
 use App\Traits\HasEsercizio;
 use Illuminate\Http\RedirectResponse;
@@ -48,6 +49,12 @@ use Illuminate\Validation\ValidationException;
 class EmissioneRateController extends Controller
 {
     use HandleFlashMessages, HasEsercizio;
+
+    /**
+     * Che cosa vedono i condòmini di una rata emessa o pubblicata con «I condòmini vedono la loro posizione» spento, com'è di serie (Coda 1302): in agenda
+     * il nome e la data, senza importo (decisioni 1505 e 1510). Prima il messaggio diceva «le vedono», e lo studio credeva di aver chiesto i soldi.
+     */
+    private const SOLO_LA_SCADENZA = 'Nel portale i condòmini vedono la scadenza, non l\'importo: «I condòmini vedono la loro posizione» è spento nelle impostazioni del condominio.';
 
     /**
      * Marcatore dell'unica eccezione di dominio che questo controller solleva da sé.
@@ -371,8 +378,14 @@ class EmissioneRateController extends Controller
 
             $esito = $this->esitoEmissione(count($aGiornale), $senzaQuote, $giaEmesse, $restanoEmesse, $presiPrima, $quoteFerme, $rateFerme, $creditoUsato, $quoteRiportate, $rateRiportate);
 
+            // Coda 1302: la finestra dopo l'emissione mostra l'esito, non il messaggio. Le rate visibili senza le cifre si dicono in tutti e due.
+            $soloLaScadenza = $aGiornale !== [] && $inviaNotifiche && ! PosizioneDelPortale::accesa((int) $condominio->id);
+            if ($soloLaScadenza) {
+                $esito['testo'] .= ' '.self::SOLO_LA_SCADENZA;
+            }
+
             $msg = $aGiornale === [] ? $esito['testo'] : ($inviaNotifiche
-                ? 'Rate emesse: i condòmini le vedono nel portale.'
+                ? ($soloLaScadenza ? 'Rate emesse. '.self::SOLO_LA_SCADENZA : 'Rate emesse: i condòmini le vedono nel portale.')
                 : 'Rate emesse in modalità silenziosa. I condòmini non vedranno gli importi finché non li pubblicherai.');
 
             // Proposta compensazione: se qualche intestatario delle rate appena
@@ -1109,7 +1122,9 @@ class EmissioneRateController extends Controller
                 }
             });
 
-            return back()->with($this->flashSuccess('Rate pubblicate! I condòmini ora le vedono.'));
+            return back()->with($this->flashSuccess(PosizioneDelPortale::accesa((int) $condominio->id)
+                ? 'Rate pubblicate! I condòmini ora le vedono.'
+                : 'Rate pubblicate! '.self::SOLO_LA_SCADENZA));
 
         } catch (\Throwable $e) {
             Log::error("Errore sblocco rate: " . $e->getMessage());

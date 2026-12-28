@@ -194,7 +194,11 @@ class FornitoreController extends Controller
             // creazione ha sempre risposto, anche quando la risposta è «non soggetto a ritenuta»
             // — ed è proprio quel «no» che senza questa riga resterebbe indistinguibile da un
             // silenzio (Coda 116).
-            $fornitore = Fornitore::create($data + ['ritenuta_decisa_il' => now()]);
+            //
+            // Con un'eccezione (Coda 1379): la finestra «Crea il fornitore letto dal file» mostra la ritenuta solo se il file la dichiara. Se non l'ha
+            // mostrata lo dice (`ritenuta_non_chiesta`), e la domanda la fa la fattura, come per ogni fornitore su cui nessuno si è pronunciato.
+            $nonChiesta = $request->boolean('ritenuta_non_chiesta') && ! ($data['soggetto_ritenuta'] ?? false);
+            $fornitore = Fornitore::create($data + ['ritenuta_decisa_il' => $nonChiesta ? null : now()]);
 
             // 2. Associazione dell'Anagrafica come referente (se presente)
             if (!empty($data['anagrafica_id'])) {

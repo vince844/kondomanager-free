@@ -81,7 +81,7 @@ class GenerateSaldiAction
 
                 // Il verso lo detta la FONTE, non quello che è arrivato dal form. La casella
                 // del riparto manuale ha `disableNegative: true` e mostra il totale da
-                // distribuire in valore assoluto (`PianiRateNew.vue:193` e `:2621`): il meno
+                // distribuire in valore assoluto (`PianiRateNew.vue:193` e `:2623`): il meno
                 // l'utente non può digitarlo, ed è giusto così. Ma nessuno lo rimetteva —
                 // `CreatePianoRateRequest` valida l'importo come stringa senza vincoli di
                 // segno, `MoneyHelper::toCents()` di una stringa positiva fa un intero

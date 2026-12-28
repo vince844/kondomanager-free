@@ -105,9 +105,13 @@ describe('«Rimetti 506,40»', () => {
         const { rimettiLaCifra } = await import('./pagina');
         const { datiDellaSala, documento, paragrafo, blocchi } = await import('./struttura');
         const doc = documento([paragrafo('Nel testo 496,40 resta.'), datiDellaSala('voto:12', ['Favorevoli: 9 condòmini per 496,40 millesimi (… 496,40 …).'])]);
-        const nuovo = rimettiLaCifra(doc, { chiave: 'voto:12', occorrenza: 1, nel_testo: '496,40', adesso: '506,40' });
+        // La posizione è quella del server: fra tutte le cifre della parte, da zero. La zero è «9», la uno il primo «496,40», la due il secondo.
+        const c = { chiave: 'voto:12', occorrenza: 1, nel_testo: '496,40', adesso: '506,40', rimetti: 'Rimetti 506,40' };
+        const nuovo = rimettiLaCifra(doc, c);
         expect(blocchi(nuovo)['voto:12']).toBe('Favorevoli: 9 condòmini per 506,40 millesimi (… 496,40 …).');
         expect(JSON.stringify(nuovo)).toContain('Nel testo 496,40 resta.');
-        expect(rimettiLaCifra(doc, { chiave: 'voto:99', occorrenza: 1, nel_testo: '496,40', adesso: '506,40' })).toEqual(doc);
+        expect(blocchi(rimettiLaCifra(doc, { ...c, occorrenza: 2 }))['voto:12']).toBe('Favorevoli: 9 condòmini per 496,40 millesimi (… 506,40 …).');
+        expect(rimettiLaCifra(doc, { ...c, occorrenza: 0 })).toBe(doc);
+        expect(rimettiLaCifra(doc, { ...c, chiave: 'voto:99' })).toBe(doc);
     });
 });

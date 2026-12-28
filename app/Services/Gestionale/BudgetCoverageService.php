@@ -13,17 +13,18 @@ use Illuminate\Support\Facades\DB;
 class BudgetCoverageService
 {
     /**
-     * @param  int|null  $esercizioId  Coda 438: con l'esercizio, il pianificato conta i soli piani di quell'esercizio (`CompetenzaDelPiano::esercizioDelPiano`):
-     *                                 sulla gestione usata in più esercizi una voce del piano dell'anno prima resta da finanziare nell'anno dopo. Senza,
-     *                                 tutti i piani della gestione, com'era.
+     * @param  int|list<int>|null  $esercizioId  Coda 438: con l'esercizio, il pianificato conta i soli piani di quell'esercizio
+     *                                 (`CompetenzaDelPiano::esercizioDelPiano`): sulla gestione usata in più esercizi una voce del piano dell'anno prima resta da
+     *                                 finanziare nell'anno dopo. Con una lista, i piani di quegli esercizi (la stagione, `CoperturaPerEsercizio`). Senza, tutti i
+     *                                 piani della gestione, com'era.
      * @param  int|null  $esercizioDegliImporti  decisione 1122: l'esercizio di cui si leggono gli importi delle voci (la fotografia se c'è, altrimenti
      *                                 `conti.importo`); senza, quello di `$esercizioId`.
      */
-    public function analyze(Gestione $gestione, array $fatturatoMap = [], array $coperturaVirtualeMap = [], ?int $esercizioId = null, ?int $esercizioDegliImporti = null): array
+    public function analyze(Gestione $gestione, array $fatturatoMap = [], array $coperturaVirtualeMap = [], int|array|null $esercizioId = null, ?int $esercizioDegliImporti = null): array
     {
         $gestione->load(['pianoConto.conti.sottoconti', 'pianiRate.capitoli', 'pianiRate.fattureStraordinarie']);
         if ($gestione->pianoConto) {
-            ImportoDellaVoce::sovrapponi($gestione->pianoConto->conti, $esercizioDegliImporti ?? $esercizioId);
+            ImportoDellaVoce::sovrapponi($gestione->pianoConto->conti, $esercizioDegliImporti ?? (is_int($esercizioId) ? $esercizioId : null));
         }
         
         if (!$gestione->pianoConto) {
@@ -41,8 +42,7 @@ class BudgetCoverageService
             return in_array($stato, ['bozza', 'approvato']);
         });
         if ($esercizioId !== null) {
-            $competenza = app(\App\Services\Riparto\CompetenzaDelPiano::class);
-            $pianiRateAttivi = $pianiRateAttivi->filter(fn ($piano) => $competenza->esercizioDelPiano($piano)?->id === $esercizioId);
+            $pianiRateAttivi = $pianiRateAttivi->filter(fn ($piano) => \App\Services\Gestionale\Esercizi\CoperturaPerEsercizio::conta($piano, (array) $esercizioId));
         }
         
         $coperturaRealeMap = $this->calcolaCoperturaReale($contiRadice, $pianiRateAttivi);

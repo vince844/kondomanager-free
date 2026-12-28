@@ -2,6 +2,7 @@
 // Copyright (C) Vincenzo Vecchio — KondoManager, https://github.com/vince844/kondomanager-free
 // Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 
+import { aliquotaScritta } from './aliquotaIva';
 import { euroToCents, ivaRigaCents, arrotonda } from './money';
 
 /**
@@ -227,7 +228,7 @@ const distribuisciImpostaDichiarata = (input: InputTotali): Record<number, numbe
     if (!Array.isArray(gruppi) || gruppi.length === 0) return {};
 
     const chiave = (aliquota: unknown, natura?: string | null): string =>
-        `${Number(aliquota ?? 0).toFixed(2)}|${natura ?? ''}`;
+        `${(aliquotaScritta(aliquota) ?? NaN).toFixed(2)}|${natura ?? ''}`;
 
     // ⚠️ Si SOMMA, non si assegna: il tracciato ammette piu' blocchi sulla stessa coppia, e
     // `FatturaPaFattura::impostaDichiarataCents()` li somma gia' tutti. Vedi il gemello PHP.

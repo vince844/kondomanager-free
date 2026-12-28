@@ -59,7 +59,7 @@ const PASSI: Array<{ chiave: string; nome: string; righe: [Riga, Riga, Riga] }> 
     { chiave: 'rate', nome: 'Rate non pagate', righe: [
         { etichetta: 'A che cosa serve', frasi: ['A decidere che cosa fare delle rate emesse e non pagate: restano sulle loro rate, o vanno nel saldo.'] },
         { etichetta: 'Che cosa fai', frasi: ['Scegli una delle due voci; l\'esempio sotto mostra una persona vera. La scelta è una per il condominio.'] },
-        { etichetta: 'Che cosa succede al clic', frasi: ['Con «nel saldo» ognuno ha un solo saldo nel nuovo esercizio, con dentro ciò che non ha pagato.'] },
+        { etichetta: 'Che cosa succede al clic', frasi: ['Con «nel saldo» ognuno ha un solo saldo nel nuovo esercizio, con dentro ciò che non ha pagato.', 'Le rate non pagate di un inquilino vanno nel saldo del proprietario: la pagina dice quanto e di chi, prima del clic.'] },
     ] },
     { chiave: 'conferma', nome: 'Conferma', righe: [
         { etichetta: 'A che cosa serve', frasi: ['A rileggere che cosa succede, con le scelte di adesso.'] },
@@ -188,7 +188,7 @@ const SEZIONI: Sezione[] = [
         caso: 'Rate emesse nell\'anno e non pagate, del tutto o in parte.',
         scelte: [
             { nome: 'Restano sulle loro rate', fa: 'la rata vecchia resta da pagare, con la sua scadenza; il saldo del nuovo esercizio è solo il conguaglio. L\'estratto conto le mostra tutte e due.', quando: 'c\'è già un sollecito o un decreto ingiuntivo su quella rata.' },
-            { nome: 'Vanno nel saldo', fa: 'la rata vecchia risulta «portata», e ciò che manca entra nel saldo del nuovo esercizio. Le rate nuove lo chiedono: nel piano rate è il pallino rosso sulla rata.', quando: 'vuoi un conto solo per persona.',
+            { nome: 'Vanno nel saldo', fa: 'la rata vecchia risulta «portata», e ciò che manca entra nel saldo del nuovo esercizio. Se la rata è di un inquilino, entra nel saldo del proprietario. Le rate nuove lo chiedono: nel piano rate è il pallino rosso sulla rata.', quando: 'vuoi un conto solo per persona.',
                 altre: [{ etichetta: 'Attenzione', testo: 'interessi e solleciti già addebitati restano sulla rata vecchia.' }] },
         ],
         nota: 'La scelta è una per il condominio, e la chiusura dopo la propone uguale. Se una persona ha versato di più su un\'altra rata, quel credito resta sulla sua rata e non entra nel saldo: la pagina lo dice qui, e la stampa del riporto lo scrive al condòmino.' },

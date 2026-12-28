@@ -227,6 +227,8 @@ const etichettaTipo: Record<Cassa['tipo'], string> = {
     virtuale: 'Virtuale',
 };
 
+/** Il formato italiano del campo «Importo», come nelle altre pagine: senza, valgono quelli della libreria e 1.234,50 si legge «1,234.50» (Coda 1384). */
+const moneyOptions = { prefix: '€ ', suffix: '', thousands: '.', decimal: ',', precision: 2, allowBlank: false, masked: false };
 const importoValido = computed(() => Number(form.importo) > 0);
 
 // Preavviso di capienza: il blocco vero è server-side (regola di dominio),
@@ -417,7 +419,7 @@ function onKeydown(e: KeyboardEvent) {
 
                             <div class="space-y-1.5">
                                 <Label for="importo">Importo *</Label>
-                                <MoneyInput id="importo" v-model="form.importo" :disabled="!!coperturaSelezionata" />
+                                <MoneyInput id="importo" v-model="form.importo" :money-options="moneyOptions" :disabled="!!coperturaSelezionata" />
                                 <p v-if="capienzaInsufficiente" class="text-xs font-medium text-rose-600 dark:text-rose-400">
                                     Capienza insufficiente: disponibili {{ euroCents(cassaOrigine?.saldo_cents) }}
                                 </p>

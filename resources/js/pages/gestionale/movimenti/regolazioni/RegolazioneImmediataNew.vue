@@ -170,6 +170,8 @@ const fornitoreSelezionato = computed(() => props.fornitori.find(f => f.id === f
 // scoprirlo dopo il submit sarebbe una perdita di tempo per l'amministratore.
 const bloccoRitenuta = computed(() => fornitoreSelezionato.value?.soggetto_ritenuta === true);
 
+/** Il formato italiano del campo «Importo», come nelle altre pagine: senza, valgono quelli della libreria e 1.234,50 si legge «1,234.50» (Coda 1384). */
+const moneyOptions = { prefix: '€ ', suffix: '', thousands: '.', decimal: ',', precision: 2, allowBlank: false, masked: false };
 const importoValido = computed(() => Number(form.importo) > 0);
 
 const puoRegistrare = computed(() =>
@@ -349,7 +351,7 @@ function onKeydown(e: KeyboardEvent) {
 
                             <div class="space-y-1.5">
                                 <Label for="importo">Importo *</Label>
-                                <MoneyInput id="importo" v-model="form.importo" class="h-9 py-1" />
+                                <MoneyInput id="importo" v-model="form.importo" :money-options="moneyOptions" class="h-9 py-1" />
                                 <InputError :message="form.errors.importo" />
                             </div>
                         </div>

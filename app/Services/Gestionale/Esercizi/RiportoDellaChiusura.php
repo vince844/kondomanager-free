@@ -1444,7 +1444,7 @@ final class RiportoDellaChiusura
             // Con una strada sola non c'è una scelta da fare: è quella, e la carta dice perché (Coda 1082).
             $scelta = in_array($scelta, $possibili, true) ? $scelta : (count($possibili) === 1 ? $possibili[0] : null);
             $this->gestioniFinite[] = ['gestione_id' => $g, 'nome' => $this->nomeGestione($g), 'importo' => (int) array_sum(array_map(fn (int $i) => $this->righe[$i]['totale'], $indici)),
-                'persone' => count($indici), 'ordinaria' => $ordinaria === null ? null : ['id' => (int) $ordinaria->id, 'nome' => (string) $ordinaria->nome], 'possibili' => $possibili, 'scelta' => $scelta];
+                'persone' => self::quantePersone(array_map(fn (int $i) => $this->righe[$i], $indici)), 'ordinaria' => $ordinaria === null ? null : ['id' => (int) $ordinaria->id, 'nome' => (string) $ordinaria->nome], 'possibili' => $possibili, 'scelta' => $scelta];
             if ($scelta === null) {
                 $senzaScelta[] = $g;
 
@@ -1854,10 +1854,10 @@ final class RiportoDellaChiusura
         $perGestione = [];
         foreach ($this->righe as $r) {
             if ($r['totale'] !== 0 && $r['gestione_di_arrivo'] !== null) {
-                $perGestione[$r['gestione_di_arrivo']][] = $r['totale'];
+                $perGestione[$r['gestione_di_arrivo']][] = $r;
             }
         }
-        foreach ($perGestione as $g => $importi) {
+        foreach ($perGestione as $g => $righe) {
             $delNuovo = PianoRate::query()->where('gestione_id', $g)->orderBy('id')->get()->filter(fn (PianoRate $p) => (int) $competenza->esercizioDelPiano($p)?->id === (int) $this->nuovo->id);
             $perche = match (true) {
                 $delNuovo->contains(fn (PianoRate $p) => $p->stato === StatoPianoRate::BOZZA) => null,
@@ -1866,7 +1866,8 @@ final class RiportoDellaChiusura
                 default => null,
             };
             if ($perche !== null) {
-                $this->senzaPiano[] = ['gestione_id' => (int) $g, 'nome' => $this->nomeGestione((int) $g), 'perche' => $perche, 'importo' => (int) array_sum($importi), 'persone' => count($importi)];
+                $this->senzaPiano[] = ['gestione_id' => (int) $g, 'nome' => $this->nomeGestione((int) $g), 'perche' => $perche, 'importo' => (int) array_sum(array_column($righe, 'totale')),
+                    'persone' => self::quantePersone($righe)];
             }
         }
     }

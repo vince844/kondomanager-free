@@ -1531,7 +1531,7 @@ const submit = () => {
                         {{ saldoGestioneCorrente.countNominali }} {{ saldoGestioneCorrente.countNominali === 1 ? 'saldo nominale' : 'saldi nominali' }}
                       </template>
                       <template v-if="saldoGestioneCorrente.countSolidali">
-                        {{ saldoGestioneCorrente.countNominali ? '· ' : '' }}{{ saldoGestioneCorrente.countSolidali }}
+                        {{ saldoGestioneCorrente.countNominali ? ' · ' : '' }}{{ saldoGestioneCorrente.countSolidali }}
                         {{ saldoGestioneCorrente.countSolidali === 1 ? 'saldo solidale' : 'saldi solidali' }} (Art. 63)
                       </template>
                       —
@@ -1590,8 +1590,9 @@ const submit = () => {
               <p class="text-xs text-slate-500 dark:text-slate-400">Spuntati, entrano nel piano con il loro esercizio; senza spunta restano liberi per un altro piano.</p>
             </div>
 
-            <div v-if="mostraDistribuzioneSaldo" class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-950">
-              <div class="border-b border-slate-100 bg-slate-50 px-5 py-3 dark:border-slate-800 dark:bg-slate-900">
+            <!-- Il riquadro non taglia ciò che esce dai suoi bordi (Coda 1324): il menu dei crediti è l'ultimo, e «A esaurimento» restava sotto il bordo. -->
+            <div v-if="mostraDistribuzioneSaldo" class="rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-950">
+              <div class="rounded-t-xl border-b border-slate-100 bg-slate-50 px-5 py-3 dark:border-slate-800 dark:bg-slate-900">
                 <h4 class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
                   <Wallet class="h-4 w-4 text-slate-500" /> Distribuzione dei saldi pregressi
                 </h4>
@@ -1763,6 +1764,7 @@ const submit = () => {
                 <p>
                   <strong class="font-bold text-blue-950 dark:text-white">Emissione globale (Default):</strong> 
                   Se lasci il campo sottostante vuoto, il piano include <strong>le voci del bilancio di questa gestione</strong> che non sono già in un altro piano rate di questo esercizio.
+                  Per il riscaldamento a cavallo di due anni e per i lavori straordinari che continuano contano anche i piani degli altri esercizi.
                 </p>
                 <p data-testid="emissione-globale-voce-in-parte">
                   Una voce che un altro piano chiede solo in parte non la prende: la pagina del piano la mostra fra le voci scoperte, con la cifra che resta.

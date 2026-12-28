@@ -42,7 +42,7 @@ export function verbale(piu: Partial<VerbaleDellaPagina> = {}): VerbaleDellaPagi
         registro: { chiave: 'condominio', nome: 'Via Roma 12', scala_id: null, palazzina_id: null, partenza: null, numero_proposto: null },
         numero: null, modello: { id: 5, nome: 'Verbale ordinario dello studio' }, generato_il: '2026-12-15T20:02:00Z', sala_cambiata: null,
         cifre: [{ chiave: 'voto:404', punto: 4, votazione_id: 404, occorrenza: 1, nel_testo: '496,40', adesso: '506,40',
-            frase: 'Nel punto 4 il verbale dice «496,40», i voti registrati dicono 506,40.', rimetti: '506,40', vai_al_voto: null }],
+            frase: 'Nel punto 4 il verbale dice «496,40», i voti registrati dicono 506,40.', rimetti: 'Rimetti 506,40', vai_al_voto: 'Vai al voto del punto 4' }],
         stampata: null, sottoscritto_il: null, registrato_il: null, registrato_da: null, copia: null, annullato: null, sostituisce: null, nel_libro_il: null,
         parti: { intero: parte(INTERO), 'punto:44': parte(documento([paragrafo('L\'amministratore illustra i tre preventivi ricevuti.')]), 2) },
         punti: PUNTI,

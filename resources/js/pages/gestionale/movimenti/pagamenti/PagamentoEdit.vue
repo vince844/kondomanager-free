@@ -506,10 +506,15 @@ const aggiungiAlleNote = (motivo: string) => {
     form.note_override = righe.length ? righe.join('\n') : null;
 };
 
+/** Le note prima e dopo il motivo dello scoperto: se la conferma cade, tornano quelle di prima. */
+let noteDelloScoperto: { prima: string | null; dopo: string | null } | null = null;
+
 // Override saldo insufficiente: l'admin assume responsabilità con nota obbligatoria
 const confirmOverdraft = () => {
     form.allow_overdraft = true;
+    const prima = form.note_override;
     aggiungiAlleNote(overdraftNote.value);
+    noteDelloScoperto = { prima, dopo: form.note_override };
     showInsufficientFundsModal.value = false;
     handleSubmit();
 };
@@ -535,6 +540,18 @@ const tornaDaiContanti = () => {
 
 // Il motivo dei contanti vale per il metodo e il conto per cui è stato scritto.
 watch(() => [form.metodo_pagamento, form.conto_corrente_id], () => { form.motivo_contanti = null; });
+
+/**
+ * Lo scoperto accettato vale per la commissione, il conto e la data che l'amministratore aveva davanti (Coda 1328; i documenti e i loro importi in
+ * modifica non cambiano): se uno cambia prima che il salvataggio riesca, la finestra torna a chiedere e il motivo esce dalle note. Le note corrette a
+ * mano nel frattempo restano come sono.
+ */
+watch(() => JSON.stringify([Number(form.importo_commissioni_euro) || 0, form.conto_corrente_id, form.data_pagamento]), () => {
+    form.allow_overdraft = false;
+    form.motivo_contanti = null;
+    if (noteDelloScoperto && form.note_override === noteDelloScoperto.dopo) form.note_override = noteDelloScoperto.prima;
+    noteDelloScoperto = null;
+});
 
 // ---------------------------------------------------------------------------
 // Computed

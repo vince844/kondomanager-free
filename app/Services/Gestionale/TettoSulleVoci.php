@@ -10,6 +10,7 @@ use App\Models\Gestionale\Conto;
 use App\Models\Gestionale\ContributoVersato;
 use App\Models\Gestionale\PianoRate;
 use App\Services\CalcoloQuoteService;
+use App\Services\Gestionale\Esercizi\CoperturaPerEsercizio;
 use App\Services\Riparto\CompetenzaDelPiano;
 use Illuminate\Support\Facades\DB;
 
@@ -18,6 +19,9 @@ use Illuminate\Support\Facades\DB;
  * speso. Vale dopo ogni scrittura che cambia che cosa chiede un piano o di quale esercizio è: la creazione (`PianoRateController::store`), «Ricalcola»
  * con le voci da aggiungere (`SyncOrphanChaptersAction`) e «Esercizio · Cambia» (`PianoRateController::updateEsercizio`). Si legge dopo la scrittura,
  * nella sua transazione: chi chiama rifiuta, e la transazione toglie quello che ha scritto.
+ *
+ * Per un'ordinaria a cavallo di due esercizi e per una straordinaria che continua i piani e lo speso sono quelli di tutti i loro esercizi, perché il preventivo
+ * è uno solo (`CoperturaPerEsercizio`, Coda 1366): il riscaldamento già a rate nel 2026 non si chiede di nuovo nel 2027.
  *
  * Fuori dal conto, come il motore li tiene fuori: i piani straordinari, quello degli addebiti e quelli di soli saldi; le voci con un già versato, che hanno
  * la loro guardia (`CalcoloQuoteService::rifiutoDelGiaVersato`), e le spese scritte con il meno, che hanno il loro fermo. Quello che un piano ha ricevuto su una voce con «Sposta spesa» non conta né per lui né per
@@ -41,7 +45,7 @@ class TettoSulleVoci
     public function __construct(private CalcoloQuoteService $motore) {}
 
     /**
-     * Quanto chiedono già le voci della gestione gli altri piani attivi dello stesso esercizio del piano (`CalcoloQuoteService::chiestoSulleVociDagliAltriPiani`),
+     * Quanto chiedono già le voci della gestione gli altri piani attivi che si contano con questo (`CalcoloQuoteService::chiestoSulleVociDagliAltriPiani`),
      * senza quello che ognuno ha ricevuto con «Sposta spesa»: `conto_id => ['chiesto' => centesimi, 'piani' => [nome => centesimi]]`.
      *
      * @return array<int, array{chiesto: int, piani: array<string, int>}>
@@ -56,11 +60,11 @@ class TettoSulleVoci
         if ($altri === []) {
             return [];
         }
-        $competenza = app(CompetenzaDelPiano::class);
-        $mio = $competenza->esercizioDelPiano($piano)?->id;
+        $mio = app(CompetenzaDelPiano::class)->esercizioDelPiano($piano);
+        $esercizi = $mio === null ? [0] : CoperturaPerEsercizio::eserciziDeiPiani($gestione, $mio);
         $conSpostamenti = PianoRate::query()->where('gestione_id', $gestione->id)->where('attivo', true)->where('id', '!=', $piano->id)
             ->whereIn('id', DB::table('budget_movements')->select('piano_rate_id'))->get()
-            ->filter(fn (PianoRate $p) => $competenza->esercizioDelPiano($p)?->id === $mio);
+            ->filter(fn (PianoRate $p) => CoperturaPerEsercizio::conta($p, $esercizi));
         foreach ($conSpostamenti as $altro) {
             foreach ($this->ricevutoConSpostaSpesa($altro) as $contoId => $ricevuto) {
                 $nome = (string) $altro->nome;
@@ -90,7 +94,9 @@ class TettoSulleVoci
      * era già oltre, perché lo spostamento non cambia niente.
      *
      * @param  list<int>|null  $soloRighe
-     * @return array{voce: string, tetto: int, residuo: int, chiede: int, piani: array<string, int>, capitolo: ?string, aMano: bool, intero: bool}|null
+     * `altrove` dice, dei piani nominati, quelli di un altro esercizio con il suo nome: nell'elenco dei piani dell'esercizio aperto non ci sono.
+     *
+     * @return array{voce: string, tetto: int, residuo: int, chiede: int, piani: array<string, int>, capitolo: ?string, aMano: bool, intero: bool, altrove: array<string, string>}|null
      */
     public function primoSforo(PianoRate $piano, Esercizio $esercizio, ?array $soloRighe = null, ?Esercizio $prima = null): ?array
     {
@@ -111,7 +117,29 @@ class TettoSulleVoci
         $mie = array_filter($mie, fn (array $c, int $id) => ($altri[$id]['chiesto'] ?? 0) > 0, ARRAY_FILTER_USE_BOTH);
         $sforo = $mie === [] ? null : $this->primoSforoSulleVoci($piano, $esercizio, $mie, $altri);
 
-        return $sforo ?? $this->primoSforoSulCapitolo($piano, $esercizio, $tuttoIlPiano, $altri, $tutte, $prima);
+        $sforo ??= $this->primoSforoSulCapitolo($piano, $esercizio, $tuttoIlPiano, $altri, $tutte, $prima);
+
+        return $sforo === null ? null : $sforo + ['altrove' => $this->diAltriEsercizi($piano, $esercizio, array_map('strval', array_keys($sforo['piani'])))];
+    }
+
+    /**
+     * I piani con questi nomi (nella gestione il nome è di un piano solo) che sono di un altro esercizio: `nome del piano => nome dell'esercizio`.
+     *
+     * @param  list<string>  $nomi
+     * @return array<string, string>
+     */
+    private function diAltriEsercizi(PianoRate $piano, Esercizio $esercizio, array $nomi): array
+    {
+        $competenza = app(CompetenzaDelPiano::class);
+        $altrove = [];
+        foreach ($nomi === [] ? [] : PianoRate::query()->where('gestione_id', $piano->gestione_id)->whereIn('nome', $nomi)->get() as $altro) {
+            $suo = $competenza->esercizioDelPiano($altro);
+            if ($suo !== null && (int) $suo->id !== (int) $esercizio->id) {
+                $altrove[(string) $altro->nome] = (string) $suo->nome;
+            }
+        }
+
+        return $altrove;
     }
 
     /**
@@ -129,7 +157,7 @@ class TettoSulleVoci
             ->distinct()->pluck('target_id')->map(fn ($id) => (int) $id)->all();
         $righe = DB::table('piano_rate_capitoli')->where('piano_rate_id', $piano->id)->get(['conto_id', 'importo', 'note'])->keyBy('conto_id');
         $ricevuto = $this->ricevutoConSpostaSpesa($piano);
-        $speso = app(SpesaPerVoceService::class)->perEsercizio($esercizio, array_keys($mie));
+        $speso = CoperturaPerEsercizio::spesoDelTetto($piano->gestione, $esercizio, array_keys($mie));
         foreach ($mie as $id => [$chiede, $riga]) {
             $voce = $conti[$id] ?? null;
             if ($voce === null || ! in_array($voce->tipo, Conto::TIPI_DI_SPESA, true) || in_array((int) $id, $conGiaVersato, true)) {
@@ -295,7 +323,7 @@ class TettoSulleVoci
                 || ContributoVersato::query()->where('target_type', Conto::class)->whereIn('target_id', $sotto)->exists()) {
                 continue;
             }
-            $speso = app(SpesaPerVoceService::class)->perEsercizio($esercizio, $sotto);
+            $speso = CoperturaPerEsercizio::spesoDelTetto($piano->gestione, $esercizio, $sotto);
             $tetto = 0;
             $preventivo = 0;
             $chiede = 0;
@@ -320,11 +348,13 @@ class TettoSulleVoci
     /**
      * L'inizio comune delle frasi: «La voce «Pulizie» vale € 1.230,00 ed è già chiesta dal piano «Acconto» (€ 1.230,00)».
      *
-     * @param  array{voce: string, tetto: int, piani: array<string, int>}  $sforo
+     * Del piano di un altro esercizio dice anche quale: «dal piano «Riscaldamento» dell'esercizio «Esercizio 2026» (€ 6.000,00)».
+     *
+     * @param  array{voce: string, tetto: int, piani: array<string, int>, altrove?: array<string, string>}  $sforo
      */
     public static function giaChiesta(array $sforo, bool $maiuscola = true): string
     {
-        $piani = collect($sforo['piani'])->map(fn (int $c, string $nome) => '«' . $nome . '» (' . self::euro($c) . ')')->values()->all();
+        $piani = collect($sforo['piani'])->map(fn (int $c, string $nome) => '«' . $nome . '»' . (isset($sforo['altrove'][$nome]) ? ' dell\'esercizio «' . $sforo['altrove'][$nome] . '»' : '') . ' (' . self::euro($c) . ')')->values()->all();
         $elenco = count($piani) > 1 ? implode(', ', array_slice($piani, 0, -1)) . ' e ' . $piani[count($piani) - 1] : ($piani[0] ?? '');
         // Il capitolo intero (`capitoliInteri`): «Il capitolo «Manutenzione» vale € 1.300,00 ed è già chiesto dal piano …», o senza altri piani solo il valore.
         if ($sforo['intero'] ?? false) {

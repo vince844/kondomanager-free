@@ -212,3 +212,38 @@ test('nota di credito: spegnerla dopo la risposta chiede il motivo, come sulla f
     expect(App\Models\Gestionale\FatturaPassiva::where('fornitore_id', $fornitore->id)->exists())->toBeFalse();
 });
 
+/** Il fornitore come lo crea la finestra «Crea il fornitore letto dal file», dalla pagina della fattura. */
+function fornitoreCreatoDalFile(object $prova, array $extra): Fornitore
+{
+    $prova->user->givePermissionTo(Permission::firstOrCreate(['name' => 'Crea anagrafiche', 'guard_name' => 'web']));
+    $id = $prova->actingAs($prova->user)->postJson(route('admin.fornitori.store'), $extra + [
+        'ragione_sociale' => 'Geometra letto dal file', 'stato' => 'attivo', 'modalita_pagamento_default' => 'bonifico', 'giorni_scadenza' => 10,
+        'soggetto_ritenuta' => false, 'certificazione_iso' => false, 'residente_fiscale' => true, 'regime_forfetario' => false, 'provvigioni_base_ridotta' => false,
+    ])->assertCreated()->json('id');
+
+    return Fornitore::findOrFail($id);
+}
+
+test('creato da un file che non dichiara la ritenuta: nessuno ha risposto, e la fattura lo chiede (Coda 1379)', function () {
+    // Il geometra con la cassa previdenziale, visto a video il 27/12/2026: la finestra non mostra il riquadro della ritenuta, ma il server segnava
+    // «ha risposto no». La domanda non arrivava mai e i € 200,00 su € 1.000,00 restavano fuori da ogni sua fattura.
+    $ctx = setupContabile();
+    $geometra = fornitoreCreatoDalFile($this, ['ritenuta_non_chiesta' => true]);
+    expect($geometra->posizioneRitenutaMaiDecisa())->toBeTrue();
+
+    $this->post(route('admin.gestionale.fatture.store', $ctx[0]), payloadFattura($ctx, $geometra))
+        ->assertSessionHasErrors('posizione_ritenuta.soggetto');
+
+    $this->post(route('admin.gestionale.fatture.store', $ctx[0]), payloadFattura($ctx, $geometra, [
+        'posizione_ritenuta' => ['soggetto' => true, 'tipo' => 'lavoro_autonomo_20'],
+    ]))->assertSessionHasNoErrors();
+    expect((int) App\Models\Gestionale\FatturaPassiva::where('fornitore_id', $geometra->id)->firstOrFail()->importo_ritenuta)->toBe(20000);
+});
+
+test('creato rispondendo, dal file o dalla sua pagina: la domanda non torna (Coda 1379)', function (array $risposta) {
+    expect(fornitoreCreatoDalFile($this, $risposta)->posizioneRitenutaMaiDecisa())->toBeFalse();
+})->with([
+    'la casella c\'era ed è rimasta spenta' => [['ritenuta_non_chiesta' => false]],
+    'dalla pagina del fornitore'            => [[]],
+    'è soggetto, anche se dice non chiesta' => [['ritenuta_non_chiesta' => true, 'soggetto_ritenuta' => true, 'tipo_ritenuta' => 'lavoro_autonomo_20']],
+]);

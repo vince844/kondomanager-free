@@ -9,6 +9,7 @@ import { trans, transChoice } from 'laravel-vue-i18n';
 import { Check, Info, X } from 'lucide-vue-next';
 import vSelect from 'vue-select';
 import 'vue-select/dist/vue-select.css';
+import { menuFuoriDallaFinestra, restaSeNelMenu } from '@/components/assemblee/verbale/finestra';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { FILA_PULSANTI, ICONA, PULSANTE_CHIARO, PULSANTE_SCURO } from '@/lib/finestre/pulsanti';
 import { classiDelBadge } from '@/lib/portale/casa';
@@ -162,6 +163,7 @@ function invia(): void {
             data-finestra="correzione-dati"
             class="top-[8vh] flex max-h-[85vh] translate-y-0 flex-col gap-0 overflow-hidden p-0 sm:max-w-[560px]"
             @open-auto-focus.prevent
+            @interact-outside="restaSeNelMenu"
         >
             <DialogHeader class="border-b border-slate-100 px-5 pt-4 pr-12 pb-3 text-left dark:border-neutral-800">
                 <DialogTitle>
@@ -294,6 +296,7 @@ function invia(): void {
                                 :searchable="palazzi.length > 5"
                                 :clearable="false"
                                 :append-to-body="true"
+                                :calculate-position="menuFuoriDallaFinestra"
                             />
                         </div>
 

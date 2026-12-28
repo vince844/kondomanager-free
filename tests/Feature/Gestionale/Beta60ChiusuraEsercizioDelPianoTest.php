@@ -335,7 +335,7 @@ function b60eVociNeiPiani(string $piani): string
     $piu = str_contains($piani, ' e ');
 
     return 'Impossibile generare il piano rate: tutte le voci di questa gestione sono già '.($piu ? 'nei piani ' : 'nel piano ').$piani.', '.($piu ? 'attivi' : 'attivo')
-        .' nello stesso esercizio, e un piano creato senza scegliere le voci prende solo quelle che nessun altro piano attivo dello stesso esercizio ha già: non resta nessuna voce da chiedere.';
+        .' nello stesso esercizio, e un piano creato senza scegliere le voci prende solo quelle che nessun altro piano attivo dello stesso esercizio ha già: non resta nessuna voce intera. Se di una voce resta una parte da chiedere, crea il piano scegliendo quella voce.';
 }
 
 /** Il rifiuto della guardia quando il già versato vale per tutti gli esercizi e la voce si supera con i piani di un altro esercizio (decisione 166, Coda 438). */

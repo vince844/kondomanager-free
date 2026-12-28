@@ -369,7 +369,7 @@ const urlAnagraficaUnita = computed(() =>
  * **è il collegamento nuovo ad aver reso raggiungibile la perdita**. È esattamente ciò che la
  * Fase 1-bis prescrive di chiedersi prima di aggiungere un comando dove non ce n'era uno.
  *
- * La guardia è quella già in uso nel progetto (`GirocontoNew.vue:253`), e la navigazione passa da
+ * La guardia è quella già in uso nel progetto (`GirocontoNew.vue:255`), e la navigazione passa da
  * Inertia invece che dal browser.
  */
 const vaiAlleUnita = () => {

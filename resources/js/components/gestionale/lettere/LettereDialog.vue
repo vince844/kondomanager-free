@@ -37,6 +37,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { menuFuoriDallaFinestra, restaSeNelMenu } from '@/components/assemblee/verbale/finestra';
 import {
     TIPI_INDIRIZZO, apriPdfInUnaScheda, fraseDaErroreConFile, frasePerErrore, nomeDalContentDisposition, scaricaFile, testoDelPdf, testoRiepilogo,
     verificaIlFile, type Selezione,
@@ -327,18 +328,6 @@ const spiegazioni = ref<string[]>([]);
 const alternaSpiegazione = (chiave: string) => {
     spiegazioni.value = spiegazioni.value.includes(chiave) ? spiegazioni.value.filter((x) => x !== chiave) : [...spiegazioni.value, chiave];
 };
-/**
- * Il menu del canale si apre sopra la finestra (`append-to-body`): dentro la finestra che scorre le ultime righe lo taglierebbero. La finestra è `fixed`: il
- * menu prende le coordinate del suo campo, senza lo scorrimento della pagina.
- */
-const posizionaIlMenu = (lista: HTMLElement, componente: any, { width }: { width: string }) => {
-    lista.style.width = width;
-    lista.style.position = 'fixed';
-    lista.style.zIndex = '60';
-    const campo = componente.$refs.toggle.getBoundingClientRect();
-    lista.style.left = `${campo.left}px`;
-    lista.style.top = `${campo.bottom}px`;
-};
 const restantiPec = ref<number[] | null>(null);
 
 async function chiediAnteprima() {
@@ -601,7 +590,8 @@ const alternaIndirizzo = (t: string) => {
 
 <template>
     <Dialog :open="open" @update:open="(v: boolean) => emit('update:open', v)">
-        <DialogContent class="sm:max-w-3xl max-h-[90vh] overflow-y-auto">
+        <!-- I menu del canale si aprono sul corpo della pagina, e la finestra spegne i clic fuori da sé: il tocco passava a «Invia 2 email» (Coda 1387). -->
+        <DialogContent class="sm:max-w-3xl max-h-[90vh] overflow-y-auto" @interact-outside="restaSeNelMenu">
             <DialogHeader>
                 <DialogTitle>{{ persona ? `Lettera a ${persona.nome}` : 'Prepara le lettere' }}</DialogTitle>
                 <DialogDescription>Le rate e il totale sono quelli di oggi; la lettera dice che i versamenti registrati dopo non sono compresi.</DialogDescription>
@@ -777,7 +767,7 @@ const alternaIndirizzo = (t: string) => {
                                 </td>
                                 <td class="min-w-[12rem] p-1">
                                     <v-select :model-value="canaleDi(p)" :options="opzioniDelCanale(p)" label="nome" :reduce="(o: VoceDelCanale) => o.valore" :selectable="selezionabile"
-                                        :clearable="false" :searchable="false" append-to-body :calculate-position="posizionaIlMenu" class="text-xs" :data-testid="`canale-${p.id}`"
+                                        :clearable="false" :searchable="false" append-to-body :calculate-position="menuFuoriDallaFinestra" class="text-xs" :data-testid="`canale-${p.id}`"
                                         @update:model-value="(v: CanaleLettera | null) => scegliCanale(p.id, v)">
                                         <template #option="o">
                                             <span class="block text-sm">{{ o.nome }}</span>
@@ -824,7 +814,7 @@ const alternaIndirizzo = (t: string) => {
                             </div>
                             <p v-if="testoAParteDellaPersona(p.a_parte)" class="text-slate-500 dark:text-slate-400" data-testid="a-parte-card">{{ testoAParteDellaPersona(p.a_parte) }}</p>
                             <v-select :model-value="canaleDi(p)" :options="opzioniDelCanale(p)" label="nome" :reduce="(o: VoceDelCanale) => o.valore" :selectable="selezionabile"
-                                :clearable="false" :searchable="false" append-to-body :calculate-position="posizionaIlMenu" class="text-xs" :data-testid="`canale-card-${p.id}`"
+                                :clearable="false" :searchable="false" append-to-body :calculate-position="menuFuoriDallaFinestra" class="text-xs" :data-testid="`canale-card-${p.id}`"
                                 @update:model-value="(v: CanaleLettera | null) => scegliCanale(p.id, v)" />
                             <p v-if="conLaPec(p)" class="break-all text-slate-600 dark:text-slate-300">{{ p.pec }}</p>
                             <p v-if="conLaPec(p) && p.pec_partita_oggi" class="text-slate-600 dark:text-slate-300">{{ fraseGiaPartita(p.pec_partita_oggi) }}</p>
@@ -852,7 +842,7 @@ const alternaIndirizzo = (t: string) => {
                     <p class="text-xs font-medium">Registra la spedizione {{ stampate.length === 1 ? 'della lettera' : `delle ${stampate.length} lettere` }}, quando l'hai fatta</p>
                     <div class="flex flex-wrap gap-2 text-xs">
                         <v-select v-model="spedizione.canale" :options="vociDellaSpedizione" label="nome" :reduce="(c: { valore: string }) => c.valore" :clearable="false"
-                            :searchable="false" append-to-body :calculate-position="posizionaIlMenu" placeholder="Come" class="min-w-[12rem] text-xs" data-testid="canale-spedizione" />
+                            :searchable="false" append-to-body :calculate-position="menuFuoriDallaFinestra" placeholder="Come" class="min-w-[12rem] text-xs" data-testid="canale-spedizione" />
                         <Input v-model="spedizione.data" type="date" :max="oggi" class="h-8 w-[150px] text-xs" />
                         <Input v-model="spedizione.nota" placeholder="Nota" class="h-8 w-[200px] text-xs" />
                     </div>

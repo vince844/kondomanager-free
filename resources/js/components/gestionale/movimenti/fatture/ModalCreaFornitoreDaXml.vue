@@ -78,6 +78,7 @@ const emit = defineEmits<{
         soggetto_ritenuta: boolean;
         tipo_ritenuta: string | null;
         regime_forfetario: boolean;
+        posizione_ritenuta_mai_decisa: boolean;
     }): void;
 }>();
 
@@ -210,6 +211,9 @@ const fornitoreEstero = ref(false);
  */
 const proposta = computed(() => proponiRegimeDaRitenuta(props.ritenuta, props.baseImponibileCents));
 
+/** Il file dichiara una ritenuta: solo allora questa finestra mostra il riquadro e chi salva risponde. */
+const ritenutaDichiarata = computed(() => (props.ritenuta?.importo ?? 0) > 0);
+
 /** La natura è stata proposta dal file, o l'amministratore la sta scegliendo da sé? */
 const naturaProposta = computed(() => proponiNaturaDaRitenuta(props.ritenuta) !== null);
 
@@ -257,7 +261,10 @@ async function salva() {
     erroriCampo.value = {};
 
     try {
-        const risposta = await axios.post(route('admin.fornitori.store'), data.value);
+        // Senza una ritenuta nel file il riquadro qui sotto non c'è, e nessuno ha risposto «non è soggetto»: il server non deve segnarlo, e la domanda la fa la
+        // fattura (Coda 1379). Prima un geometra creato da qui restava senza ritenuta per sempre.
+        const ritenutaNonChiesta = !ritenutaDichiarata.value;
+        const risposta = await axios.post(route('admin.fornitori.store'), { ...data.value, ritenuta_non_chiesta: ritenutaNonChiesta });
 
         // ⚠️ **I campi fiscali si rimandano indietro da qui, non si rileggono dalla
         // risposta**: `admin.fornitori.store` restituisce solo `id` e `ragione_sociale`
@@ -272,6 +279,7 @@ async function salva() {
             soggetto_ritenuta: data.value.soggetto_ritenuta,
             tipo_ritenuta: data.value.tipo_ritenuta || null,
             regime_forfetario: data.value.regime_forfetario,
+            posizione_ritenuta_mai_decisa: ritenutaNonChiesta && !data.value.regime_forfetario,
         });
         emit('update:show', false);
     } catch (err: any) {
@@ -405,7 +413,7 @@ async function salva() {
                          l'amministratore vede il valore, sa da dove viene, e può togliere
                          la spunta o cambiare regime prima di salvare. Prima della beta.14
                          il fornitore nasceva senza nulla e la ritenuta si perdeva. -->
-                    <div v-if="ritenuta && ritenuta.importo > 0"
+                    <div v-if="ritenuta && ritenutaDichiarata"
                          class="space-y-2 bg-slate-50 dark:bg-slate-900/40 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
                         <p class="text-xs font-bold text-slate-800 dark:text-slate-200">Il file dichiara una ritenuta d'acconto.</p>
                         <p class="text-[11px] text-slate-600 dark:text-slate-400">

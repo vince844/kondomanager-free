@@ -367,9 +367,10 @@ const conferma = () => {
                 </div>
             </template>
 
-            <!-- «Assegnate da qui»: la voce data da questa pagina si cambia o si toglie, finché l'esercizio è aperto. -->
+            <!-- «Assegnate da qui»: la voce data da questa pagina si cambia o si toglie, finché l'esercizio è aperto. Il riquadro non taglia ciò che esce
+                 dai suoi bordi (Coda 1323): il menu «Nuova voce» sta nell'ultima fascia e si apre sotto. -->
             <section v-if="assegnate.length > 0" data-blocco="assegnate"
-                     class="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950">
+                     class="rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950">
                 <div class="px-4 pt-4 pb-3">
                     <h2 class="text-base font-semibold text-slate-900 dark:text-white">Assegnate da qui</h2>
                     <p class="text-xs text-slate-500 dark:text-slate-400">
@@ -431,7 +432,7 @@ const conferma = () => {
                     </div>
                 </div>
 
-                <div v-if="props.esercizio.aperto" :class="PIEDE">
+                <div v-if="props.esercizio.aperto" :class="[PIEDE, 'rounded-b-xl']">
                     <div class="w-full space-y-1 sm:w-72">
                         <Label for="nuova-voce" class="text-xs text-slate-600 dark:text-slate-400">Nuova voce</Label>
                         <v-select id="nuova-voce" v-model="nuovaVoce" class="menu-campo" :options="vociQui" :reduce="(v: VoceCommissione) => v.id" label="label"

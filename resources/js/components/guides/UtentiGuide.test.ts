@@ -15,11 +15,12 @@
  * Il paragrafo sull'invito (Coda 258): chi accetta un invito del modulo «Inviti» riceve il ruolo predefinito dei nuovi
  * utenti solo se è utente o fornitore, altrimenti utente (`InvitoRegisteredUserController`, `UserRegistrationService::register`
  * con `daUnInvito`). Il gestionale chiama «invito» anche l'email di attivazione di un account creato da qui, quella che rimanda
- * «Reinvita» (`users.actions.invite_user`, `notifications.new_user_created.link_expired`): con quella l'account tiene il ruolo che
+ * «Invia di nuovo l'accesso» (`users.actions.invite_user`, `notifications.new_user_created.link_expired`): con quella l'account tiene il ruolo che
  * ha (`UserReinviteController` azzera la password e non tocca i ruoli). La guida dice di quale invito parla.
  *
  * Si monta la guida con i segnaposto del foglio e si legge il testo; la guida è solo in italiano.
  */
+import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { mount } from '@vue/test-utils';
 
@@ -48,12 +49,22 @@ test('il proprio account: nome ed email si cambiano in «Profilo», la password 
     expect(testo).not.toContain('nome, email e password si cambiano dal profilo');
 });
 
-test('l\'invito che non dà poteri è quello del modulo «Inviti»; l\'email di attivazione di «Reinvita» lascia il ruolo che c\'è', () => {
+test('l\'invito che non dà poteri è quello del modulo «Inviti»; l\'email di attivazione di «Invia di nuovo l\'accesso» lascia il ruolo che c\'è', () => {
     const testo = testoDellaGuida();
 
     expect(testo).toContain('Un invito del modulo «Inviti» non dà poteri: chi lo accetta riceve il ruolo predefinito dei nuovi utenti solo se è utente o fornitore, altrimenti riceve utente.');
-    expect(testo).toContain('L\'email di attivazione di un account già creato, anche quella di «Reinvita», non cambia il ruolo: l\'account tiene quello che ha.');
+    expect(testo).toContain('L\'email di attivazione di un account già creato, anche quella di «Invia di nuovo l\'accesso», non cambia il ruolo: l\'account tiene quello che ha.');
     expect(testo).not.toContain('Un invito non dà poteri');
+});
+
+test('Coda 1290 — la guida nomina il comando con la parola del menu di «Utenti», e «Reinvita» non c\'è più', () => {
+    const menu = readFileSync('resources/js/components/utenti/CardUtente.vue', 'utf8').replace(/’/g, '\'');
+    const testo = testoDellaGuida();
+
+    expect(menu).toContain('<span>Invia di nuovo l\'accesso</span>');
+    expect(testo.split('«Invia di nuovo l\'accesso»')).toHaveLength(4);
+    expect(testo).toContain('Inviare di nuovo l\'accesso azzera la password');
+    expect(testo).not.toMatch(/reinvit/i);
 });
 
 test('decisione 994 — la guida dice come si riapre il cassetto dell\'esito e che cosa fanno «Rinnova» ed «Elimina» in blocco', () => {

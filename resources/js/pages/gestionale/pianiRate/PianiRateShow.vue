@@ -1092,7 +1092,17 @@ const executePublishSilent = () => {
     }), {}, {
         preserveScroll: true,
         onSuccess: () => {
-            showFeedback('Pubblicazione completata', 'Le rate sono ora visibili ai condòmini nel portale.', false);
+            // La frase è quella del server: con «I condòmini vedono la loro posizione» spento dice che si vede la scadenza, non l'importo (Coda 1302).
+            const esito = (page.props.flash as any)?.message;
+            if (esito?.type === 'error') {
+                showFeedback('Pubblicazione non riuscita', esito.message, true);
+                return;
+            }
+            if (esito?.type === 'warning') {
+                showFeedback('Nessuna rata da pubblicare', esito.message, false, true);
+                return;
+            }
+            showFeedback('Pubblicazione completata', esito?.message ?? 'Le rate sono ora visibili ai condòmini nel portale.', false);
         }
     });
 };

@@ -8,7 +8,8 @@
  *
  * Ogni voce ha un tetto, il maggiore fra il preventivo e lo speso meno quello che ne chiedono gli altri piani attivi dello stesso esercizio
  * (`TettoSulleVoci::primoSforo`), alla creazione, a «Ricalcola» con le voci da aggiungere e a «Esercizio · Cambia»; l'importo vuoto e la selezione rapida
- * prendono il residuo (`PianoRateController::conIlResiduoSulleVoci`), una cifra oltre il residuo si rifiuta. Le sottovoci che il piano chiede con la riga di
+ * prendono il residuo (`PianoRateController::conIlResiduoSulleVoci`), una cifra oltre il residuo si rifiuta. Per il riscaldamento a cavallo di due anni e per
+ * la straordinaria che continua contano i piani di tutti i loro esercizi (`CoperturaPerEsercizio`, Coda 1366). Le sottovoci che il piano chiede con la riga di
  * un capitolo hanno lo stesso tetto, e un capitolo con un importo suo lo ha sulla sua parte. «Sposta spesa» è l'eccezione voluta.
  *
  * Cosa resta scoperto: le altre schede.
@@ -42,6 +43,7 @@ describe('PianoRateGuide — una voce già chiesta da un altro piano', () => {
 
         expect(testo).toContain('Una voce che i piani dell\'esercizio chiedono già per intero non si chiede di nuovo');
         expect(testo).toContain('il maggiore fra il preventivo e lo speso, meno quello che ne chiedono gli altri piani.');
+        expect(testo).toContain('Per il riscaldamento a cavallo di due anni e per i lavori straordinari che continuano contano anche i piani degli altri esercizi');
     });
 
     test('l\'importo vuoto prende il residuo, una cifra oltre ferma la creazione, e vale per le sottovoci di un capitolo', () => {

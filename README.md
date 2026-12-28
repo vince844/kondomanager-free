@@ -1,7 +1,7 @@
 [![Read in English](https://img.shields.io/badge/Read_in-English-red.svg)](README.en.md)
 [![Leggi in Italiano](https://img.shields.io/badge/Leggi_in-Italiano-green.svg)](README.md)
 [![Leia em Português](https://img.shields.io/badge/Leia_em-Português-yellow.svg)](README.pt-br.md)
-[![Generic badge](https://img.shields.io/badge/Version-1.12.0-blue.svg)](https://github.com/vince844/kondomanager-free/releases)
+[![Generic badge](https://img.shields.io/badge/Version-1.13.0-blue.svg)](https://github.com/vince844/kondomanager-free/releases)
 [![License](https://img.shields.io/badge/License-AGPL_3.0-blue.svg)](https://opensource.org/licenses/AGPL-3.0)
 [![Forum](https://img.shields.io/badge/Forum-Comunità-orange.svg)](https://kondomanager.short.gy/km-forum)
 [![GitHub stars](https://img.shields.io/github/stars/vince844/kondomanager-free?style=social)](https://github.com/vince844/kondomanager-free/stargazers)
@@ -60,17 +60,29 @@ Puoi visualizzare una demo del progetto andando al seguente indirizzo:
 - Gestione segnalazioni guasti con modulo chat/commenti integrato
 - Bacheca condominiale digitale per le comunicazioni
 - Archivio documenti e categorie del condominio
-- Agenda scadenze con gestione ricorrenze
+- Agenda con scadenze e ricorrenze, in elenco o sul calendario per mese, settimana o giorno; sul calendario un appuntamento o un promemoria si trascina su un altro giorno o su un'altra ora
+- Dashboard dello studio in cinque schede («Panoramica», «Finanze», «Scadenze», «Monitoraggio» e «Pianificatore»), con le cifre prese dai conti dei condomini
+- Azioni su più righe insieme negli elenchi dello studio, ed «Esporta» in Excel, in CSV e in stampa per condomini, anagrafiche e fornitori
 - Gestione avanzata utenti, ruoli e permessi
 - Notifiche email automatiche
 - Login con protezione a due fattori
 - Sistema di inviti per la registrazione utenti
-- Lingua dell'installazione a scelta fra italiano, inglese, portoghese e spagnolo; le pagine del gestionale sono in gran parte solo in italiano
+- Lingua dell'installazione a scelta fra italiano, inglese, portoghese e spagnolo: la segue il portale dei condòmini, salvo qualche messaggio, mentre le pagine del gestionale sono in gran parte solo in italiano
 - Importazione di un condominio intero da un altro gestionale (prima sorgente: Danea Domustudio) o da un modello Excel da compilare a mano
 - Backup completo e ripristino dal pannello, riprendibili e cifrabili in AES-256
 - Documenti dell'archivio in una o più categorie, anche quelli caricati dal condòmino nel portale
 - Ricerca del codice ATECO 2025 dell'ISTAT nella scheda fornitore, e categorie dei fornitori gestite dall'elenco dei fornitori
 - Immagine Docker di produzione (`ghcr.io/vince844/kondomanager-core`), che a ogni avvio installa su un database vuoto e allinea quello che c'è già
+
+### Portale dei condòmini
+
+- Il menu ha «Casa», «La mia posizione», «Assemblee», «Bacheca», «Segnalazioni», «Documenti» e «Agenda»; sul telefono c'è una barra in basso, con le altre voci sotto «Altro»; chi ha unità in più palazzi sceglie il palazzo dal nome in cima alla pagina
+- «La mia posizione»: le rate, i versamenti e il credito con le cifre dello studio, la cifra da versare, con la causale da copiare e l'IBAN del conto scelto dallo studio, l'estratto conto in PDF e la copia delle ricevute già emesse; di serie è spenta, e lo studio la accende condominio per condominio
+- Con la posizione accesa, «Ho fatto il bonifico»: il condòmino segnala un bonifico per una o più rate; allo studio arriva un compito solo, e l'incasso si apre con quelle rate già scelte
+- Una gestione con un conto suo si può pagare a parte, con il suo IBAN nel portale e nella lettera di sollecito
+- Assemblee: quando lo studio la mostra, il convocato trova la convocazione, l'ordine del giorno e, una volta pubblicato, il verbale; può dare la delega dal portale, se lo studio la lascia attiva, con il suo accesso o firmata a mano, fino all'apertura della sala e non oltre il giorno della riunione
+- Segnalazioni con «Dove», le foto e i giorni in cui lo studio le prende in carico e le chiude
+- Avvisi per email a scelta («Tutti», «Solo l'essenziale», «Su misura» o «Nessuno»), e «Nel mio calendario» per scaricare le prossime date
 
 ### Passaggi di proprietà, locazioni e successioni
 
@@ -78,6 +90,7 @@ Puoi visualizzare una demo del progetto andando al seguente indirizzo:
 - Sulla gestione ordinaria la quota dell'unità si divide sui giorni di titolarità; sulla straordinaria conta la delibera
 - Il pannello «Cosa cambierà» mostra che cosa succede prima di registrare; dallo storico dell'unità si annulla l'ultimo passaggio
 - Nella vendita le rate in bozza che scadono dal giorno del passaggio passano a chi compra; per le rate già emesse il conguaglio si scrive, oppure si lascia alle parti
+- Nella vendita con l'atto in un anno già approvato, i giorni dopo l'atto restano a chi vende o si pareggiano nell'esercizio in corso, con la cifra calcolata dal programma
 - Successione con la parte del defunto divisa fra gli eredi per quota, legato compreso; vendita con l'usufrutto riservato a chi vende
 - Prospetto degli oneri accessori in PDF per ogni conduttore, con chi rimborsa chi
 
@@ -98,6 +111,16 @@ Puoi visualizzare una demo del progetto andando al seguente indirizzo:
 - Nota sintetica: il programma propone i fatti che conosce dai conti; ciò che non sa (contratti, polizze, cause in corso) lo scrive l'amministratore; il controllo del saldo della banca propone le cause della differenza che trova nei movimenti
 - Conguaglio: per ogni persona le spese dell'esercizio che le toccano, più le spese personali non ancora chieste, meno le quote dei piani; le spese si dividono per giorni quando un'unità cambia titolare o inquilino; il foglio si stampa o parte per email come proposta, non come richiesta di pagamento
 - Letture di fine anno: lettura iniziale e finale del contatore generale e di ogni tabella letta da un contatore; il programma fa la sottrazione e divide la spesa sul consumo
+
+### Apertura e chiusura dell'anno
+
+- «Apri il …» (per esempio «Apri il 2027»): il nuovo esercizio in cinque passi, dai controlli alle date, alle gestioni che continuano e al preventivo di partenza, con il riepilogo in PDF; con più condomini «Apri gli esercizi» li mette in fila
+- «Approva il …»: quando l'assemblea ha approvato il rendiconto, chiude l'anno terminato e porta nel nuovo esercizio il conguaglio di ogni persona; prima del clic mostra le scelte che spettano all'amministratore e la cifra di ognuno, e al clic conserva i PDF della chiusura; «Annulla l'approvazione» storna la chiusura e toglie i saldi portati, se nel nuovo anno nessuno li ha ancora usati, l'anno dopo non è già approvato e l'esercizio non è bloccato, e dice che cosa non può tornare com'era
+- Ogni registrazione va nell'esercizio della sua data; per una fattura scegli tu fra l'esercizio in corso e quello terminato; un anno approvato o bloccato non ne riceve più, e una correzione va nell'esercizio in corso
+- I millesimi valgono per anno: se li cambi con un anno terminato ancora da approvare, scegli da quando valgono e vedi per ogni persona la cifra di prima e quella di dopo
+- Il riscaldamento a cavallo di due esercizi si conguaglia una volta sola, nell'anno in cui la stagione finisce; un'opera straordinaria può restare «In corso» per più anni, fino a «Chiudi i lavori»
+- «Riprendi dalle spese»: il preventivo proposto dalle spese dell'anno prima, con un aumento per tutte le voci e la cifra di ogni voce da cambiare
+- L'acconto di chi versa senza avere rate da pagare, o in anticipo per l'anno dopo: all'emissione delle rate il programma propone di scalarlo, e si può rimborsare
 
 ### Recupero dei crediti
 
@@ -122,7 +145,8 @@ Puoi visualizzare una demo del progetto andando al seguente indirizzo:
 - Gestione palazzine, scale e immobili
 - Conti correnti del condominio
 - Tabelle millesimali illimitate con ripartizione multi-tabella e coefficienti configurabili
-- Gestione esercizi contabili
+- Millesimi incollati da un foglio di calcolo, tabelle duplicate o create solo per alcune unità, e «Riporta a 1000»
+- Esercizi contabili con quattro stati: in corso, terminato, approvato e bloccato
 - Gestioni ordinarie e straordinarie
 - Creazione piano dei conti con separazione preventivo deliberato e sopravvenienze
 - Generazione piano rateale anche con ricorrenze avanzate e snapshot temporale
@@ -130,17 +154,18 @@ Puoi visualizzare una demo del progetto andando al seguente indirizzo:
 - Registrazione fatture passive multi-riga con addebito diretto su singola unità immobiliare (Art. 63 c.c.)
 - Gestione sopravvenienze passive e spese fuori preventivo (Art. 1130-bis c.c.)
 - Gestione debiti pregressi e fatture di esercizi precedenti con allarme prescrizione (Art. 2948 c.c.)
-- Gestione sforamenti di budget con tre strategie: conguaglio, rata integrativa o Fondo di Riserva
+- Spesa oltre il preventivo: ordinaria, che si approva con il rendiconto, o urgente, con la ratifica dell'assemblea e tre strade per coprirla (conguaglio, rata integrativa o fondo di riserva)
 - Motore note di credito e storni con validatore di quadratura centesimale (Write-Then-Reverse)
 - Fondi di riserva vincolati con audit trail e sblocco in deroga documentato
-- Registrazione incassi con ripartizione automatica o manuale
-- Smart Wallet condòmino con compensazione crediti pregressi
+- Registrazione incassi con ripartizione automatica o manuale, anche su più gestioni con un versamento solo
+- «Rimetti in ordine»: se registri un versamento con una data prima di altri della stessa persona, e questi cambierebbero rata, puoi scegliere di annullarli e registrarli di nuovo sulle rate giuste, con la stessa data e la stessa cifra
+- «Saldi iniziali» con i debiti e i crediti degli anni prima, che entrano nel piano rate
 - Emissione rate silenziosa con pubblicazione differita
 - Partita doppia con motore Penny-Perfect in centesimi interi
 - Estratto conto dell'anagrafica con ordinamento a cascata
 - Financial X-Ray: spaccato finanziario per condòmino con dettaglio per unità immobiliare
 - Dashboard Audit con semaforo contabile e rilevamento voci orfane
-- Smart inbox intelligente per scadenze in agenda interattive
+- «Da fare»: i compiti dello studio, come le rate da emettere e le fatture da pagare, ognuno con il pulsante che porta dove si risolve
 - Modulo pagamento fatture fornitori con bonifici cumulativi, storno e Ledger immutabile
 - Widget Treasury Guardian per l'analisi predittiva della liquidità a 30 giorni
 - Motore a cascata dinamico (Inquilino → Usufruttuario → Proprietario)
@@ -153,6 +178,7 @@ Puoi visualizzare una demo del progetto andando al seguente indirizzo:
 - Registrazione rapida delle piccole spese senza aprire una partita fornitore
 - Consuntivo accanto al preventivo su ogni voce, con il dettaglio dei movimenti che lo compongono
 - Data di prima scadenza configurabile sul piano rate
+- Rate uguali, in percentuale o in euro, con una regola per i debiti e una per i crediti degli anni prima: in una rata a parte, in una delle rate, in parti uguali su tutte o, per i crediti, a esaurimento
 - Registrazione delle fatture passive dal file XML o dalla busta firmata .p7m dello SdI, anche molte insieme, con il fornitore creato dal file se non c'è
 - Note di credito collegate alla fattura che rettificano: da lì la fattura vale al netto della nota
 - Incassi con «Versato da», quando il bonifico l'ha fatto un'altra persona del condominio, e rimborso del credito dall'estratto conto
@@ -167,7 +193,7 @@ Puoi visualizzare una demo del progetto andando al seguente indirizzo:
 - **Distinta Preventivo / Piano dei Conti:** stampa completa di capitoli, sottoconti e importi preventivati
 - **Ripartizione Spese:** documento che illustra la ripartizione del piano dei conti sulle tabelle millesimali
 - **Riparto Bilancio per Tabella (Piano Rate):** documento dettagliato (A4 orizzontale) che incrocia unità immobiliari, soggetti (proprietario, inquilino, ecc.) e tabelle millesimali
-- **Prospetto Rate e Scadenziari:** con aggregazione dinamica per Condòmino o per Unità Immobiliare
+- **Prospetto Rate e Scadenziari:** con aggregazione dinamica per Condòmino o per Unità Immobiliare, per tutto il piano o «Solo quanto resta»
 - **Distinta Pagamento Fornitore:** riepilogo importi con causali e dettagli per bonifici parlanti
 - **Riparto per Capitolo di Spesa:** la lettura per voce di bilancio, affiancata al riparto per tabella
 - **Estratto Conto del Condòmino:** saldi e sequenza completa dei movimenti dell'esercizio
@@ -177,6 +203,7 @@ Puoi visualizzare una demo del progetto andando al seguente indirizzo:
 - **Convocazione e verbale dell'assemblea:** le lettere da stampare e il verbale composto dal modello, da firmare e registrare
 - **Fascicolo del rendiconto:** in un solo PDF le parti che scegli
 - **Foglio del conguaglio:** la proposta per persona, da stampare o da mandare per email
+- **Stampe della chiusura:** il riepilogo con il prospetto chiusura e apertura, la stampa del riporto con una pagina per condòmino, e le rate non pagate
 - **Lettere di recupero dei crediti:** promemoria, sollecito, diffida e messa in mora
 - **Ricevuta di pagamento:** l'originale e le copie, con lo stato del bollo
 - **Testata dello studio:** quando in «Impostazioni Stampe PDF» scrivi il nome dello studio, in testa a tutte le stampe (tranne il modello F24) ci sono lo studio con logo e dati e, a destra, il condominio o il destinatario; una «carta» decide come esce la testata, anche con la carta intestata dello studio
@@ -203,11 +230,12 @@ La documentazione completa di KondoManager è disponibile all'indirizzo:
 Alcune guide per cominciare:
 
 - **Installazione:** [le quattro strade](https://kondomanager.com/docs/installation.html), [installazione guidata](https://kondomanager.com/docs/installation-wizard.html), [installazione manuale](https://kondomanager.com/docs/installation-manual.html), [Docker per lo sviluppo](https://kondomanager.com/docs/installation-docker.html), [proxy e HTTPS](https://kondomanager.com/docs/configurazione-proxy-https.html), [email SMTP](https://kondomanager.com/docs/configurazione-email-smtp.html), [backup e ripristino](https://kondomanager.com/docs/backup.html)
-- **Primi passi:** [esercizi e gestioni](https://kondomanager.com/docs/esercizi-e-gestioni-condominio.html), [importare i dati da un altro gestionale](https://kondomanager.com/docs/importare-dati-altro-gestionale.html), [tabelle millesimali](https://kondomanager.com/docs/tabelle-millesimali-condominio.html), [piano dei conti](https://kondomanager.com/docs/piano-dei-conti-condominio.html), [ruoli e permessi](https://kondomanager.com/docs/roles.html)
+- **Primi passi:** [esercizi e gestioni](https://kondomanager.com/docs/esercizi-e-gestioni-condominio.html), [chiudere l'esercizio dopo l'assemblea](https://kondomanager.com/docs/chiudere-esercizio-condominio.html), [importare i dati da un altro gestionale](https://kondomanager.com/docs/importare-dati-altro-gestionale.html), [tabelle millesimali](https://kondomanager.com/docs/tabelle-millesimali-condominio.html), [piano dei conti](https://kondomanager.com/docs/piano-dei-conti-condominio.html), [ruoli e permessi](https://kondomanager.com/docs/roles.html)
 - **Rate e incassi:** [creare un piano rate](https://kondomanager.com/docs/creare-piano-rate-condominio.html), [scadenze delle rate](https://kondomanager.com/docs/quando-scadono-rate-condominio.html), [registrare un incasso](https://kondomanager.com/docs/registrare-incasso-rate-condominio.html), [subentro: vendita e cambio inquilino](https://kondomanager.com/docs/subentro-condominio-vendita-cambio-inquilino.html)
 - **Fatture e ritenute:** [registrare una fattura passiva](https://kondomanager.com/docs/registrare-fattura-passiva-condominio.html), [importare una fattura dal file XML](https://kondomanager.com/docs/importare-fattura-xml-condominio.html), [pagare il fornitore](https://kondomanager.com/docs/pagare-fornitore-condominio.html), [ritenuta d'acconto](https://kondomanager.com/docs/ritenuta-acconto-condominio.html), [versare le ritenute con l'F24](https://kondomanager.com/docs/versare-ritenute-f24-condominio.html)
 - **Registri:** [registro di contabilità (la prima nota)](https://kondomanager.com/docs/prima-nota-condominio.html), [libro giornale](https://kondomanager.com/docs/libro-giornale-condominio.html), [mastrino di un conto](https://kondomanager.com/docs/mastrino-conto-condominio.html), [situazione patrimoniale](https://kondomanager.com/docs/stato-patrimoniale-non-quadra.html), [tutte le stampe](https://kondomanager.com/docs/stampe-condominio.html)
 - **Assemblee e rendiconto:** [preparare e convocare l'assemblea](https://kondomanager.com/docs/preparare-convocare-assemblea-condominio.html), [la sala: presenze, deleghe e voto](https://kondomanager.com/docs/sala-voto-assemblea-condominio.html), [il verbale e le delibere](https://kondomanager.com/docs/verbale-delibere-assemblea-condominio.html), [il rendiconto per l'assemblea](https://kondomanager.com/docs/rendiconto-condominiale-assemblea.html), [il registro delle modifiche](https://kondomanager.com/docs/registro-modifiche-condominio.html)
+- **Portale e «Da fare»:** [il portale dei condòmini](https://kondomanager.com/docs/portale-condomini.html), [«Da fare», i compiti uno per uno](https://kondomanager.com/docs/action-inbox-condominio.html)
 - **Recupero dei crediti e comunicazioni:** [recupero dei crediti e interessi di mora](https://kondomanager.com/docs/recupero-crediti-interessi-mora-condominio.html), [interessi di mora con un accordo di rientro](https://kondomanager.com/docs/interessi-di-mora-accordo-di-rientro-condominio.html), [condòmino deceduto: interessi e spese agli eredi](https://kondomanager.com/docs/condomino-deceduto-interessi-spese-eredi-condominio.html), [comunicazioni ai condòmini](https://kondomanager.com/docs/comunicazioni-condominio.html), [la ricevuta di pagamento](https://kondomanager.com/docs/ricevuta-pagamento-rate-condominio.html)
 
 ---
@@ -232,6 +260,8 @@ Il sistema di aggiornamento automatico porta l'installazione alla versione nuova
 **Attenzione:** Se non configuri i processi `CronJob`, l'aggiornamento automatico non funzionerà.
 
 **Se parti dalla 1.11.0:** il passaggio «Scarica e installa» lo guida ancora la 1.11.0, e chiudendo la pagina può fermarsi a metà: resta sulla pagina fino alla fine, e se si ferma aggiorna con il file di installazione. Dalla 1.12.0 in poi «Scarica e installa» non si ferma più se chiudi la pagina.
+
+**Se parti dalla 1.12.0 o da una versione precedente:** dopo l'aggiornamento nel portale non compaiono le cifre delle rate né le assemblee, finché non le accendi tu: «I condòmini vedono la loro posizione» nelle «Impostazioni» di ogni condominio, e «Mostra l'assemblea ai convocati» nel passo «Convocazione» di ogni assemblea. Con il portale acceso, chi non ha mai scelto i suoi avvisi comincia a ricevere quattro email: la comunicazione da confermare, la risposta dello studio a una segnalazione che segue, la delega ricevuta e il bonifico registrato o rifiutato.
 
 ### Configurazione CronJob
 
@@ -407,6 +437,8 @@ Se preferisci aggiornare manualmente, segui rigorosamente questi passaggi per ga
 
 > ⚠️ **Se stai salendo dalla 1.11.0 alla 1.12.0**, l'aggiornamento tocca il database: la catena qui sotto applica da sola 117 migrazioni nuove (95 del database e 22 delle impostazioni) e riscrive alcuni dati, ma nessun importo registrato cambia. Fai prima il backup del database (il passo 1 qui sotto), e dopo l'aggiornamento ricarica le pagine già aperte. Con Docker l'immagine nuova usa PHP 8.4.28: va aggiornata.
 
+> ⚠️ **Se stai salendo dalla 1.12.0 alla 1.13.0**, l'aggiornamento tocca il database: la catena qui sotto applica da sola 28 migrazioni nuove (26 del database e 2 delle impostazioni) e riscrive alcuni dati, fra cui lo stato degli esercizi, ma nessuna cifra registrata cambia. Fai prima il backup del database (il passo 1 qui sotto), e dopo l'aggiornamento ricarica le pagine già aperte. Con Docker l'immagine nuova usa PHP 8.4.29: va aggiornata.
+
 
 1. **Backup database (Raccomandato)**
 ```bash
@@ -496,7 +528,7 @@ Sviluppare un software open source richiede molto impegno e dedizione. Ti sarò 
 - **Community:** Unisciti al [forum ufficiale](https://kondomanager.short.gy/km-forum) per confrontarti con altri utenti e ricevere supporto dalla community.
 - **Bug e richieste:** Usa la sezione ["Issues" o "Discussions"](https://github.com/vince844/kondomanager-free/issues) di questa repository.
 - **Vulnerabilità di sicurezza:** Non aprire una issue pubblica; segnalale in privato come spiegato in [SECURITY.md](https://github.com/vince844/kondomanager-free/blob/main/SECURITY.md).
-- **Supporto dedicato:** Per richieste di personalizzazione o supporto professionale, usa il [modulo contatti](https://dev.karibusana.org/gestionale-condominio-contatti.html) sul sito ufficiale.
+- **Supporto dedicato:** Per richieste di personalizzazione o supporto professionale, usa il [modulo contatti](https://kondomanager.com/gestionale-condominio-contatti.html) sul sito ufficiale.
 
 ---
 

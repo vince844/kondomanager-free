@@ -13,7 +13,7 @@ use App\Models\Gestione;
 use App\Models\Gestionale\BudgetMovement;
 use App\Models\Gestionale\Conto;
 use App\Services\Gestionale\BudgetCoverageService;
-use App\Services\Gestionale\SpesaPerVoceService;
+use App\Services\Gestionale\Esercizi\CoperturaPerEsercizio;
 use App\Services\Riparto\CompetenzaDichiarataPerVoce;
 use App\Services\Riparto\VoceDiSpesaNegativa;
 use Illuminate\Http\JsonResponse;
@@ -23,7 +23,7 @@ use Illuminate\Support\Facades\Log;
 
 class FetchCapitoliPerGestioneController extends Controller
 {
-    public function __invoke(Condominio $condominio, Request $request, SpesaPerVoceService $spesaPerVoce): JsonResponse
+    public function __invoke(Condominio $condominio, Request $request): JsonResponse
     {
         // Fuori dal `try`: un campo mancante è un 422 con il campo, non un «Errore interno» (Coda 948).
         $request->validate([
@@ -61,11 +61,8 @@ class FetchCapitoliPerGestioneController extends Controller
 
             // Speso reale letto dal libro giornale: include regolazioni immediate e
             // fatture pregresse. Le spese ad personam restano fuori da sé (nascono
-            // con voce_spesa_id = null), il filtro esplicito non serve più.
-            $fatturatoMap = $spesaPerVoce->perEsercizio(
-                $esercizioDelPiano,
-                $allContiIds
-            );
+            // con voce_spesa_id = null), il filtro esplicito non serve più. Di una stagione a cavallo lo speso di tutti i suoi esercizi (Coda 1366).
+            $fatturatoMap = CoperturaPerEsercizio::speso($gestione, $esercizioDelPiano, $allContiIds);
 
             $rawImpegni = DB::table('piano_rate_capitoli')
                 ->join('piani_rate', 'piano_rate_capitoli.piano_rate_id', '=', 'piani_rate.id')
@@ -90,7 +87,7 @@ class FetchCapitoliPerGestioneController extends Controller
             // Dobbiamo estrarre la mappa virtuale per la gestione
             $fattureSforo = DB::table('righe_fattura')
                 ->join('fatture_passive', 'righe_fattura.fattura_passiva_id', '=', 'fatture_passive.id')
-                ->where('fatture_passive.esercizio_id', $esercizioId)
+                ->whereIn('fatture_passive.esercizio_id', array_column(CoperturaPerEsercizio::eserciziDelloSpeso($gestione, $esercizioDelPiano), 'id'))
                 ->where(\App\Models\Gestionale\FatturaPassiva::condizioneSforoPerLaCopertura()) // Coda 1014: anche lo sforo ordinario
                 ->whereIn('righe_fattura.conto_id', $allContiIds)
                 ->whereNull('righe_fattura.immobile_id')
@@ -141,9 +138,10 @@ class FetchCapitoliPerGestioneController extends Controller
             // Chiamata al servizio
             // Coda 438: il pianificato dei soli piani di questo esercizio, come lo speso (`$fatturatoMap`): sulla gestione usata in più esercizi le voci
             // del piano dell'anno prima si scelgono nel piano dell'anno dopo. Non per la straordinaria che continua: il suo preventivo è quello dei
-            // lavori, e la voce a rate nel piano dell'anno prima resta coperta (decisione 1147; 1.13.0-beta.2).
+            // lavori, e la voce a rate nel piano dell'anno prima resta coperta (decisione 1147; 1.13.0-beta.2). Né per la stagione a cavallo: il riscaldamento
+            // già a rate nel piano dell'anno in cui comincia non si propone di nuovo (Coda 1366).
             $analisiBilancio = $coverageService->analyze($gestione, $fatturatoMap, $coperturaVirtualeMap,
-                \App\Services\Gestionale\Esercizi\CoperturaPerEsercizio::esercizioDeiPiani($gestione, $esercizioDelPiano), (int) $esercizioId);
+                CoperturaPerEsercizio::eserciziDeiPiani($gestione, $esercizioDelPiano), (int) $esercizioId);
             $capitoliFinanziabiliRaw = collect($coverageService->getCapitoliFinanziabili($analisiBilancio, $vociDaSpostaSpesa))->keyBy('id');
 
             // La competenza già dichiarata sulla voce in un piano di questa gestione (decisione 20): la scheda
@@ -162,7 +160,7 @@ class FetchCapitoliPerGestioneController extends Controller
             $negativeAlTerzoLivello = VoceDiSpesaNegativa::alTerzoLivello($speseNegative->pluck('id')->map(fn ($id) => (int) $id)->all());
 
             // Lo speso senza gli incassi da terzi: l'incasso di una voce di entrata non è uno speso negativo da sommare al capitolo.
-            $spesoDelleSpese = $spesaPerVoce->perTipo($fatturatoMap, $esercizioDelPiano)['spese'];
+            $spesoDelleSpese = CoperturaPerEsercizio::speso($gestione, $esercizioDelPiano, $allContiIds, soloSpese: true);
 
             // Il capitolo con un importo suo e delle sottovoci, chiesto con una cifra, ha come tetto il capitolo intero (`TettoSulleVoci::capitoloIntero`): il
             // modulo dice quanto vale e quanto ne resta dopo gli altri piani, così «Residuo» e «supera il residuo» dicono quello che la creazione accetta.

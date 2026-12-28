@@ -10,7 +10,7 @@ Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file
  * - **Con scelte che mancano:** un riquadro solo, «Mancano N scelte prima di approvare», con una riga per scelta e «Vai» che porta al passo dove si fa. Le cifre
  *   non si dicono: cambiano con le scelte, e una scelta che manca non si dà per fatta.
  * - **Con tutto scelto:** tre tessere (il 2025 da terminato ad approvato; il conguaglio nel 2026 con le persone; i «Riporti da esercizi precedenti» se c'è il
- *   risultato), la tabella «Come si compone il conguaglio» con una colonna per gestione e «Insieme», poi «E poi»: gli inquilini, gli accordi di rientro e i
+ *   risultato), la tabella «Come si compone il conguaglio» con una colonna per gestione e «Insieme», poi «E poi»: gli inquilini, le loro rate non pagate che passano ai proprietari, gli accordi di rientro e i
  *   saldi scritti a mano (che cosa ne fa il clic), le persone con le unità compensate e, in una riga con «Vai», chi resta «Per unità» (Coda 1057), le righe fuori, le stagioni in
  *   corso, i saldi senza piano con il collegamento ↗ e il blocco.
  * - Il riporto rinviato («Aspetta il riparto») ha la sua forma: la tessera dice «resta una proposta» e non promette il riporto.
@@ -166,6 +166,9 @@ const totaleInsieme = computed(() => props.conferma.riporto?.totale ?? colonne.v
             <section class="space-y-1" data-testid="e-poi">
                 <h3 class="text-[13px] font-semibold text-foreground">E poi</h3>
                 <div v-for="(x, i) in conferma.inquilini ?? []" :key="'i' + i" class="grid gap-x-3 gap-y-0.5 py-1.5 text-xs leading-snug sm:grid-cols-[150px_minmax(0,1fr)]" data-testid="inquilino-della-conferma">
+                    <span class="text-muted-foreground">{{ x.nome }}</span><span class="break-words">{{ x.frase }}</span>
+                </div>
+                <div v-for="(x, i) in conferma.rate_degli_inquilini ?? []" :key="'r' + i" class="grid gap-x-3 gap-y-0.5 py-1.5 text-xs leading-snug sm:grid-cols-[150px_minmax(0,1fr)]" data-testid="rate-dell-inquilino-nella-conferma">
                     <span class="text-muted-foreground">{{ x.nome }}</span><span class="break-words">{{ x.frase }}</span>
                 </div>
                 <div v-for="(x, i) in conferma.acconti ?? []" :key="'c' + i" class="grid gap-x-3 gap-y-0.5 py-1.5 text-xs leading-snug sm:grid-cols-[150px_minmax(0,1fr)]" data-testid="acconto-della-conferma">

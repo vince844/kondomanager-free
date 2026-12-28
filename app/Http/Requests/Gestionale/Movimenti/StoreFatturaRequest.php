@@ -22,6 +22,9 @@ class StoreFatturaRequest extends FormRequest
     /** La causale di una riga: fino a 1000 caratteri, come `<Descrizione>` della fattura elettronica (Coda 1093); lo stesso numero di `causaleRiga.ts`. */
     public const CAUSALE_RIGA_MASSIMA = 1000;
 
+    /** L'aliquota che non è un numero, nella registrazione e nella modifica (Coda 1307). */
+    public const ALIQUOTA_NON_NUMERO = 'L\'aliquota IVA deve essere un numero, per esempio 10 o 10,5.';
+
     /**
      * La regola della causale di una riga, nella registrazione e nella modifica (Coda 1111, 1.13.0-beta.6): oltre i 1000 caratteri il rifiuto dice anche
      * quanti ne ha la riga, con la frase che il campo mostra già sotto (`fraseCausaleTroppoLunga` di `causaleRiga.ts`). Il caso: una riga venuta da un
@@ -293,6 +296,9 @@ class StoreFatturaRequest extends FormRequest
             'righe.*.descrizione.required' => 'La causale della riga è obbligatoria.',
             'righe.*.conto_id.required_with' => 'Il capitolo di spesa è obbligatorio.',
             'righe.*.importo_imponibile.required' => 'L\'importo è obbligatorio.',
+            // Coda 1307: un'aliquota che non è un numero arriva com'è scritta, e si rifiuta con una frase; prima il modulo ci metteva 22.
+            'righe.*.aliquota_iva.numeric' => self::ALIQUOTA_NON_NUMERO,
+            'aliquota_iva_pregressa.numeric' => self::ALIQUOTA_NON_NUMERO,
             'righe.*.importo_imponibile.min'          => "Su una nota di credito l'importo di riga non può essere negativo: "
                 .'il segno lo mette già il tipo di documento. Scrivi la cifra da accreditare.',
         ]);

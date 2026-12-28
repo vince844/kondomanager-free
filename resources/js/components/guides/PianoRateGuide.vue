@@ -243,6 +243,7 @@ watch(() => [props.open, props.scheda] as const, ([aperta, scheda]) => {
                             </h3>
                             <ul class="list-disc space-y-1 pl-5" data-testid="guida-piano-vuoto">
                                 <li><strong>Lasciando vuoto</strong> il campo delle voci, il piano prende le voci del bilancio di questa gestione che nessun altro piano rate di questo esercizio chiede già.</li>
+                                <li>Per il riscaldamento a cavallo di due anni e per i lavori straordinari che continuano contano anche i piani degli altri esercizi: il preventivo è uno solo.</li>
                                 <li>Sotto un capitolo prende le sottovoci libere: quelle già in un altro piano restano lì.</li>
                                 <li>Una voce che un altro piano chiede solo in parte non la prende: la pagina del piano la mostra fra le voci scoperte, con la cifra che resta.</li>
                             </ul>
@@ -262,6 +263,7 @@ watch(() => [props.open, props.scheda] as const, ([aperta, scheda]) => {
                             <h3 class="mb-2 font-bold text-slate-900 dark:text-slate-100">Una voce già chiesta da un altro piano</h3>
                             <ul class="list-disc space-y-1 pl-5">
                                 <li>Una voce che i piani dell'esercizio chiedono già per intero non si chiede di nuovo: i condòmini la pagherebbero due volte.</li>
+                                <li>Per il riscaldamento a cavallo di due anni e per i lavori straordinari che continuano contano anche i piani degli altri esercizi: il messaggio dice di quale esercizio è il piano che la chiede.</li>
                                 <li>Ogni voce ha un tetto: il maggiore fra il preventivo e lo speso, meno quello che ne chiedono gli altri piani.</li>
                                 <li>Con l'importo vuoto, o con la selezione rapida, il piano prende quello che resta.</li>
                                 <li>Una cifra oltre quello che resta ferma la creazione: il messaggio dice quanto resta e quali piani chiedono già la voce.</li>

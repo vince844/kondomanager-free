@@ -181,8 +181,9 @@ class PianoRateGenerationController extends Controller
                 $msg = "Sincronizzazione completata: inclusi {$nuoviCapitoli} nuovi capitoli di spesa.";
             } elseif (! empty($orphanIds)) {
                 // L'utente ha chiesto di includere delle voci scoperte e non ne è entrata
-                // nessuna: `SyncOrphanChaptersAction` filtra `whereNull('parent_id')`, quindi
-                // un id di sotto-conto non passa mai e l'azione restituisce 0.
+                // nessuna: `SyncOrphanChaptersAction` prende solo le voci di primo livello che
+                // nessun piano chiede già, quindi una sottovoce, o il resto di una voce chiesta in
+                // parte, non passa mai e l'azione restituisce 0.
                 //
                 // Dichiarare comunque «ricalcolato con successo» è la forma peggiore di un
                 // avviso sbagliato: non è un difetto che tace, è una conferma che mente. Chi
@@ -191,8 +192,9 @@ class PianoRateGenerationController extends Controller
                 // sul percorso del denaro e sta fuori dalla beta.51, almeno lo diciamo.
                 return back()->with($this->flashError(
                     "Ricalcolo eseguito, ma nessuna delle voci selezionate è stata inclusa nel piano: "
-                    . "la sincronizzazione automatica raggiunge solo i capitoli di primo livello. "
-                    . "Per includere un sotto-conto, elimina il piano e ricrealo selezionando la voce."
+                    . "da qui entrano solo le voci di primo livello ancora da chiedere per intero. "
+                    . "Per includere un sotto-conto, elimina il piano e ricrealo selezionando la voce. "
+                    . "Per la parte che manca a una voce, crea un altro piano «Dalle voci del preventivo»."
                 ));
             }
 

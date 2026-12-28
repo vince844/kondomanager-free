@@ -7,6 +7,60 @@ e il progetto adotta il [Versionamento Semantico](https://semver.org/lang/it/).
 
 ---
 
+## [1.13.0] - L'anno si apre e si chiude nel programma, e il portale dei condòmini rifatto
+
+> **Stable release.**
+> L'esercizio si apre con «Apri il …» e si chiude con «Approva il …», che porta nel nuovo anno il conguaglio di ogni persona;
+> ogni registrazione va nell'esercizio della sua data, e i millesimi valgono per anno. Il portale dei condòmini è rifatto, con
+> «La mia posizione», una cifra sola da versare, le assemblee e la delega. Lo studio ha la grafica nuova, con la dashboard in
+> cinque schede, l'agenda come calendario e le azioni su più righe insieme. Nel piano rate si sceglie come dividere le rate e
+> dove vanno i debiti e i crediti degli anni prima; chi versa in più ha un acconto suo; un incasso paga le rate di più gestioni.
+>
+> ⚠️ **Tocca il database rispetto alla 1.12.0**: 28 migrazioni (26 del database e 2 delle impostazioni), che creano 9
+> tabelle; nessun permesso nuovo. Nessun importo registrato cambia. L'aggiornamento riscrive alcuni dati: lo stato degli
+> esercizi, che passa da due valori a quattro (uno chiuso a mano e finito da più di 180 giorni diventa bloccato, e non si
+> riapre); i compiti «Pagare» di documenti che non hanno niente da pagare, che si chiudono; i promemoria delle rate già
+> emesse, che diventano visibili ai condòmini; le categorie di serie dell'agenda, che prendono un colore. I requisiti sono
+> quelli della 1.12.0: PHP 8.4.1 e MySQL 5.7+ o MariaDB 10.3+. Prima di aggiornare fai un backup completo; dopo, ricarica le
+> pagine già aperte.
+>
+> **Dopo l'aggiornamento il portale non mostra l'importo delle rate né le assemblee, finché non li accendi**: le cifre
+> condominio per condominio, con «I condòmini vedono la loro posizione», e le assemblee una per una, con «Mostra l'assemblea ai
+> convocati».
+>
+> **Ricontrolla le fatture registrate al 22 % che sul documento hanno un'altra aliquota**: scrivendo l'aliquota con la virgola,
+> anche «10,00», la fattura si registrava al 22 %. Ora vale l'aliquota scritta.
+>
+> **Guarda le fatture dei professionisti registrate senza ritenuta, e «Fisco e ritenuta» nella scheda del fornitore**: quando
+> il programma chiedeva la ritenuta per due fornitori di seguito, per esempio leggendo più file XML, la risposta del primo
+> restava anche al secondo. Lo stesso per il professionista creato dalla pagina con un XML che non indicava la ritenuta: il
+> programma lo segnava come non soggetto senza chiederlo. Ora la domanda arriva anche lì; le schede già segnate così vanno corrette.
+>
+> **Se hai preparato lettere di sollecito dal telefono, guarda che cosa è partito**, in «Corrispondenza» nell'estratto conto di
+> ogni persona: in «Prepara le lettere» il tocco sul canale di una persona attraversava il menu, e poteva premere «Invia» che
+> stava sotto. Ora il menu riceve il tocco.
+>
+> **Se hai un'assemblea in preparazione, ricontrolla la tabella dei punti che hai riaperto**, in «Con quale tabella»: aprire un
+> punto con «Modifica» poteva cambiargli la tabella dei millesimi, e la sala conta i voti con quella. Ora il punto tiene la sua.
+>
+> Rispetto alla 1.13.0-beta.7: nessuna migrazione nuova e nessun dato riscritto. Si correggono l'aliquota IVA scritta con la
+> virgola; l'IBAN del fornitore di prima e la sua risposta sulla ritenuta, che restavano nella fattura dopo; la domanda sulla
+> ritenuta, che per un fornitore creato da un XML non arrivava; la scadenza letta
+> dall'XML, che creando il fornitore dalla pagina diventava la data della fattura più 30 giorni; le conferme di un pagamento, che
+> valevano anche per quello dopo; la ritenuta della nota di credito nel rendiconto; la copertura del bilancio nella dashboard, che contava i piani rate di
+> tutti gli anni, e «Sincronizza e ricalcola» nel nuovo esercizio; il riscaldamento a cavallo di due anni e i lavori che
+> continuano, che un piano nuovo poteva chiedere due volte; il motivo di un rifiuto sulla ritenuta, che si legge anche sotto la
+> domanda; il campo dell'importo di tre pagine, che scriveva 1,234.50 invece di 1.234,50; i menu di «Prepara le lettere», di «Chiedi una correzione» nel portale e di «Collega a una fattura», che non ricevevano il clic; la tabella di un punto dell'ordine del giorno, che poteva cambiare riaprendolo; il PDF di alcuni scanner, che fermava il fascicolo e tutte le PEC, e ora si ferma al caricamento con il rimedio; il verbale, che non avvisava quando un voto cambiava dopo la generazione, e il suo «Rimetti», che poteva correggere un'altra cifra; tre menu che si aprivano tagliati; il conteggio delle persone con due unità negli avvisi sui saldi; i riquadri delle
+> scadenze in Safari. «Approva il …» dice prima del clic a chi va la rata non pagata di un inquilino, e dopo un'emissione il
+> programma dice se nel portale i condòmini vedono l'importo.
+>
+> Hanno scritto codice per questa versione `ghedy` (la distribuzione delle rate e le regole per i debiti e i crediti degli anni
+> prima), `lucamzanon` («Incolla da un foglio» nei millesimi) e `SamueleFederici02` (le librerie PHP e l'agenda): grazie.
+>
+> 7 beta release (beta.1 → beta.7) prima della stable: il dettaglio di ognuna è nelle voci qui sotto.
+
+---
+
 ## [1.13.0-beta.7] - Solo correzioni: il tasso legale del 2027, ciò che aspetta lo studio nel portale, l'incasso cercato per unità
 
 **Non tocca il database.** Nessuna migrazione, nessun permesso nuovo; i requisiti non cambiano. Dopo l'aggiornamento ricarica le pagine già aperte.

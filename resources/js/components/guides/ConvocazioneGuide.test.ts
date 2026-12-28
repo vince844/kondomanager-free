@@ -45,6 +45,8 @@ const COMPONENTI = [
     'app/Services/Assemblee/Convocazione/StatoDellaConvocazione.php',
     // «Torna alla proposta» lo scrive il server, con il giorno della proposta.
     'app/Services/Assemblee/Convocazione/TerminiDellaConvocazione.php',
+    // «Salva come PDF» sta nella frase del PDF che non si unisce al fascicolo.
+    'app/Services/Assemblee/Convocazione/DocumentiDeiPunti.php',
 ];
 
 describe('la guida della convocazione e del fascicolo', () => {

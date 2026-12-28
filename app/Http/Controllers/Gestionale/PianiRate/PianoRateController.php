@@ -35,7 +35,6 @@ use App\Models\Saldo;
 use App\Services\Gestionale\BudgetCoverageService;
 use App\Services\Gestionale\BudgetMovementService;
 use App\Services\Gestionale\SaldoEsercizioService;
-use App\Services\Gestionale\SpesaPerVoceService;
 use App\Services\PianoRateCreatorService;
 use App\Services\PianoRateQuoteService;
 use App\Traits\HandleFlashMessages;
@@ -805,11 +804,11 @@ class PianoRateController extends Controller
             // Logica intelligenza sui deficit (preservata)
             // Speso reale dal libro giornale: include regolazioni immediate
             // e fatture pregresse, e scarta da sé le spese ad personam.
-            $fatturatoMap = app(SpesaPerVoceService::class)->perEsercizio($esercizio);
+            $fatturatoMap = \App\Services\Gestionale\Esercizi\CoperturaPerEsercizio::speso($gestione, $esercizio);
 
             $fattureSforo = DB::table('righe_fattura')
                 ->join('fatture_passive', 'righe_fattura.fattura_passiva_id', '=', 'fatture_passive.id')
-                ->where('fatture_passive.esercizio_id', $esercizio->id)
+                ->whereIn('fatture_passive.esercizio_id', array_column(\App\Services\Gestionale\Esercizi\CoperturaPerEsercizio::eserciziDelloSpeso($gestione, $esercizio), 'id'))
                 ->where(\App\Models\Gestionale\FatturaPassiva::condizioneSforoPerLaCopertura()) // Coda 1014: anche lo sforo ordinario
                 ->whereNull('righe_fattura.immobile_id')
                 ->select('righe_fattura.conto_id', 'righe_fattura.is_sopravvenienza', 'fatture_passive.dati_extra', 'righe_fattura.importo_imponibile', 'righe_fattura.importo_iva')->get();
@@ -824,9 +823,10 @@ class PianoRateController extends Controller
             }
 
             // Coda 438: il pianificato dei soli piani di questo esercizio, come lo speso: sulla gestione usata in più esercizi l'importo da
-            // finanziare di una voce non scala quello che ne chiede il piano di un altro anno.
+            // finanziare di una voce non scala quello che ne chiede il piano di un altro anno. Per la stagione a cavallo e per la straordinaria sì (Coda 1366).
             $coverageService = app(BudgetCoverageService::class);
-            $analisiBilancio = $coverageService->analyze($gestione, $fatturatoMap, $coperturaVirtualeMap, (int) $esercizio->id);
+            $analisiBilancio = $coverageService->analyze($gestione, $fatturatoMap, $coperturaVirtualeMap,
+                \App\Services\Gestionale\Esercizi\CoperturaPerEsercizio::eserciziDeiPiani($gestione, $esercizio), (int) $esercizio->id);
             $capitoliFinanziabili = collect($coverageService->getCapitoliFinanziabili($analisiBilancio))->keyBy('id');
 
             if (!empty($validated['capitoli_ids'])) {
@@ -850,7 +850,8 @@ class PianoRateController extends Controller
                 }
             } else {
                 // Coda 438, decisione 183.2: il piano creato senza scegliere le voci prende tutte le voci che non sono già in un piano dello
-                // stesso esercizio. Sulla gestione usata in più esercizi le voci del piano dell'anno prima entrano nel piano dell'anno dopo.
+                // stesso esercizio. Sulla gestione usata in più esercizi le voci del piano dell'anno prima entrano nel piano dell'anno dopo; quelle della
+                // stagione a cavallo e della straordinaria che continua no: il preventivo è uno solo (Coda 1366).
                 // Coda 489: senza voci libere, o con un piano della gestione con la riga vuota, la creazione si è già rifiutata
                 // (`rifiutoPerIPianiSenzaVoci`).
                 $pianiDelloStessoEsercizio = $this->pianiDelloStessoEsercizio($gestione, $esercizio, (int) $pianoRate->id)->pluck('id')->all();
@@ -914,7 +915,7 @@ class PianoRateController extends Controller
         if ($altri === []) {
             return $syncData;
         }
-        $speso = app(SpesaPerVoceService::class)->perEsercizio($esercizio, $foglie->keys()->map(fn ($id) => (int) $id)->all());
+        $speso = \App\Services\Gestionale\Esercizi\CoperturaPerEsercizio::spesoDelTetto($piano->gestione, $esercizio, $foglie->keys()->map(fn ($id) => (int) $id)->all());
         foreach ($foglie as $id => $conto) {
             $giaChiesto = (int) ($altri[(int) $id]['chiesto'] ?? 0);
             $scritto = $syncData[$id]['importo'];
@@ -1044,7 +1045,7 @@ class PianoRateController extends Controller
 
         return \App\Services\CalcoloQuoteService::fraseVociGiaNeiPiani(
             $piani->filter(fn (PianoRate $p) => in_array((int) $p->id, $conLeVoci, true))->values(),
-            empty($validated['genera_subito']) ? 'Impossibile creare il piano rate' : 'Impossibile generare il piano rate'
+            empty($validated['genera_subito']) ? 'Impossibile creare il piano rate' : 'Impossibile generare il piano rate', $esercizio
         );
     }
 
@@ -1101,17 +1102,18 @@ class PianoRateController extends Controller
 
     /**
      * Coda 438, decisione 183.2: i piani della gestione che chiedono le voci (`PianoRate::chiedeLeVoci`), in bozza o approvati, dello stesso esercizio della
-     * pagina (`CompetenzaDelPiano::esercizioDelPiano`), in ordine di creazione; senza il piano `$tranne`, quello appena creato.
+     * pagina (`CompetenzaDelPiano::esercizioDelPiano`), in ordine di creazione; senza il piano `$tranne`, quello appena creato. Per la stagione a cavallo e per
+     * la straordinaria anche quelli degli altri loro esercizi (`CoperturaPerEsercizio::eserciziDeiPiani`, Coda 1366).
      *
      * @return \Illuminate\Support\Collection<int, PianoRate>
      */
     private function pianiDelloStessoEsercizio(Gestione $gestione, Esercizio $esercizio, ?int $tranne = null): \Illuminate\Support\Collection
     {
-        $competenzaDelPiano = app(\App\Services\Riparto\CompetenzaDelPiano::class);
+        $esercizi = \App\Services\Gestionale\Esercizi\CoperturaPerEsercizio::eserciziDeiPiani($gestione, $esercizio);
 
         return PianoRate::where('gestione_id', $gestione->id)->whereIn('stato', ['bozza', 'approvato'])
             ->when($tranne !== null, fn ($q) => $q->where('id', '!=', $tranne))->orderBy('id')->get()
-            ->filter(fn (PianoRate $p) => $p->chiedeLeVoci() && $competenzaDelPiano->esercizioDelPiano($p)?->id === (int) $esercizio->id)
+            ->filter(fn (PianoRate $p) => $p->chiedeLeVoci() && \App\Services\Gestionale\Esercizi\CoperturaPerEsercizio::conta($p, $esercizi))
             ->values();
     }
 
@@ -1199,11 +1201,11 @@ class PianoRateController extends Controller
             // 1. Recupero Veloce Fatturato e Virtuale
             // Speso reale dal libro giornale: include regolazioni immediate e
             // fatture pregresse, e scarta da sé le spese ad personam.
-            $fatturatoMap = app(SpesaPerVoceService::class)->perEsercizio($esercizio);
+            $fatturatoMap = \App\Services\Gestionale\Esercizi\CoperturaPerEsercizio::speso($pianoRate->gestione, $esercizio);
 
             $fattureSforo = DB::table('righe_fattura')
                 ->join('fatture_passive', 'righe_fattura.fattura_passiva_id', '=', 'fatture_passive.id')
-                ->where('fatture_passive.esercizio_id', $esercizio->id)
+                ->whereIn('fatture_passive.esercizio_id', array_column(\App\Services\Gestionale\Esercizi\CoperturaPerEsercizio::eserciziDelloSpeso($pianoRate->gestione, $esercizio), 'id'))
                 ->where(\App\Models\Gestionale\FatturaPassiva::condizioneSforoPerLaCopertura()) // Coda 1014: anche lo sforo ordinario
                 ->whereNull('righe_fattura.immobile_id')
                 ->select('righe_fattura.conto_id', 'righe_fattura.is_sopravvenienza', 'fatture_passive.dati_extra', 'righe_fattura.importo_imponibile', 'righe_fattura.importo_iva')->get();
@@ -1220,9 +1222,9 @@ class PianoRateController extends Controller
             // 2. Usiamo la nuova intelligenza!
             // Il pianificato come nel selettore (`FetchCapitoliPerGestioneController`, Coda 438): l'ordinaria conta i piani del suo esercizio, così
             // nel piano del nuovo una voce non risulta coperta dal piano dell'anno prima; la straordinaria che continua tiene i piani degli anni prima,
-            // perché il suo preventivo è quello dei lavori, che attraversa gli anni (decisione 1147; 1.13.0-beta.2).
+            // perché il suo preventivo è quello dei lavori, che attraversa gli anni (decisione 1147; 1.13.0-beta.2). Così la stagione a cavallo (Coda 1366).
             $report = $coverageService->analyze($pianoRate->gestione, $fatturatoMap, $coperturaVirtualeMap,
-                \App\Services\Gestionale\Esercizi\CoperturaPerEsercizio::esercizioDeiPiani($pianoRate->gestione, $esercizio), (int) $esercizio->id);
+                \App\Services\Gestionale\Esercizi\CoperturaPerEsercizio::eserciziDeiPiani($pianoRate->gestione, $esercizio), (int) $esercizio->id);
 
             // ⚠️ Beta.73: quali voci hanno ancora un residuo aperto da "Sposta spesa", in
             // qualunque piano rate di QUESTA gestione e di QUESTO esercizio — non solo questo piano.

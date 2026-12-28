@@ -1,0 +1,97 @@
+{
+  "che_cosa": "I casi in comune fra il server e la pagina: la parte «Dati della sala» com'è nel verbale, i dati di adesso, l'avviso che ne esce e il testo dopo «Rimetti». Li leggono CifreDellaSalaInComuneTest e AvvisoDelleCifre.test.ts.",
+  "sala_cambiata": { "alle": "21:20" },
+  "casi": [
+    {
+      "nome": "la prima cifra",
+      "nel_verbale": [["Favorevoli 496,40."]],
+      "adesso": ["Favorevoli 506,40."],
+      "avviso": { "occorrenza": 0, "nel_testo": "496,40", "adesso": "506,40", "rimetti": "Rimetti 506,40" },
+      "dopo": "Favorevoli 506,40."
+    },
+    {
+      "nome": "la terza cifra",
+      "nel_verbale": [["Favorevoli: 9 condòmini per 506,40 millesimi."], ["Contrari: 3 condòmini."]],
+      "adesso": ["Favorevoli: 9 condòmini per 506,40 millesimi.", "Contrari: 2 condòmini."],
+      "avviso": { "occorrenza": 2, "nel_testo": "3", "adesso": "2", "rimetti": "Rimetti 2" },
+      "dopo": "Favorevoli: 9 condòmini per 506,40 millesimi.\nContrari: 2 condòmini."
+    },
+    {
+      "nome": "la stessa cifra due volte: sbagliati i contrari, i favorevoli restano",
+      "nel_verbale": [["Favorevoli 506,40, contrari 506,40."]],
+      "adesso": ["Favorevoli 506,40, contrari 300,00."],
+      "avviso": { "occorrenza": 1, "nel_testo": "506,40", "adesso": "300,00", "rimetti": "Rimetti 300,00" },
+      "dopo": "Favorevoli 506,40, contrari 300,00."
+    },
+    {
+      "nome": "la cifra è il pezzo di un'altra: 9 dentro 496,90",
+      "nel_verbale": [["Millesimi 496,90, favorevoli 9."]],
+      "adesso": ["Millesimi 496,90, favorevoli 8."],
+      "avviso": { "occorrenza": 1, "nel_testo": "9", "adesso": "8", "rimetti": "Rimetti 8" },
+      "dopo": "Millesimi 496,90, favorevoli 8."
+    },
+    {
+      "nome": "la cifra spezzata: metà in grassetto",
+      "nel_verbale": [["Favorevoli: 9 condòmini per 4", "96,4", "0 millesimi."]],
+      "adesso": ["Favorevoli: 9 condòmini per 506,40 millesimi."],
+      "avviso": { "occorrenza": 1, "nel_testo": "496,40", "adesso": "506,40", "rimetti": "Rimetti 506,40" },
+      "dopo": "Favorevoli: 9 condòmini per 506,40 millesimi."
+    },
+    {
+      "nome": "con il punto delle migliaia",
+      "nel_verbale": [["Spesa approvata: € 14.500,00 su 1.000 millesimi."]],
+      "adesso": ["Spesa approvata: € 14.800,00 su 1.000 millesimi."],
+      "avviso": { "occorrenza": 0, "nel_testo": "14.500,00", "adesso": "14.800,00", "rimetti": "Rimetti 14.800,00" },
+      "dopo": "Spesa approvata: € 14.800,00 su 1.000 millesimi."
+    },
+    {
+      "nome": "una cifra in più in fondo: niente da rimettere",
+      "nel_verbale": [["Favorevoli 506,40, contrari 300,00, e altri 12."]],
+      "adesso": ["Favorevoli 506,40, contrari 300,00."],
+      "avviso": { "occorrenza": 2, "nel_testo": "12", "adesso": null, "rimetti": null },
+      "dopo": null
+    },
+    {
+      "nome": "una cifra in più in mezzo: rimetterne una sola sbaglierebbe le altre",
+      "nel_verbale": [["Favorevoli 9 su 12 per 506,40."]],
+      "adesso": ["Favorevoli 9 per 506,40."],
+      "avviso": { "occorrenza": 1, "nel_testo": "12", "adesso": "506,40", "rimetti": null },
+      "dopo": null
+    },
+    {
+      "nome": "una cifra tolta in fondo: nel testo non c'è dove rimetterla",
+      "nel_verbale": [["Favorevoli 506,40, contrari."]],
+      "adesso": ["Favorevoli 506,40, contrari 300,00."],
+      "avviso": { "occorrenza": 1, "nel_testo": null, "adesso": "300,00", "rimetti": null },
+      "dopo": null
+    },
+    {
+      "nome": "una cifra tolta all'inizio",
+      "nel_verbale": [["Favorevoli per 506,40."]],
+      "adesso": ["Favorevoli 9 per 506,40."],
+      "avviso": { "occorrenza": 0, "nel_testo": "506,40", "adesso": "9", "rimetti": null },
+      "dopo": null
+    },
+    {
+      "nome": "un voto passato dai favorevoli ai contrari: tante cifre quante prima, in altri posti",
+      "nel_verbale": [["Favorevoli: 3 condòmini per 215,00 millesimi (Rossi Mario 65,00, Gallo Enzo 75,00, Verdi Ugo 75,00)."], ["Contrari: 1 condòmino per 27,75 millesimi (Neri Ada 27,75)."]],
+      "adesso": ["Favorevoli: 2 condòmini per 140,00 millesimi (Rossi Mario 65,00, Gallo Enzo 75,00).", "Contrari: 2 condòmini per 102,75 millesimi (Neri Ada 27,75, Verdi Ugo 75,00)."],
+      "avviso": { "occorrenza": 0, "nel_testo": "3", "adesso": "2", "rimetti": null },
+      "dopo": null
+    },
+    {
+      "nome": "i nomi messi in un altro ordine: rimettere le cifre darebbe a uno i millesimi dell'altro",
+      "nel_verbale": [["Favorevoli: 2 condòmini per 140,00 millesimi (Gallo Enzo 75,00, Rossi Mario 65,00)."]],
+      "adesso": ["Favorevoli: 2 condòmini per 140,00 millesimi (Rossi Mario 65,00, Gallo Enzo 75,00)."],
+      "avviso": { "occorrenza": 2, "nel_testo": "75,00", "adesso": "65,00", "rimetti": null },
+      "dopo": null
+    },
+    {
+      "nome": "le cifre tornano: nessun avviso",
+      "nel_verbale": [["Favorevoli 9 per 506,40."]],
+      "adesso": ["Favorevoli: 9 condòmini per 506,40 millesimi."],
+      "avviso": null,
+      "dopo": null
+    }
+  ]
+}

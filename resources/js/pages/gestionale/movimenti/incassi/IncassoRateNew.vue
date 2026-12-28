@@ -1878,8 +1878,9 @@ onMounted(async () => {
                 <!--
                     La colonna sinistra **detta l'altezza della riga**: niente `h-full`, niente
                     ritaglio. Il modulo è alto quanto serve e non scorre mai per conto suo.
+                    Con il ritaglio il menu «Gestione (filtro)» perdeva le voci dalla quinta in poi (Coda 1324).
                 -->
-                <div class="lg:col-span-4 flex flex-col bg-white dark:bg-slate-900 rounded-xl border shadow-sm overflow-hidden">
+                <div class="lg:col-span-4 flex flex-col bg-white dark:bg-slate-900 rounded-xl border shadow-sm">
                     <!--
                         `lg:overflow-y-auto` e non `overflow-y-auto`: da lg in su resta la valvola
                         Nessun `overflow` qui: il corpo del modulo è alto quanto il suo contenuto
@@ -2275,7 +2276,7 @@ onMounted(async () => {
                         </div>
                     </div>
 
-                    <div class="p-3 bg-slate-50 border-t border-slate-200 shrink-0 dark:bg-slate-900 dark:border-slate-800">
+                    <div class="p-3 bg-slate-50 border-t border-slate-200 shrink-0 rounded-b-xl dark:bg-slate-900 dark:border-slate-800">
                         <RifiutoEsercizioDaAprire class="mb-2" :errore="fraseDaAprire(form.errors)" :condominio-id="props.condominio.id" />
                         <div v-if="erroriIncasso.length" class="mb-2 rounded-lg border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/30 p-3">
                             <div class="flex items-center gap-2 mb-1.5">

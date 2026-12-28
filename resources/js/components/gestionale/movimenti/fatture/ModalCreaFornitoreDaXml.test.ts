@@ -24,7 +24,7 @@ vi.mock('axios', () => ({ default: { post: (...a: unknown[]) => post(...a) } }))
 
 import ModalCreaFornitoreDaXml from './ModalCreaFornitoreDaXml.vue';
 
-function montaFinestra() {
+function montaFinestra(ritenuta: any = { importo: 12800, aliquota: 4, tipo: 'RT01' }) {
     return mount(ModalCreaFornitoreDaXml, {
         props: {
             // ⚠️ **Chiusa, e aperta dopo.** Il precompilamento vive in un `watch` su `show`
@@ -34,7 +34,7 @@ function montaFinestra() {
             show: false,
             lettoDaXml: { denominazione: 'IMPRESA LETTA DAL FILE SRL', partita_iva: '01234567897', codice_fiscale: null } as any,
             documento: { modalita_pagamento: 'bonifico', data_documento: '2026-06-10', data_scadenza: '2026-07-10' },
-            ritenuta: { importo: 12800, aliquota: 4, tipo: 'RT01' } as any,
+            ritenuta,
             baseImponibileCents: 320000,
         },
         global: {
@@ -183,5 +183,36 @@ describe('Coda 316 — le nature del percipiente dicono il codice tributo dell\'
             'Appalto di opere/servizi — 4%',
             'Lavoro autonomo — 20%',
         ]);
+    });
+});
+
+describe('Coda 1379: senza una ritenuta nel file nessuno ha risposto', () => {
+    const creaCon = async (ritenuta: any, prima?: (w: ReturnType<typeof montaFinestra>) => Promise<unknown>) => {
+        post.mockReset();
+        post.mockImplementationOnce(() => Promise.resolve({ data: { id: 9, ragione_sociale: 'IMPRESA LETTA DAL FILE SRL' } }));
+        const w = montaFinestra(ritenuta);
+        await apri(w);
+        if (prima) await prima(w);
+        await premiCrea(w);
+        return { mandato: post.mock.calls[0][1] as any, creato: w.emitted('creato')![0][0] as any };
+    };
+
+    test('il file non la dichiara: il server lo sa, e la domanda la fa la fattura', async () => {
+        const { mandato, creato } = await creaCon(null);
+        expect(mandato.ritenuta_non_chiesta).toBe(true);
+        expect(creato.posizione_ritenuta_mai_decisa).toBe(true);
+    });
+
+    test('il file la dichiara: chi salva ha avuto la casella davanti, e la risposta vale', async () => {
+        const { mandato, creato } = await creaCon({ importo: 12800, aliquota: 4, tipo: 'RT01' });
+        expect(mandato.ritenuta_non_chiesta).toBe(false);
+        expect(creato.posizione_ritenuta_mai_decisa).toBe(false);
+    });
+
+    test('il forfetario non ha ritenuta: non si chiede niente', async () => {
+        const { creato } = await creaCon(null, (w) => w.findAll('input[type="checkbox"]')
+            .find((c) => c.element.closest('label')?.textContent?.includes('forfetario'))!.setValue(true));
+        expect(creato.regime_forfetario).toBe(true);
+        expect(creato.posizione_ritenuta_mai_decisa).toBe(false);
     });
 });

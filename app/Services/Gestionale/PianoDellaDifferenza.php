@@ -76,8 +76,10 @@ final class PianoDellaDifferenza
             return null;
         }
 
-        // Il preventivo contro ciò che i piani attivi dell'esercizio chiedono: la differenza è per voce, sulle sole voci di spesa a preventivo.
-        $report = app(BudgetCoverageService::class)->analyze($gestione->fresh(), [], [], (int) $esercizio->id, (int) $esercizio->id);
+        // Il preventivo contro ciò che i piani attivi dell'esercizio (o della stagione a cavallo, Coda 1366) chiedono: la differenza è per voce, sulle sole voci
+        // di spesa a preventivo.
+        $report = app(BudgetCoverageService::class)->analyze($gestione->fresh(), [], [],
+            \App\Services\Gestionale\Esercizi\CoperturaPerEsercizio::eserciziDeiPiani($gestione, $esercizio), (int) $esercizio->id);
         $conti = Conto::query()->where('piano_conto_id', $pianoConto->id)->get()->keyBy('id');
         $candidate = [];
         foreach ($report['items'] ?? [] as $r) {

@@ -303,6 +303,21 @@ describe('D5: il «prima e dopo» mostra le cifre del server e non somma niente'
         expect(w!.find('[data-testid="crediti-che-restano"]').exists()).toBe(false);
     });
 
+    test('la rata non pagata di un inquilino: la scheda «Vanno nel saldo», e solo quella, dice in quale saldo va', async () => {
+        const frase = 'Verdi è l\'inquilino: i suoi € 150,00 vanno nel saldo di Neri, il proprietario.';
+        monta({ rate_non_pagate: { ...PROPS.rate_non_pagate, esempio: null, inquilini: [frase] } });
+        await avanti().trigger('click');
+        await avanti().trigger('click');
+        expect(w!.get('[data-scelta="nel_saldo"]').text()).toContain(frase);
+        expect(w!.get('[data-scelta="restano"]').text()).not.toContain('Verdi');
+        w!.unmount();
+
+        monta();
+        await avanti().trigger('click');
+        await avanti().trigger('click');
+        expect(w!.find('[data-testid="rate-dell-inquilino"]').exists()).toBe(false);
+    });
+
     test('senza esempio la pagina scrive le frasi generiche e nessuna tabella', async () => {
         monta({ rate_non_pagate: { ...PROPS.rate_non_pagate, esempio: null } });
         await avanti().trigger('click');
@@ -415,12 +430,14 @@ describe('La conferma dice solo ciò che è scelto', () => {
     test('«E poi»: gli inquilini con la loro frase, le righe fuori, il collegamento dei saldi senza piano con la freccia, e il blocco', async () => {
         await allaConferma({
             inquilini: [{ nome: 'Giuseppe Verdi', unita: 'Int. 3', frase: '€ 50,00 nel suo saldo; € 40,00 nel saldo di Paola Galli, che se li fa rimborsare.' }],
+            rate_degli_inquilini: [{ nome: 'Verdi', frase: 'È l\'inquilino: € 150,00 di rate non pagate vanno nel saldo di Neri, il proprietario.' }],
             fuori: [{ nome: 'Rossi', unita: 'Interno 2', spesa: 10000, frase: 'Non ha una cifra.' }],
             in_corso: [{ gestione_id: 3, nome: 'Stagione' }],
             senza_piano: [{ gestione_id: 1, nome: 'Ordinaria', perche: 'stagione', importo: 10000, persone: 2, href: '/piano?origine=saldi' }],
         });
 
         expect(w!.get('[data-testid="inquilino-della-conferma"]').text()).toBe('Giuseppe Verdi€ 50,00 nel suo saldo; € 40,00 nel saldo di Paola Galli, che se li fa rimborsare.');
+        expect(w!.get('[data-testid="rate-dell-inquilino-nella-conferma"]').text()).toBe('VerdiÈ l\'inquilino: € 150,00 di rate non pagate vanno nel saldo di Neri, il proprietario.');
         expect(w!.get('[data-testid="riga-fuori"]').text()).toContain('Rossi, Interno 2, spesa € 100,00. Non ha una cifra.');
         expect(w!.get('[data-testid="stagione-in-corso"]').text()).toContain('La gestione «Stagione» è in corso');
         expect(w!.get('[data-testid="senza-piano"] a').text()).toBe('Rendi incassabili questi saldi');

@@ -178,7 +178,7 @@ function apriUrl(url: string): void {
             <button
                 type="button"
                 data-kpi-scad="scadute"
-                class="group flex cursor-pointer flex-col justify-between overflow-hidden rounded-xl border bg-card text-left shadow-2xs transition-all"
+                class="group flex cursor-pointer flex-col items-stretch justify-between overflow-hidden rounded-xl border bg-card text-left shadow-2xs transition-all"
                 :class="
                     orizzonte === 'scadute'
                         ? 'border-foreground ring-1 ring-foreground'
@@ -224,7 +224,7 @@ function apriUrl(url: string): void {
             <button
                 type="button"
                 data-kpi-scad="7gg"
-                class="group flex cursor-pointer flex-col justify-between overflow-hidden rounded-xl border bg-card text-left shadow-2xs transition-all"
+                class="group flex cursor-pointer flex-col items-stretch justify-between overflow-hidden rounded-xl border bg-card text-left shadow-2xs transition-all"
                 :class="
                     orizzonte === '7gg'
                         ? 'border-foreground ring-1 ring-foreground'
@@ -254,7 +254,7 @@ function apriUrl(url: string): void {
             <button
                 type="button"
                 data-kpi-scad="30gg"
-                class="group flex cursor-pointer flex-col justify-between overflow-hidden rounded-xl border bg-card text-left shadow-2xs transition-all"
+                class="group flex cursor-pointer flex-col items-stretch justify-between overflow-hidden rounded-xl border bg-card text-left shadow-2xs transition-all"
                 :class="
                     orizzonte === '30gg'
                         ? 'border-foreground ring-1 ring-foreground'

@@ -14,6 +14,7 @@
 export { arrotonda, euroToCents, centsToEuro } from '../money';
 
 import { arrotonda } from '../money';
+import { aliquotaScritta } from './aliquotaIva';
 
 /**
  * IVA di UNA riga, arrotondata al centesimo prima di essere sommata alle altre.
@@ -22,6 +23,8 @@ import { arrotonda } from '../money';
  *   $ivaRiga = (int) round(($impRiga * $aliq) / 100);
  * e sommare invece le IVA grezze per arrotondare solo il totale dà un risultato diverso
  * già con due righe (2 × 0,253 € fa 0,50 € per riga e 0,51 € sul totale).
+ *
+ * L'aliquota si legge come è scritta nella casella, anche con la virgola (`aliquotaScritta`).
  */
 export const ivaRigaCents = (imponibileCents: number, aliquotaIva: unknown): number =>
-    arrotonda((imponibileCents * (Number(aliquotaIva) || 0)) / 100);
+    arrotonda((imponibileCents * (aliquotaScritta(aliquotaIva) ?? 0)) / 100);

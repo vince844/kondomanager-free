@@ -130,12 +130,14 @@ export interface CifraCheNonTorna {
   chiave: string;
   punto: number | null;
   votazione_id: number | null;
-  occorrenza: number;
-  nel_testo: string;
-  adesso: string;
+  /** La posizione fra tutte le cifre della parte, da zero; `null` quando manca la parte intera. */
+  occorrenza: number | null;
+  nel_testo: string | null;
+  adesso: string | null;
   /** «Nel punto 4 il verbale dice «343,70», i voti registrati dicono 343,75.» */
   frase: string;
-  rimetti: string;
+  /** «Rimetti 343,75»; `null` quando non c'è una cifra da rimettere al suo posto: c'è «Aggiorna le parti segnate». */
+  rimetti: string | null;
   vai_al_voto: string | null;
 }
 

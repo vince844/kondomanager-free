@@ -333,6 +333,17 @@ describe('«Assegnate da qui»', () => {
         expect(pagina!.text()).not.toContain('Cambia la voce');
     });
 
+    test('il menu «Nuova voce» sta nell\'ultima fascia del riquadro: nessun contenitore lo taglia (Coda 1323)', async () => {
+        await apri({ voci: VOCI, assegnate: [assegnata(1, 'Pulizie', 250)] });
+        let sopra = document.querySelector('#nuova-voce')!.parentElement;
+        const tagliano: string[] = [];
+        for (; sopra && sopra !== document.body; sopra = sopra.parentElement) {
+            if (/(^|\s)overflow(-[xy])?-(hidden|auto|clip|scroll)(\s|$)/.test(sopra.className)) tagliano.push(sopra.className);
+        }
+        expect(tagliano).toEqual([]);
+        expect(document.querySelector('[data-blocco="assegnate"]')!.lastElementChild!.className).toContain('rounded-b-xl');
+    });
+
     test('la pagina ha «Guida», che apre la guida nel cassetto', () => {
         const s = readFileSync(resolve(process.cwd(), 'resources/js/pages/gestionale/movimenti/commissioniSenzaVoce/CommissioniSenzaVoce.vue'), 'utf8');
         expect(s).toContain('<PulsanteGuida @click="mostraGuida = true" />');

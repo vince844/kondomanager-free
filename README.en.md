@@ -1,7 +1,7 @@
 [![Read in English](https://img.shields.io/badge/Read_in-English-red.svg)](README.en.md)
 [![Leggi in Italiano](https://img.shields.io/badge/Leggi_in-Italiano-green.svg)](README.md)
 [![Leia em Português](https://img.shields.io/badge/Leia_em-Português-yellow.svg)](README.pt-br.md)
-[![Generic badge](https://img.shields.io/badge/Version-1.12.0-blue.svg)](https://github.com/vince844/kondomanager-free/releases)
+[![Generic badge](https://img.shields.io/badge/Version-1.13.0-blue.svg)](https://github.com/vince844/kondomanager-free/releases)
 [![License](https://img.shields.io/badge/License-AGPL_3.0-blue.svg)](https://opensource.org/licenses/AGPL-3.0)
 [![Forum](https://img.shields.io/badge/Forum-Community-orange.svg)](https://kondomanager.short.gy/km-forum)
 [![GitHub stars](https://img.shields.io/github/stars/vince844/kondomanager-free?style=social)](https://github.com/vince844/kondomanager-free/stargazers)
@@ -60,17 +60,29 @@ You can view a demo of the project at the following address:
 - Condominium fault reporting management with integrated chat/comments module
 - Digital condominium bulletin board for communications
 - Document archive and condominium categories
-- Deadline calendar with recurrence management
+- Calendar with deadlines and recurrences, as a list or as a calendar by month, week or day; on the calendar an appointment or a reminder can be dragged to another day or another time
+- Firm's dashboard in five tabs («Panoramica» (overview), «Finanze» (finances), «Scadenze» (deadlines), «Monitoraggio» (monitoring) and «Pianificatore» (scheduler)), with the figures taken from the condominiums' accounts
+- Actions on several rows at once in the firm's lists, and «Esporta» (export) to Excel, to CSV and to print for condominiums, contacts and suppliers
 - Advanced user, role and permission management
 - Automatic email notifications
 - Login with two-factor authentication
 - User registration invitation system
-- Installation language to choose among Italian, English, Portuguese and Spanish; the management pages are for the most part in Italian only
+- Installation language to choose among Italian, English, Portuguese and Spanish: the owners' portal follows it, except for a few messages, while the management pages are for the most part in Italian only
 - Import an entire condominium from another management program (first source: Danea Domustudio) or from an Excel template filled in by hand
 - Full backup and restore from the panel, resumable and encryptable in AES-256
 - Archive documents in one or more categories, including those uploaded by owners in the portal
 - Search for the ISTAT ATECO 2025 code in the supplier record, and supplier categories managed from the supplier list
 - Production Docker image (`ghcr.io/vince844/kondomanager-core`) that, at every start, installs on an empty database and brings an existing one up to date
+
+### Owners' Portal
+
+- The menu has «Home», «My balance», «Meetings», «Noticeboard», «Reports», «Documents» and «Calendar»; on the phone there is a bar at the bottom, with the other items under «More»; those with units in several buildings choose the building from the name at the top of the page
+- «My balance»: the instalments, the payments and the credit with the firm's figures, the amount to pay, with the payment reference to copy and the IBAN of the account chosen by the firm, the account statement in PDF and the copy of the receipts already issued; it is off by default, and the firm turns it on condominium by condominium
+- With the balance turned on, «I made the bank transfer»: the owner reports one transfer for one or more instalments; the firm gets a single task, and the payment registration opens with those instalments already selected
+- A management with an account of its own can be paid separately, with its own IBAN in the portal and in the reminder letter
+- Assemblies: when the firm shows one, those called to it find the notice, the agenda and, once published, the minutes; they can give a proxy from the portal, if the firm leaves it active, with their own login or signed by hand, until the assembly room opens and no later than the day of the meeting
+- Fault reports with «Where», photos and the days on which the firm takes them in charge and closes them
+- Email notices to choose from («All», «Essentials only», «Custom» or «None»), and «Add to my calendar» to download the next dates
 
 ### Ownership Transfers, Leases and Successions
 
@@ -78,6 +90,7 @@ You can view a demo of the project at the following address:
 - On ordinary expenses the unit's share is split by the days of ownership; on extraordinary ones the resolution decides
 - The «Cosa cambierà» (what will change) panel shows what will happen before recording; the last transfer can be undone from the unit's history
 - In a sale, draft instalments falling due from the transfer date move to the buyer; for instalments already issued the balancing adjustment is written, or left to the parties
+- In a sale whose deed falls in a year already approved, the days after the deed stay with the seller or are balanced in the current financial year, with the figure worked out by the program
 - Succession splits the deceased's share among the heirs by quota, legacy included; a sale can reserve the usufruct to the seller
 - Ancillary charges statement in PDF for each tenant, with who reimburses whom
 
@@ -98,6 +111,16 @@ You can view a demo of the project at the following address:
 - Summary note: the program proposes the facts it knows from the accounts; what it cannot know (contracts, insurance policies, pending lawsuits) is written by the administrator; the bank balance check proposes the causes of the difference it finds in the transactions
 - Balancing adjustment («Conguaglio»): for each person, the year's expenses that fall to them, plus the personal expenses not yet requested, minus what the instalment plans ask; expenses are split by days when a unit changes owner or tenant; the sheet is printed or sent by email as a proposal, not as a request for payment
 - Year-end readings: initial and final reading of the main meter and of every table read by a meter; the program does the subtraction and divides the expense by the consumption
+
+### Opening and Closing the Year
+
+- «Apri il …» (open the year, for example «Apri il 2027»): the new financial year in five steps, from the checks to the dates, the managements that continue and the starting budget, with the summary in PDF; with several condominiums, «Apri gli esercizi» (open the years) lines them up
+- «Approva il …» (approve the year): once the assembly has approved the annual statement, it closes the ended year and carries each person's balancing adjustment into the new one; before the click it shows the choices that are up to the administrator and each person's figure, and on the click it keeps the PDFs of the closing; «Annulla l'approvazione» (undo the approval) reverses the closing and removes the balances carried over, if nothing in the new year has used them yet, the following year is not already approved and the financial year is not locked, and it says what cannot go back as it was
+- Every entry goes into the financial year of its date; for an invoice you choose between the current year and the ended one; an approved or locked year takes no more entries, and a correction goes into the current year
+- The thousandths apply by year: if you change them while an ended year is still to be approved, you choose from when they apply and see each person's figure before and after
+- Heating that straddles two financial years is balanced only once, in the year in which the season ends; an extraordinary work can stay «In corso» (in progress) for several years, until «Chiudi i lavori» (close the works)
+- «Riprendi dalle spese» (start from the expenses): the budget proposed from the previous year's expenses, with one increase for all the items and the figure of each item to change
+- The advance of those who pay with no instalment due, or early for the following year: when instalments are issued the program proposes to deduct it, and it can be refunded
 
 ### Credit Recovery
 
@@ -122,7 +145,8 @@ You can view a demo of the project at the following address:
 - Management of buildings, stairways and properties
 - Condominium bank accounts
 - Unlimited millesimal tables with multi-table allocation and configurable coefficients
-- Financial year management
+- Thousandths pasted from a spreadsheet, tables duplicated or created for some units only, and «Riporta a 1000» (bring back to 1000)
+- Financial years with four states: current, ended, approved and locked
 - Ordinary and extraordinary managements
 - Chart of accounts creation, keeping the approved budget separate from unforeseen expenses
 - Instalment plan generation, also with advanced recurrences, and a snapshot in time
@@ -130,17 +154,18 @@ You can view a demo of the project at the following address:
 - Multi-line purchase invoices with direct charge to a single unit (Art. 63 c.c.)
 - Management of unforeseen liabilities and off-budget expenses (Art. 1130-bis c.c.)
 - Management of prior-year debts and invoices from earlier financial years with a limitation-period alert (Art. 2948 c.c.)
-- Budget overrun handling with three strategies: year-end adjustment, supplementary instalment or Reserve Fund
+- Expenses over budget: ordinary, approved with the annual report, or urgent, with ratification by the assembly and three ways to cover them (year-end adjustment, supplementary instalment or reserve fund)
 - Credit note and reversal engine with a cent-level balance validator (Write-Then-Reverse)
 - Restricted reserve funds with an audit trail and a documented release by exception
-- Receipt registration with automatic or manual allocation
-- Owner's Smart Wallet with offsetting of earlier credits
+- Receipt registration with automatic or manual allocation, also across several managements with a single payment
+- «Rimetti in ordine» (put back in order): if you record a payment dated before others by the same person, and those would then fall on different instalments, you can choose to have them cancelled and recorded again on the right ones, with the same date and the same amount
+- «Saldi iniziali» (opening balances) with the debts and credits of earlier years, which go into the instalment plan
 - Silent instalment issuance with deferred publication
 - Double-entry bookkeeping with the Penny-Perfect engine in whole cents
 - Account statement of each contact with cascading sort
 - Financial X-Ray: financial breakdown per owner with detail per property
 - Audit dashboard with an accounting traffic light and detection of orphan items
-- Smart inbox for interactive calendar deadlines
+- «Da fare» (to do): the firm's tasks, such as instalments to issue and invoices to pay, each with the button that leads to where it is dealt with
 - Supplier invoice payment module with bulk transfers, reversals and immutable Ledger
 - Treasury Guardian widget for 30-day predictive liquidity analysis
 - Dynamic cascading engine (Tenant → Usufructuary → Owner)
@@ -153,6 +178,7 @@ You can view a demo of the project at the following address:
 - Quick recording of petty expenses without opening a supplier account
 - Actual spend shown alongside the budget on every item, with the transactions that make it up
 - Configurable first-instalment due date on the payment plan
+- Instalments that are equal, by percentage or in euros, with one rule for the debts and one for the credits of earlier years: in a separate instalment, in one of the instalments, in equal parts over all of them or, for credits, until used up
 - Purchase invoices recorded from the SdI XML file or the signed .p7m envelope, many at once, with the supplier created from the file if missing
 - Credit notes linked to the invoice they correct: from then on the invoice counts net of the credit note
 - Receipts with «Versato da» (paid by), when another person in the condominium made the transfer, and credit refunds from the account statement
@@ -167,7 +193,7 @@ You can view a demo of the project at the following address:
 - **Budget / Chart of Accounts Slip:** complete printout of chapters, sub-accounts, and budgeted amounts
 - **Expense Allocation:** document illustrating the allocation of the chart of accounts across millesimal tables
 - **Budget Allocation by Table (Installments):** detailed document (landscape A4) crossing properties, subjects (owners, tenants, etc.) and millesimal tables
-- **Installment Schedules:** dynamic aggregation by Resident or Property
+- **Installment Schedules:** dynamic aggregation by Resident or Property, for the whole plan or «Solo quanto resta» (only what is left)
 - **Supplier Payment Slips:** payment summaries with details for bank transfers
 - **Allocation by Expense Chapter:** the reading by budget item, alongside the allocation by table
 - **Owner's Account Statement:** balances and the full sequence of the year's transactions
@@ -177,6 +203,7 @@ You can view a demo of the project at the following address:
 - **Notice and Minutes of the Assembly:** the letters to print and the minutes composed from the template, to sign and record
 - **Annual Report File:** in a single PDF the parts you choose
 - **Balancing Adjustment Sheet:** the proposal for each person, to print or send by email
+- **Year-Closing Reports:** the summary with the closing and opening statement, the carry-over report with one page per owner, and the unpaid instalments
 - **Credit Recovery Letters:** reminder, follow-up, formal demand and notice of default
 - **Payment Receipt:** the original and the copies, with the stamp status
 - **Firm Header:** when you write the firm's name in «Impostazioni Stampe PDF» (PDF print settings), at the top of every report (except the F24 form) there are the firm with logo and details and, on the right, the condominium or the addressee; a «carta» (letterhead style) decides how the header looks, also with the firm's own letterhead
@@ -203,11 +230,12 @@ The complete KondoManager documentation is available at:
 Some guides to get started (in Italian):
 
 - **Installation:** [the four ways](https://kondomanager.com/docs/installation.html), [guided installation](https://kondomanager.com/docs/installation-wizard.html), [manual installation](https://kondomanager.com/docs/installation-manual.html), [Docker for development](https://kondomanager.com/docs/installation-docker.html), [proxy and HTTPS](https://kondomanager.com/docs/configurazione-proxy-https.html), [SMTP email](https://kondomanager.com/docs/configurazione-email-smtp.html), [backup and restore](https://kondomanager.com/docs/backup.html)
-- **First steps:** [financial years and managements](https://kondomanager.com/docs/esercizi-e-gestioni-condominio.html), [importing data from another program](https://kondomanager.com/docs/importare-dati-altro-gestionale.html), [millesimal tables](https://kondomanager.com/docs/tabelle-millesimali-condominio.html), [chart of accounts](https://kondomanager.com/docs/piano-dei-conti-condominio.html), [roles and permissions](https://kondomanager.com/docs/roles.html)
+- **First steps:** [financial years and managements](https://kondomanager.com/docs/esercizi-e-gestioni-condominio.html), [closing the year after the assembly](https://kondomanager.com/docs/chiudere-esercizio-condominio.html), [importing data from another program](https://kondomanager.com/docs/importare-dati-altro-gestionale.html), [millesimal tables](https://kondomanager.com/docs/tabelle-millesimali-condominio.html), [chart of accounts](https://kondomanager.com/docs/piano-dei-conti-condominio.html), [roles and permissions](https://kondomanager.com/docs/roles.html)
 - **Instalments and receipts:** [creating a payment plan](https://kondomanager.com/docs/creare-piano-rate-condominio.html), [instalment due dates](https://kondomanager.com/docs/quando-scadono-rate-condominio.html), [recording a receipt](https://kondomanager.com/docs/registrare-incasso-rate-condominio.html), [ownership transfer: sale and change of tenant](https://kondomanager.com/docs/subentro-condominio-vendita-cambio-inquilino.html)
 - **Invoices and withholding tax:** [recording a purchase invoice](https://kondomanager.com/docs/registrare-fattura-passiva-condominio.html), [importing an invoice from the XML file](https://kondomanager.com/docs/importare-fattura-xml-condominio.html), [paying the supplier](https://kondomanager.com/docs/pagare-fornitore-condominio.html), [withholding tax](https://kondomanager.com/docs/ritenuta-acconto-condominio.html), [paying withholding tax with the F24](https://kondomanager.com/docs/versare-ritenute-f24-condominio.html)
 - **Registers:** [accounting register (the cash book)](https://kondomanager.com/docs/prima-nota-condominio.html), [general journal](https://kondomanager.com/docs/libro-giornale-condominio.html), [ledger of an account](https://kondomanager.com/docs/mastrino-conto-condominio.html), [balance sheet](https://kondomanager.com/docs/stato-patrimoniale-non-quadra.html), [all the reports](https://kondomanager.com/docs/stampe-condominio.html)
 - **Assemblies and annual report:** [preparing and calling the assembly](https://kondomanager.com/docs/preparare-convocare-assemblea-condominio.html), [the room: attendance, proxies and vote](https://kondomanager.com/docs/sala-voto-assemblea-condominio.html), [the minutes and the resolutions](https://kondomanager.com/docs/verbale-delibere-assemblea-condominio.html), [the annual report for the assembly](https://kondomanager.com/docs/rendiconto-condominiale-assemblea.html), [the change log](https://kondomanager.com/docs/registro-modifiche-condominio.html)
+- **Portal and «Da fare»:** [the owners' portal](https://kondomanager.com/docs/portale-condomini.html), [«Da fare», the tasks one by one](https://kondomanager.com/docs/action-inbox-condominio.html)
 - **Credit recovery and communications:** [credit recovery and late-payment interest](https://kondomanager.com/docs/recupero-crediti-interessi-mora-condominio.html), [late-payment interest with a repayment agreement](https://kondomanager.com/docs/interessi-di-mora-accordo-di-rientro-condominio.html), [deceased owner: interest and expenses to the heirs](https://kondomanager.com/docs/condomino-deceduto-interessi-spese-eredi-condominio.html), [communications to owners](https://kondomanager.com/docs/comunicazioni-condominio.html), [the payment receipt](https://kondomanager.com/docs/ricevuta-pagamento-rate-condominio.html)
 
 ---
@@ -232,6 +260,8 @@ The automatic update system brings the installation to the new version from the 
 **Warning:** If you don't configure `CronJob` processes, automatic updates will not work.
 
 **If you start from 1.11.0:** the «Scarica e installa» (download and install) step is still driven by 1.11.0, and closing the page can stop it halfway: stay on the page until the end, and if it stops, update with the installer file. From 1.12.0 onwards «Scarica e installa» no longer stops if you close the page.
+
+**If you start from 1.12.0 or an earlier version:** after the update the portal shows neither the amounts of the instalments nor the assemblies until you turn them on: «I condòmini vedono la loro posizione» (owners see their balance) in the «Impostazioni» (settings) of each condominium, and «Mostra l'assemblea ai convocati» (show the assembly to those called) in the «Convocazione» (notice) step of each assembly. With the portal turned on, those who have never chosen their notices start receiving four emails: the notice to confirm, the firm's reply to a report they follow, the proxy received and the bank transfer recorded or rejected.
 
 ### CronJob Configuration
 
@@ -407,6 +437,8 @@ If you prefer to update manually, strictly follow these steps to ensure compatib
 
 > ⚠️ **If you are moving from 1.11.0 to 1.12.0**, the update touches the database: the chain below applies 117 new migrations on its own (95 for the database and 22 for the settings) and rewrites some data, but no recorded amount changes. Back up the database first (step 1 below), and after the update reload the pages you already had open. With Docker the new image uses PHP 8.4.28: it has to be updated.
 
+> ⚠️ **If you are moving from 1.12.0 to 1.13.0**, the update touches the database: the chain below applies 28 new migrations on its own (26 for the database and 2 for the settings) and rewrites some data, including the state of the financial years, but no recorded amount changes. Back up the database first (step 1 below), and after the update reload the pages you already had open. With Docker the new image uses PHP 8.4.29: it has to be updated.
+
 
 1. **Database Backup (Recommended)**
 ```bash
@@ -495,7 +527,7 @@ Developing open source software requires a lot of commitment and dedication. I w
 - **Community:** Join the [official forum](https://kondomanager.short.gy/km-forum) to talk with other users and get support from the community.
 - **Bugs and requests:** Use the ["Issues" or "Discussions"](https://github.com/vince844/kondomanager-free/issues) section of this repository.
 - **Security vulnerabilities:** Do not open a public issue; report them privately as explained in [SECURITY.md](https://github.com/vince844/kondomanager-free/blob/main/SECURITY.md).
-- **Dedicated support:** For customization requests or professional support, use the [contact form](https://dev.karibusana.org/gestionale-condominio-contatti.html) on the official website.
+- **Dedicated support:** For customization requests or professional support, use the [contact form](https://kondomanager.com/gestionale-condominio-contatti.html) on the official website.
 
 ---
 

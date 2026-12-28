@@ -197,6 +197,8 @@ export interface Conferma {
         persone_compensate?: number } | null;
     /** Gli inquilini che hanno un saldo loro o una parte nel saldo di chi se la fa rimborsare. */
     inquilini?: Array<{ nome: string; unita: string | null; frase: string }>;
+    /** Gli inquilini con rate non pagate che, «nel saldo», passano ai proprietari: di chi erano, quanto, e in quale saldo vanno (Coda 1301). */
+    rate_degli_inquilini?: Array<{ nome: string; frase: string }>;
     /** Gli acconti rimasti in una gestione che finisce, con la scelta fatta: che cosa ne fa il clic. */
     acconti?: Array<{ chi: string; frase: string }>;
     /** Gli accordi di rientro e i saldi scritti a mano, con la scelta fatta: che cosa ne fa il clic. */
@@ -247,6 +249,8 @@ export interface RateNonPagate {
     persone?: number;
     /** Chi ha anche un credito su un'altra rata dell'anno, in una frase: il credito non entra nel saldo (Coda 1086). */
     crediti?: string | null;
+    /** Con «Vanno nel saldo» le rate di un inquilino passano ai proprietari: una frase per inquilino, scritta dal server (Coda 1301). */
+    inquilini?: string[];
     /**
      * La persona dell'esempio, con le due cifre «dopo» già calcolate dal server (la somma di ciò che il riporto scrive per lei sulla gestione di arrivo): la pagina le
      * mostra e non somma niente.

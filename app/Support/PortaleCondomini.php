@@ -51,7 +51,7 @@ final class PortaleCondomini
 
     public const REINVITO_SPENTO = 'Il portale dei condòmini è spento: l\'invito al condòmino non parte. Per mandarlo accendi il portale in Impostazioni generali.';
 
-    public const UTENTE_CREATO_SENZA_EMAIL = 'Utente creato. Il portale dei condòmini è spento: l\'email per il primo accesso non parte. Quando accendi il portale in Impostazioni generali, mandala con «Reinvita».';
+    public const UTENTE_CREATO_SENZA_EMAIL = 'Utente creato. Il portale dei condòmini è spento: l\'email per il primo accesso non parte. Quando accendi il portale in Impostazioni generali, mandala con «Invia di nuovo l\'accesso».';
 
     /** L'avviso in bacheca di un gesto (la sospensione in sala), a portale spento: resta in bozza. */
     public const AVVISO_IN_BOZZA = 'Il portale dei condòmini è spento: l\'avviso in bacheca resta nell\'archivio come bozza e nessun condòmino lo vede.';

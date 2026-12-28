@@ -340,7 +340,7 @@ it('Coda 489, porta 2 — un piano senza voci scelte quando tutte le voci sono g
     // Oggi nasceva con la riga vuota, e al primo ricalcolo dopo una voce nuova la prendeva senza impegnarla.
     expect(g112Errore(b14gCreaSenzaGenerare($this, $s, '2026', 'Integrativo 2026', null)))
         ->toBe('Impossibile creare il piano rate: tutte le voci di questa gestione sono già nei piani «Q26», «P26» e «Pul26», attivi nello stesso esercizio, e un piano '
-            .'creato senza scegliere le voci prende solo quelle che nessun altro piano attivo dello stesso esercizio ha già: non resta nessuna voce da chiedere.')
+            .'creato senza scegliere le voci prende solo quelle che nessun altro piano attivo dello stesso esercizio ha già: non resta nessuna voce intera. Se di una voce resta una parte da chiedere, crea il piano scegliendo quella voce.')
         ->and(g112Piano($s, 'Integrativo 2026'))->toBeNull();
 });
 
@@ -366,7 +366,7 @@ it('Coda 489 — il ricalcolo del P26 con la riga vuota gli scrive le voci che c
     // Un integrativo senza voci scelte: non resta nessuna voce libera. Oggi prendeva di nuovo le Pulizie, € 100,00 a testa: € 400,00 per una voce da € 200,00.
     expect(g112Errore(g112Crea($this, $s, '2026', 'Integrativo 2026', null)))
         ->toBe('Impossibile generare il piano rate: tutte le voci di questa gestione sono già nei piani «Q26» e «P26», attivi nello stesso esercizio, e un piano creato '
-            .'senza scegliere le voci prende solo quelle che nessun altro piano attivo dello stesso esercizio ha già: non resta nessuna voce da chiedere.')
+            .'senza scegliere le voci prende solo quelle che nessun altro piano attivo dello stesso esercizio ha già: non resta nessuna voce intera. Se di una voce resta una parte da chiedere, crea il piano scegliendo quella voce.')
         ->and(g112Piano($s, 'Integrativo 2026'))->toBeNull();
 });
 
@@ -470,7 +470,7 @@ it('Coda 489 — due piani della 1.10 senza voci nello stesso esercizio, con il 
     expect(g112Errore(g112Ricalcola($this, $s, $q, '2026')))
         ->toBe('Errore durante il ricalcolo: Impossibile generare il piano rate: tutte le voci di questa gestione sono già nel piano «P26», attivo nello stesso '
             .'esercizio, e un piano creato senza scegliere le voci prende solo quelle che nessun altro piano attivo dello stesso esercizio ha già: non resta '
-            .'nessuna voce da chiedere.')
+            .'nessuna voce intera. Se di una voce resta una parte da chiedere, crea il piano scegliendo quella voce.')
         ->and(b14gRiga($q))->toBe([])
         ->and(g112Chiesto($q, $s))->toBe(['ugo' => 60000, 'bice' => 60000]);
 
@@ -673,7 +673,7 @@ it('controprova — due piani della 1.10 senza voci nello stesso esercizio, il s
     expect(g112Errore(g112Ricalcola($this, $s, $p, '2026')))
         ->toBe('Errore durante il ricalcolo: Impossibile generare il piano rate: tutte le voci di questa gestione sono già nel piano «Q26», attivo nello stesso '
             .'esercizio, e un piano creato senza scegliere le voci prende solo quelle che nessun altro piano attivo dello stesso esercizio ha già: non resta '
-            .'nessuna voce da chiedere.')
+            .'nessuna voce intera. Se di una voce resta una parte da chiedere, crea il piano scegliendo quella voce.')
         ->and(b14gRiga($p))->toBe([]);
 });
 

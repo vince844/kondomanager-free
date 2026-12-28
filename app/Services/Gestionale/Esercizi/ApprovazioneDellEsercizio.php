@@ -983,12 +983,14 @@ final class ApprovazioneDellEsercizio
         $r = $this->riporto();
         $scelta = $this->scelte['rate_non_pagate'] ?? null;
         $chi = $this->chiHaRateNonPagate($r);
-        $esempio = $this->esempioDelleRateNonPagate($r, $chi);
+        $nelSaldo = $this->riportoCon(ChiusuraEsercizio::NEL_SALDO);
+        $esempio = $this->esempioDelleRateNonPagate($r, $nelSaldo, $chi);
         $deiGiaScelti = ChiusuraEsercizio::query()->valide()->where('condominio_id', $this->condominio->id)->whereNotNull('rate_non_pagate')->latest('id')->value('rate_non_pagate');
 
         return ['totale' => (int) $r->totali['da_decidere_non_pagate'], 'scelta' => in_array($scelta, ChiusuraEsercizio::RATE_NON_PAGATE, true) ? $scelta : null,
             'persone' => count($chi), 'esempio' => $esempio, 'sceglie_gia_fatta' => $deiGiaScelti !== null, 'chi' => $chi, 'carte' => $this->carteDelleRate(),
-            'frase' => 'Ci sono rate emesse e non pagate per ' . self::euro((int) $r->totali['da_decidere_non_pagate']) . '.', 'crediti' => $this->creditiCheRestano($r, array_column($chi, 'anagrafica_id'))];
+            'frase' => 'Ci sono rate emesse e non pagate per ' . self::euro((int) $r->totali['da_decidere_non_pagate']) . '.', 'crediti' => $this->creditiCheRestano($r, array_column($chi, 'anagrafica_id')),
+            'inquilini' => self::frasiDegliInquilini(self::rateDegliInquilini($nelSaldo), array_column($chi, 'totale', 'anagrafica_id'))];
     }
 
     /**
@@ -1023,6 +1025,59 @@ final class ApprovazioneDellEsercizio
     }
 
     /**
+     * Le rate non pagate di un inquilino che «nel saldo» passano ai proprietari (decisione 1085 (2)): una voce per inquilino, dalla cifra più alta. Le cifre sono
+     * quelle del riporto: una rata che resta sull'accordo di rientro, o che non ha un proprietario a cui andare, qui non c'è.
+     *
+     * @return array<int, array{nome:string, importo:int, proprietari:array<int,string>}>
+     */
+    private static function rateDegliInquilini(RiportoDellaChiusura $r): array
+    {
+        $per = [];
+        foreach ($r->righe as $riga) {
+            foreach ($riga['di_inquilini'] as $x) {
+                $id = (int) $x['anagrafica_id'];
+                $per[$id] ??= ['nome' => (string) $x['nome'], 'importo' => 0, 'proprietari' => []];
+                $per[$id]['importo'] += (int) $x['importo'];
+                $per[$id]['proprietari'][(int) $riga['anagrafica_id']] = (string) $riga['nome'];
+            }
+        }
+        uasort($per, fn (array $a, array $b) => [$b['importo'], $a['nome']] <=> [$a['importo'], $b['nome']]);
+
+        return $per;
+    }
+
+    /** «nel saldo di Neri, il proprietario», «nei saldi di Galli e Neri, i proprietari». @param array<int,string> $proprietari */
+    private static function nelSaldoDeiProprietari(array $proprietari): string
+    {
+        return count($proprietari) === 1 ? 'nel saldo di ' . self::elencoDiNomi($proprietari) . ', il proprietario'
+            : 'nei saldi di ' . self::elencoDiNomi($proprietari) . ', i proprietari';
+    }
+
+    /**
+     * Le frasi della scheda «Vanno nel saldo» (Coda 1301): «Verdi è l'inquilino: i suoi € 150,00 vanno nel saldo di Neri, il proprietario.». Se ai proprietari va solo
+     * una parte di ciò che non ha pagato (il resto è suo, o resta su un accordo), la frase dice quale. Fino a cinque righe: oltre, l'ultima conta gli altri.
+     *
+     * @param  array<int, array{nome:string, importo:int, proprietari:array<int,string>}>  $inquilini
+     * @param  array<int,int>  $nonPagate  quanto non ha pagato ognuno, per persona
+     * @return list<string>
+     */
+    private static function frasiDegliInquilini(array $inquilini, array $nonPagate): array
+    {
+        $quanti = count($inquilini) > 5 ? 4 : 5;
+        $frasi = [];
+        foreach (array_slice($inquilini, 0, $quanti, true) as $id => $x) {
+            $frasi[] = $x['nome'] . ' è l\'inquilino: ' . ($x['importo'] === ($nonPagate[$id] ?? null) ? 'i suoi ' . self::euro($x['importo']) : self::euro($x['importo']) . ' delle sue rate')
+                . ' vanno ' . self::nelSaldoDeiProprietari($x['proprietari']) . '.';
+        }
+        $altri = array_slice($inquilini, $quanti);
+        if ($altri !== []) {
+            $frasi[] = 'Lo stesso per altri ' . count($altri) . ' inquilini: ' . self::euro((int) array_sum(array_column($altri, 'importo'))) . ' nei saldi dei loro proprietari.';
+        }
+
+        return $frasi;
+    }
+
+    /**
      * La persona dell'esempio «prima e dopo» e le sue cifre, come le scrive il motore. La persona è la prima di «Chi sono» (quella con più da pagare) le cui rate non
      * pagate restano sue: non un inquilino, le cui quote vanno ai proprietari (decisione 1085 (2)), e non chi ha un accordo di rientro. Senza una persona così,
      * niente esempio.
@@ -1034,13 +1089,12 @@ final class ApprovazioneDellEsercizio
      * @param list<array<string,mixed>> $chi
      * @return array{nome:string, unita:string, gestione:string, rate:string, non_pagate:int, saldo_gestione:string, restano:int, nel_saldo:int}|null
      */
-    private function esempioDelleRateNonPagate(RiportoDellaChiusura $r, array $chi): ?array
+    private function esempioDelleRateNonPagate(RiportoDellaChiusura $r, RiportoDellaChiusura $nelSaldo, array $chi): ?array
     {
         if ($chi === []) {
             return null;
         }
         $restano = $this->riportoCon(ChiusuraEsercizio::RESTANO);
-        $nelSaldo = $this->riportoCon(ChiusuraEsercizio::NEL_SALDO);
         $inAccordo = array_map('intval', array_column($nelSaldo->accordi, 'anagrafica_id'));
         foreach ($chi as $x) {
             $aid = (int) $x['anagrafica_id'];
@@ -1123,6 +1177,9 @@ final class ApprovazioneDellEsercizio
                 'mai_emesse' => (int) $r->totali['mai_emesse'], 'acconto' => (int) $r->totali['acconto'], 'persone' => RiportoDellaChiusura::quantePersone($r->righe),
                 'per_gestione' => $this->riportoPerGestione($r)] + $this->paroleDellaComposizione($r),
             'inquilini' => $rinviato ? [] : $this->inquiliniDellaConferma($r),
+            // Con «nel saldo», le rate non pagate degli inquilini passano ai proprietari: qui si legge perché, prima del clic (Coda 1301).
+            'rate_degli_inquilini' => $rinviato ? [] : array_values(array_map(fn (array $x) => ['nome' => $x['nome'], 'frase' => 'È l\'inquilino: ' . self::euro($x['importo'])
+                . ' di rate non pagate vanno ' . self::nelSaldoDeiProprietari($x['proprietari']) . '.'], self::rateDegliInquilini($r))),
             // Gli accordi di rientro e i saldi scritti a mano, con la scelta fatta: che cosa ne fa il clic.
             'accordi_e_saldi' => $rinviato ? [] : $this->accordiESaldiDellaConferma($r),
             // Gli acconti rimasti in una gestione che finisce, con la scelta fatta: che cosa ne fa il clic (Coda 1078).

@@ -467,6 +467,7 @@ const dopoLEmissione = () => { for (const k of Object.keys(arrivati)) delete arr
                   <tr><td class="py-0.5 pr-2 text-muted-foreground">{{ esempio.saldo }}</td><td class="py-0.5 text-right">{{ euro(esempio.nelSaldo) }}</td></tr>
                 </tbody>
               </table>
+              <span v-for="frase in rate_non_pagate.inquilini ?? []" :key="frase" class="mt-1.5 block text-xs text-foreground" data-testid="rate-dell-inquilino">{{ frase }}</span>
               <span class="mt-1.5 block text-xs text-muted-foreground">Quando: vuoi ripartire con un conto solo per persona. Interessi e solleciti già addebitati restano sulla rata vecchia.</span>
             </SchedaDellaScelta>
           </div>

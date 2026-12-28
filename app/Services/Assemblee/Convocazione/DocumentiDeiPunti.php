@@ -53,6 +53,9 @@ final class DocumentiDeiPunti
 
     public const FRASE_SOLO_PDF = 'Solo PDF: il fascicolo è un PDF solo.';
 
+    /** Il PDF che la libreria non sa unire, di solito per l'indice compresso di molti scanner: ristampato in PDF ha l'indice semplice, e si unisce. */
+    public const NON_SI_UNISCE = 'non si può unire al fascicolo: aprilo, stampalo con «Salva come PDF» e carica il file nuovo.';
+
     public function __construct(private readonly ArchivioDocumenti $archivio) {}
 
     /** Il punto prende documenti: tutti tranne il rendiconto e il preventivo. */
@@ -80,6 +83,21 @@ final class DocumentiDeiPunti
         return $d->mime_type === 'application/pdf' || str_ends_with(mb_strtolower((string) $d->path), '.pdf');
     }
 
+    /** Le pagine di un PDF che si unisce al fascicolo, o `null` se non si può unire. */
+    public static function quantePagine(string $contenuto): ?int
+    {
+        if (! str_starts_with($contenuto, '%PDF')) {
+            return null;
+        }
+        try {
+            $pagine = UnioneDiPdf::pagine($contenuto);
+        } catch (\Throwable) {
+            return null;
+        }
+
+        return $pagine > 0 ? $pagine : null;
+    }
+
     /**
      * Le pagine di un PDF conservato, lette una volta e tenute per il percorso del file (il file non cambia: una versione nuova ha un altro percorso).
      * `null` se il file non si legge come PDF.
@@ -95,20 +113,13 @@ final class DocumentiDeiPunti
             return $tenute;
         }
         $contenuto = $this->archivio->leggi($d->path);
-        if ($contenuto === null || ! str_starts_with($contenuto, '%PDF')) {
-            return null;
-        }
-        try {
-            $pagine = UnioneDiPdf::pagine($contenuto);
-        } catch (\Throwable) {
-            return null;
-        }
+        $pagine = $contenuto === null ? null : self::quantePagine($contenuto);
         // Solo un numero vero si tiene: una lettura fallita (il disco che non risponde un momento) si riprova la volta dopo, non resta «niente» per sempre.
-        if ($pagine > 0) {
+        if ($pagine !== null) {
             Cache::forever($chiave, $pagine);
         }
 
-        return $pagine > 0 ? $pagine : null;
+        return $pagine;
     }
 
     /**
@@ -255,6 +266,10 @@ final class DocumentiDeiPunti
             throw ValidationException::withMessages(['documenti' => self::FRASE_NIENTE]);
         }
         $this->scelti($condominio, $punto, $ids);
+        // Il PDF nuovo si prova qui, come la copia del verbale (decisione 658): dopo fermerebbe il fascicolo e tutte le PEC (Coda 1396).
+        if ($file !== null && self::quantePagine((string) file_get_contents((string) $file->getRealPath())) === null) {
+            throw ValidationException::withMessages(['file' => 'Questo PDF ' . self::NON_SI_UNISCE]);
+        }
         $gia = array_map(fn (Documento $d) => (int) $d->id, self::delPunto($punto));
         $nuovi = array_values(array_diff($ids, $gia));
         $percorso = $file === null ? null : $this->archivio->salva($file, ArchivioDocumenti::CARTELLA . '/' . $condominio->id);

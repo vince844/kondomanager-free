@@ -6,6 +6,7 @@
 namespace App\Services\Gestionale;
 
 use App\Helpers\MoneyHelper;
+use App\Models\Gestionale\FatturaPassiva;
 use App\Services\Gestionale\F24\RitenuteGiaVersateDelleFatture;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -24,7 +25,9 @@ use Illuminate\Support\Facades\DB;
  *   al pagamento; per un pagamento su più fatture la ritenuta di ciascuna è la sua quota, con la regola della ritenuta del pagamento
  *   (`PagamentoFornitoreService::ritenutaDellaQuota`). Conta anche la ritenuta versata di un pagamento poi stornato, mai oltre la ritenuta della
  *   fattura: la ritenuta di una fattura si versa una volta (`RitenuteGiaVersateDelleFatture`). Fino ad allora sta nel «da pagare», e la colonna
- *   «di cui ritenute da versare» la dice.
+ *   «di cui ritenute da versare» la dice. La nota di credito con la sua ritenuta la toglie, usata o no: dalla registrazione è in meno sull'Erario, come il
+ *   suo «da pagare» (Coda 1367). Così per ogni documento il da pagare è il debito verso il fornitore più la ritenuta, e dopo l'F24 di fattura € 24,00 e nota
+ *   € 6,00, versato per € 18,00, non resta niente. La nota nata da uno storno no: la sua fattura stornata non ha già più ritenute da versare.
  * - Le parti del costo: le righe della scrittura di competenza fuori dai debiti verso fornitori e verso l'Erario, per voce; senza voce, su un
  *   conto di costo (le «Spese bancarie» di sistema a parte) o su un altro conto (la parte di una sola unità, le passate gestioni). Con le scritture legate
  *   alla fattura come `rettifica`, che spostano il costo dopo la registrazione (il ripianamento del debito ereditato, Coda 743). Il pagato di
@@ -88,6 +91,7 @@ final class PagatoAllaData
             ->pluck('allocato', 'fattura_passiva_id');
         $ritenute = $this->ritenuteVersate($fatture, $dopo, $condominioId);
         $stornate = $this->stornateAllaData($fatture, $dopo);
+        $noteDiStorno = $this->noteNateDaStorno($fatture);
 
         $esito = [];
         foreach ($fatture as $f) {
@@ -108,7 +112,12 @@ final class PagatoAllaData
             $pagatoInPiu = $segno > 0 ? max(0, $pagato - $totale) : 0;
             $daPagare = $totale - $pagato + $pagatoInPiu;
             // La fattura stornata alla data non ha ritenute da versare: la nota dello storno toglie dall'Erario la sua ritenuta intera.
-            $ritenutaDaVersare = $segno > 0 && ! isset($stornate[$id]) ? max(0, min((int) $f->importo_ritenuta - $versata, $daPagare)) : 0;
+            // Quella della nota di credito è in meno, intera: sull'Erario è in meno dalla registrazione.
+            $ritenutaDaVersare = match (true) {
+                isset($stornate[$id]), isset($noteDiStorno[$id]) => 0,
+                $segno > 0 => max(0, min((int) $f->importo_ritenuta - $versata, $daPagare)),
+                default => -abs((int) $f->importo_ritenuta),
+            };
 
             $pagatoPerParte = $partiF === [] ? [] : MoneyHelper::ripartisciPerQuote($pagato, array_map('abs', $partiF));
             $ritenutePerParte = $partiF === [] || $ritenutaDaVersare === 0 ? [] : MoneyHelper::ripartisciPerQuote($ritenutaDaVersare, array_map('abs', $partiF));
@@ -206,7 +215,7 @@ final class PagatoAllaData
      */
     private function stornateAllaData(\Illuminate\Support\Collection $fatture, string $dopo): array
     {
-        $ids = $fatture->filter(fn ($f) => $f->stato_pagamento === 'stornata' && (int) $f->importo_ritenuta > 0)->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $ids = $fatture->filter(fn ($f) => $f->stato_pagamento === 'stornata' && (int) $f->importo_ritenuta !== 0)->pluck('id')->map(fn ($id) => (int) $id)->all();
         if ($ids === []) {
             return [];
         }
@@ -227,6 +236,19 @@ final class PagatoAllaData
         }
 
         return $esito;
+    }
+
+    /**
+     * Le note di credito con la ritenuta nate dallo storno di una fattura ({@see FatturaPassiva::eNataDaStorno()}).
+     *
+     * @return array<int,true>
+     */
+    private function noteNateDaStorno(\Illuminate\Support\Collection $fatture): array
+    {
+        $ids = $fatture->filter(fn ($f) => (int) $f->netto_a_pagare < 0 && (int) $f->importo_ritenuta !== 0)->pluck('id')->map(fn ($id) => (int) $id)->all();
+
+        return $ids === [] ? [] : FatturaPassiva::whereIn('id', $ids)->get()->filter(fn (FatturaPassiva $n) => $n->eNataDaStorno())
+            ->mapWithKeys(fn (FatturaPassiva $n) => [(int) $n->id => true])->all();
     }
 
     /**

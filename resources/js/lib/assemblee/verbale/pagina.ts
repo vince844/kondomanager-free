@@ -9,8 +9,8 @@
  */
 import { giornoItaliano } from '@/lib/giorno';
 import { ora as oraDiRoma } from '@/lib/senzaRete/sala';
-import type { NodoDelVerbale } from './struttura';
-import type { DestinatarioDelVerbale, ParteDelVerbale, StatoDiChiScrive, TerminiDellaDelibera, TrasmissioneDelVerbale } from '@/types/verbale';
+import { testo, type NodoDelVerbale } from './struttura';
+import type { CifraCheNonTorna, DestinatarioDelVerbale, ParteDelVerbale, StatoDiChiScrive, TerminiDellaDelibera, TrasmissioneDelVerbale } from '@/types/verbale';
 
 /** La frase accanto a ogni «fino al»: il conto è quello prudente. */
 export const CALCOLO_PRUDENTE = 'calcolato in modo prudente';
@@ -222,33 +222,48 @@ export const parolaDelMezzo = (p: DestinatarioDelVerbale) => MAIUSCOLA(p.mezzo.p
 /** Il mezzo nella forma della consegna della convocazione (`a_mano`). */
 export const mezzoDellaConsegna = (m: string) => (m === 'mano' ? 'a_mano' : m);
 
+/** Le cifre di un testo, con la regola del server (`CifreDellaSala::CIFRA`): lì `\d` prende le cifre di ogni alfabeto, qui si scrive `\p{Nd}`. */
+const CIFRA = /\p{Nd}{1,3}(?:\.\p{Nd}{3})+(?:,\p{Nd}+)?|\p{Nd}+(?:,\p{Nd}+)?/gu;
+
 /**
- * «Rimetti 506,40»: nella parte «Dati della sala» con la chiave della cifra, la `occorrenza`-esima volta che il testo dice la cifra sbagliata diventa quella
- * dei voti registrati. Il resto del documento non cambia; una chiave che non c'è lascia il documento com'è.
+ * «Rimetti 506,40»: nella parte «Dati della sala» con la chiave dell'avviso, la cifra in posizione `occorrenza` diventa quella dei voti registrati. Le cifre si
+ * contano come le conta il server: tutte, da zero, sul testo semplice della parte, anche quando una cifra è spezzata fra due pezzi (metà in grassetto): la
+ * cifra nuova prende la forma del primo pezzo. Il resto del documento non cambia. Se lì non c'è più la cifra dell'avviso, o non c'è una cifra da rimettere,
+ * torna **lo stesso documento**: chi chiama lo riconosce e non salva niente.
  */
-export function rimettiLaCifra(doc: NodoDelVerbale, c: { chiave: string; occorrenza: number; nel_testo: string; adesso: string }): NodoDelVerbale {
-    let vista = 0;
-    let fatto = false;
-    const nelBlocco = (n: NodoDelVerbale): NodoDelVerbale => {
-        if (fatto) return n;
-        if (n.type === 'text' && n.text) {
-            let t = n.text;
-            let da = 0;
-            for (;;) {
-                const i = t.indexOf(c.nel_testo, da);
-                if (i < 0) break;
-                vista += 1;
-                if (vista === c.occorrenza) {
-                    t = t.slice(0, i) + c.adesso + t.slice(i + c.nel_testo.length);
-                    fatto = true;
-                    break;
-                }
-                da = i + c.nel_testo.length;
-            }
-            return t === n.text ? n : { ...n, text: t };
+export function rimettiLaCifra(doc: NodoDelVerbale, c: Pick<CifraCheNonTorna, 'chiave' | 'occorrenza' | 'nel_testo' | 'adesso' | 'rimetti'>): NodoDelVerbale {
+    const contenuto = doc.content ?? [];
+    // Una parte copiata due volte: il server legge l'ultima (`StrutturaDelVerbale::blocchi`).
+    const dove = contenuto.map((b) => b.type === 'datiDellaSala' && b.attrs?.chiave === c.chiave).lastIndexOf(true);
+    if (dove < 0 || c.rimetti === null || c.adesso === null || c.occorrenza === null) return doc;
+    const cifra = [...testo(contenuto[dove]).matchAll(CIFRA)][c.occorrenza];
+    if (!cifra || cifra[0] !== c.nel_testo) return doc;
+    const inizio = cifra.index;
+    const fine = inizio + cifra[0].length;
+    const nuova = c.adesso;
+    let qui = 0;
+    let scritta = false;
+    // Lo stesso percorso di `testo()`: i pezzi di un paragrafo sono attaccati, fra due paragrafi c'è un a capo.
+    const cambia = (n: NodoDelVerbale): NodoDelVerbale | null => {
+        if (n.type === 'hardBreak') { qui += 1; return n; }
+        if (n.type === 'text') {
+            const t = n.text ?? '';
+            const da = qui;
+            qui += t.length;
+            if (qui <= inizio || da >= fine) return n;
+            const t2 = t.slice(0, Math.max(0, inizio - da)) + (scritta ? '' : nuova) + t.slice(Math.max(0, fine - da));
+            scritta = true;
+            return t2 === '' ? null : { ...n, text: t2 };
         }
-        return n.content ? { ...n, content: n.content.map(nelBlocco) } : n;
+        if (!n.content) return n;
+        const aCapo = n.type === 'paragraph' || n.type === 'heading' ? 0 : 1;
+        const figli: NodoDelVerbale[] = [];
+        n.content.forEach((f, i) => {
+            if (i > 0) qui += aCapo;
+            const g = cambia(f);
+            if (g) figli.push(g);
+        });
+        return { ...n, content: figli };
     };
-    if (!doc.content) return doc;
-    return { ...doc, content: doc.content.map((b) => (b.type === 'datiDellaSala' && b.attrs?.chiave === c.chiave ? nelBlocco(b) : b)) };
+    return { ...doc, content: contenuto.map((b, i) => (i === dove ? cambia(b)! : b)) };
 }

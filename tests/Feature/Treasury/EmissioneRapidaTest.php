@@ -15,6 +15,8 @@
  * - Ogni rifiuto (il piano non approvato, il piano degli addebiti, la delibera cambiata, un passaggio da seguire) arriva uguale dalla dashboard e dalla pagina
  *   del piano, e non emette niente; gli errori della richiesta hanno le loro frasi, e una rata di un altro piano è rifiutata.
  * - Dalla pagina del piano tutto come prima: si torna alla pagina da cui si è emesso, anche con gli errori.
+ * - Il messaggio e la finestra dicono che cosa vedono i condòmini (Coda 1302): di serie la scadenza senza l'importo; con «I condòmini vedono la loro posizione»
+ *   acceso, le rate. Lo stesso dopo «Pubblica nascoste».
  */
 
 use App\Enums\EventoTipo;
@@ -25,6 +27,9 @@ use Illuminate\Support\Facades\DB;
 
 require_once __DIR__.'/../Gestionale/SeiMesiPerAgireScenario.php';
 require_once __DIR__.'/../Gestionale/GestionaleTestHelpers.php';
+
+/** Che cosa vedono i condòmini con «I condòmini vedono la loro posizione» spento, com'è di serie (Coda 1302). */
+const ERP_SOLO_LA_SCADENZA = 'Nel portale i condòmini vedono la scadenza, non l\'importo: «I condòmini vedono la loro posizione» è spento nelle impostazioni del condominio.';
 
 beforeEach(function () {
     $this->user = smaUtente();
@@ -195,8 +200,8 @@ it('l\'emissione dalla finestra emette le rate scelte con la data, la descrizion
         'rate_ids' => [lcdRata($s, 4), lcdRata($s, 5)], 'data_emissione' => '2026-05-18', 'descrizione_personalizzata' => 'Rate di primavera', 'invia_notifiche' => true, 'da' => 'dashboard',
     ]);
     $r->assertRedirect($dashboard)->assertSessionHasNoErrors();
-    expect($r->getSession()->get('message'))->toBe(['type' => 'success', 'message' => 'Rate emesse: i condòmini le vedono nel portale.'])
-        ->and($r->getSession()->get('esito_emissione'))->toBe(['titolo' => 'Emissione completata', 'testo' => 'Sono state emesse 2 rate.']);
+    expect($r->getSession()->get('message'))->toBe(['type' => 'success', 'message' => 'Rate emesse. ' . ERP_SOLO_LA_SCADENZA])
+        ->and($r->getSession()->get('esito_emissione'))->toBe(['titolo' => 'Emissione completata', 'testo' => 'Sono state emesse 2 rate. ' . ERP_SOLO_LA_SCADENZA]);
     $scritture = DB::table('scritture_contabili')->where('condominio_id', $s['c']->id)->where('tipo_movimento', 'emissione_rata')->where('data_competenza', 'like', '2026-05-18%')->get();
     expect($scritture)->toHaveCount(2)
         ->and($scritture->pluck('causale')->unique()->values()->all())->toBe(['Rate di primavera'])
@@ -233,8 +238,8 @@ it('dopo l\'emissione dalla finestra la dashboard riporta la tesoreria, l\'Inbox
     $props = $this->actingAs($this->user)->get($r->headers->get('Location'))->assertOk()->json('props');
     expect($props)->toHaveKeys(['widgets', 'flash', 'inboxTasks', 'inboxSchede', 'inboxScaduti', 'seiMesi', 'compitiSeiMesi'])
         ->not->toHaveKeys(['copertura', 'fattureScoperte', 'pianiDisallineati', 'emissioneRapida'])
-        ->and($props['flash']['message'])->toBe(['type' => 'success', 'message' => 'Rate emesse: i condòmini le vedono nel portale.'])
-        ->and($props['flash']['esito_emissione']['testo'])->toBe('Sono state emesse 2 rate.');
+        ->and($props['flash']['message'])->toBe(['type' => 'success', 'message' => 'Rate emesse. ' . ERP_SOLO_LA_SCADENZA])
+        ->and($props['flash']['esito_emissione']['testo'])->toBe('Sono state emesse 2 rate. ' . ERP_SOLO_LA_SCADENZA);
     $azione = $props['widgets']['treasury_guardian']['datiDelleAzioni']['rateDaEmettere'];
     expect(array_column($azione[0]['rate'], 'rataId'))->toBe([lcdRata($s, 6)])->and($azione[0]['cifra'])->toBe(100000);
 
@@ -304,8 +309,8 @@ it('dalla pagina del piano tutto come prima: l\'emissione torna alla pagina da c
 
     $r = $this->actingAs($this->user)->from(erpPaginaDelPiano($s))->post(erpRotta($s), ['rate_ids' => [lcdRata($s, 4)], 'data_emissione' => '2026-05-20', 'descrizione_personalizzata' => '', 'invia_notifiche' => true]);
     $r->assertRedirect(erpPaginaDelPiano($s))->assertSessionHasNoErrors();
-    expect($r->getSession()->get('message'))->toBe(['type' => 'success', 'message' => 'Rate emesse: i condòmini le vedono nel portale.'])
-        ->and($r->getSession()->get('esito_emissione'))->toBe(['titolo' => 'Emissione completata', 'testo' => 'È stata emessa 1 rata.'])
+    expect($r->getSession()->get('message'))->toBe(['type' => 'success', 'message' => 'Rate emesse. ' . ERP_SOLO_LA_SCADENZA])
+        ->and($r->getSession()->get('esito_emissione'))->toBe(['titolo' => 'Emissione completata', 'testo' => 'È stata emessa 1 rata. ' . ERP_SOLO_LA_SCADENZA])
         ->and(DB::table('rate')->where('id', lcdRata($s, 4))->value('stato'))->toBe('emessa');
 
     // La stessa rata di nuovo (la pagina aperta in due schede): nessuna rata emessa, l'avviso, e la pagina del piano.
@@ -315,3 +320,37 @@ it('dalla pagina del piano tutto come prima: l\'emissione torna alla pagina da c
         ->and($r->getSession()->get('esito_emissione'))->toBe(['titolo' => 'Rate già emesse', 'testo' => 'La rata 4 era già emessa.'])
         ->and(erpEmissioni($s))->toBe(4);
 });
+
+it('con «I condòmini vedono la loro posizione» acceso le rate emesse si vedono, e nascoste il messaggio non parla dell\'interruttore', function () {
+    $s = erpCondominio($this, [1, 2, 3]);
+    $emetti = fn (int $n, bool $visibili) => $this->actingAs($this->user)->from(erpPaginaDelPiano($s))->post(erpRotta($s), [
+        'rate_ids' => [lcdRata($s, $n)], 'data_emissione' => '2026-05-20', 'invia_notifiche' => $visibili,
+    ])->getSession();
+
+    // Spento, com'è di serie, e nascoste: resta la frase di prima, senza la nota.
+    $sessione = $emetti(4, false);
+    expect($sessione->get('message')['message'])->toBe('Rate emesse in modalità silenziosa. I condòmini non vedranno gli importi finché non li pubblicherai.')
+        ->and($sessione->get('esito_emissione')['testo'])->toBe('È stata emessa 1 rata.');
+
+    \App\Models\ImpostazioniCondominio::updateOrCreate(['condominio_id' => $s['c']->id], ['portale_mostra_situazione' => true]);
+    $sessione = $emetti(5, true);
+    expect($sessione->get('message')['message'])->toBe('Rate emesse: i condòmini le vedono nel portale.')
+        ->and($sessione->get('esito_emissione')['testo'])->toBe('È stata emessa 1 rata.');
+});
+
+it('«Pubblica nascoste» dice che si vede la scadenza senza l\'importo con l\'interruttore spento, e le rate con l\'interruttore acceso', function (bool $acceso, string $atteso) {
+    $s = erpCondominio($this, [1, 2, 3]);
+    if ($acceso) {
+        \App\Models\ImpostazioniCondominio::updateOrCreate(['condominio_id' => $s['c']->id], ['portale_mostra_situazione' => true]);
+    }
+    (new \App\Listeners\Gestionale\SyncScadenziarioWithPianoRate())->handle(new \App\Events\Gestionale\PianoRateStatusUpdated($s['c'], $s['e'], $s['piano'], $this->user,
+        \App\Enums\StatoPianoRate::BOZZA, \App\Enums\StatoPianoRate::APPROVATO));
+    $this->actingAs($this->user)->from(erpPaginaDelPiano($s))->post(erpRotta($s), ['rate_ids' => [lcdRata($s, 4)], 'data_emissione' => '2026-05-20', 'invia_notifiche' => false]);
+
+    $r = $this->actingAs($this->user)->from(erpPaginaDelPiano($s))->post(route('admin.gestionale.piani-rate.publish-silent', [$s['c'], $s['e'], $s['piano']]));
+
+    expect($r->getSession()->get('message'))->toBe(['type' => 'success', 'message' => $atteso]);
+})->with([
+    'spento, di serie' => [false, 'Rate pubblicate! ' . ERP_SOLO_LA_SCADENZA],
+    'acceso' => [true, 'Rate pubblicate! I condòmini ora le vedono.'],
+]);

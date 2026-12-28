@@ -153,7 +153,7 @@ return [
         'delete_user'   => 'Elimina',
         'suspend_user'  => 'Sospendi',
         'activate_user' => 'Attiva',
-        'invite_user'   => 'Reinvita',
+        'invite_user'   => 'Invia di nuovo l\'accesso',
         'send_invite' => 'Invia invito',
         'send_invites' => 'Invia :count inviti',
     ],

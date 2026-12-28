@@ -13,6 +13,7 @@ use App\Models\Gestionale\FatturaPassiva;
 use App\Models\Gestionale\PianoRate;
 use App\Services\Gestionale\BudgetCoverageService;
 use App\Services\Gestionale\Debiti\SeiMesiPerAgire;
+use App\Services\Gestionale\Esercizi\CoperturaPerEsercizio;
 use App\Services\Gestionale\SpesaPerVoceService;
 use App\Services\PianoRateQuoteService;
 use App\Services\Riparto\VoceDiSpesaNegativa;
@@ -239,8 +240,13 @@ class DashboardController extends Controller
                     }
                 }
 
+                $scopertiDocumentati = false;
+
                 foreach ($esercizio->gestioni as $gestione) {
-                    $report = $coverageService->analyze($gestione, $fatturatoMap, $coperturaVirtualeMap);
+                    // Coda 476: i piani e gli importi dell'esercizio, come nel piano dei conti (decisione 1352). L'ordinaria continua nell'esercizio nuovo con il
+                    // piano dell'anno prima: contato qui, a gennaio la scheda diceva «Allineato» senza nessuna rata dell'anno, e con il piano nuovo il doppio.
+                    $eserciziDeiPiani = CoperturaPerEsercizio::eserciziDeiPiani($gestione, $esercizio);
+                    $report = $coverageService->analyze($gestione, $fatturatoMap, $coperturaVirtualeMap, $eserciziDeiPiani, (int) $esercizio->id);
 
                     if (($report['status'] ?? '') === 'empty') {
                         continue;
@@ -336,7 +342,10 @@ class DashboardController extends Controller
                             'fattureStraordinarie', 
                             'rate',
                         ]) 
-                        ->get();
+                        ->get()
+                        // Gli stessi piani contati nella copertura: quello dell'anno prima si guarda nel suo esercizio.
+                        ->filter(fn (PianoRate $piano) => CoperturaPerEsercizio::conta($piano, $eserciziDeiPiani));
+                    $scopertiDocumentati = $scopertiDocumentati || $pianiRate->contains(fn (PianoRate $piano) => $piano->nota_scoperti !== null);
                     
                     // Il verdetto vive in `PianoRateQuoteService` dall'11/08/2026, e non più qui:
                     // la stessa domanda la fa anche la pagina del piano, e finché ognuna se la
@@ -387,11 +396,7 @@ class DashboardController extends Controller
                     // True se nell'esercizio esiste almeno un piano rate con quota orfana
                     // documentata dall'admin (nota_scoperti non nulla). Usato dal widget
                     // per mostrare lo stato "QUOTA APERTA" invece del generico allarme.
-                    'has_scoperti_documentati' => $esercizio
-                        ? PianoRate::whereIn('gestione_id', $esercizio->gestioni->pluck('id'))
-                            ->whereNotNull('nota_scoperti')
-                            ->exists()
-                        : false,
+                    'has_scoperti_documentati' => $scopertiDocumentati,
                 ];
             }
 

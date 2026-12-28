@@ -117,6 +117,10 @@ defineEmits(['update:open']);
                 cambi prima di salvare. Quando l'aliquota non basta a stabilire il regime lascio la scelta a te e ti
                 dico perché.
               </p>
+              <p class="mt-3">
+                Se il file non dichiara nessuna ritenuta, e il fornitore non è forfetario, te lo chiedo appena è creato, qui
+                nella pagina: un geometra a volte non la scrive, e può essere dovuta lo stesso.
+              </p>
             </section>
 
             <section>
@@ -128,7 +132,7 @@ defineEmits(['update:open']);
                 </div>
                 <div class="rounded-lg border border-slate-200 p-3 dark:border-slate-800">
                   <p class="font-semibold text-slate-900 dark:text-white">A destra</p>
-                  <p class="mt-1">Il <strong>registro voci di spesa</strong>: una o più righe, ognuna agganciata a un capitolo di spesa, con il proprio imponibile e la propria aliquota IVA.</p>
+                  <p class="mt-1">Il <strong>registro voci di spesa</strong>: una o più righe, ognuna agganciata a un capitolo di spesa, con il proprio imponibile e la propria aliquota IVA. L'aliquota si scrive con la virgola o con il punto: «10,5» o «10.5».</p>
                 </div>
               </div>
               <p class="mb-3">Alla registrazione nasce la scrittura in partita doppia con protocollo <strong>FTP</strong> e il debito verso il fornitore entra nello scadenziario.</p>

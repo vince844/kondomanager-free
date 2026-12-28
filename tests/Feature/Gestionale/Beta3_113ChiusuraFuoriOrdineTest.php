@@ -538,3 +538,30 @@ it('il riepilogo dice quali saldi non li prende nessun piano: la stagione a cava
     DB::table('piani_rate')->where('id', $piano->id)->update(['stato' => 'approvato']);
     expect(array_column($senza(), 'perche', 'gestione_id'))->toBe([$s['g']->id => RiportoDellaChiusura::PIANO_FERMO]);
 });
+
+// --- Le persone si contano una volta (Coda 1295): Bianchi ha due unità, quindi due righe --------------------------------------------------------
+
+const CHF_DUE_UNITA = ['1' => ['bianchi', 300], '2' => ['bianchi', 200], '3' => ['rossi', 500]];
+
+it('i saldi che nessun piano prende dicono quante persone sono, non quante righe: Bianchi ha due unità e conta una volta', function () {
+    $s = chiCaso($this, ['unita' => CHF_DUE_UNITA]);
+    PianoRate::create(['gestione_id' => $s['g']->id, 'condominio_id' => $s['c']->id, 'esercizio_id' => $s['e27']->id, 'nome' => 'Ordinaria 2027', 'stato' => 'approvato', 'tipo' => 'ordinario', 'numero_rate' => 4,
+        'giorno_scadenza' => 5, 'data_prima_scadenza' => '2027-03-05', 'metodo_distribuzione' => 'rata_zero', 'applica_saldi' => true]);
+    $r = ChiusuraDellEsercizio::anteprima($s['c'], $s['e26']->fresh(), chiScelte());
+    $righe = array_filter($r->righe, fn (array $x) => $x['totale'] !== 0);
+
+    expect($righe)->toHaveCount(3)->and($r->senzaPiano)->toHaveCount(1)
+        ->and($r->senzaPiano[0]['perche'])->toBe(RiportoDellaChiusura::PIANO_FERMO)
+        ->and($r->senzaPiano[0]['persone'])->toBe(2)
+        ->and($r->senzaPiano[0]['importo'])->toBe(array_sum(array_column($righe, 'totale')));
+});
+
+it('la carta della gestione che nel nuovo esercizio non c\'è dice «per 2 persone», non tre', function () {
+    $s = chiCaso($this, ['unita' => CHF_DUE_UNITA, 'agganciata' => false]);
+    $r = ChiusuraDellEsercizio::anteprima($s['c'], $s['e26']->fresh(), chiScelte());
+    $righe = array_filter($r->righe, fn (array $x) => $x['totale'] !== 0);
+
+    expect($righe)->toHaveCount(3)->and($r->gestioniFinite)->toHaveCount(1)
+        ->and($r->gestioniFinite[0]['persone'])->toBe(2)
+        ->and($r->gestioniFinite[0]['importo'])->toBe(array_sum(array_column($righe, 'totale')));
+});

@@ -98,7 +98,7 @@ test('Coda 399 — sul proprio account il rifiuto nomina l\'azione che non si fa
     $this->actingAs($this->amministratore)
         ->postJson(route('utenti.reinvite', ['email' => $this->amministratore->email]), ['email' => $this->amministratore->email])
         ->assertForbidden()
-        ->assertJsonPath('message', "Non puoi reinvitare il tuo stesso account: la password si cambia nelle impostazioni, in «Password».");
+        ->assertJsonPath('message', "Non puoi inviare di nuovo l'accesso al tuo stesso account: la password si cambia nelle impostazioni, in «Password».");
 
     expect($this->amministratore->fresh()->email_verified_at)->not->toBeNull();
 });
