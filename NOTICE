@@ -1,5 +1,5 @@
-Kondomanager - Property Management Software
-Copyright (c) 2026 Vincenzo Vecchio (Kondomanager). All rights reserved.
+KondoManager - Property Management Software
+Copyright (C) 2024-2026 Vincenzo Vecchio (KondoManager).
 
 ================================================================================
                          NOTICE OF LICENSE AND COPYRIGHT
@@ -19,7 +19,9 @@ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
                       AGPLv3 KEY REQUIREMENTS & COMPLIANCE
 ================================================================================
 
-As required by the GNU Affero General Public License v3.0:
+The points below summarize the GNU Affero General Public License v3.0 for
+convenience only. They add nothing to the License and take nothing from it:
+where they differ from the LICENSE file, the LICENSE file prevails.
 
 1. SOURCE CODE AVAILABILITY
    Complete corresponding source code is available at:
@@ -31,12 +33,12 @@ As required by the GNU Affero General Public License v3.0:
    - License text must accompany all distributions
 
 3. NETWORK SERVICE PROVISION (Section 13)
-   If you use this software to provide a service over a computer network,
-   you MUST:
-   - Provide users with access to the corresponding source code
-   - Offer valid for at least three years
-   - Provide clear instructions on how to obtain the source
-   - No additional charge for source code access
+   If you modify this software and let users interact with your version
+   remotely through a computer network, you MUST prominently offer all those
+   users the opportunity to receive the Corresponding Source of your version:
+   - From a network server, through a standard or customary means of
+     copying software
+   - At no charge
 
 4. PATENT PROVISIONS (Section 11)
    Each contributor grants you a non-exclusive, worldwide, royalty-free
@@ -65,6 +67,9 @@ based on it. They are not "further restrictions" and may not be removed.
    keep, in a place reasonably visible to its users, the attribution
    "KondoManager" together with a link to the source code at
    https://github.com/vince844/kondomanager-free.
+   This attribution does not replace the offer of source code that Section 13
+   requires: whoever lets users interact with a modified version over a
+   network must also offer the Corresponding Source of that version.
 
 3. MODIFIED VERSIONS (Section 7(c))
    A modified version must be marked in a reasonable way as different from
@@ -74,6 +79,19 @@ based on it. They are not "further restrictions" and may not be removed.
 
 Removing or altering these attributions violates the License and terminates
 the rights it grants (Section 8).
+
+================================================================================
+                                  TRADEMARKS
+================================================================================
+
+"KondoManager", "KondoCloud" and the KondoManager logo are trademarks of
+Vincenzo Vecchio. As permitted by Section 7(e) of the GNU Affero General
+Public License v3.0, this License grants no right to use them.
+
+The only use this License requires and permits is the attribution described
+above ("KondoManager" with the link to the source code). A modified version
+must be offered under a different name and logo, and must not suggest that it
+is the original KondoManager or that it is endorsed by its author.
 
 ================================================================================
                         THIRD-PARTY COMPONENTS NOTICE
@@ -87,10 +105,10 @@ own license terms. Where applicable:
 - License texts for third-party components are preserved
 
 For a complete list of third-party dependencies and their licenses, refer to:
+📄 composer.json (for PHP dependencies)
 📄 package.json (for Node.js dependencies)
 📄 resources/licenze/ (license texts of the components bundled with the meeting
    minutes editor: Tiptap and ProseMirror, MIT)
-📄 requirements.txt (for Python dependencies)
 📄 Other dependency manifest files in the repository
 
 ================================================================================
@@ -148,4 +166,4 @@ For the most up-to-date information, always refer to the official repository:
                                END OF NOTICE
 ================================================================================
 
-This notice was last updated: $(date +%Y-%m-%d)
+This notice was last updated: 2026-12-30
