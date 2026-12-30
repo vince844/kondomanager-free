@@ -28,7 +28,9 @@ where they differ from the LICENSE file, the LICENSE file prevails.
    🔗 https://github.com/vince844/kondomanager-free
 
 2. MODIFICATIONS AND DISTRIBUTION
-   - Any modifications must be released under the same AGPLv3 license
+   - A modified version that you distribute, or that users interact with
+     over a network, must be released under the AGPLv3 (or, at your option,
+     any later version)
    - Copyright notices must be preserved in all copies
    - License text must accompany all distributions
 
@@ -59,8 +61,9 @@ based on it. They are not "further restrictions" and may not be removed.
      Copyright (C) Vincenzo Vecchio — KondoManager, https://github.com/vince844/kondomanager-free
      Additional terms under AGPL-3.0 section 7(b) and 7(c) apply: see the NOTICE file.
 
-   must keep them intact in every copy, modified or not. Whoever modifies a
-   file may add their own copyright line below them.
+   must keep the copyright line and the line that refers to this NOTICE file
+   intact in every copy of the source file, modified or not. Whoever modifies
+   a file may add their own copyright line below them.
 
 2. AUTHOR ATTRIBUTION IN THE USER INTERFACE (Section 7(b))
    The Appropriate Legal Notices displayed by the software (Section 5(d)) must
@@ -78,7 +81,7 @@ based on it. They are not "further restrictions" and may not be removed.
    a version released by its author.
 
 Removing or altering these attributions violates the License and terminates
-the rights it grants (Section 8).
+the rights it grants, in accordance with Section 8.
 
 ================================================================================
                                   TRADEMARKS
@@ -90,8 +93,9 @@ Public License v3.0, this License grants no right to use them.
 
 The only use this License requires and permits is the attribution described
 above ("KondoManager" with the link to the source code). A modified version
-must be offered under a different name and logo, and must not suggest that it
-is the original KondoManager or that it is endorsed by its author.
+must be distributed or offered under a different name and logo, and must not
+suggest that it is the original KondoManager or that it is endorsed by its
+author.
 
 ================================================================================
                         THIRD-PARTY COMPONENTS NOTICE
